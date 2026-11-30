@@ -972,6 +972,11 @@ namespace gamescope
 	// this file's header comment.
 	// -------------------------------------------------------------------
 
+	// The Font size slider reaches 5 so the 3x5 pixel font can draw at x1, but the
+	// "Current" (vector) font's ink-extent/bearing corrections were only ever tuned
+	// for 10 and up, so it never draws below 10 (identical to the old slider floor).
+	static float VectorFontSize( float flFontSize ) { return std::max( flFontSize, 10.0f ); }
+
 	// Measured layout: every string/size the draw half needs, computed once
 	// so the readout's own box size is known before DrawFpsModuleContent()
 	// draws into it.
@@ -1343,8 +1348,8 @@ namespace gamescope
 			// Pixel font: monospaced, '>' and '-' are one cell each, so either
 			// padded string is the widest.
 			ImFont *pMeasureFont = bPixel ? nullptr : gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-			const float flGtW = bPixel ? 1.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedGt ).x;
-			const float flDashW = bPixel ? 0.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedDash ).x;
+			const float flGtW = bPixel ? 1.0f : pMeasureFont->CalcTextSizeA( VectorFontSize( cfg.font_size ), FLT_MAX, 0.0f, szPaddedGt ).x;
+			const float flDashW = bPixel ? 0.0f : pMeasureFont->CalcTextSizeA( VectorFontSize( cfg.font_size ), FLT_MAX, 0.0f, szPaddedDash ).x;
 			snprintf( szPaddedFull, sizeof( szPaddedFull ), "%s", flGtW >= flDashW ? szPaddedGt : szPaddedDash );
 		}
 
@@ -1372,7 +1377,7 @@ namespace gamescope
 		}
 
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		const float flFontSize = cfg.font_size; // still user-configurable (M4's own font-size slider) -- ImGui scales the baked Hero glyphs to whatever size is requested
+		const float flFontSize = VectorFontSize( cfg.font_size ); // still user-configurable (M4's own font-size slider) -- ImGui scales the baked Hero glyphs to whatever size is requested
 		L.numSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, szPaddedFull );
 		const ImVec2 unpaddedSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, L.szNum );
 		const float flGap = L.numSize.x - unpaddedSize.x;
@@ -1543,7 +1548,7 @@ namespace gamescope
 		                       rectMin.y + L.flEdgeShiftY );
 
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		const float flFontSize = cfg.font_size;
+		const float flFontSize = VectorFontSize( cfg.font_size );
 
 		// ---- outline --------------------------------------------------
 		// The digits stamped again in black, offset onto a set of rings
@@ -2230,7 +2235,7 @@ namespace gamescope
 		// later font-size change bakes a new size on its first frame; that
 		// one hitch is accepted (a slider release, not game start).
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		ImGui::GetBackgroundDrawList()->AddText( pFont, s_Settings.fps_display.font_size, ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE, "0123456789" );
+		ImGui::GetBackgroundDrawList()->AddText( pFont, VectorFontSize( s_Settings.fps_display.font_size ), ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE, "0123456789" );
 
 		ImGui::Render();
 		// ImGui_ImplVulkan_RenderDrawData() in here performs the atlas
@@ -2560,7 +2565,7 @@ namespace gamescope
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.font_size = f; PersistSettings(); } ) )
 			.Key( "fps_display.font_size" )
 			.Help( "How big the HUD's text is." )
-			.Range( 10.0f, 48.0f )
+			.Range( 5.0f, 48.0f )   // 5 so the 3x5 pixel font reaches x1; Current is clamped to >= 10, see VectorFontSize()
 			.Step( 1.0f )
 			.Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.font_size )
