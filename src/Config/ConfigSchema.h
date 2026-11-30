@@ -247,8 +247,9 @@ namespace gamescope::config
         std::string fps_shown = "game";
 
         // Typeface of the readout (2026-11-30): "current" (the overlay's
-        // Hero font) or "pixel" (the bitmap faces of Overlay/HudPixelFont.h).
-        // font_size is left alone either way; Pixel snaps it at draw time.
+        // Hero font), "3x5" or "5x7" (the bitmap faces of Overlay/HudPixelFont.h,
+        // each its own font). font_size is left alone either way; the pixel
+        // fonts round it to a whole scale at draw time. A stored "pixel" loads as "5x7".
         // See superdoc/features/hud-pixel-font.md.
         std::string font = "current";
 

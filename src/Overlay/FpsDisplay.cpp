@@ -1005,7 +1005,7 @@ namespace gamescope
 		// step the line is drawn at and the whole-pixel outline width. When
 		// bPixel is set the ink-extent fields above are unused (bearing 0).
 		bool bPixel = false;
-		const hudpixel::Step *pPixelStep = nullptr;
+		hudpixel::Step pixelStep{};
 		int nPixelOutline = 0;
 	};
 
@@ -1228,7 +1228,7 @@ namespace gamescope
 		// back on reacts immediately.
 		const bool bSpike = cfg.lag_detection_enabled && IsSpikeActive();
 		const bool bInvertedMode = cfg.color_mode == "inverted";
-		const bool bPixel = cfg.font == "pixel";
+		const bool bPixel = cfg.font == "3x5" || cfg.font == "5x7";
 
 		// ---- text colour + technique ----------------------------------
 		if ( bInvertedMode )
@@ -1354,9 +1354,9 @@ namespace gamescope
 			// bearings to correct (bearing 0 into EdgeShift) and the vector
 			// font's ink measurement is bypassed. The outline is whole screen
 			// pixels, so the margin lands on the outline's outer edge.
-			const hudpixel::Step &step = hudpixel::PickStep( cfg.font_size );
+			const hudpixel::Step step = hudpixel::PickScale( cfg.font == "3x5" ? 0 : 1, cfg.font_size );
 			L.bPixel = true;
-			L.pPixelStep = &step;
+			L.pixelStep = step;
 			L.nPixelOutline = (int)std::lround( L.flOutlineRadius );
 			L.bDrawOutline = L.nPixelOutline > 0;
 			L.numSize = ImVec2( (float)hudpixel::LineWidth( hudpixel::CountCells( szPaddedFull ), step ), (float)step.height );
@@ -1484,7 +1484,7 @@ namespace gamescope
 	// Opacity is the text colour's own alpha, as in the vector path.
 	static void DrawPixelLine( ImDrawList *pDrawList, ImVec2 origin, const FpsModuleLayout &L )
 	{
-		const hudpixel::Step &step = *L.pPixelStep;
+		const hudpixel::Step &step = L.pixelStep;
 		const hudpixel::Face &face = hudpixel::kFaces[step.face];
 		const float x0 = std::round( origin.x + L.flTextOffsetX + L.flEdgeShiftX );
 		const float y0 = std::round( origin.y + L.flEdgeShiftY );
@@ -2305,9 +2305,9 @@ namespace gamescope
 			{ 2, "Game + FG" },
 		};
 
-		int FontToInt( const std::string &s ) { return s == "pixel" ? 1 : 0; }
-		const char *FontFromInt( int n ) { return n == 1 ? "pixel" : "current"; }
-		constexpr ui::Option kFontOptions[] = { { 0, "Current" }, { 1, "Pixel" } };
+		int FontToInt( const std::string &s ) { return s == "3x5" ? 1 : s == "5x7" ? 2 : 0; }
+		const char *FontFromInt( int n ) { return n == 1 ? "3x5" : n == 2 ? "5x7" : "current"; }
+		constexpr ui::Option kFontOptions[] = { { 0, "Current" }, { 1, "3x5" }, { 2, "5x7" } };
 
 		int ColorModeToInt( const std::string &s ) { return s == "inverted" ? 1 : 0; }
 		const char *ColorModeFromInt( int n ) { return n == 1 ? "inverted" : "fixed"; }
@@ -2547,10 +2547,11 @@ namespace gamescope
 			kFontOptions, std::size( kFontOptions ) )
 			.Key( "fps_display.font" )
 			.Dropdown()   // the owner asked for a dropdown; see STYLING-GUIDE.md's .Dropdown() note
-			.Help( "Which typeface the HUD's text uses: the overlay's own font, or a sharp "
-			       "pixel font. The pixel font only has eight sizes; Font size picks the nearest." )
+			.Help( "Which typeface the HUD's text uses: the overlay's own font, or one of two "
+			       "sharp pixel fonts (3x5 and 5x7). The pixel fonts only grow in whole steps; "
+			       "Font size picks the nearest." )
 			.Default( 0 )
-			.Keywords( "font typeface pixel text style" )
+			.Keywords( "font typeface pixel bitmap 3x5 5x7 text style" )
 			.DisabledUnless( MonitorOn, kOffReason );
 
 		a.Slider( "hud.font_size", "Font size",
