@@ -61,12 +61,14 @@ TEST_CASE( "hud pixel font: PickScale rounds to a whole scale of the face, a tie
 {
 	// 3x5 (face 0): heights 5, 10, 15, ...
 	REQUIRE( PickScale( 0, 1.0f ).scale == 1 );
+	REQUIRE( PickScale( 0, 5.0f ).scale == 1 );
 	REQUIRE( PickScale( 0, 7.0f ).scale == 1 );
 	REQUIRE( PickScale( 0, 7.5f ).scale == 1 );
 	REQUIRE( PickScale( 0, 8.0f ).scale == 2 );
 	REQUIRE( PickScale( 0, 18.0f ).scale == 4 );
 	REQUIRE( PickScale( 0, 48.0f ).scale == 10 );
 	// 5x7 (face 1): heights 7, 14, 21, ...
+	REQUIRE( PickScale( 1, 5.0f ).scale == 1 );
 	REQUIRE( PickScale( 1, 10.0f ).scale == 1 );
 	REQUIRE( PickScale( 1, 10.5f ).scale == 1 );
 	REQUIRE( PickScale( 1, 11.0f ).scale == 2 );
