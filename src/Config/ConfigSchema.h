@@ -246,6 +246,12 @@ namespace gamescope::config
         // bump. See superdoc/features/fps-display.md.
         std::string fps_shown = "game";
 
+        // Typeface of the readout (2026-11-30): "current" (the overlay's
+        // Hero font) or "pixel" (the bitmap faces of Overlay/HudPixelFont.h).
+        // font_size is left alone either way; Pixel snaps it at draw time.
+        // See superdoc/features/hud-pixel-font.md.
+        std::string font = "current";
+
         // Issue #29: optional colour override for the FPS number's text.
         // std::optional, same nullable-field shape as OverlaySettings::
         // fade_ms -- unset (the common/default case) means "derive from

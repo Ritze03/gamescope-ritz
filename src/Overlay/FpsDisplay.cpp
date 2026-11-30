@@ -32,6 +32,7 @@
 // bracket and draw its widgets into that context.
 
 #include "FpsDisplay.h"
+#include "HudPixelFont.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1000,6 +1001,12 @@ namespace gamescope
 		// hugs an edge on.
 		float flEdgeShiftX = 0.0f;
 		float flEdgeShiftY = 0.0f;
+		// Pixel font (fps_display.font == "pixel", hud-pixel-font.md): the
+		// step the line is drawn at and the whole-pixel outline width. When
+		// bPixel is set the ink-extent fields above are unused (bearing 0).
+		bool bPixel = false;
+		const hudpixel::Step *pPixelStep = nullptr;
+		int nPixelOutline = 0;
 	};
 
 	// The ink bounding box of `text` at `flFontSize`, in the same pixel
@@ -1221,6 +1228,7 @@ namespace gamescope
 		// back on reacts immediately.
 		const bool bSpike = cfg.lag_detection_enabled && IsSpikeActive();
 		const bool bInvertedMode = cfg.color_mode == "inverted";
+		const bool bPixel = cfg.font == "pixel";
 
 		// ---- text colour + technique ----------------------------------
 		if ( bInvertedMode )
@@ -1332,10 +1340,35 @@ namespace gamescope
 			char szPaddedGt[24], szPaddedDash[24];
 			snprintf( szPaddedGt, sizeof( szPaddedGt ), "%s%s%s", szPadded, fpsmath::BothSeparator( true ), szOutZeros );
 			snprintf( szPaddedDash, sizeof( szPaddedDash ), "%s%s%s", szPadded, fpsmath::BothSeparator( false ), szOutZeros );
-			ImFont *pMeasureFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-			const float flGtW = pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedGt ).x;
-			const float flDashW = pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedDash ).x;
+			// Pixel font: monospaced, '>' and '-' are one cell each, so either
+			// padded string is the widest.
+			ImFont *pMeasureFont = bPixel ? nullptr : gamescope::fonts::Get( gamescope::fonts::Style::Hero );
+			const float flGtW = bPixel ? 1.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedGt ).x;
+			const float flDashW = bPixel ? 0.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedDash ).x;
 			snprintf( szPaddedFull, sizeof( szPaddedFull ), "%s", flGtW >= flDashW ? szPaddedGt : szPaddedDash );
+		}
+
+		if ( bPixel )
+		{
+			// Pixel font: the ink box is exactly the cell grid, so there are no
+			// bearings to correct (bearing 0 into EdgeShift) and the vector
+			// font's ink measurement is bypassed. The outline is whole screen
+			// pixels, so the margin lands on the outline's outer edge.
+			const hudpixel::Step &step = hudpixel::PickStep( cfg.font_size );
+			L.bPixel = true;
+			L.pPixelStep = &step;
+			L.nPixelOutline = (int)std::lround( L.flOutlineRadius );
+			L.bDrawOutline = L.nPixelOutline > 0;
+			L.numSize = ImVec2( (float)hudpixel::LineWidth( hudpixel::CountCells( szPaddedFull ), step ), (float)step.height );
+			const float flUnpaddedW = (float)hudpixel::LineWidth( hudpixel::CountCells( L.szNum ), step );
+			const float flGapPx = L.numSize.x - flUnpaddedW;
+			L.flTextOffsetX = ( nHoriz == 0 ) ? 0.0f : ( nHoriz == 1 ) ? std::floor( flGapPx * 0.5f ) : flGapPx;
+			L.textSize = L.numSize;
+			L.flContentWidth = L.textSize.x;
+			L.flContentHeight = L.textSize.y;
+			L.flEdgeShiftX = fpsmath::EdgeShift( nHoriz, 0.0f, (float)L.nPixelOutline );
+			L.flEdgeShiftY = fpsmath::EdgeShift( nVert, 0.0f, (float)L.nPixelOutline );
+			return L;
 		}
 
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
@@ -1443,6 +1476,46 @@ namespace gamescope
 		return L;
 	}
 
+	// Pixel font draw (hud-pixel-font.md): every lit font pixel is a scale x
+	// scale square on whole screen pixels (AddRectFilled without rounding is not
+	// anti-aliased). The black outline is each lit pixel's square grown by the
+	// outline width, all drawn first and fully opaque, so overlaps cannot
+	// darken; the fills (no two overlap) go on top with the text colour.
+	// Opacity is the text colour's own alpha, as in the vector path.
+	static void DrawPixelLine( ImDrawList *pDrawList, ImVec2 origin, const FpsModuleLayout &L )
+	{
+		const hudpixel::Step &step = *L.pPixelStep;
+		const hudpixel::Face &face = hudpixel::kFaces[step.face];
+		const float x0 = std::round( origin.x + L.flTextOffsetX + L.flEdgeShiftX );
+		const float y0 = std::round( origin.y + L.flEdgeShiftY );
+		const float flAdv = (float)hudpixel::Advance( step );
+		const float flScale = (float)step.scale;
+		const float flOut = (float)L.nPixelOutline;
+
+		for ( int nPass = L.bDrawOutline ? 0 : 1; nPass < 2; nPass++ )
+		{
+			const char *p = L.szNum;
+			for ( int nCell = 0; *p; nCell++ )
+			{
+				const char *const *rows = hudpixel::GlyphRows( step.face, hudpixel::DecodeUtf8( p ) );
+				if ( !rows )
+					continue; // no glyph: a blank cell
+				for ( int r = 0; r < face.h; r++ )
+					for ( int c = 0; c < face.w; c++ )
+					{
+						if ( rows[r][c] != '#' )
+							continue;
+						const float px = x0 + (float)nCell * flAdv + (float)c * flScale;
+						const float py = y0 + (float)r * flScale;
+						if ( nPass == 0 )
+							pDrawList->AddRectFilled( ImVec2( px - flOut, py - flOut ), ImVec2( px + flScale + flOut, py + flScale + flOut ), L.outlineColor );
+						else
+							pDrawList->AddRectFilled( ImVec2( px, py ), ImVec2( px + flScale, py + flScale ), L.textColor );
+					}
+			}
+		}
+	}
+
 	// Draws the FPS module's content into the box [origin, origin+boxSize).
 	//
 	// Outline and digits both go into the SAME layer, drawn in that order.
@@ -1454,6 +1527,12 @@ namespace gamescope
 	static void DrawFpsModuleContent( ImDrawList *pDrawList, ImVec2 origin, ImVec2 boxSize, const FpsModuleLayout &L )
 	{
 		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
+
+		if ( L.bPixel )
+		{
+			DrawPixelLine( pDrawList, origin, L );
+			return;
+		}
 
 		const ImVec2 rectMin = origin;
 		// L.flTextOffsetX places the unpadded digits within the pinned
@@ -1702,7 +1781,7 @@ namespace gamescope
 		// fresh 1px bottom gap the approved nudge did not have) -- reverted
 		// back to exactly this block, unchanged since 7d5c689.
 		constexpr float kBottomAnchorNudgePx = 1.0f;
-		const ImVec2 nudgedOrigin = ( nVert == 2 )
+		const ImVec2 nudgedOrigin = ( nVert == 2 && !L.bPixel )
 			? ImVec2( origin.x, std::min( origin.y + kBottomAnchorNudgePx, std::max( 0.0f, io_display.y - boxSize.y ) + kBottomAnchorNudgePx ) )
 			: origin;
 
@@ -2226,6 +2305,10 @@ namespace gamescope
 			{ 2, "Game + FG" },
 		};
 
+		int FontToInt( const std::string &s ) { return s == "pixel" ? 1 : 0; }
+		const char *FontFromInt( int n ) { return n == 1 ? "pixel" : "current"; }
+		constexpr ui::Option kFontOptions[] = { { 0, "Current" }, { 1, "Pixel" } };
+
 		int ColorModeToInt( const std::string &s ) { return s == "inverted" ? 1 : 0; }
 		const char *ColorModeFromInt( int n ) { return n == 1 ? "inverted" : "fixed"; }
 		constexpr ui::Option kColorModeOptions[] = {
@@ -2456,6 +2539,19 @@ namespace gamescope
 		// =================================================================
 		a.Group( "Appearance" );
 		a.GroupColumn( 1 );
+
+		a.Choice( "hud.font", "Font",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return FontToInt( s_Settings.fps_display.font ); },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font = FontFromInt( n ); PersistSettings(); } ),
+			kFontOptions, std::size( kFontOptions ) )
+			.Key( "fps_display.font" )
+			.Dropdown()   // the owner asked for a dropdown; see STYLING-GUIDE.md's .Dropdown() note
+			.Help( "Which typeface the HUD's text uses: the overlay's own font, or a sharp "
+			       "pixel font. The pixel font only has eight sizes; Font size picks the nearest." )
+			.Default( 0 )
+			.Keywords( "font typeface pixel text style" )
+			.DisabledUnless( MonitorOn, kOffReason );
 
 		a.Slider( "hud.font_size", "Font size",
 			ui::AnyBind::Of<float>(

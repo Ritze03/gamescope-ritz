@@ -47,7 +47,7 @@ laid out as the user's workbench mock-up (2026-11-08); `FpsDisplay_RegisterArea(
 | 0 | Placement | Placement (`anchor`, 3x3 grid), Horizontal margin (`hud.margin_x`), Vertical margin (`hud.margin_y`); sliders 0-128 px step 4 |
 | 0 | Visibility | Hide above X (`hide_above_enabled`), Threshold (`hud.hide_above_fps`, 30-300 fps step 5, enabled only while Hide above X is on), Lag spike detection (`lag_detection_enabled`, default on) |
 | 0 | Readout | FPS shown (`fps_shown`: Game / Frame gen / Game + FG), Update mode (`update_mode`: Smoothing / Immediate) |
-| 1 | Appearance | Font size, Outline size (0-4 px, 0 = off), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
+| 1 | Appearance | Font (`font`: Current / Pixel, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size, Outline size (0-4 px, 0 = off), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
 
 Every row is gated `DisabledUnless(MonitorOn, "the HUD is off")` except the
 master switch itself (plus the Fixed-only and Threshold rules above).
@@ -165,6 +165,7 @@ This page is the hub; the detail lives in these sub-pages (sections moved verbat
 | [fps-display-readout.md](fps-display-readout.md) | FPS shown, update modes, Hide-if-above hysteresis, the removed backdrop, outline, lag-spike detection, pinned digit width and warm-up. |
 | [fps-display-text-colour.md](fps-display-text-colour.md) | Fixed vs. Inverted text colour: history, root cause, what is not inverted, and the pixel verification recipe. |
 | [fps-display-margin.md](fps-display-margin.md) | Margin: the measured-to-first-visible-row rule, the bottom-anchor nudge and the worst-case digit correction. |
+| [hud-pixel-font.md](hud-pixel-font.md) | The Pixel font: two bitmap faces, eight sizes, layout and outline rules, glyph tables. |
 
 ## History
 
