@@ -209,6 +209,9 @@ namespace gamescope::config
                 s.fps_display.fps_shown = JGetString( *pFps, "fps_shown", bLegacyCountGenerated ? "output" : "game" );
                 if ( s.fps_display.fps_shown != "output" && s.fps_display.fps_shown != "both" )
                     s.fps_display.fps_shown = "game";
+                s.fps_display.font = JGetString( *pFps, "font", "current" );
+                if ( s.fps_display.font != "pixel" )
+                    s.fps_display.font = "current";
             }
 
             if ( const nlohmann::json *pCross = JGetObject( j, "crosshair" ) )
@@ -816,6 +819,7 @@ namespace gamescope::config
             jFps[ "outline_strength" ] = s.fps_display.outline_strength;
             jFps[ "lag_detection_enabled" ] = s.fps_display.lag_detection_enabled;
             jFps[ "fps_shown" ] = s.fps_display.fps_shown;
+            jFps[ "font" ] = s.fps_display.font;
 
             const auto &c = s.crosshair;
             nlohmann::json jCross = nlohmann::json::object();

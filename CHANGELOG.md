@@ -7,6 +7,11 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-11-30
+
+### Added
+- **HUD pixel font**: the HUD has a Font dropdown with a new sharp pixel font.
+
 ## 2026-11-28
 
 ### Fixed
