@@ -10,7 +10,8 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-11-30
 
 ### Added
-- **HUD pixel font**: the HUD has a Font dropdown with a new sharp pixel font.
+- **HUD pixel fonts**: the HUD has a Font dropdown with two new sharp pixel fonts, 3x5
+  and 5x7.
 
 ## 2026-11-28
 

@@ -209,8 +209,11 @@ namespace gamescope::config
                 s.fps_display.fps_shown = JGetString( *pFps, "fps_shown", bLegacyCountGenerated ? "output" : "game" );
                 if ( s.fps_display.fps_shown != "output" && s.fps_display.fps_shown != "both" )
                     s.fps_display.fps_shown = "game";
+                // "pixel" (briefly stored 2026-11-30, never released) was the 5x7 face.
                 s.fps_display.font = JGetString( *pFps, "font", "current" );
-                if ( s.fps_display.font != "pixel" )
+                if ( s.fps_display.font == "pixel" )
+                    s.fps_display.font = "5x7";
+                if ( s.fps_display.font != "3x5" && s.fps_display.font != "5x7" )
                     s.fps_display.font = "current";
             }
 
