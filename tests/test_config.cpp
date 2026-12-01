@@ -258,6 +258,31 @@ TEST_CASE( "a profile file round-trips the per-layer sections atomically", "[con
     REQUIRE( loaded.fps_display.font_size == 24.0f );
 }
 
+TEST_CASE( "HUD pixel-font sizes default, clamp to 1..4 on load, and font_size loads at least 10", "[config]" )
+{
+    TempConfigHome home;
+
+    REQUIRE( Settings{}.fps_display.font_scale_3x5 == 4 );
+    REQUIRE( Settings{}.fps_display.font_scale_5x7 == 3 );
+
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    std::ofstream( ProfilePath( "T" ) ) << R"({
+        "schema_version": 3, "name": "T", "kind": "general",
+        "fps_display": { "font_size": 5.0, "font_scale_3x5": 0, "font_scale_5x7": 9 }
+    })";
+    Settings loaded = LoadSections();
+    REQUIRE( loaded.fps_display.font_size == 10.0f );
+    REQUIRE( loaded.fps_display.font_scale_3x5 == 1 );
+    REQUIRE( loaded.fps_display.font_scale_5x7 == 4 );
+
+    loaded.fps_display.font_scale_3x5 = 2;
+    loaded.fps_display.font_scale_5x7 = 4;
+    REQUIRE( SaveSections( loaded ) );
+    Settings again = LoadSections();
+    REQUIRE( again.fps_display.font_scale_3x5 == 2 );
+    REQUIRE( again.fps_display.font_scale_5x7 == 4 );
+}
+
 TEST_CASE( "overlay.display_scale round-trips through SaveGlobal/LoadGlobal at every UI-reachable value", "[config]" )
 {
     for ( float flValue : { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f } )

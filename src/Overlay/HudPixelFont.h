@@ -72,19 +72,10 @@ namespace gamescope::hudpixel
 
 	constexpr size_t kGlyphCount = 22;
 
-	// A face drawn at a whole-number scale. `face` indexes kFaces.
+	// A face drawn at a whole-number scale (the font's own 1-4x setting). `face`
+	// indexes kFaces.
 	struct Step { int height, face, scale; };
-
-	// Each font uses only its own face: scale = fSize / face height rounded to
-	// nearest, at least 1, a tie going to the smaller scale.
-	inline Step PickScale( int nFace, float fSize )
-	{
-		const int nH = kFaces[nFace].h;
-		int nScale = (int)std::ceil( fSize / (float)nH - 0.5f );
-		if ( nScale < 1 )
-			nScale = 1;
-		return Step{ nH * nScale, nFace, nScale };
-	}
+	inline Step MakeStep( int nFace, int nScale ) { return Step{ kFaces[nFace].h * nScale, nFace, nScale }; }
 
 	inline int Advance( const Step &s ) { return ( kFaces[s.face].w + kGap ) * s.scale; }
 

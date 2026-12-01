@@ -248,10 +248,14 @@ namespace gamescope::config
 
         // Typeface of the readout (2026-11-30): "current" (the overlay's
         // Hero font), "3x5" or "5x7" (the bitmap faces of Overlay/HudPixelFont.h,
-        // each its own font). font_size is left alone either way; the pixel
-        // fonts round it to a whole scale at draw time. A stored "pixel" loads as "5x7".
+        // each its own font). font_size is for "current" only; each pixel font has
+        // its own 1-4x multiplier below. A stored "pixel" loads as "5x7".
         // See superdoc/features/hud-pixel-font.md.
         std::string font = "current";
+        // Per-pixel-font size multipliers, 1..4 (2026-12-01); defaults are what
+        // font_size 18 gave before: 3x5 x4 = 20 px, 5x7 x3 = 21 px.
+        int font_scale_3x5 = 4;
+        int font_scale_5x7 = 3;
 
         // Issue #29: optional colour override for the FPS number's text.
         // std::optional, same nullable-field shape as OverlaySettings::

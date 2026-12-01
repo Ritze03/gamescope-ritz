@@ -57,37 +57,21 @@ TEST_CASE( "hud pixel font: glyph lookup decodes UTF-8 and misses unknown codepo
 	REQUIRE( CountCells( psz ) == 7 );
 }
 
-TEST_CASE( "hud pixel font: PickScale rounds to a whole scale of the face, a tie to the smaller", "[hud_pixel_font]" )
-{
-	// 3x5 (face 0): heights 5, 10, 15, ...
-	REQUIRE( PickScale( 0, 1.0f ).scale == 1 );
-	REQUIRE( PickScale( 0, 5.0f ).scale == 1 );
-	REQUIRE( PickScale( 0, 7.0f ).scale == 1 );
-	REQUIRE( PickScale( 0, 7.5f ).scale == 1 );
-	REQUIRE( PickScale( 0, 8.0f ).scale == 2 );
-	REQUIRE( PickScale( 0, 18.0f ).scale == 4 );
-	REQUIRE( PickScale( 0, 48.0f ).scale == 10 );
-	// 5x7 (face 1): heights 7, 14, 21, ...
-	REQUIRE( PickScale( 1, 5.0f ).scale == 1 );
-	REQUIRE( PickScale( 1, 10.0f ).scale == 1 );
-	REQUIRE( PickScale( 1, 10.5f ).scale == 1 );
-	REQUIRE( PickScale( 1, 11.0f ).scale == 2 );
-	REQUIRE( PickScale( 1, 18.0f ).scale == 3 );
-	REQUIRE( PickScale( 1, 48.0f ).scale == 7 );
-	for ( int nFace = 0; nFace < 2; nFace++ )
-	{
-		const Step s = PickScale( nFace, 18.0f );
-		REQUIRE( s.face == nFace );
-		REQUIRE( s.height == kFaces[nFace].h * s.scale );
-	}
-}
-
 TEST_CASE( "hud pixel font: line width drops the gap after the last glyph", "[hud_pixel_font]" )
 {
-	const Step s = PickScale( 0, 10.0f ); // 3x5 at x2
+	const Step s = MakeStep( 0, 2 ); // 3x5 at x2
 	REQUIRE( s.face == 0 );
 	REQUIRE( s.scale == 2 );
 	REQUIRE( LineWidth( 3, s ) == 22 );
-	REQUIRE( LineWidth( 1, PickScale( 1, 7.0f ) ) == 5 );
+	REQUIRE( LineWidth( 1, MakeStep( 1, 1 ) ) == 5 );
 	REQUIRE( LineWidth( 0, s ) == 0 );
+}
+
+TEST_CASE( "hud pixel font: heights are whole multiples of the face", "[hud_pixel_font]" )
+{
+	for ( int nScale = 1; nScale <= 4; nScale++ )
+	{
+		REQUIRE( MakeStep( 0, nScale ).height == 5 * nScale );
+		REQUIRE( MakeStep( 1, nScale ).height == 7 * nScale );
+	}
 }
