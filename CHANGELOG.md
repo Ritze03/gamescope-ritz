@@ -9,6 +9,10 @@ All notable user-facing changes, newest first. Categories:
 
 ## 2026-12-01
 
+### Added
+- **HUD font size**: each HUD font remembers its own size, and the pixel fonts are sized
+  with a 1x to 4x slider.
+
 ### Fixed
 - **HUD pixel fonts**: both pixel fonts can now be set to their smallest size.
 

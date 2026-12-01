@@ -4,7 +4,7 @@ The HUD's **Font** setting (`fps_display.font`, area `system.hud`, a dropdown, a
 2026-11-30) has three values: `current` (default; the overlay's Hero font, unchanged), `3x5` and `5x7`
 (two separate pixel fonts, this page). Hub: [fps-display.md](fps-display.md).
 
-Code: `src/Overlay/HudPixelFont.h` (tables, `PickScale`, `LineWidth`, UTF-8 decode, glyph lookup;
+Code: `src/Overlay/HudPixelFont.h` (tables, `MakeStep`, `LineWidth`, UTF-8 decode, glyph lookup;
 pure, no ImGui), the `bPixel` branch of `MeasureFpsModule()` and `DrawPixelLine()` in
 `src/Overlay/FpsDisplay.cpp`. Test: `tests/test_hud_pixel_font.cpp` (`[hud_pixel_font]`).
 
@@ -25,21 +25,27 @@ and `-`; the rest are for the HUD line that is coming.
 
 ### Sizes
 
-Each font uses only its own face at a whole-number scale, never scaled in between:
-scale = `fps_display.font_size` / face height, rounded to nearest, at least 1, a tie to the
-smaller scale (`PickScale( face, size )`). So 3x5 gives heights 5, 10, 15, 20, ... and 5x7 gives
-7, 14, 21, 28, 35, .... No cap beyond the slider's own range (5-48): at the default 18, 3x5 picks
-x4 (20 px) and 5x7 picks x3 (21 px); at 5, x1 and x1; at 48, x10 and x7. `font_size` is never
-overwritten, so switching back to Current restores the old size. The Font size slider still shows
-and steps the plain value; stepping the real heights needs new registry machinery and was
-skipped. The Font row's help says the pixel fonts grow in whole steps.
+Each font uses only its own face at a whole-number scale (`hudpixel::MakeStep( face, scale )`),
+never scaled in between. The scale is the font's own stored multiplier, 1 to 4:
+`fps_display.font_scale_3x5` (default 4, 20 px high) and `fps_display.font_scale_5x7` (default 3,
+21 px high); both clamp to 1..4 on load. So 3x5 gives heights 5, 10, 15, 20 and 5x7 gives 7, 14, 21,
+28. Each of the three fonts keeps its own size (`font_size` in px is Current's only), so switching
+fonts back and forth restores each one's setting.
 
-`Why` (range 5-48, 2026-12-01): the user asked that both pixel fonts reach x1; 3x5 only got to x2
-because the slider started at 10. The slider's minimum is now 5 for everyone (the registry has
-only static ranges, so a per-font minimum would be new machinery). "Current" keeps its old
-effective range: `VectorFontSize()` in `FpsDisplay.cpp` clamps its size to at least 10 at measure
-and draw time, because its ink-extent and bearing corrections were only tuned from 10 up. A stored
-`font_size` below 10 is kept as is (config load does not clamp).
+In the Shell the "Font size" row depends on the Font dropdown, through `Entry::ShownWhen()` on
+three rows (`hud.font_size` px slider 10-48 for Current; `hud.font_scale_3x5` and
+`hud.font_scale_5x7`, integer sliders 1-4 shown with the unit "x"). The pixel fonts no longer read
+`font_size`.
+
+`Why:` the user asked on 2026-12-01 for a 1x to 4x multiplier slider for the pixel fonts and for a
+separate size per font. The defaults 4 and 3 are what the old default `font_size` 18 produced
+(20 and 21 px), so a default profile looks the same.
+
+`Why` (history, reverted 2026-12-01): for one day the px slider reached 5 (so 3x5 could hit x1) and
+Current clamped its size to at least 10 at draw time. The multiplier sliders made that
+unnecessary: the px slider is back to 10-48, and config load raises a stored `font_size` below 10 to
+10 (a pushed build could store 5-9) because Current's ink-extent and bearing corrections were only
+tuned from 10 up.
 
 `Why:` only whole multiples so every font pixel stays a square on whole screen pixels and edges
 stay sharp. The user asked on 2026-11-30 for the two faces to be separate fonts (the first cut was one "Pixel"

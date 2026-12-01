@@ -47,7 +47,7 @@ laid out as the user's workbench mock-up (2026-11-08); `FpsDisplay_RegisterArea(
 | 0 | Placement | Placement (`anchor`, 3x3 grid), Horizontal margin (`hud.margin_x`), Vertical margin (`hud.margin_y`); sliders 0-128 px step 4 |
 | 0 | Visibility | Hide above X (`hide_above_enabled`), Threshold (`hud.hide_above_fps`, 30-300 fps step 5, enabled only while Hide above X is on), Lag spike detection (`lag_detection_enabled`, default on) |
 | 0 | Readout | FPS shown (`fps_shown`: Game / Frame gen / Game + FG), Update mode (`update_mode`: Smoothing / Immediate) |
-| 1 | Appearance | Font (`font`: Current / 3x5 / 5x7, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size (`font_size`, 5-48 px; Current never draws below 10, the pixel fonts reach x1 at 5/7 px), Outline size (0-4 px, 0 = off), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
+| 1 | Appearance | Font (`font`: Current / 3x5 / 5x7, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size (shown for Current only: `font_size`, 10-48 px; for 3x5 and 5x7 it is their own 1-4x multiplier, `font_scale_3x5` default 4 and `font_scale_5x7` default 3), Outline size (0-4 px, 0 = off), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
 
 Every row is gated `DisabledUnless(MonitorOn, "the HUD is off")` except the
 master switch itself (plus the Fixed-only and Threshold rules above).

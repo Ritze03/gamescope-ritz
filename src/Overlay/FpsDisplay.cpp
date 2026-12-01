@@ -972,11 +972,6 @@ namespace gamescope
 	// this file's header comment.
 	// -------------------------------------------------------------------
 
-	// The Font size slider reaches 5 so the 3x5 pixel font can draw at x1, but the
-	// "Current" (vector) font's ink-extent/bearing corrections were only ever tuned
-	// for 10 and up, so it never draws below 10 (identical to the old slider floor).
-	static float VectorFontSize( float flFontSize ) { return std::max( flFontSize, 10.0f ); }
-
 	// Measured layout: every string/size the draw half needs, computed once
 	// so the readout's own box size is known before DrawFpsModuleContent()
 	// draws into it.
@@ -1348,8 +1343,8 @@ namespace gamescope
 			// Pixel font: monospaced, '>' and '-' are one cell each, so either
 			// padded string is the widest.
 			ImFont *pMeasureFont = bPixel ? nullptr : gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-			const float flGtW = bPixel ? 1.0f : pMeasureFont->CalcTextSizeA( VectorFontSize( cfg.font_size ), FLT_MAX, 0.0f, szPaddedGt ).x;
-			const float flDashW = bPixel ? 0.0f : pMeasureFont->CalcTextSizeA( VectorFontSize( cfg.font_size ), FLT_MAX, 0.0f, szPaddedDash ).x;
+			const float flGtW = bPixel ? 1.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedGt ).x;
+			const float flDashW = bPixel ? 0.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedDash ).x;
 			snprintf( szPaddedFull, sizeof( szPaddedFull ), "%s", flGtW >= flDashW ? szPaddedGt : szPaddedDash );
 		}
 
@@ -1359,7 +1354,8 @@ namespace gamescope
 			// bearings to correct (bearing 0 into EdgeShift) and the vector
 			// font's ink measurement is bypassed. The outline is whole screen
 			// pixels, so the margin lands on the outline's outer edge.
-			const hudpixel::Step step = hudpixel::PickScale( cfg.font == "3x5" ? 0 : 1, cfg.font_size );
+			const hudpixel::Step step = cfg.font == "3x5" ? hudpixel::MakeStep( 0, std::clamp( cfg.font_scale_3x5, 1, 4 ) )
+				: hudpixel::MakeStep( 1, std::clamp( cfg.font_scale_5x7, 1, 4 ) );
 			L.bPixel = true;
 			L.pixelStep = step;
 			L.nPixelOutline = (int)std::lround( L.flOutlineRadius );
@@ -1377,7 +1373,7 @@ namespace gamescope
 		}
 
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		const float flFontSize = VectorFontSize( cfg.font_size ); // still user-configurable (M4's own font-size slider) -- ImGui scales the baked Hero glyphs to whatever size is requested
+		const float flFontSize = cfg.font_size; // still user-configurable (M4's own font-size slider) -- ImGui scales the baked Hero glyphs to whatever size is requested
 		L.numSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, szPaddedFull );
 		const ImVec2 unpaddedSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, L.szNum );
 		const float flGap = L.numSize.x - unpaddedSize.x;
@@ -1548,7 +1544,7 @@ namespace gamescope
 		                       rectMin.y + L.flEdgeShiftY );
 
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		const float flFontSize = VectorFontSize( cfg.font_size );
+		const float flFontSize = cfg.font_size;
 
 		// ---- outline --------------------------------------------------
 		// The digits stamped again in black, offset onto a set of rings
@@ -2235,7 +2231,7 @@ namespace gamescope
 		// later font-size change bakes a new size on its first frame; that
 		// one hitch is accepted (a slider release, not game start).
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		ImGui::GetBackgroundDrawList()->AddText( pFont, VectorFontSize( s_Settings.fps_display.font_size ), ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE, "0123456789" );
+		ImGui::GetBackgroundDrawList()->AddText( pFont, s_Settings.fps_display.font_size, ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE, "0123456789" );
 
 		ImGui::Render();
 		// ImGui_ImplVulkan_RenderDrawData() in here performs the atlas
@@ -2553,8 +2549,7 @@ namespace gamescope
 			.Key( "fps_display.font" )
 			.Dropdown()   // the owner asked for a dropdown; see STYLING-GUIDE.md's .Dropdown() note
 			.Help( "Which typeface the HUD's text uses: the overlay's own font, or one of two "
-			       "sharp pixel fonts (3x5 and 5x7). The pixel fonts only grow in whole steps; "
-			       "Font size picks the nearest." )
+			       "sharp pixel fonts (3x5 and 5x7). Each font keeps its own size." )
 			.Default( 0 )
 			.Keywords( "font typeface pixel bitmap 3x5 5x7 text style" )
 			.DisabledUnless( MonitorOn, kOffReason );
@@ -2564,12 +2559,41 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_size; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.font_size = f; PersistSettings(); } ) )
 			.Key( "fps_display.font_size" )
+			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "current"; } )
 			.Help( "How big the HUD's text is." )
-			.Range( 5.0f, 48.0f )   // 5 so the 3x5 pixel font reaches x1; Current is clamped to >= 10, see VectorFontSize()
+			.Range( 10.0f, 48.0f )
 			.Step( 1.0f )
 			.Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.font_size )
 			.Keywords( "font size text scale hud" )   // 39 positions, whole px
+			.DisabledUnless( MonitorOn, kOffReason );
+
+		a.Slider( "hud.font_scale_3x5", "Font size",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_scale_3x5; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font_scale_3x5 = std::clamp( n, 1, 4 ); PersistSettings(); } ) )
+			.Key( "fps_display.font_scale_3x5" )
+			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "3x5"; } )
+			.Help( "How big the 3x5 font is: a whole multiplier of its pixel grid. Each font keeps its own size." )
+			.Range( 1.0f, 4.0f )
+			.Step( 1.0f )
+			.Unit( "x" )
+			.Default( config::FpsDisplaySettings{}.font_scale_3x5 )
+			.Keywords( "font size text scale multiplier pixel 3x5 hud" )
+			.DisabledUnless( MonitorOn, kOffReason );
+
+		a.Slider( "hud.font_scale_5x7", "Font size",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_scale_5x7; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font_scale_5x7 = std::clamp( n, 1, 4 ); PersistSettings(); } ) )
+			.Key( "fps_display.font_scale_5x7" )
+			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "5x7"; } )
+			.Help( "How big the 5x7 font is: a whole multiplier of its pixel grid. Each font keeps its own size." )
+			.Range( 1.0f, 4.0f )
+			.Step( 1.0f )
+			.Unit( "x" )
+			.Default( config::FpsDisplaySettings{}.font_scale_5x7 )
+			.Keywords( "font size text scale multiplier pixel 5x7 hud" )
 			.DisabledUnless( MonitorOn, kOffReason );
 
 		a.Slider( "hud.outline_strength", "Outline size",

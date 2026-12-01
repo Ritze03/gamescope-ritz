@@ -164,6 +164,10 @@ namespace gamescope::config
             {
                 s.fps_display.enabled = JGetBool( *pFps, "enabled", s.fps_display.enabled );
                 s.fps_display.font_size = JGetFloat( *pFps, "font_size", s.fps_display.font_size );
+                // A build briefly let the slider store 5-9; "Current" never draws below 10.
+                s.fps_display.font_size = std::max( s.fps_display.font_size, 10.0f );
+                s.fps_display.font_scale_3x5 = std::clamp( JGetInt( *pFps, "font_scale_3x5", s.fps_display.font_scale_3x5 ), 1, 4 );
+                s.fps_display.font_scale_5x7 = std::clamp( JGetInt( *pFps, "font_scale_5x7", s.fps_display.font_scale_5x7 ), 1, 4 );
                 s.fps_display.text_opacity = JGetFloat( *pFps, "text_opacity", s.fps_display.text_opacity );
                 // fps_enabled/fps_label_enabled removed 2026-09-03 -- `enabled`
                 // above already covers the module, and the unit-label suffix
@@ -823,6 +827,8 @@ namespace gamescope::config
             jFps[ "lag_detection_enabled" ] = s.fps_display.lag_detection_enabled;
             jFps[ "fps_shown" ] = s.fps_display.fps_shown;
             jFps[ "font" ] = s.fps_display.font;
+            jFps[ "font_scale_3x5" ] = s.fps_display.font_scale_3x5;
+            jFps[ "font_scale_5x7" ] = s.fps_display.font_scale_5x7;
 
             const auto &c = s.crosshair;
             nlohmann::json jCross = nlohmann::json::object();
