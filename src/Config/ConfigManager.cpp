@@ -207,6 +207,7 @@ namespace gamescope::config
                 // removed backdrop keys above follow.
                 s.fps_display.outline_strength = JGetFloat( *pFps, "outline_strength", s.fps_display.outline_strength );
                 s.fps_display.lag_detection_enabled = JGetBool( *pFps, "lag_detection_enabled", s.fps_display.lag_detection_enabled );
+                s.fps_display.leading_zeros = JGetBool( *pFps, "leading_zeros", s.fps_display.leading_zeros );
                 // Superseded key (2026-10-04): count_generated_frames=true with
                 // no fps_shown means "output". Read, never written back.
                 const bool bLegacyCountGenerated = JGetBool( *pFps, "count_generated_frames", false );
@@ -825,6 +826,7 @@ namespace gamescope::config
             jFps[ "color_mode" ] = s.fps_display.color_mode;
             jFps[ "outline_strength" ] = s.fps_display.outline_strength;
             jFps[ "lag_detection_enabled" ] = s.fps_display.lag_detection_enabled;
+            jFps[ "leading_zeros" ] = s.fps_display.leading_zeros;
             jFps[ "fps_shown" ] = s.fps_display.fps_shown;
             jFps[ "font" ] = s.fps_display.font;
             jFps[ "font_scale_3x5" ] = s.fps_display.font_scale_3x5;

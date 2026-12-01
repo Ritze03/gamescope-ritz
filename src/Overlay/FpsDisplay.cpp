@@ -1306,7 +1306,7 @@ namespace gamescope
 		for ( int i = 0; i < nDigits; i++ )
 			szPadded[i] = '0';
 		szPadded[nDigits] = '\0';
-		snprintf( L.szNum, sizeof( L.szNum ), "%d", std::min( nFps, 9999999 ) );
+		fpsmath::FormatFps( L.szNum, sizeof( L.szNum ), std::min( nFps, 9999999 ), cfg.leading_zeros );
 		// "FPS shown" = Both with the Frame generation switch on (nOut >= 0):
 		// "<game> > <output>" while generating, "<game> - <output>" otherwise
 		// (2026-10-05). With the switch off nOut is -1 and the pinned field is the
@@ -1336,7 +1336,9 @@ namespace gamescope
 			szOutZeros[nOutDigits] = '\0';
 			char szGame[16];
 			snprintf( szGame, sizeof( szGame ), "%s", L.szNum );
-			snprintf( L.szNum, sizeof( L.szNum ), "%s%s%d", szGame, fpsmath::BothSeparator( bGenerating ), nOut );
+			char szOut[16];
+			fpsmath::FormatFps( szOut, sizeof( szOut ), nOut, cfg.leading_zeros );
+			snprintf( L.szNum, sizeof( L.szNum ), "%s%s%s", szGame, fpsmath::BothSeparator( bGenerating ), szOut );
 			char szPaddedGt[24], szPaddedDash[24];
 			snprintf( szPaddedGt, sizeof( szPaddedGt ), "%s%s%s", szPadded, fpsmath::BothSeparator( true ), szOutZeros );
 			snprintf( szPaddedDash, sizeof( szPaddedDash ), "%s%s%s", szPadded, fpsmath::BothSeparator( false ), szOutZeros );
@@ -2520,6 +2522,16 @@ namespace gamescope
 			       "game - output while it passes frames through; with it off, just the game's number." )
 			.Default( 0 )
 			.Keywords( "fps shown count generated fake frames frame generation framegen output both original real presented" )
+			.DisabledUnless( MonitorOn, kOffReason );
+
+		a.Switch( "hud.leading_zeros", "Leading zeros",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.leading_zeros; },
+				[]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.leading_zeros = b; PersistSettings(); } ) )
+			.Key( "fps_display.leading_zeros" )
+			.Help( "Pads each FPS number with zeros to three digits, so 60 shows as 060." )
+			.Default( false )
+			.Keywords( "leading zero zeros pad padding digits width 060" )
 			.DisabledUnless( MonitorOn, kOffReason );
 
 		a.Choice( "hud.update_mode", "Update mode",

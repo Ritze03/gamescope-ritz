@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <string_view>
 
 class CVulkanCmdBuffer;
@@ -98,6 +99,15 @@ namespace gamescope
 		// count with no floor: a 2-digit reading would shrink the box every
 		// time the game dipped below 100, which is the jitter the pin
 		// exists to prevent.
+		// The readout's text for one number: "%d", or with Leading zeros on
+		// (fps_display.leading_zeros, 2026-12-01) "%03d", so at least three
+		// characters and never truncated (1000 stays "1000"). Each number of a
+		// "game > output" line is formatted on its own.
+		inline int FormatFps( char *pszOut, size_t nSize, int nFps, bool bLeadingZeros )
+		{
+			return snprintf( pszOut, nSize, bLeadingZeros ? "%03d" : "%d", nFps );
+		}
+
 		inline int PinnedDigitCount( int nFps )
 		{
 			nFps = std::max( nFps, 0 );

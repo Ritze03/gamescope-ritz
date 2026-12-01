@@ -281,6 +281,11 @@ TEST_CASE( "HUD pixel-font sizes default, clamp to 1..4 on load, and font_size l
     Settings again = LoadSections();
     REQUIRE( again.fps_display.font_scale_3x5 == 2 );
     REQUIRE( again.fps_display.font_scale_5x7 == 4 );
+
+    REQUIRE( Settings{}.fps_display.leading_zeros == false );
+    again.fps_display.leading_zeros = true;
+    REQUIRE( SaveSections( again ) );
+    REQUIRE( LoadSections().fps_display.leading_zeros == true );
 }
 
 TEST_CASE( "overlay.display_scale round-trips through SaveGlobal/LoadGlobal at every UI-reachable value", "[config]" )

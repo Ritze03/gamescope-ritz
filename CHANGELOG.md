@@ -12,6 +12,7 @@ All notable user-facing changes, newest first. Categories:
 ### Added
 - **HUD font size**: each HUD font remembers its own size, and the pixel fonts are sized
   with a 1x to 4x slider.
+- **HUD leading zeros**: a new HUD switch pads the FPS number with zeros to three digits.
 
 ### Fixed
 - **HUD pixel fonts**: both pixel fonts can now be set to their smallest size.
