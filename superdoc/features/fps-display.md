@@ -46,8 +46,19 @@ laid out as the user's workbench mock-up (2026-11-08); `FpsDisplay_RegisterArea(
 | 0 | HUD | Show HUD (`enabled`; master switch, not gated by itself, SPEC §3.13) |
 | 0 | Placement | Placement (`anchor`, 3x3 grid), Horizontal margin (`hud.margin_x`), Vertical margin (`hud.margin_y`); sliders 0-128 px step 4 |
 | 0 | Visibility | Hide above X (`hide_above_enabled`), Threshold (`hud.hide_above_fps`, 30-300 fps step 5, enabled only while Hide above X is on), Lag spike detection (`lag_detection_enabled`, default on) |
-| 0 | Readout | FPS shown (`fps_shown`: Game / Frame gen / Game + FG), Update mode (`update_mode`: Smoothing / Immediate) |
+| 0 | Readout | FPS shown (`fps_shown`: Game / Frame gen / Game + FG), Leading zeros (`leading_zeros`, default Off), Update mode (`update_mode`: Smoothing / Immediate) |
 | 1 | Appearance | Font (`font`: Current / 3x5 / 5x7, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size (shown for Current only: `font_size`, 10-48 px; for 3x5 and 5x7 it is their own 1-4x multiplier, `font_scale_3x5` default 4 and `font_scale_5x7` default 3), Outline size (0-4 px, 0 = off), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
+
+**Leading zeros** (`hud.leading_zeros`, 2026-12-01; registered right after FPS shown): when On, every
+number is printed with `fpsmath::FormatFps` as `%03d`: 7 is `007`, 60 is `060`, 1000 stays `1000`; in a
+"game > output" line each number is padded on its own (`060>120`). It changes the text only, so it
+works the same in all three fonts. The box was already sized from a zero-padded reference of at
+least three cells per number, so with up to three digits the drawn text is exactly as wide as the
+box and the anchor-side offset comes out 0: the text sits where a three-digit number sits with the
+switch Off. (Mixed `>`/`-` widths in Current can still leave a small offset, as before.) Off is
+byte-for-byte the old text.
+`Why:` the user asked on 2026-12-01 for a switch that keeps the number always three characters
+wide; off by default at the user's request.
 
 Every row is gated `DisabledUnless(MonitorOn, "the HUD is off")` except the
 master switch itself (plus the Fixed-only and Threshold rules above).

@@ -554,3 +554,16 @@ TEST_CASE( "fgstats: an active Debug view gets its own line, with (not available
     REQUIRE( v[5] == "view: Motion map (not available)" );
     REQUIRE( v[6] == "not generating: Waiting for a second frame" );
 }
+
+TEST_CASE( "fpsmath::FormatFps pads to three digits only when Leading zeros is on", "[fps_counter]" )
+{
+	auto F = []( int n, bool bZeros ) { char sz[16]; gamescope::fpsmath::FormatFps( sz, sizeof( sz ), n, bZeros ); return std::string( sz ); };
+	REQUIRE( F( 7, true ) == "007" );
+	REQUIRE( F( 60, true ) == "060" );
+	REQUIRE( F( 144, true ) == "144" );
+	REQUIRE( F( 1000, true ) == "1000" );
+	REQUIRE( F( 60, false ) == "60" );
+	REQUIRE( F( 7, false ) == "7" );
+	// A "game > output" line pads each number on its own.
+	REQUIRE( F( 60, true ) + ">" + F( 120, true ) == "060>120" );
+}

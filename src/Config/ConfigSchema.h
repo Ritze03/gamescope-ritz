@@ -237,6 +237,9 @@ namespace gamescope::config
         // PushFrametimeSample()/IsSpikeActive().
         bool lag_detection_enabled = true;
 
+        // "Leading zeros" (2026-12-01): zero-pad each FPS number to three digits.
+        bool leading_zeros = false;
+
         // "FPS shown" (2026-10-04): "game" (the game's own frame rate, the
         // default), "output" (the rate actually sent to the display, generated
         // frames included, while Frame generation is multiplying) or "both"
