@@ -266,6 +266,21 @@ passed through (it had to be about 9% under), and about a quarter of simulated s
 stranded on a premature first decision. After the fix 262-275 fps games generate 100% and
 present 280. No host code changed.
 
+**Fast re-start after a big drop (2026-12-03, library `79363c9`, branch `rearm-fast-start`).**
+Native fps crossing the target in Target mode: **rising** above it stops generation after the
+1 s stop dwell (the HUD/status flips then; nothing visible is lost). **Falling** back below it
+used to take ~1 s (400 -> 60 fps: 0.98 s measured in the library test; 1000 -> 60: 3.9 s)
+before generation resumed, so the picture looked unfluid meanwhile; a fixed multiplier has no
+such decision and was fluid at once. `Why:` the decision reads `SteadyRate`, whose clamp (each
+interval at most 2x the mean) and weight (`mean / tau`) let it move only ~`m^2 / tau` per
+frame, so a deep drop crossed the start band slowly, then waited the 0.3 s start dwell. Now
+the steady rate re-seeds from the 8-sample median once that median is over `kStepRatio` (1.5)
+times it (a median shrugs off hitches of up to 3 of 8 frames), and a ratio >=
+`kDecisiveStartRatio` (1.5, game at <= 2/3 of the target) starts without the dwell: ~5 frames
+after the drop. The band (1.005 / 1.04), the stop dwell and mild changes (300 -> 240 fps:
+still 0.3 s dwell) are unchanged, so nothing flaps near the target. Test: pacingtest
+"a game falling far below the target re-starts generating within a few frames".
+
 ## Pacing fixes (2026-10-05, library PR #16)
 
 Pinned at `981c844` (the library's local-only `ml-fg-testing` branch; main was `b77d058` with PRs #15-#19 merged; #19 is the Target start band, below; `0015453` was PRs #15-#18, #18 being the crosshair box margin below; `fb34454` was PRs #15-#17; same tree as the former PR-branch head `98292d8`, which was `c60e199` plus PR #17: `kExtraLeave` 1.02 to 0.995, so the output timer no longer stays on once the target is back at the display refresh). Three things: the Lag spike buffer grows at once after a stall bigger

@@ -13,6 +13,10 @@ All notable user-facing changes, newest first. Categories:
 - **mango support**: Compatibility recognises the mango desktop, uses Hyprland's
   recommended settings for it and links mango's game docs on direct scanout.
 
+### Fixed
+- **Frame generation target mode**: when the game's fps drops back below the target,
+  generation now resumes within a few frames instead of after about a second.
+
 ## 2026-12-01
 
 ### Added
