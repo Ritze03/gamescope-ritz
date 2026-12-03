@@ -25,9 +25,9 @@ namespace gamescope
 	// run is still going. Never toasts.
 	void Diagnostics_Recheck();
 
-	// Opens the Hyprland wiki's render options in the user's browser (xdg-open,
+	// Opens the Hyprland wiki's render options (bMango: mango's game docs) in the user's browser (xdg-open,
 	// no shell, the host's environment). Returns false when xdg-open is missing.
-	bool Diagnostics_OpenDocs();
+	bool Diagnostics_OpenDocs( bool bMango = false );
 
 	// Whether any diagnostic is in a warning state right now (today: direct
 	// scanout Off). Drives the warning sign on the Shell's rail. Any thread;

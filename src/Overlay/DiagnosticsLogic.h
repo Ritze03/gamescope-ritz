@@ -19,6 +19,7 @@ namespace gamescope::diagnostics
 		Pending,        // nothing has finished yet
 		NotApplicable,  // this backend has no host to scan out to: no warning
 		NoHyprland,     // not under Hyprland: no warning
+		Mango,          // under mango: its direct scanout cannot be read, never warns
 		On,             // render:direct_scanout is 1 or 2
 		Off,            // render:direct_scanout is 0: the one state that warns
 		Unknown,        // could not be read: said plainly, never warned about as if Off
@@ -26,7 +27,7 @@ namespace gamescope::diagnostics
 	};
 
 	// ---- compatibility: host desktop and the recommended settings ------------
-	enum class Desktop { Other, Hyprland, Gnome, Kde };
+	enum class Desktop { Other, Hyprland, Gnome, Kde, Mango };
 
 	// True when an entry of the colon-separated list (XDG_CURRENT_DESKTOP, e.g.
 	// "ubuntu:GNOME") starts with `sName`, case-insensitive ("GNOME-Classic" is GNOME).
@@ -63,6 +64,8 @@ namespace gamescope::diagnostics
 			return Desktop::Gnome;
 		if ( DesktopListHas( sXdg, "KDE" ) )
 			return Desktop::Kde;
+		if ( DesktopListHas( sXdg, "mango" ) )
+			return Desktop::Mango;
 		return Desktop::Other;
 	}
 
@@ -73,6 +76,7 @@ namespace gamescope::diagnostics
 			case Desktop::Hyprland: return "Hyprland";
 			case Desktop::Gnome:    return "GNOME";
 			case Desktop::Kde:      return "KDE";
+			case Desktop::Mango:    return "mango";
 			case Desktop::Other:    break;
 		}
 		return "Other";
@@ -93,7 +97,7 @@ namespace gamescope::diagnostics
 	inline Recommendation Recommend( Desktop e )
 	{
 		Recommendation r;
-		if ( e == Desktop::Hyprland )
+		if ( e == Desktop::Hyprland || e == Desktop::Mango )   // mango: same settings as Hyprland
 			r.bCompress = false;
 		return r;
 	}
@@ -138,6 +142,7 @@ namespace gamescope::diagnostics
 		bool        bBackendApplicable = false;  // IBackend::HostMayScanOutOutputImages()
 		std::string sBackend;                    // the current connector's GetName(); only "SDLWindow" is told apart
 		bool        bHyprland = false;           // HYPRLAND_INSTANCE_SIGNATURE was set at launch
+		bool        bMango = false;              // XDG_CURRENT_DESKTOP named mango at launch
 	};
 
 	struct ScanoutResult
@@ -181,6 +186,14 @@ namespace gamescope::diagnostics
 			else
 				r.sReason = "This check is for gamescope running as a window inside another "
 				            "Wayland compositor, which this session is not.";
+			return r;
+		}
+		if ( f.bMango && !f.bHyprland )
+		{
+			r.eState = ScanoutState::Mango;
+			r.sHeadline = "mango: cannot be checked";
+			r.sReason = "mango has no setting or command that reports direct scanout; it is automatic "
+			            "unless env=WLR_SCENE_DISABLE_DIRECT_SCANOUT,1 is in its config.";
 			return r;
 		}
 		if ( !f.bHyprland )
@@ -280,6 +293,8 @@ namespace gamescope::diagnostics
 		return false;
 	}
 
+	inline constexpr const char *kMangoGameDocsUrl =
+		"https://mangowm.github.io/docs/wm/game-suggestion";
 	inline constexpr const char *kHyprlandRenderDocsUrl =
 		"https://wiki.hypr.land/configuring/core/config-options/#render";
 }

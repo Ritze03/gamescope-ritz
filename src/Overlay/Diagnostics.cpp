@@ -257,6 +257,7 @@ namespace gamescope
 			if ( GetBackend() && GetBackend()->GetCurrentConnector() )
 				f.sBackend = GetBackend()->GetCurrentConnector()->GetName();   // "SDLWindow", "Wayland", a DRM connector...
 			f.bHyprland = DetectHostDesktop() == Desktop::Hyprland;
+			f.bMango = DetectHostDesktop() == Desktop::Mango;
 
 			{
 				std::lock_guard<std::mutex> l( g_Mutex );
@@ -350,13 +351,13 @@ namespace gamescope
 		}
 	}
 
-	bool Diagnostics_OpenDocs()
+	bool Diagnostics_OpenDocs( bool bMango )
 	{
 		if ( !Process::ExecutableExists( "xdg-open" ) )
 			return false;
 		std::vector<std::string> vecStorage;
 		std::vector<char *> envp = MakeEnvp( vecStorage, /* bForBrowser */ true );
-		char *const argv[] = { (char *)"xdg-open", (char *)kHyprlandRenderDocsUrl, nullptr };
+		char *const argv[] = { (char *)"xdg-open", (char *)( bMango ? kMangoGameDocsUrl : kHyprlandRenderDocsUrl ), nullptr };
 		const pid_t nPid = Spawn( argv, envp, nullptr );
 		if ( nPid < 0 )
 			return false;

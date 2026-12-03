@@ -96,6 +96,18 @@ TEST_CASE( "diagnostics: not applicable and not Hyprland say so and never warn",
 	ScanoutResult r = DecideDirectScanout( other, off );
 	REQUIRE( r.eState == ScanoutState::NoHyprland );
 	REQUIRE( !WarnsAbout( r.eState ) );
+
+	// mango: cannot be read, says so, never warns (also not with an Off answer lying around).
+	Facts mango = Nested();
+	mango.bHyprland = false;
+	mango.bMango = true;
+	r = DecideDirectScanout( mango, off );
+	REQUIRE( r.eState == ScanoutState::Mango );
+	REQUIRE( r.sHeadline.find( "Hyprland" ) == std::string::npos );
+	REQUIRE( !Alerts( r.eState, false ) );
+	REQUIRE( !Alerts( WithBlock( r, true ).eState, false ) );
+	mango.bBackendApplicable = false;
+	REQUIRE( DecideDirectScanout( mango, off ).eState == ScanoutState::NotApplicable );
 }
 
 TEST_CASE( "diagnostics: the rail dot is on for Off alone, unless silenced", "[diagnostics]" )
@@ -182,6 +194,12 @@ TEST_CASE( "diagnostics: the host desktop is detected from the launch environmen
 	REQUIRE( DetectDesktop( nullptr, "" ) == Desktop::Other );
 	REQUIRE( DetectDesktop( nullptr, nullptr ) == Desktop::Other );
 	REQUIRE( DetectDesktop( nullptr, "gamescope" ) == Desktop::Other );
+	REQUIRE( DetectDesktop( nullptr, "mango" ) == Desktop::Mango );
+	REQUIRE( DetectDesktop( nullptr, "wlroots:Mango" ) == Desktop::Mango );
+	REQUIRE( DetectDesktop( nullptr, "mangohud-demo" ) == Desktop::Mango );   // prefix match, like the others
+	REQUIRE( DetectDesktop( nullptr, "x-mango" ) == Desktop::Other );
+	REQUIRE( std::string( DesktopName( Desktop::Mango ) ) == "mango" );
+	REQUIRE( Recommend( Desktop::Mango ) == Recommend( Desktop::Hyprland ) );
 }
 
 TEST_CASE( "diagnostics: the D6 recommendation table", "[diagnostics]" )
