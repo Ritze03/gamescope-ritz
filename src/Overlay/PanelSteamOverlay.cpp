@@ -16,6 +16,21 @@ namespace gamescope
 		a.Keywords( "steam overlay dummy window shift tab lag notifications control enable" );
 		a.Summary( []{ return std::string( SteamOverlay_Control() ? "Own window" : "Inside the game" ); } );
 
+		// Limitation note, always visible so it is read BEFORE control is turned on. The
+		// user asked for the GUI text to say what does not work but NOT why. The why (owner's
+		// words): gamescope hooks the game's Vulkan chain first and Steam's layer comes after
+		// it, so the game concludes the Steam overlay is not reachable. Technically it is not
+		// (for the game), but the overlay can still be shown (dummy window) and joining and
+		// inviting friends works. See superdoc/features/steam-overlay.md "Known limits".
+		a.Note( "steam_overlay.limits", "Good to know",
+		        []{ return std::string( "With Steam overlay control on, in-game shops and links that should open "
+		                                "in the Steam overlay do not work. Joining and inviting friends does." ); } )
+			.FullWidth()
+			.Lines( 2 )
+			.Help( "With Steam overlay control on, things a game wants to open inside the Steam overlay, "
+			       "such as in-game shops, store pages and links, do not work. The overlay can still be "
+			       "shown, and joining and inviting friends works. Read-only." );
+
 		// Global, never per profile: the config keys name the global.json fields
 		// (overlay.*), so the per-profile dot and "Reset to inherited" leave the rows Plain.
 		a.Switch( "overlay.steam_overlay_control", "Steam overlay control",
@@ -27,9 +42,10 @@ namespace gamescope
 			                         ? std::string( "Restart to apply" ) : std::string(); } )
 			.Help( "On: gamescope-ritz shows Steam's overlay in its own window above the game, "
 			       "instead of Steam loading it into the game. Off keeps the usual behaviour, with "
-			       "the overlay inside the game. Applies on the next launch." )
+			       "the overlay inside the game. Applies on the next launch. In-game shops and links that "
+			       "open in the Steam overlay do not work while it is on." )
 			.Default( false )
-			.Keywords( "steam overlay control dummy window inside game lag restart" );
+			.Keywords( "steam overlay control dummy window inside game lag restart shop store links in-game" );
 
 		a.Switch( "overlay.steam_overlay_enabled", "Enable Steam Overlay",
 			ui::AnyBind::Of<bool>(
