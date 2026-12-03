@@ -211,6 +211,16 @@ those functions up in the overlay library **inside the calling process**. The ex
 library name or among loaded objects) was not traced. The dummy window's process has the
 library; the game's does not.
 
+**Where the user sees it (2026-12-03).** Misc > Steam Overlay carries a full-width `Note`
+("Good to know", `steam_overlay.limits`, `PanelSteamOverlay.cpp`) above the switches, visible
+before control is turned on: in-game shops and links that should open in the Steam overlay do
+not work, joining and inviting friends does. The control's Help repeats the first part.
+`Why` the GUI gives no reason: the user's request. The reason in the user's words: gamescope
+hooks the game's Vulkan chain first and Steam's layer comes after it, which makes the game
+think the Steam overlay is not reachable; technically it is not (for the game), but the
+overlay can be displayed through the dummy window and works for joining and inviting friends.
+(The static finding above is the other half: what the game's `IsOverlayEnabled()` asks.)
+
 **The way out today:** put `GS_RITZ_STEAM_OVERLAY_DUMMY=0` into that game's Steam launch
 option. That switches control off for the launch (see "Env override"), so the game gets the
 normal in-game overlay and its store works.

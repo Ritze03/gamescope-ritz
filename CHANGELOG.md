@@ -17,6 +17,10 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation target mode**: when the game's fps drops back below the target,
   generation now resumes within a few frames instead of after about a second.
 
+### Info
+- **Steam overlay control**: with it on, in-game shops and links that should open in the
+  Steam overlay do not work; joining and inviting friends does.
+
 ## 2026-12-01
 
 ### Added
