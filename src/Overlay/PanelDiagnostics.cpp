@@ -116,7 +116,10 @@ namespace gamescope
 			.Help( "The desktop session gamescope runs under, read at startup (for example Hyprland, "
 			       "GNOME, KDE Plasma, or none). It decides which settings are recommended for this "
 			       "machine." )
-			.Keywords( "desktop session hyprland gnome kde plasma" );
+			.Keywords( "desktop session hyprland gnome kde plasma mango" )
+			// Under mango: its docs on direct scanout (Inspector only, like the Hyprland one).
+			.InspectorVerb( "mango game docs", "Open", []{ Diagnostics_OpenDocs( true ); },
+			                []{ return Diagnostics_HostDesktop() == diagnostics::Desktop::Mango && Diagnostics_ScanoutApplicable(); } );
 
 		a.Facts( "diagnostics.gpu", "GPU", []{ return Diagnostics_Facts().sGpu; } )
 			.Help( "The graphics card and driver in use." )

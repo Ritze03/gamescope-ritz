@@ -80,7 +80,7 @@ desktop. A key that is present is the user's own choice and is never changed exc
 Host desktop: `Diagnostics_HostDesktop()`, from the environment gamescope was launched
 with (`Diagnostics_CaptureHostEnv()`, first thing in `main()`): `HYPRLAND_INSTANCE_SIGNATURE`
 set, or `XDG_CURRENT_DESKTOP` (colon-separated list, case-insensitive, entry prefix match)
-naming Hyprland, GNOME or KDE; otherwise Other. Pure logic in `DiagnosticsLogic.h`
+naming Hyprland, GNOME, KDE or mango (the mango Wayland compositor, entry prefix `mango`; Desktop fact reads "mango"); otherwise Other. Pure logic in `DiagnosticsLogic.h`
 (`DetectDesktop`).
 Why: `main.cpp` overwrites `XDG_CURRENT_DESKTOP` with `gamescope` later, so only the
 captured copy is the host's.
@@ -91,10 +91,11 @@ Recommendation table (`Recommend()`; the GPU plays no part):
 |----------|----------------------|------------------------|
 | Hyprland | Off                  | Off                    |
 | GNOME    | Off                  | On                     |
+| mango    | Off                  | Off                    |
 | KDE/other| Off                  | On                     |
 
 Why: Compress On blacked out fullscreen on Hyprland; the other desktops keep the shipped
-defaults.
+defaults. mango shares Hyprland's row (`Recommend()`) at the user's request (2026-12-03): same settings as Hyprland; both are wlroots-family hosts, but the Off/Off value is not tested on mango.
 
 Resolution: the first call to any of the getters runs `ResolveCompat()` once (call_once):
 detect the desktop, read `global.json`, resolve each absent key to the recommendation,
@@ -151,7 +152,8 @@ States (`ScanoutState`):
 | State | When | Warns |
 | --- | --- | --- |
 | Not applicable | the backend cannot be scanned out by a host (`HostMayScanOutOutputImages()` false: DRM, headless, OpenVR, **SDL**) | no |
-| Hyprland not detected | `HYPRLAND_INSTANCE_SIGNATURE` was not set when gamescope started | no |
+| Hyprland not detected | `HYPRLAND_INSTANCE_SIGNATURE` was not set when gamescope started (and the desktop is not mango) | no |
+| mango: cannot be checked | the host desktop is mango (`Facts::bMango`); no command is run | no |
 | On | `render:direct_scanout` is 1 or 2 | no |
 | Off | it is 0 | **yes**, unless silenced |
 | Blocked | the user's Block direct scanout switch is on (shown instead of any applicable state above) | no |
@@ -164,6 +166,24 @@ window swapchain the host composites (it round-trips composited frames, see
 can scan out; telling an SDL user to turn the option on would promise a gain that does not come.
 `Why "could not check" never warns as if off:` a missing `hyprctl` or an unknown option is not
 evidence that scanout is off, and a false alarm under a game is worse than a silent miss.
+
+### mango (2026-12-03)
+
+The user asked for mango support "if possible" (the mango Wayland compositor, wlroots plus
+SceneFX, `mangowm/mango`; not the MangoHud overlay). Detection and recommendations above. The
+check could NOT be done: mango has no direct scanout option, and `mmsg` (its IPC client) offers
+`get version|monitor|client...` and `dispatch`, no getoption. Its docs (Game Suggestions page,
+FAQ "Why does a game stutter only in fullscreen?") say fullscreen games normally use direct
+scanout automatically (wlroots' scene graph) and the only switch is the environment variable
+`env=WLR_SCENE_DISABLE_DIRECT_SCANOUT,1` in `config.conf`, applied at session start. Nothing
+reports whether it is set, so the row shows state **Mango** ("mango: cannot be checked", Detail
+says so) and never warns. `Why:` a false alarm under a game is worse than a silent miss, same as
+Could not check. Not under Hyprland, so "Hyprland not detected" is not shown. The Environment >
+Desktop row carries an Inspector-only verb **mango game docs** (shown on mango with a Wayland
+backend; `Entry` holds one verb, so it sits on the Desktop row, not Direct scanout) opening
+`https://mangowm.github.io/docs/wm/game-suggestion` (the page with that FAQ; there is no scanout-specific
+forum thread, the repo's Discussions are a landing page only). Host `WLR_SCENE_DISABLE_DIRECT_SCANOUT`
+in the captured env was not used as a signal (not verified that it reaches gamescope's launch environment).
 
 ### How it is read
 

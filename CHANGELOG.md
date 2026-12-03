@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-03
+
+### Added
+- **mango support**: Compatibility recognises the mango desktop, uses Hyprland's
+  recommended settings for it and links mango's game docs on direct scanout.
+
 ## 2026-12-01
 
 ### Added
