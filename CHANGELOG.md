@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-05
+
+### Fixed
+- **Mixer**: audio streams are now only checked while the Mixer is open, not all the
+  time.
+
 ## 2026-12-03
 
 ### Added

@@ -44,6 +44,7 @@
 #include "Overlay/Fonts.h"
 #include "Overlay/Palette.h"
 #include "Overlay/PanelAudio.h"
+#include "Audio/Volume.h"
 #include "Overlay/PanelConfig.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/PanelCursor.h"
@@ -8403,6 +8404,11 @@ namespace gamescope::ui::shell
 		// once, first, is what guarantees nothing does. Selection is by id
 		// string and survives (Registry.h's Rebuilds()).
 		Reg().SyncDynamicAreas();
+
+		// Audio streams are only queried while an AUDIO-group area is on
+		// screen (this path runs only with the full Shell open).
+		if ( s_sSelectedArea.rfind( "audio.", 0 ) == 0 )
+			gamescope::Audio::KeepPolling();
 
 		// The shown-row set of every area is fixed HERE for the rest of this
 		// pass: a click that flips a ShownWhen predicate takes effect next frame

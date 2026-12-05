@@ -269,3 +269,16 @@ or a 1s timeout elapses (a safety net against a wpctl call that silently
 failed). `s_PendingPrimary` covers the fallback-path "Game volume" row (which has
 no stable single node id from the UI's POV); `s_PendingCapture` the capture-path one; `s_PendingByNode` covers every
 other stream row, keyed by node id.
+
+## Polling only while an AUDIO area is shown (2026-12-05)
+
+The poll thread (`Volume.cpp`'s `PollThreadMain()`) no longer runs forever. It blocks
+on a condition variable (zero `wpctl` calls, not even the `--help` probe) until
+`Audio::KeepPolling()` has been called within the last ~1 s. `Shell.cpp`'s full-Shell
+frame calls it while `s_sSelectedArea` starts with `audio.` (the launcher-only path
+returns earlier and never does). The four `Request*` functions call it too, so a
+slider change right before closing is still applied. While active the cadence stays 750 ms.
+
+Why: the user did not want gamescope-ritz querying audio streams constantly; it now
+only does so while the Shell shows an AUDIO-group area. The Capture sink has its own
+PipeWire thread and is unaffected.

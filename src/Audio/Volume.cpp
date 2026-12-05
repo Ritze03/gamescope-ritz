@@ -11,6 +11,7 @@
 #include <mutex>
 #include <thread>
 #include <chrono>
+#include <condition_variable>
 #include <unordered_map>
 
 #include <sys/wait.h>
@@ -512,8 +513,36 @@ namespace gamescope::Audio
 				CollectDescendants( nChild, vecPidsOut, vecNamesOut, nDepth + 1 );
 		}
 
+		// Last KeepPolling() time (steady-clock ms; 0 = never) and the
+		// condvar the poll thread sleeps on while nothing is showing audio.
+		std::atomic<int64_t>    g_nKeepAliveMs{ 0 };
+		std::mutex              g_WakeMutex;
+		std::condition_variable g_WakeCv;
+		constexpr int64_t       kKeepAliveWindowMs = 1000;
+
+		int64_t NowMs()
+		{
+			return std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now().time_since_epoch() ).count();
+		}
+
+		bool PollWanted()
+		{
+			int64_t n = g_nKeepAliveMs.load( std::memory_order_relaxed );
+			return n != 0 && NowMs() - n < kKeepAliveWindowMs;
+		}
+
+		// Blocks (zero wpctl calls) until KeepPolling() was called recently.
+		void WaitUntilWanted()
+		{
+			std::unique_lock<std::mutex> lock( g_WakeMutex );
+			while ( !PollWanted() )
+				g_WakeCv.wait_for( lock, std::chrono::milliseconds( 500 ) );
+		}
+
 		void PollThreadMain()
 		{
+			WaitUntilWanted();
 			// One-time availability probe, done here (off the caller) so a
 			// missing wpctl is confirmed and reported before anything else
 			// touches it.
@@ -524,6 +553,8 @@ namespace gamescope::Audio
 
 			for ( ;; )
 			{
+				WaitUntilWanted();
+
 				PendingCommand cmd;
 				{
 					std::lock_guard<std::mutex> lock( g_PendingMutex );
@@ -726,9 +757,9 @@ namespace gamescope::Audio
 				}
 
 				// ponytail: fixed poll cadence rather than PipeWire registry
-				// push events - fine for an overlay that isn't open 24/7 (per
-				// the feasibility scout); upgrade path is a direct pw_registry
-				// listener if this ever needs to feel more live.
+				// push events. The loop only runs while KeepPolling() is being
+				// called (the Shell shows an AUDIO area); otherwise it blocks
+				// at the top. Upgrade path is a direct pw_registry listener.
 				std::this_thread::sleep_for( std::chrono::milliseconds( 750 ) );
 			}
 		}
@@ -742,6 +773,19 @@ namespace gamescope::Audio
 			std::thread thread( PollThreadMain );
 			thread.detach();
 		} );
+	}
+
+	void KeepPolling()
+	{
+		int64_t nNow  = NowMs();
+		int64_t nPrev = g_nKeepAliveMs.exchange( nNow, std::memory_order_relaxed );
+		if ( nPrev == 0 || nNow - nPrev >= kKeepAliveWindowMs )
+		{
+			// Stale -> fresh: wake the thread. Locking orders this after any
+			// waiter's predicate check, so the wake-up cannot be lost.
+			std::lock_guard<std::mutex> lock( g_WakeMutex );
+			g_WakeCv.notify_all();
+		}
 	}
 
 	void SetTargetPid( pid_t nRootPid )
@@ -777,24 +821,28 @@ namespace gamescope::Audio
 
 	void RequestVolume( float flDisplayFraction )
 	{
+		KeepPolling();
 		std::lock_guard<std::mutex> lock( g_PendingMutex );
 		g_PendingCommand.oflVolume = flDisplayFraction;
 	}
 
 	void RequestMute( bool bMuted )
 	{
+		KeepPolling();
 		std::lock_guard<std::mutex> lock( g_PendingMutex );
 		g_PendingCommand.obMuted = bMuted;
 	}
 
 	void RequestVolumeForNode( int nNodeId, float flDisplayFraction )
 	{
+		KeepPolling();
 		std::lock_guard<std::mutex> lock( g_PendingNodeMutex );
 		g_PendingNodeCommands[ nNodeId ].oflVolume = flDisplayFraction;
 	}
 
 	void RequestMuteForNode( int nNodeId, bool bMuted )
 	{
+		KeepPolling();
 		std::lock_guard<std::mutex> lock( g_PendingNodeMutex );
 		g_PendingNodeCommands[ nNodeId ].obMuted = bMuted;
 	}
