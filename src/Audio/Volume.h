@@ -150,8 +150,14 @@ namespace gamescope::Audio
 	// ---- Lifecycle --------------------------------------------------------
 
 	// Starts the background polling thread. Safe to call more than once -
-	// only the first call has any effect.
+	// only the first call has any effect. The thread sleeps (no wpctl calls)
+	// until KeepPolling() is called, and polls only while it keeps being called.
 	void Init();
+
+	// "An AUDIO-group area is on screen this frame." Call every frame while
+	// it is; polling stops ~1 s after the last call. The Request* functions
+	// call it too, so a command issued just before closing is still applied.
+	void KeepPolling();
 
 	// Sets (or clears, with 0) the root PID of the process tree to search
 	// for an audio stream node - e.g. steamcompmgr's nPrimaryChildPid, the
