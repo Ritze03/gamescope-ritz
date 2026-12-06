@@ -516,8 +516,11 @@ namespace gamescope::Audio
 		// Last KeepPolling() time (steady-clock ms; 0 = never) and the
 		// condvar the poll thread sleeps on while nothing is showing audio.
 		std::atomic<int64_t>    g_nKeepAliveMs{ 0 };
-		std::mutex              g_WakeMutex;
-		std::condition_variable g_WakeCv;
+		// Deliberately leaked: the detached poll thread is still blocked on
+		// these at exit(), and destroying a waited-on condvar hangs in glibc's
+		// pthread_cond_destroy -- gamescope then never exits after its game.
+		std::mutex              &g_WakeMutex = *new std::mutex;
+		std::condition_variable &g_WakeCv    = *new std::condition_variable;
 		constexpr int64_t       kKeepAliveWindowMs = 1000;
 
 		int64_t NowMs()

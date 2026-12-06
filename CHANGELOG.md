@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-06
+
+### Fixed
+- **Quitting**: gamescope-ritz no longer stays running after you close it, so the
+  launcher sees the game as ended.
+
 ## 2026-12-05
 
 ### Fixed
