@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-14
+
+### Fixed
+- **Launching from Heroic**: games started from Heroic and some other launchers no
+  longer close instantly before showing anything.
+
 ## 2026-12-06
 
 ### Fixed

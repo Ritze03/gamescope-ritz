@@ -167,7 +167,11 @@ namespace gamescope
 			// on some unrelated event.
 			RequestRepaint();
 		},
-		/* bRunCallbackAtStartup = */ true );
+		// Not at startup: this runs during static init, before the compositor's
+		// nudge pipe is constructed, so RequestRepaint() wrote "\n" to fd 0 --
+		// SIGPIPE (instant death) when stdin is a dead socket, as under Heroic.
+		// Every other effect is the startup state already.
+		/* bRunCallbackAtStartup = */ false );
 
 	static ConCommand cc_toggle_settings_overlay(
 		"toggle_settings_overlay", "Toggle the settings overlay.",
