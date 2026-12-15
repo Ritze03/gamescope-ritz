@@ -537,6 +537,25 @@ namespace gamescope
 			return sBase;
 		}
 
+		// The Create form's automatic name (2026-12-15): while Game specific is on
+		// and the user has not typed a name, the name is the GameID itself, made
+		// free like ImportSuggestedName ("730 2"), with the characters a profile
+		// name refuses dropped; "" when Game specific is off, there is no GameID
+		// or nothing valid is left of it. nullopt = the name is the user's own
+		// (non-empty and not what this function last returned, `svLastAuto`): do
+		// not touch it. The caller stores a returned value as the new `svLastAuto`.
+		inline std::optional<std::string> CreateAutoName( bool bGame, std::string_view svAppId,
+		                                                  std::string_view svName, std::string_view svLastAuto,
+		                                                  const std::vector<config::ProfileMeta> &existing )
+		{
+			if ( !svName.empty() && svName != svLastAuto )
+				return std::nullopt;
+			if ( !bGame )
+				return std::string();
+			const std::optional<std::string> oId = config::SanitizeProfileName( svAppId );
+			return oId ? ImportSuggestedName( *oId, existing ) : std::string();
+		}
+
 		// The new-profile name field's refusal, "" when fine: the Create form's
 		// own rule (CheckProfileForm), so the two cannot disagree.
 		inline std::string ImportNameError( const std::string &sName,

@@ -35,27 +35,92 @@ namespace gamescope::config::profile_export
                 g.push_back( ExportGroup{ pszId, pszParent, pszLabel, pszNote, bTick, std::move( paths ) } );
             };
 
+            // Parent = the Shell's rail group, label = its area (plus the section
+            // or effect when an area is split), in the rail's order. A split area
+            // lists explicit paths, so a setting added later is in no group until
+            // someone places it (the unassigned-key test). Ids are not exported.
+            // ---- Display
+            add( "display.general", "Display", "General", "VRR, tearing, Auto V-Sync, low-latency wake-up, force fullscreen", true,
+                 { "gamescope.vrr_enabled", "gamescope.tearing_enabled", "gamescope.auto_vsync",
+                   "gamescope.low_latency_wakeup", "gamescope.force_windows_fullscreen" } );
             add( "display.resolution", "Display", "Resolution", "Depends on this machine's display", false,
                  { "gamescope.nested_width", "gamescope.nested_height", "gamescope.nested_refresh_hz",
                    "gamescope.nested_lock_aspect", "gamescope.nested_sync_window" } );
-            add( "display.general", "Display", "General, Upscaling, Frame limiter, HDR", "", true,
-                 { "gamescope.filter", "gamescope.scaler", "gamescope.sharpness", "gamescope.vrr_enabled",
-                   "gamescope.hdr_enabled", "gamescope.tearing_enabled", "gamescope.fps_limit",
-                   "gamescope.force_grab_cursor", "gamescope.low_latency_wakeup", "gamescope.auto_vsync",
-                   "gamescope.force_windows_fullscreen", "gamescope.force_grab_keyboard", "gamescope.force_grab_fullscreen_only",
-                   "gamescope.sdr_gamut_wideness", "gamescope.sdr_on_hdr_brightness_nits",
+            add( "display.upscaling", "Display", "Upscaling", "", true,
+                 { "gamescope.filter", "gamescope.scaler", "gamescope.sharpness" } );
+            add( "display.frame_limiter", "Display", "Frame limiter", "", true, { "gamescope.fps_limit" } );
+            add( "display.hdr", "Display", "HDR", "", true,
+                 { "gamescope.hdr_enabled", "gamescope.sdr_gamut_wideness", "gamescope.sdr_on_hdr_brightness_nits",
                    "gamescope.hdr_input_gain", "gamescope.sdr_input_gain" } );
-            add( "display.shaders", "Display", "Shaders", "", true, { "reshade" } );
-            add( "motion.framegen", "Motion", "Frame generation", "", true, { "framegen" } );
-            add( "motion.blur", "Motion", "Motion blur", "", true, { "motion_blur" } );
-            add( "overlay.hud", "Overlay", "HUD", "", true, { "fps_display" } );
-            add( "overlay.crosshair", "Overlay", "Crosshair", "", true, { "crosshair" } );
+            add( "display.shaders.preview", "Display", "Shaders: Preview (split screen)", "", true, { "reshade.preview_split" } );
+            add( "display.shaders.saturation", "Display", "Shaders: Saturation", "", true, { "reshade.saturation" } );
+            add( "display.shaders.vibrancy", "Display", "Shaders: Vibrancy", "", true, { "reshade.vibrancy" } );
+            add( "display.shaders.color_boost", "Display", "Shaders: Color Boost", "", true, { "reshade.color_boost" } );
+            add( "display.shaders.pre_sharpen", "Display", "Shaders: Pre-Sharpen", "", true, { "reshade.pre_sharpen" } );
+            add( "display.shaders.bloom", "Display", "Shaders: Bloom", "", true, { "reshade.bloom" } );
+            add( "display.shaders.shadow_lift", "Display", "Shaders: Shadow Control", "", true, { "reshade.shadow_lift" } );
+            add( "display.shaders.adaptive_brightness", "Display", "Shaders: Adaptive Brightness", "", true,
+                 { "reshade.adaptive_brightness" } );
+            add( "display.shaders.adaptive_gamma", "Display", "Shaders: Adaptive Gamma", "", true, { "reshade.adaptive_gamma" } );
+            add( "display.shaders.adaptive_brightness_v2", "Display", "Shaders: Adaptive Brightness V2", "", true,
+                 { "reshade.adaptive_brightness_v2" } );
+            // ---- Motion
+            add( "motion.framegen", "Motion", "Frame generation", "Switch, mode, target, Motion version, quality, Expert", true,
+                 { "framegen.enabled", "framegen.mode", "framegen.multiplier", "framegen.target_fps", "framegen.priority",
+                   "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality", "framegen.expert" } );
+            add( "motion.framegen_protection", "Motion", "Frame generation: Artifact protection", "", true,
+                 { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection",
+                   "framegen.ui_box_height" } );
+            add( "motion.framegen_pausing", "Motion", "Frame generation: Pausing and limits", "", true,
+                 { "framegen.pause_at_refresh", "framegen.pause_when_cursor_visible", "framegen.gpu_limit" } );
+            add( "motion.framegen_learned", "Motion", "Frame generation: Learned motion", "", true,
+                 { "framegen.learned_half", "framegen.learned_zero_test", "framegen.learned_static_guard" } );
+            add( "motion.framegen_v3", "Motion", "Frame generation: Motion version 3", "", true,
+                 { "framegen.v3_smear", "framegen.v3_occl_soft", "framegen.v3_unsure", "framegen.v3_scene_cut",
+                   "framegen.v3_colour_window", "framegen.v3_detail_split" } );
+            add( "motion.framegen_search", "Motion", "Frame generation: Motion search", "", true,
+                 { "framegen.search_radius", "framegen.search_radius_top", "framegen.pyramid_min_side",
+                   "framegen.search_penalty" } );
+            add( "motion.framegen_debug", "Motion", "Frame generation: Debug", "", true,
+                 { "framegen.debug", "framegen.debug_only_generated", "framegen.debug_stats", "framegen.debug_view" } );
+            add( "motion.blur", "Motion", "Motion blur", "Switch, samples, amount, weights, pausing", true,
+                 { "motion_blur.enabled", "motion_blur.samples", "motion_blur.amount", "motion_blur.relative",
+                   "motion_blur.weights", "motion_blur.pause_when_cursor_visible" } );
+            add( "motion.blur_interpolation", "Motion", "Motion blur: Interpolation", "", true,
+                 { "motion_blur.same_as_framegen", "motion_blur.motion_version", "motion_blur.quality" } );
+            // ---- Overlay
+            add( "overlay.hud", "Overlay", "HUD", "Switch, readout and visibility", true,
+                 { "fps_display.enabled", "fps_display.hide_above_enabled", "fps_display.hide_above_fps",
+                   "fps_display.lag_detection_enabled", "fps_display.fps_shown", "fps_display.leading_zeros",
+                   "fps_display.update_mode" } );
+            add( "overlay.hud_placement", "Overlay", "HUD: Placement", "", true,
+                 { "fps_display.anchor", "fps_display.margin_x", "fps_display.margin_y" } );
+            add( "overlay.hud_appearance", "Overlay", "HUD: Appearance", "", true,
+                 { "fps_display.font", "fps_display.font_size", "fps_display.font_scale_3x5", "fps_display.font_scale_5x7",
+                   "fps_display.outline_strength", "fps_display.color_mode", "fps_display.color_fps",
+                   "fps_display.text_opacity" } );
+            add( "overlay.crosshair", "Overlay", "Crosshair", "Switch, line, dot and outline", true,
+                 { "crosshair.enabled", "crosshair.line_enabled", "crosshair.line_length", "crosshair.line_width",
+                   "crosshair.line_gap", "crosshair.line_color", "crosshair.line_opacity", "crosshair.dot_enabled",
+                   "crosshair.dot_size", "crosshair.dot_color", "crosshair.dot_opacity", "crosshair.outline_enabled",
+                   "crosshair.outline_width", "crosshair.outline_opacity", "crosshair.outline_color" } );
+            add( "overlay.crosshair_autohide", "Overlay", "Crosshair: Auto-hide", "", true,
+                 { "crosshair.hide_on_right_click", "crosshair.hide_mode", "crosshair.hide_time_ms",
+                   "crosshair.hide_animate_back", "crosshair.hide_when_cursor_visible" } );
+            add( "overlay.crosshair_scaling", "Overlay", "Crosshair: Scaling", "", true,
+                 { "crosshair.apply_scaling", "crosshair.scale_from", "crosshair.scale_width", "crosshair.scale_height" } );
             add( "overlay.zoom", "Overlay", "Zoom", "", true, { "zoom" } );
-            add( "overlay.notifications", "Overlay", "Notifications", "", true, { "notifications" } );
+            // ---- Input
+            add( "input.general", "Input", "General", "Force grab cursor and keyboard", true,
+                 { "gamescope.force_grab_cursor", "gamescope.force_grab_keyboard", "gamescope.force_grab_fullscreen_only" } );
             add( "input.autoclicker", "Input", "Autoclicker", "", true, { "autoclicker" } );
             add( "input.null_binds", "Input", "Null binds", "", true, { "null_binds" } );
-            add( "audio.mixer", "Audio", "Mixer and Effects", "", true, { "audio" } );
-            add( "misc.system", "Misc", "System", "", true, { "system" } );
+            // ---- Audio
+            add( "audio.mixer", "Audio", "Mixer", "Capture game audio", true, { "audio.capture" } );
+            add( "audio.effects", "Audio", "Effects", "Dynamics", true, { "audio.dynamics" } );
+            // ---- Settings
+            add( "settings.appearance", "Settings", "Appearance: Notifications", "", true, { "notifications" } );
+            add( "settings.system", "Settings", "System", "Clipboard sync", true, { "system" } );
             return g;
         }
 

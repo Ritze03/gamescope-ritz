@@ -13,6 +13,11 @@ All notable user-facing changes, newest first. Categories:
 - **Force-quit game**: hold Ctrl+Alt+Shift+Q for two seconds to close a frozen game.
 - **Force grab only in fullscreen**: a new Input switch keeps the cursor and keyboard
   grab off while gamescope is windowed.
+- **Export and import choices**: the settings you can pick when exporting or importing a
+  profile now follow the Shell's own sections and cover every setting, with each shader
+  effect and the force-grab switches listed on their own.
+- **New game profile name**: creating a game-specific profile now fills in the name
+  from the game ID.
 
 ## 2026-12-14
 
