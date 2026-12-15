@@ -6,7 +6,7 @@ shell's **Keybinds** area (`setup.keybinds`). Three actions at the rework; a
 fourth (`friends`) landed the same day with the friends-you-can-join list. A
 fifth (`companion`), for a Steam chat overlay that landed alongside it, was
 removed 2026-09-09 — see [History: `companion`](#history-companion) below.
-`friends` was removed 2026-11-27 with the Friends list, so six actions remain — see
+`friends` was removed 2026-11-27 with the Friends list, so six actions remained; a seventh, `force_quit`, landed 2026-12-15 — see
 [History: `friends`](#history-friends) below.
 
 Code: `src/Keybinds.{h,cpp}` (grammar, store, gesture engine, capture),
@@ -55,6 +55,11 @@ larger job with a different risk profile.
 | `mixer` | Open mixer | `Ctrl+Shift+M` |
 | `zoom` | Zoom | `RMB` |
 | `autoclicker` | Autoclicker | `Mouse4` |
+| `force_quit` | Force-quit game | `Ctrl+Alt+Shift+Q` |
+
+`force_quit` (2026-12-15) is a third **held** action: hold its chord about two seconds and the
+hosted game is killed, never gamescope. It sits in the In-game hotkeys group. Own page with the
+kill method and the *why*: [force-quit.md](force-quit.md).
 
 `zoom` was added 2026-09-14 with the
 magnifier ([zoom.md](zoom.md)); it is one of the two **held** actions — see
@@ -334,7 +339,7 @@ scriptable and documented fallback rather than as the interface.
 
 The Keybinds area lists its rows in two groups: **Global hotkeys** (`shell`,
 `shell_alt`, `launcher`, `mixer` — the chords that open this
-fork's own surfaces) and **In-game hotkeys** (`zoom`, `autoclicker` — the
+fork's own surfaces) and **In-game hotkeys** (`zoom`, `autoclicker`, `force_quit` — the
 chords that do something *to* the game while you play). The user's words: *"one for global
 hotkeys and one for game-specific hotkeys or something like that ... a zoom and
 auto-clicker should be their own things."* The split is `ActionInfo::bHeld`,
@@ -450,5 +455,5 @@ that ConCommand's own comment in `wlserver.cpp`.
 
 - **Held action** (glossary detail): a keybind action flagged `bHeld` (`zoom`, `autoclicker`). Mouse buttons (`LMB`, `RMB`, `MMB`, `Mouse4`, `Mouse5`) became chord terms with it. See `superdoc/features/keybinds.md`'s "Held actions and mouse buttons".
 - **Chord** (glossary detail): **Chord** — a keybind, in this project's own grammar: an unordered set of keys that must be held together, written `+`-separated (`RShift`, `Ctrl+Shift+O`, `LCtrl+RShift`). `Ctrl`/`Alt`/`Shift`/`Super` take either hand; `LCtrl`/`RShift`/... name one. A chord of only modifiers is a **tap** (fires on release, only if nothing else was pressed while it was held, and is never swallowed); any other chord fires on the press that completes it and is swallowed. `src/Keybinds.{h,cpp}`, added 2026-09-08 — see `superdoc/features/keybinds.md`.
-- **Keybind action** (glossary detail): **Keybind action** — one thing a **chord** can be bound to. There are six, each carrying exactly one chord, in two groups of the Keybinds area (2026-09-22). **Global hotkeys**: `shell` (Open settings, default `RShift`), `shell_alt` (Open settings (alternate), default `Ctrl+Shift+O`), `launcher` (Open launcher, default `LCtrl+RShift`), and `mixer` (Open mixer, default `Ctrl+Shift+M`, added 2026-09-27 from the user's *"Add a keybind for the 'Mixer' tab."*, opening the Shell on `audio.mixer` — switching it there if the Shell is open elsewhere, closing the Shell if it is already showing Mixer). **In-game hotkeys**: `zoom` (default `RMB`) and `autoclicker` (default `Mouse4`), the two **held actions**, whose rows also appear in their own areas (`zoom.bind`, `autoclicker.bind`) as the same chord. Two discontinued actions: `companion` (Open Steam chat, 2026-09-08 to 2026-09-09) and `friends` (Open friends list, removed 2026-11-27 with the Friends list); see the History sections above. Stored in `global.json`'s `overlay.keybinds` — global, never per profile — and edited in the **Shell**'s Keybinds area (`setup.keybinds`). Distinct from a `gamescope_action_binding` trigger, which is upstream's client-registered binding table and is not editable here.
+- **Keybind action** (glossary detail): **Keybind action** — one thing a **chord** can be bound to. There are seven, each carrying exactly one chord, in two groups of the Keybinds area (2026-09-22). **Global hotkeys**: `shell` (Open settings, default `RShift`), `shell_alt` (Open settings (alternate), default `Ctrl+Shift+O`), `launcher` (Open launcher, default `LCtrl+RShift`), and `mixer` (Open mixer, default `Ctrl+Shift+M`, added 2026-09-27 from the user's *"Add a keybind for the 'Mixer' tab."*, opening the Shell on `audio.mixer` — switching it there if the Shell is open elsewhere, closing the Shell if it is already showing Mixer). **In-game hotkeys**: `zoom` (default `RMB`) and `autoclicker` (default `Mouse4`), the **held actions** (plus `force_quit`, default `Ctrl+Alt+Shift+Q`, 2026-12-15: hold ~2 s to kill the hosted game), whose rows also appear in their own areas (`zoom.bind`, `autoclicker.bind`) as the same chord. Two discontinued actions: `companion` (Open Steam chat, 2026-09-08 to 2026-09-09) and `friends` (Open friends list, removed 2026-11-27 with the Friends list); see the History sections above. Stored in `global.json`'s `overlay.keybinds` — global, never per profile — and edited in the **Shell**'s Keybinds area (`setup.keybinds`). Distinct from a `gamescope_action_binding` trigger, which is upstream's client-registered binding table and is not editable here.
 - **Reserved chord** (glossary detail): `Ctrl+Alt+Shift+O`. It always toggles the **Shell**, is not a **keybind action**, cannot be rebound, and is refused as a value for any action. It exists so that a shell chord the user can no longer type does not take the settings UI — and with it the way to fix the binding — with it. `gamescopectl ritz_keybinds_reset` is the other, independent way back.

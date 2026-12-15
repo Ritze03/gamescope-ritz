@@ -7,6 +7,11 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-15
+
+### Added
+- **Force-quit game**: hold Ctrl+Alt+Shift+Q for two seconds to close a frozen game.
+
 ## 2026-12-14
 
 ### Fixed

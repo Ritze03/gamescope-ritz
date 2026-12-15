@@ -181,6 +181,9 @@ TEST_CASE( "an unset binding is the compiled-in default", "[keybinds]" )
 	CHECK( ActionFromId( "shell" ).value() == Action::Shell );
 	CHECK( ActionFromId( "launcher" ).value() == Action::Launcher );
 	CHECK( ActionFromId( "mixer" ).value() == Action::Mixer );
+	CHECK( ActionFromId( "force_quit" ).value() == Action::ForceQuit );
+	CHECK( ChordTextFor( Action::ForceQuit ) == "Ctrl+Alt+Shift+Q" );
+	CHECK( Info( Action::ForceQuit ).bHeld );
 	CHECK_FALSE( ActionFromId( "nope" ).has_value() );
 }
 

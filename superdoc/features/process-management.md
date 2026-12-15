@@ -44,6 +44,9 @@ performance-overlay message bridge.
   send:* the overlay is an optional external consumer — Gamescope must keep compositing
   even if nobody is reading the queue.
 
+- `GetDescendantPids(pid)` walks the whole tree below a pid (not the pid itself); the
+  *Force-quit game* hotkey uses it on the launched wrapper, see [force-quit.md](force-quit.md).
+
 ## Using it
 
 The reaper wraps Gamescope's launched game/child process automatically — it is not
