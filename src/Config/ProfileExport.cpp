@@ -111,7 +111,7 @@ namespace gamescope::config::profile_export
                  { "crosshair.apply_scaling", "crosshair.scale_from", "crosshair.scale_width", "crosshair.scale_height" } );
             add( "overlay.zoom", "Overlay", "Zoom", "", true, { "zoom" } );
             // ---- Input
-            add( "input.general", "Input", "General", "Force grab cursor and keyboard", true,
+            add( "input.general", "Input", "General", "Force grab cursor, keyboard, Only in fullscreen", true,
                  { "gamescope.force_grab_cursor", "gamescope.force_grab_keyboard", "gamescope.force_grab_fullscreen_only" } );
             add( "input.autoclicker", "Input", "Autoclicker", "", true, { "autoclicker" } );
             add( "input.null_binds", "Input", "Null binds", "", true, { "null_binds" } );
