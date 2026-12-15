@@ -102,6 +102,7 @@
 #include "commit.h"
 #include "reshade_effect_manager.hpp"
 #include "SettingsOverlay.h"
+#include "Overlay/ForceQuit.h"
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelCursor.h"
 #include "Overlay/FpsDisplay.h"
@@ -3443,6 +3444,7 @@ paint_all( global_focus_t *pFocus, bool async )
 		// display above (see Overlay/Notifications.h) -- drawn above the HUD
 		// (g_zposNotifications > g_zposFpsDisplay) but still beneath the
 		// settings overlay, whether or not the settings panel is open.
+		gamescope::ForceQuit_Tick();
 		gamescope::Notifications::AddLayer( &frameInfo );
 
 		// M1 settings overlay: drawn last so it composites above every other
@@ -10942,6 +10944,7 @@ void LaunchNestedChildren( char **ppPrimaryChildArgv )
 		// M5: point the volume backend at the game's process tree so it can
 		// find its PipeWire stream node -- see src/Audio/Volume.h.
 		gamescope::Audio::SetTargetPid( nPrimaryChildPid );
+		gamescope::ForceQuit_SetGamePid( nPrimaryChildPid );
 
 		std::thread waitThread([ nPrimaryChildPid ]()
 		{

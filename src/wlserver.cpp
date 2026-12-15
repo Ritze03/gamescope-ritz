@@ -81,6 +81,7 @@
 #include "Overlay/Crosshair.h"
 #include "Overlay/Zoom.h"
 #include "Overlay/Autoclicker.h"
+#include "Overlay/ForceQuit.h"
 #include "Overlay/NullBinds.h"
 #include "Overlay/TrueSens.h"
 #include "color_helpers.h"
@@ -363,6 +364,8 @@ static bool wlserver_check_ritz_keybinds( xkb_keysym_t normalizedKeysym, bool pr
 		gamescope::Zoom_OnChord( false );
 	else if ( res.bReleased && res.eReleased == Action::Autoclicker )
 		gamescope::Autoclicker_OnChord( false );
+	else if ( res.bReleased && res.eReleased == Action::ForceQuit )
+		gamescope::ForceQuit_OnChord( false );
 
 	// "Keep the button from the game" (zoom.consume_button,
 	// superdoc/features/zoom.md): true only for the PRESS that completes
@@ -392,6 +395,11 @@ static bool wlserver_check_ritz_keybinds( xkb_keysym_t normalizedKeysym, bool pr
 			// zoom above -- hold or toggle is that module's own setting, so
 			// the press is all it needs to know.
 			gamescope::Autoclicker_OnChord( true );
+			break;
+
+		case Action::ForceQuit:
+			// Starts the 2 s hold (Overlay/ForceQuit.cpp); the release above cancels it.
+			gamescope::ForceQuit_OnChord( true );
 			break;
 
 		case Action::Shell:

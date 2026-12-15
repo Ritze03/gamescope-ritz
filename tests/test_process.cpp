@@ -213,3 +213,59 @@ TEST_CASE("Steam overlay dummy route: install lookup fallback", "[process][steam
 
 	std::filesystem::remove_all( root );
 }
+
+// ---------------------------------------------------------------------------
+//  Force quit (Overlay/ForceQuit.h)
+// ---------------------------------------------------------------------------
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <algorithm>
+#include <thread>
+#include <chrono>
+#include "Overlay/ForceQuit.h"
+
+TEST_CASE("force quit hold gate: a tap does nothing, a two second hold fires once", "[process][forcequit]") {
+	using gamescope::forcequit::HoldGate;
+	using gamescope::forcequit::kHoldMs;
+
+	HoldGate tap;
+	tap.Press( 1000 );
+	CHECK_FALSE( tap.Poll( 1000 + kHoldMs - 1 ) );
+	tap.Release();
+	CHECK_FALSE( tap.Poll( 1000 + kHoldMs + 500 ) );   // released early: never fires
+
+	HoldGate hold;
+	hold.Press( 5000 );
+	hold.Press( 5900 );                                // key repeat must not restart the clock
+	CHECK_FALSE( hold.Poll( 5000 + kHoldMs - 1 ) );
+	CHECK( hold.Poll( 5000 + kHoldMs ) );
+	CHECK_FALSE( hold.Poll( 5000 + kHoldMs + 10 ) );   // once per press
+	hold.Release();
+	hold.Press( 9000 );
+	CHECK( hold.Poll( 9000 + kHoldMs ) );              // and again on the next one
+}
+
+TEST_CASE("GetDescendantPids finds grandchildren, not the root", "[process][forcequit]") {
+	// sh -> (sh -> sleep): two levels below the root, so a direct-children walk would miss one.
+	const pid_t nRoot = fork();
+	REQUIRE( nRoot >= 0 );
+	if ( nRoot == 0 )
+	{
+		execl( "/bin/sh", "sh", "-c", "sh -c 'sleep 30; true' & wait", (char *)nullptr );
+		_exit( 127 );
+	}
+
+	std::vector<pid_t> v;
+	for ( int i = 0; i < 100 && v.size() < 2; i++ )
+	{
+		std::this_thread::sleep_for( std::chrono::milliseconds( 20 ) );
+		v = gamescope::Process::GetDescendantPids( nRoot );
+	}
+	CHECK( v.size() >= 2 );
+	CHECK( std::find( v.begin(), v.end(), nRoot ) == v.end() );
+
+	for ( pid_t n : v ) kill( n, SIGKILL );
+	kill( nRoot, SIGKILL );
+	waitpid( nRoot, nullptr, 0 );
+}

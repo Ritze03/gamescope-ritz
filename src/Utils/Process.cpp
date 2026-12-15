@@ -101,6 +101,21 @@ namespace gamescope::Process
         return nPids;
     }
 
+    std::vector<pid_t> GetDescendantPids( pid_t nPid )
+    {
+        std::vector<pid_t> nAll;
+        std::vector<pid_t> nFrontier = GetChildPids( nPid );
+        while ( !nFrontier.empty() )
+        {
+            pid_t nNext = nFrontier.back();
+            nFrontier.pop_back();
+            nAll.push_back( nNext );
+            for ( pid_t nChild : GetChildPids( nNext ) )
+                nFrontier.push_back( nChild );
+        }
+        return nAll;
+    }
+
     void KillProcessTree( std::vector<pid_t> nPids, int nSignal )
     {
         for ( pid_t nPid : nPids )

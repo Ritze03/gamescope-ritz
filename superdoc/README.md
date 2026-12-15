@@ -182,6 +182,7 @@ indented under it.
 - [Unit tests](features/unit-tests.md) — the `tests/gamescope_tests` Catch2 binary.
 - [SteamOS device tooling](features/steamos-device-tooling.md) — the `tools/` scripts.
 - [Remote test rig](features/remote-test-rig.md) — `scripts/remote-test.sh`, the test laptop.
+- [Force-quit game](features/force-quit.md) — the `force_quit` hotkey: hold to kill the hosted game.
 - [Process management](features/process-management.md) — child-process and Xwayland
   lifecycle.
 

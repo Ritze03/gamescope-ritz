@@ -489,6 +489,7 @@ src = [
   'Overlay/FgStats.cpp',
   'Overlay/Zoom.cpp',
   'Overlay/Autoclicker.cpp',
+  'Overlay/ForceQuit.cpp',
   'Overlay/NullBinds.cpp',
   'Overlay/TrueSens.cpp',
   'Overlay/TrueSensArea.cpp',

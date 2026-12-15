@@ -18,6 +18,9 @@ namespace gamescope::Process
     // see KillProcessTree for the pattern to walk a full descendant tree.
     std::vector<pid_t> GetChildPids( pid_t nPid );
 
+    // Every descendant of nPid (children, grandchildren, ...), not nPid itself.
+    std::vector<pid_t> GetDescendantPids( pid_t nPid );
+
     void KillAllChildren( pid_t nParentPid, int nSignal );
     void KillProcess( pid_t nPid, int nSignal );
 

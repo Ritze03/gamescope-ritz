@@ -5153,7 +5153,7 @@ TEST_CASE( "a global.json still carrying the removed friends keybind loads and k
     CHECK( kb::ChordTextFor( kb::Action::Zoom )        == "MMB" );
     CHECK( kb::ChordTextFor( kb::Action::Autoclicker ) == "Mouse5" );
     CHECK_FALSE( kb::ActionFromId( "friends" ).has_value() );
-    REQUIRE( (size_t)kb::Action::Count == 6 );
+    REQUIRE( (size_t)kb::Action::Count == 7 );
 
     // Put the process-wide chords back on their defaults for later tests.
     kb::ApplyFromConfig( Settings{}.overlay );
