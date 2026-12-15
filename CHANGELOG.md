@@ -23,6 +23,10 @@ All notable user-facing changes, newest first. Categories:
 - **Settings undoing each other**: changing a setting on one page no longer undoes one
   changed on another page (for example "Only in fullscreen" switching itself off).
 
+### Info
+
+- **Vibrancy range**: the Vibrancy strength slider now goes up to 5 instead of 3.
+
 ## 2026-12-14
 
 ### Fixed
