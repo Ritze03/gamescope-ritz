@@ -326,8 +326,10 @@ the Mixer and Effects too), and a stale section won whole once it differed from 
 the mirror. Now each leaf is judged alone (arrays, null and nested objects count as one
 leaf, compared whole). A caller with no base yet cannot be judged by "equal to anything
 handed out", because for a leaf both bool values have been handed out. So the funnel keeps
-whole-section snapshots, and `ResolvedSettings()` stamps the snapshot id into the returned
-struct (`Settings::loaded_from`; it travels with the panel's copy and is never saved): a
+whole-section snapshots, and `ResolvedSettings()` stamps the snapshot into the returned
+struct (`Settings::loaded_from`, a `shared_ptr`: it travels with the panel's copy, owns the
+snapshot so no eviction can lose it, and is never saved; a stamp from before a generation
+bump is ignored): a
 leaf differing from the copy the caller loaded is an edit even if its value was handed out
 before, and a leaf equal to it is stale and never wins. A hand-built struct without a
 stamp falls back to the snapshot differing in the fewest leaves (latest on a tie).

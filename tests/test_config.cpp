@@ -4340,6 +4340,33 @@ TEST_CASE( "a first edit is kept even when its new value was handed out earlier 
     }
 }
 
+TEST_CASE( "a panel's loaded copy keeps its reference however many states are handed out after it", "[config]" )
+{
+    TempConfigHome home;
+    ScopedSessionAppId scopedAppId( nullptr );
+
+    static Settings b;
+    static Settings a;
+    b = ResolvedSettings(); // loads early, writes late
+    a = ResolvedSettings();
+    for ( int i = 1; i <= 150; i++ ) // well over the snapshot cap, each a distinct state
+    {
+        a.gamescope.sharpness = i % 20 + 1;
+        a.gamescope.fps_limit = i;
+        EnqueueRoutedWrite( a );
+        ( void )ResolvedSettings();
+    }
+    b.crosshair.line_gap = 9; // B's first edit, in another section
+    b.gamescope.force_grab_cursor = true; // and in the shared one
+    EnqueueRoutedWrite( b );
+    FlushPendingWrites();
+    const Settings got = *LoadProfile( SessionProfile() );
+    REQUIRE( got.gamescope.fps_limit == 150 );
+    REQUIRE( got.gamescope.sharpness == 150 % 20 + 1 );
+    REQUIRE( got.gamescope.force_grab_cursor );
+    REQUIRE( got.crosshair.line_gap == 9 );
+}
+
 TEST_CASE( "after Input then Display edits the export carries the switch and an import applies it", "[config]" )
 {
     TempConfigHome home;

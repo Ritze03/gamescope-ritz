@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -1490,10 +1491,12 @@ namespace gamescope::config
         NotificationSettings notifications;
         SystemSettings system;
 
-        // Set only by ResolvedSettings(): which handed-out snapshot this copy
-        // was loaded from, so the routed write can tell its edits from its
-        // stale leaves. Not a setting; never saved. See CallerEditMerge.
-        uint64_t loaded_from = 0;
+        // Set only by ResolvedSettings(): owns the snapshot of the sections this
+        // copy was loaded from (opaque; ConfigManager.cpp knows the type), so
+        // the routed write can tell its edits from its stale leaves and the
+        // snapshot cannot be evicted while a panel still holds the copy. Not a
+        // setting; never saved. See CallerEditMerge.
+        std::shared_ptr<const void> loaded_from;
     };
 
     // ---- Profiles v2: the file-level metadata -------------------------------

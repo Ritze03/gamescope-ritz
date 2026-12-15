@@ -128,8 +128,9 @@ default **on**) and the blur's own **Quality** (`motion_blur.quality`) and **Mot
   wanted V1 for the blur next to V2 frame generation (*"When it's turned off, I should be able
   to use V1 for motion blur, for example."*), which the single-synth design delivers only as
   "the blur's pair wins while the blur is on".
-- `Why own config keys rather than the framegen ones:` the config merge is per *section*; own
-  keys in the `motion_blur` section keep one writer per section. (The settings audit sets the
+- `Why own config keys rather than the framegen ones:` the config merge is per *leaf setting* (since
+  2026-12-15; it was per section), so sharing a section would now be safe; own keys still keep
+  one writer per key, so the blur's value never depends on Frame generation's. (The settings audit sets the
   two rows with the switch turned off first, a `GATES` entry: with it on they show Frame
   generation's value and a write would not read back.)
 
