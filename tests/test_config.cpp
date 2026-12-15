@@ -15,6 +15,7 @@
 #include "FrameGen/HybridVariants.h"
 #include "Config/AppId.h"
 #include "Config/ConfigManager.h"
+#include "Config/ProfileExport.h"
 #include "Overlay/FpsDisplay.h"
 #include "Overlay/Zoom.h"
 #include "Keybinds.h"
@@ -4220,6 +4221,155 @@ TEST_CASE( "a routed write from one panel never undoes another panel's edit (per
     REQUIRE( LoadProfile( "CS2" )->gamescope.sharpness == 11 );
     REQUIRE( LoadProfile( "CS2" )->crosshair.line_gap == 6 );
     REQUIRE( LoadProfile( "A" )->gamescope.sharpness == 9 );
+}
+
+// 2026-12-15: Input (s_Settings) and Display (s_CachedSettings) both write the
+// `gamescope` section from their own long-lived copy. "Only in fullscreen" set
+// in Input was put back to off by the next Display edit (a per-section merge
+// takes the whole stale section once it differs from its base).
+TEST_CASE( "two panels sharing one section never undo each other's edits (per-leaf merge)", "[config]" )
+{
+    TempConfigHome home;
+    ScopedSessionAppId scopedAppId( nullptr );
+
+    static Settings input;
+    static Settings display;
+    input = ResolvedSettings();
+    display = ResolvedSettings();
+
+    // Input: the switch on. Display (stale for it): VRR and a limit.
+    input.gamescope.force_grab_fullscreen_only = true;
+    EnqueueRoutedWrite( input );
+    FlushPendingWrites();
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.force_grab_fullscreen_only );
+
+    display.gamescope.sharpness = 11;
+    display.gamescope.fps_limit = 75;
+    EnqueueRoutedWrite( display );
+    FlushPendingWrites();
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.force_grab_fullscreen_only );
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.sharpness == 11 );
+    REQUIRE( ResolvedSettings().gamescope.force_grab_fullscreen_only );
+    REQUIRE( ResolvedSettings().gamescope.fps_limit == 75 );
+
+    // The reverse: an Input edit (its copy has the old sharpness) keeps Display's.
+    input.gamescope.force_grab_cursor = true;
+    EnqueueRoutedWrite( input );
+    FlushPendingWrites();
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.force_grab_cursor );
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.sharpness == 11 );
+    REQUIRE( ResolvedSettings().gamescope.fps_limit == 75 );
+
+    // Deliberate reverts are still edits.
+    input.gamescope.force_grab_fullscreen_only = false;
+    EnqueueRoutedWrite( input );
+    display.gamescope.sharpness = 5;
+    EnqueueRoutedWrite( display );
+    FlushPendingWrites();
+    REQUIRE_FALSE( LoadProfile( SessionProfile() )->gamescope.force_grab_fullscreen_only );
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.sharpness == 5 );
+    REQUIRE( LoadProfile( SessionProfile() )->gamescope.force_grab_cursor );
+}
+
+TEST_CASE( "two panels sharing the audio section never undo each other's edits", "[config]" )
+{
+    TempConfigHome home;
+    ScopedSessionAppId scopedAppId( nullptr );
+
+    static Settings mixer;
+    static Settings effects;
+    mixer = ResolvedSettings();
+    effects = ResolvedSettings();
+    mixer.audio.capture = !mixer.audio.capture;
+    EnqueueRoutedWrite( mixer );
+    effects.audio.dynamics.ratio = 5.0f;
+    EnqueueRoutedWrite( effects );
+    FlushPendingWrites();
+    REQUIRE( LoadProfile( SessionProfile() )->audio.capture == mixer.audio.capture );
+    REQUIRE( LoadProfile( SessionProfile() )->audio.dynamics.ratio == 5.0f );
+}
+
+TEST_CASE( "a first edit is kept even when its new value was handed out earlier in the generation", "[config]" )
+{
+    for ( bool bInherit : { false, true } )
+    {
+        CAPTURE( bInherit );
+        TempConfigHome home;
+        ScopedSessionAppId scopedAppId( "730" );
+        Settings comp{};
+        REQUIRE( SaveProfile( General( "Comp" ), comp ) );
+        if ( bInherit )
+            REQUIRE( SaveProfile( Game( "CS2", "730", "Comp" ), comp ) );
+        REQUIRE( SelectProfile( bInherit ? "CS2" : "Comp" ) );
+
+        static Settings a;
+        static Settings b;
+        static Settings stale;
+        stale = ResolvedSettings(); // loaded with the switch off
+        a = ResolvedSettings();
+        a.gamescope.force_grab_fullscreen_only = true;
+        EnqueueRoutedWrite( a );
+        b = ResolvedSettings();     // loaded after: the switch is on, and a hands-out of "on" exists
+        REQUIRE( b.gamescope.force_grab_fullscreen_only );
+
+        // b has no base yet; its value (off) was handed out in this generation.
+        b.gamescope.force_grab_fullscreen_only = false;
+        EnqueueRoutedWrite( b );
+        FlushPendingWrites();
+        REQUIRE_FALSE( LoadProfile( SessionProfile() )->gamescope.force_grab_fullscreen_only );
+        REQUIRE_FALSE( ResolvedSettings().gamescope.force_grab_fullscreen_only );
+
+        // And a stale copy (also off, nothing edited in the section) still cannot win.
+        b.gamescope.force_grab_fullscreen_only = true;
+        EnqueueRoutedWrite( b );
+        stale.crosshair.line_gap = 9;
+        EnqueueRoutedWrite( stale );
+        FlushPendingWrites();
+        REQUIRE( ResolvedSettings().gamescope.force_grab_fullscreen_only );
+        REQUIRE( ResolvedSettings().crosshair.line_gap == 9 );
+
+        if ( bInherit )
+        {
+            // Only what differs from the parent is stored.
+            const std::string sFile = ReadText( ProfilePath( "CS2" ) );
+            REQUIRE( sFile.find( "force_grab_fullscreen_only" ) != std::string::npos );
+            REQUIRE( sFile.find( "\"line_gap\": 9" ) != std::string::npos );
+            REQUIRE( sFile.find( "\"sharpness\"" ) == std::string::npos );
+            REQUIRE( sFile.find( "\"filter\"" ) == std::string::npos );
+        }
+    }
+}
+
+TEST_CASE( "after Input then Display edits the export carries the switch and an import applies it", "[config]" )
+{
+    TempConfigHome home;
+    ScopedSessionAppId scopedAppId( nullptr );
+    namespace pe = gamescope::config::profile_export;
+    Settings base{};
+    REQUIRE( SaveProfile( General( "Src" ), base ) );
+    REQUIRE( SaveProfile( General( "Dst" ), base ) );
+    REQUIRE( SelectProfile( "Src" ) );
+
+    static Settings input;
+    static Settings display;
+    input = ResolvedSettings();
+    display = ResolvedSettings();
+    input.gamescope.force_grab_fullscreen_only = true;
+    EnqueueRoutedWrite( input );
+    display.gamescope.sharpness = 12;
+    EnqueueRoutedWrite( display );
+    FlushPendingWrites();
+
+    pe::GroupSet all;
+    for ( const pe::ExportGroup &g : pe::Groups() )
+        all.insert( g.id );
+    pe::ExportResult ex = pe::ExportSettings( "Src", all, true );
+    REQUIRE( ex.ok );
+    pe::ParsedExport parsed = pe::ParseExport( ex.text );
+    REQUIRE( parsed.valid );
+    REQUIRE( pe::ApplyImport( parsed, "Dst", false, all ).success );
+    REQUIRE( LoadProfile( "Dst" )->gamescope.force_grab_fullscreen_only );
+    REQUIRE( LoadProfile( "Dst" )->gamescope.sharpness == 12 );
 }
 
 TEST_CASE( "a routed write from a caller that never resolved settings first clobbers sections it never "

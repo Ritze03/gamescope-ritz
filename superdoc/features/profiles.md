@@ -319,6 +319,22 @@ and there are now two instances of it: `s_RoutedMerge`, which merges per top-lev
 `Keybinds.cpp`'s overlay write (`config::EnqueueOverlayWrite( g_OverlayForWrite )`) and
 `EnqueueGlobalWrite()`'s are distinct callers.
 
+`Per leaf, not per section (2026-12-15):` the routed merge used to judge whole sections,
+assuming one writer each. `gamescope` has two (Input's and Display's copies; `audio` has
+the Mixer and Effects too), and a stale section won whole once it differed from its base:
+"Only in fullscreen" set in Input went back to off on the next Display edit, on disk and in
+the mirror. Now each leaf is judged alone (arrays, null and nested objects count as one
+leaf, compared whole). A caller with no base yet cannot be judged by "equal to anything
+handed out", because for a leaf both bool values have been handed out. So the funnel keeps
+whole-section snapshots, and `ResolvedSettings()` stamps the snapshot id into the returned
+struct (`Settings::loaded_from`; it travels with the panel's copy and is never saved): a
+leaf differing from the copy the caller loaded is an edit even if its value was handed out
+before, and a leaf equal to it is stale and never wins. A hand-built struct without a
+stamp falls back to the snapshot differing in the fewest leaves (latest on a tie).
+`Not covered:` the global merge (per field of `overlay`) still has the first-toggle gap
+for a caller with no base whose new value equals a handed-out one; no panel hits it today
+(reproduced by a probe test, not fixed).
+
 `Why per field and not per section here:` `overlay` **is** one section. A per-section merge
 would have asked "did this caller change `overlay`?", answered yes (it changed one field of
 it), and taken the caller's whole copy — exactly the clobber. The unit of ownership on this
@@ -500,7 +516,7 @@ pick is session-only.
 
 ## Where a write goes, and when
 
-- **Every panel** -> `EnqueueRoutedWrite(settings)` -> merged per section against
+- **Every panel** -> `EnqueueRoutedWrite(settings)` -> merged per leaf setting against
   the mirror (see [The routed-write merge](#the-routed-write-merge-2026-09-06)) ->
   the session profile's file, queued on the coalescing background writer (50 ms
   quiet, 500 ms cap, per-path last-wins); `overlay` is ignored. For an inheriting game profile the diff is

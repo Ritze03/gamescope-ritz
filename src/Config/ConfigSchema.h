@@ -1489,6 +1489,11 @@ namespace gamescope::config
         OverlaySettings overlay;
         NotificationSettings notifications;
         SystemSettings system;
+
+        // Set only by ResolvedSettings(): which handed-out snapshot this copy
+        // was loaded from, so the routed write can tell its edits from its
+        // stale leaves. Not a setting; never saved. See CallerEditMerge.
+        uint64_t loaded_from = 0;
     };
 
     // ---- Profiles v2: the file-level metadata -------------------------------

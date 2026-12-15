@@ -1841,23 +1841,57 @@ namespace gamescope::config
         // reloads anyway.
         //
         // One mechanism, two instances: the routed write (EnqueueRoutedWrite)
-        // merges per top-level SECTION of the session profile; the global
-        // write (EnqueueGlobalWrite) merges per FIELD of global.json's
-        // `overlay`, because that one section has several writers
-        // (Appearance, Cursor, the notification placement) which each own a
-        // few of its fields -- a per-section merge would still have let the
-        // last writer's whole copy win.
+        // merges per LEAF setting of the session profile's sections; the
+        // global write (EnqueueGlobalWrite) merges per FIELD of global.json's
+        // `overlay`, which has several writers (Appearance, Cursor, the
+        // notification placement) that each own a few of its fields.
+        //
+        // The routed merge was per SECTION until 2026-12-15, assuming one
+        // writer per section. `gamescope` has two (Input's s_Settings and
+        // Display's s_CachedSettings), `audio` has more: the stale one's
+        // whole section won as soon as it differed from its base, so
+        // switching "Only in fullscreen" on in Input and then changing VRR
+        // in Display put the switch back to off on disk and in the mirror.
+        //
+        // Judging a leaf of a caller with NO base yet (its first write since
+        // the bump): an equal-to-anything-handed-out test is ambiguous per
+        // leaf (a bool has both values handed out), so the routed merge
+        // keeps whole-section snapshots instead. ResolvedSettings() stamps
+        // the snapshot id into the struct it returns (Settings::loaded_from)
+        // and the stamp travels with the panel's copy, so the caller's own
+        // loaded state is known exactly: a leaf differing from THAT snapshot
+        // is an edit, even if its new value was handed out before, and a
+        // leaf equal to it is stale and never wins. A struct without a stamp
+        // (built by hand) falls back to the snapshot of the section that
+        // differs from the caller's in the fewest leaves, latest on a tie.
         constexpr size_t kMaxHandedOutPerKey = 256;
+        constexpr size_t kMaxSnapshots = 64;
 
         struct CallerEditMerge
         {
             std::map<const void *, nlohmann::json> bases;                    // caller -> what it last wrote
             std::map<std::string, std::vector<std::string>> handedOut;       // key -> compact dumps handed out
+            std::vector<std::pair<uint64_t, nlohmann::json>> snapshots;      // leaf mode: id -> sections handed out
+            uint64_t ulNextSnapshot = 1;                                     // never reset: a stale stamp never matches
 
             void Forget()
             {
                 bases.clear();
                 handedOut.clear();
+                snapshots.clear();
+            }
+
+            // Leaf mode: records the sections just handed out and returns
+            // their id (an identical earlier snapshot is reused).
+            uint64_t RememberSnapshot( const nlohmann::json &jSections )
+            {
+                for ( const auto &sn : snapshots )
+                    if ( sn.second == jSections )
+                        return sn.first;
+                if ( snapshots.size() >= kMaxSnapshots )
+                    snapshots.erase( snapshots.begin() );
+                snapshots.emplace_back( ulNextSnapshot, jSections );
+                return ulNextSnapshot++;
             }
 
             // Records one object's keys as "handed out" (deduplicated and
@@ -1876,10 +1910,45 @@ namespace gamescope::config
                 }
             }
 
+            // Leaf mode: the section of `sKey` the caller started from, or
+            // null when nothing is known (then every differing leaf counts
+            // as an edit).
+            const nlohmann::json *LeafReference( const void *pCaller, uint64_t ulLoadedFrom, const std::string &sKey,
+                                                 const nlohmann::json &callerSection ) const
+            {
+                const auto itBase = bases.find( pCaller );
+                if ( itBase != bases.end() )
+                {
+                    const auto it = itBase->second.find( sKey );
+                    return it != itBase->second.end() && it->is_object() ? &*it : nullptr;
+                }
+                const nlohmann::json *pBest = nullptr;
+                size_t nBest = 0;
+                for ( const auto &sn : snapshots )
+                {
+                    const auto it = sn.second.find( sKey );
+                    if ( it == sn.second.end() || !it->is_object() )
+                        continue;
+                    if ( ulLoadedFrom != 0 && sn.first == ulLoadedFrom )
+                        return &*it; // exact: the copy this caller loaded
+                    size_t n = 0;
+                    for ( auto l = callerSection.begin(); l != callerSection.end(); ++l )
+                        n += !( it->contains( l.key() ) && ( *it )[ l.key() ] == *l );
+                    if ( !pBest || n <= nBest ) // `<=`: the latest wins a tie
+                    {
+                        pBest = &*it;
+                        nBest = n;
+                    }
+                }
+                return ulLoadedFrom != 0 ? nullptr : pBest;
+            }
+
             // Starts from `mirror` and takes a key from `caller` only when
             // the caller changed it (see above). Records `caller` as this
-            // caller's base for its next write.
-            nlohmann::json Merge( const void *pCaller, const nlohmann::json &mirror, const nlohmann::json &caller )
+            // caller's base for its next write. `bLeaf`: the keys are
+            // sections and the merge goes one level down, per leaf.
+            nlohmann::json Merge( const void *pCaller, const nlohmann::json &mirror, const nlohmann::json &caller,
+                                  bool bLeaf = false, uint64_t ulLoadedFrom = 0 )
             {
                 nlohmann::json out = mirror;
                 const auto itBase = bases.find( pCaller );
@@ -1888,6 +1957,20 @@ namespace gamescope::config
                     const std::string &sKey = it.key();
                     if ( out.contains( sKey ) && out[ sKey ] == *it )
                         continue; // same as the mirror: nothing to decide
+                    if ( bLeaf && it->is_object() && out.contains( sKey ) && out[ sKey ].is_object() )
+                    {
+                        const nlohmann::json *pRef = LeafReference( pCaller, ulLoadedFrom, sKey, *it );
+                        for ( auto l = it->begin(); l != it->end(); ++l )
+                        {
+                            nlohmann::json &mine = out[ sKey ];
+                            if ( mine.contains( l.key() ) && mine[ l.key() ] == *l )
+                                continue;
+                            // arrays, null and nested objects are leaves here: compared whole
+                            if ( !pRef || !pRef->contains( l.key() ) || ( *pRef )[ l.key() ] != *l )
+                                mine[ l.key() ] = *l;
+                        }
+                        continue;
+                    }
                     bool bCallerChanged;
                     if ( itBase != bases.end() )
                     {
@@ -1908,7 +1991,7 @@ namespace gamescope::config
                 return out;
             }
         };
-        CallerEditMerge s_RoutedMerge; // per section of the session profile
+        CallerEditMerge s_RoutedMerge; // per leaf of the session profile's sections
         CallerEditMerge s_GlobalMerge; // per field of global.json's `overlay`
 
         void ForgetRoutedWriteBases()
@@ -2825,10 +2908,10 @@ namespace gamescope::config
         EnsureGlobalLoaded();
         s.overlay = s_Overlay;
 
-        // Remember what went out -- per section for the routed write, per
+        // Remember what went out -- whole sections (stamped into the result) for the routed write, per
         // overlay field for the global one -- so a later write can tell a
         // loaded copy from an edit (see CallerEditMerge). A bump clears it.
-        s_RoutedMerge.RememberHandedOut( SectionsToJson( s ) );
+        s.loaded_from = s_RoutedMerge.RememberSnapshot( SectionsToJson( s ) );
         s_GlobalMerge.RememberHandedOut( OverlayToJson( s.overlay ) );
         return s;
     }
@@ -2899,7 +2982,7 @@ namespace gamescope::config
             return;
         }
 
-        const nlohmann::json out = s_RoutedMerge.Merge( &settings, SectionsToJson( *oCur ), caller );
+        const nlohmann::json out = s_RoutedMerge.Merge( &settings, SectionsToJson( *oCur ), caller, true, settings.loaded_from );
         Settings merged = SettingsFromJson( out );
         merged.overlay = settings.overlay; // ignored by the profile write either way
         EnqueueProfileWrite( s_SessionMeta, merged );

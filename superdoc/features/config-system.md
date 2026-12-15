@@ -104,7 +104,7 @@ for reading a file and does, in order:
   never by an ordinary slider edit.
 - **Writes are merged, not whole.** Many panels each keep their own `Settings` copy, so
   writing one whole would undo the others' edits made since its last reload.
-  `EnqueueRoutedWrite` merges *per section* (`CallerEditMerge`) and `EnqueueGlobalWrite`
+  `EnqueueRoutedWrite` merges *per leaf setting* (`CallerEditMerge`) and `EnqueueGlobalWrite`
   merges *per field* of `overlay`, identifying the caller by the address of its persistent
   struct. Callers must pass that long-lived struct, not a temporary.
 - **Inheritance on disk.** A game profile with a parent stores only keys that differ:

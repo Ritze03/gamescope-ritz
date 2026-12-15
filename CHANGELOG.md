@@ -19,6 +19,10 @@ All notable user-facing changes, newest first. Categories:
 - **New game profile name**: creating a game-specific profile now fills in the name
   from the game ID.
 
+### Fixed
+- **Settings undoing each other**: changing a setting on one page no longer undoes one
+  changed on another page (for example "Only in fullscreen" switching itself off).
+
 ## 2026-12-14
 
 ### Fixed
