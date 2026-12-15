@@ -567,3 +567,14 @@ TEST_CASE( "fpsmath::FormatFps pads to three digits only when Leading zeros is o
 	// A "game > output" line pads each number on its own.
 	REQUIRE( F( 60, true ) + ">" + F( 120, true ) == "060>120" );
 }
+
+TEST_CASE( "repaint timer: silent while the game commits, resumes when it idles", "[fps_counter]" )
+{
+    // Running game (last commit 16 ms ago): no glide request, no keepalive.
+    REQUIRE_FALSE( TimerShouldRepaint( true, 16 * kMs, 16 * kMs ) );
+    REQUIRE_FALSE( TimerShouldRepaint( false, 99 * kMs, 600 * kMs ) );
+    // Idle game: glide ticks every wake, keepalive only at 500 ms.
+    REQUIRE( TimerShouldRepaint( true, 100 * kMs, 16 * kMs ) );
+    REQUIRE_FALSE( TimerShouldRepaint( false, 1000 * kMs, 499 * kMs ) );
+    REQUIRE( TimerShouldRepaint( false, 1000 * kMs, 500 * kMs ) );
+}

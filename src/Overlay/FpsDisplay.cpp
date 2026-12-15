@@ -186,20 +186,32 @@ namespace gamescope
 			// requests one, so the 300 ms movement gets ~18 frames instead
 			// of the one a 500 ms cadence would give it. The 16 ms wake is
 			// an atomic load and a clock read; the thing worth rationing is
-			// force_repaint() itself, which costs a full composite. A game
-			// at >= 60 fps already paints every vblank, so the fast path
-			// only ever matters for an idle client -- which is exactly the
-			// case the lesson above is about: a glide evaluated only inside
-			// paint_all() cannot manufacture the repaints it needs, so the
-			// clock that drives it has to live here, off-thread.
+			// force_repaint() itself, which costs a full composite.
+			//
+			// 2026-12-15 (#109): requests ONLY while the game is not
+			// delivering frames (fpsmath::TimerShouldRepaint). While it is,
+			// each game frame repaints the HUD, so the number and the glide
+			// advance with those; a forced repaint on top is an extra
+			// scanout, which under VRR made the monitor burst to a high
+			// refresh rate every second. For an idle client the glide still
+			// cannot be driven from paint_all() alone, so the clock stays
+			// here, off-thread.
 			uint64_t ulLastKeepaliveNs = 0;
+			uint64_t ulLastCommitCount = g_ulAppCommitCount.load( std::memory_order_relaxed );
+			uint64_t ulLastCommitChangeNs = 0;
 			for ( ;; )
 			{
 				std::this_thread::sleep_for( std::chrono::milliseconds( 16 ) );
+				const uint64_t ulNow = get_time_in_nanos();
+				const uint64_t ulCount = g_ulAppCommitCount.load( std::memory_order_relaxed );
+				if ( ulCount != ulLastCommitCount )
+				{
+					ulLastCommitCount = ulCount;
+					ulLastCommitChangeNs = ulNow;
+				}
 				if ( !s_bHudEnabledForTimer.load( std::memory_order_relaxed ) && !s_bTrueSensForTimer.load( std::memory_order_relaxed ) )
 					continue;
-				const uint64_t ulNow = get_time_in_nanos();
-				if ( s_bGliding.load( std::memory_order_relaxed ) || ulNow - ulLastKeepaliveNs >= 500ull * 1000000ull )
+				if ( fpsmath::TimerShouldRepaint( s_bGliding.load( std::memory_order_relaxed ), ulNow - ulLastCommitChangeNs, ulNow - ulLastKeepaliveNs ) )
 				{
 					ulLastKeepaliveNs = ulNow;
 					force_repaint();

@@ -22,6 +22,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Settings undoing each other**: changing a setting on one page no longer undoes one
   changed on another page (for example "Only in fullscreen" switching itself off).
+- **FPS display with variable refresh rate**: the display no longer makes the
+  monitor's refresh rate jump every second.
 
 ### Info
 

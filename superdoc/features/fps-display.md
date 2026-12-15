@@ -151,6 +151,24 @@ the same thing MangoHud shows when loaded after the layer — so the
 pre-frame-gen rate is not observable from here.
 
 
+## The repaint timer thread (2026-12-15, #109)
+
+`EnsureRepaintTimerThread()` in `FpsDisplay.cpp` wakes every 16 ms and forces a repaint
+for an idle client: every wake while Smoothing's glide is moving (300 ms), else every
+500 ms (also keeps the Crosshair and the True Sens hint's end reaching the screen). It
+asks for **nothing** while the game is delivering frames, i.e. `g_ulAppCommitCount`
+(bumped in `commit_t::Signal()` for focused-window commits) changed within the last
+100 ms; the decision is `fpsmath::TimerShouldRepaint()`. A paused game (no commit for
+100 ms) gets the old behaviour, so its number still falls and refreshes.
+
+Why: while the game delivers frames, each of them repaints the HUD, so the number and
+the glide advance with the game's frames. A forced repaint on top is an extra paint, and
+under VRR steamcompmgr treats every loop iteration as a vblank, so each one becomes an
+immediate extra scanout. Measured with a 120 fps cap on a 280 Hz screen: 139.6 Hz average
+with one ~300 ms burst per second (the glide) with the HUD on, versus about 120 Hz and no
+burst with it off. The timer's old comment claimed a game at 60 fps or more paints every
+vblank anyway; that is false under VRR.
+
 ## The frame generation stats overlay (not the HUD)
 
 A separate, off-by-default debug readout of frame generation (a small text block in the top left corner), NOT part of
