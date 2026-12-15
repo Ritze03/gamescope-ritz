@@ -11,6 +11,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Force-quit game**: hold Ctrl+Alt+Shift+Q for two seconds to close a frozen game.
+- **Force grab only in fullscreen**: a new Input switch keeps the cursor and keyboard
+  grab off while gamescope is windowed.
 
 ## 2026-12-14
 

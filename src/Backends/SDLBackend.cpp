@@ -18,6 +18,7 @@
 #include <SDL_vulkan.h>
 #include "rendervulkan.hpp"
 #include "steamcompmgr.hpp"
+#include "ForceGrab.h"
 #include "Utils/Defer.h"
 #include "Utils/TaskbarIcon.h"
 #include "refresh_rate.h"
@@ -996,6 +997,10 @@ namespace gamescope
 
 				case SDL_WINDOWEVENT:
 				{
+					// The host's real fullscreen state, for "Only in fullscreen"
+					// (ForceGrab.h); any window event may follow a toggle.
+					steamcompmgr_set_outer_window_fullscreen(
+						( SDL_GetWindowFlags( m_Connector.GetSDLWindow() ) & SDL_WINDOW_FULLSCREEN ) != 0 );
 					switch( event.window.event )
 					{
 						case SDL_WINDOWEVENT_CLOSE:

@@ -5158,3 +5158,18 @@ TEST_CASE( "a global.json still carrying the removed friends keybind loads and k
     // Put the process-wide chords back on their defaults for later tests.
     kb::ApplyFromConfig( Settings{}.overlay );
 }
+
+TEST_CASE( "gamescope.force_grab_fullscreen_only round-trips and defaults to off", "[config]" )
+{
+    // input.general's "Only in fullscreen" (2026-12-15, ForceGrab.h).
+    TempConfigHome home;
+
+    Settings s{};
+    REQUIRE_FALSE( s.gamescope.force_grab_fullscreen_only );
+
+    s.gamescope.force_grab_fullscreen_only = true;
+    REQUIRE( SaveSections( s ) );
+
+    Settings loaded = LoadSections();
+    REQUIRE( loaded.gamescope.force_grab_fullscreen_only );
+}

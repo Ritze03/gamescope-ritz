@@ -30,6 +30,7 @@
  */
 
 #include "backend.h"
+#include "ForceGrab.h"
 #include "Clipboard/ClipboardSync.h"
 #include "gamescope_shared.h"
 #include "xwayland_ctx.hpp"
@@ -1116,16 +1117,63 @@ void steamcompmgr_set_app_refresh_cycle_override( gamescope::GamescopeScreenType
 // works either way already (the per-frame path resumes and corrects the
 // mode within a frame), but pushing it explicitly here too keeps both
 // directions equally immediate rather than one edge lagging by a frame.
+//
+// "Only in fullscreen" (ForceGrab.h): the argument is the WANTED grab (what the
+// switch, a profile or --force-grab-cursor asked for); g_bForceRelativeMouse
+// becomes the EFFECTIVE one, which is what every consumer reads.
+static bool s_bForceGrabCursorWanted = false;
+static bool s_bForceGrabFullscreenOnly = false;
+static std::atomic<bool> s_bOuterWindowFullscreen = { true }; // embedded: no outer window
+static std::atomic<bool> s_bForceGrabDirty = { false };
+
+bool steamcompmgr_force_grab_cursor_wanted()
+{
+	return s_bForceGrabCursorWanted;
+}
+
 void steamcompmgr_set_force_relative_mouse( bool bForce )
 {
-	g_bForceRelativeMouse = bForce;
+	s_bForceGrabCursorWanted = bForce;
+	const bool bEffective = gamescope::EffectiveForceGrab( bForce, s_bForceGrabFullscreenOnly, s_bOuterWindowFullscreen );
+	g_bForceRelativeMouse = bEffective;
 
 	for ( auto &iter : g_VirtualConnectorFocuses )
 	{
 		global_focus_t *pPaintFocus = &iter.second;
 		if ( pPaintFocus->GetNestedHints() )
-			pPaintFocus->GetNestedHints()->SetRelativeMouseMode( bForce );
+			pPaintFocus->GetNestedHints()->SetRelativeMouseMode( bEffective );
 	}
+}
+
+namespace gamescope
+{
+	extern void SDLBackend_SetKeyboardGrabbed( bool bGrabbed );
+	extern void WaylandBackend_SetKeyboardGrabbed( bool bGrabbed );
+}
+
+// Re-applies both grabs. g_bGrabbed is the WANTED keyboard grab (-g, the
+// switch, Super+G); only the backends are told the effective value.
+void steamcompmgr_apply_force_grabs()
+{
+	steamcompmgr_set_force_relative_mouse( s_bForceGrabCursorWanted );
+	const bool bKeyboard = gamescope::EffectiveForceGrab( g_bGrabbed, s_bForceGrabFullscreenOnly, s_bOuterWindowFullscreen );
+#if HAVE_SDL2
+	gamescope::SDLBackend_SetKeyboardGrabbed( bKeyboard );
+#endif
+	gamescope::WaylandBackend_SetKeyboardGrabbed( bKeyboard );
+}
+
+void steamcompmgr_set_force_grab_fullscreen_only( bool bOnly )
+{
+	s_bForceGrabFullscreenOnly = bOnly;
+}
+
+// Backends call this from their own threads; the grab calls touch compositor
+// state, so only flag it here and let the steamcompmgr loop apply it.
+void steamcompmgr_set_outer_window_fullscreen( bool bFullscreen )
+{
+	if ( s_bOuterWindowFullscreen.exchange( bFullscreen ) != bFullscreen )
+		s_bForceGrabDirty = true;
 }
 
 // Overlay entry point for --force-windows-fullscreen's per-Xwayland-ctx
@@ -11702,6 +11750,9 @@ steamcompmgr_main(int argc, char **argv)
 
 		if ( cv_adaptive_sync_ignore_overlay )
 			nIgnoredOverlayRepaints = 0;
+
+		if ( s_bForceGrabDirty.exchange( false ) )
+			steamcompmgr_apply_force_grabs();
 
 		for ( auto &iter : g_VirtualConnectorFocuses )
 		{

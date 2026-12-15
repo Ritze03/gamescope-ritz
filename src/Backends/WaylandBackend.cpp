@@ -3,6 +3,7 @@
 #include "wlserver.hpp"
 #include "vblankmanager.hpp"
 #include "steamcompmgr.hpp"
+#include "ForceGrab.h"
 #include "edid.h"
 #include "Utils/Defer.h"
 #include "Utils/TaskbarIcon.h"
@@ -2314,6 +2315,9 @@ namespace gamescope
     {
 	    if ( !libdecor_configuration_get_window_state( pConfiguration, &m_eWindowState ) )
 		    m_eWindowState = LIBDECOR_WINDOW_STATE_NONE;
+
+        // The host's real fullscreen state, for "Only in fullscreen" (ForceGrab.h).
+        steamcompmgr_set_outer_window_fullscreen( ( m_eWindowState & LIBDECOR_WINDOW_STATE_FULLSCREEN ) != 0 );
 
         int32_t uScale = GetScale();
 
