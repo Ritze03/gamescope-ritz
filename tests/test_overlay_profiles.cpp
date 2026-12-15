@@ -340,7 +340,7 @@ namespace
 TEST_CASE( "the tree is a parent row followed by its children, in group order", "[overlay_profiles]" )
 {
 	const std::vector<TreeRow> rows = TreeRows( pe::Groups() );
-	REQUIRE( rows.size() == pe::Groups().size() + 6 );   // six rail groups
+	REQUIRE( rows.size() == pe::Groups().size() + 6 );   // six rail groups: Display, Motion, Overlay, Input, Audio, Settings
 	REQUIRE( rows.front().bParent );
 	REQUIRE( rows.front().sParent == "Display" );
 	REQUIRE( !rows[ 1 ].bParent );
@@ -504,6 +504,26 @@ TEST_CASE( "the new profile's name starts from the pasted one, made free", "[ove
 	REQUIRE( !ImportNameError( "Comp", existing ).empty() );
 	REQUIRE( !ImportNameError( "", existing ).empty() );
 	REQUIRE( !ImportNameError( " Fresh", existing ).empty() );
+}
+
+TEST_CASE( "the Create form's name follows the GameID until the user types one", "[overlay_profiles]" )
+{
+	const std::vector<config::ProfileMeta> existing{ General( "Comp" ), General( "730" ) };
+	// Game specific on, nothing typed: the ID itself, made free.
+	REQUIRE( CreateAutoName( true, "4242", "", "", existing ) == std::optional<std::string>( "4242" ) );
+	REQUIRE( CreateAutoName( true, "730", "", "", existing ) == std::optional<std::string>( "730 2" ) );
+	// Still the automatic name: it follows the ID.
+	REQUIRE( CreateAutoName( true, "4243", "4242", "4242", existing ) == std::optional<std::string>( "4243" ) );
+	// Game specific off, or no ID: empty again.
+	REQUIRE( CreateAutoName( false, "4242", "4242", "4242", existing ) == std::optional<std::string>( "" ) );
+	REQUIRE( CreateAutoName( true, "", "", "", existing ) == std::optional<std::string>( "" ) );
+	// The user's own name is never touched, even when the form is switched off.
+	REQUIRE( !CreateAutoName( true, "4243", "My game", "4242", existing ).has_value() );
+	REQUIRE( !CreateAutoName( false, "4243", "My game", "4242", existing ).has_value() );
+	// Characters a name refuses are dropped; nothing left means no suggestion.
+	REQUIRE( CreateAutoName( true, "a/b:c", "", "", existing ) == std::optional<std::string>( "abc" ) );
+	REQUIRE( CreateAutoName( true, "///", "", "", existing ) == std::optional<std::string>( "" ) );
+	REQUIRE( CheckProfileForm( false, {}, *CreateAutoName( true, "a/b:c", "", "", existing ), existing ).sNameError.empty() );
 }
 
 TEST_CASE( "the Changes pane's lines are plain ASCII and map keys to row labels", "[overlay_profiles]" )

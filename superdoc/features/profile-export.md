@@ -1,6 +1,6 @@
 # Settings export / import
 
-**2026-11-07.** Share chosen settings with a friend, or copy settings from one profile to
+**2026-11-07, groups reworked 2026-12-15.** Share chosen settings with a friend, or copy settings from one profile to
 another, as **JSON text through the clipboard**. Two dialogs in the Profiles area
 (`setup.profiles`), on the second strip under the list: **Export** and **Import**. Logic:
 `src/Config/ProfileExport.{h,cpp}` (tests `tests/test_profile_export.cpp`); the dialogs and every
@@ -28,12 +28,46 @@ version above 1 is refused ("from a newer version").
 
 ## Groups
 
-Keys are selected by **group**, a two-level tree (rail group, then area), `Groups()`. Every leaf
-key of the serialised settings is in exactly one group or in `ExcludedPaths()`; a test fails on a
-leaf in neither, so a new setting is always a conscious choice. Excluded: `overlay.*` (global.json,
-never in a profile), `lag_buffer` (being withdrawn) and the metadata (`schema_version`, `name`,
-`kind`, `app_id`, `game_name`, `inherits`). **Resolution** is a group that starts unticked: it
-depends on the machine's display.
+Keys are selected by **group**, a two-level tree (rail group, then a group), `Groups()`. Every
+leaf key of the serialised settings is in exactly one group or in `ExcludedPaths()`; a test
+fails on a leaf in neither, so a new setting is always a conscious choice. Excluded: `overlay.*`
+(global.json, never in a profile), `lag_buffer` (being withdrawn) and the metadata
+(`schema_version`, `name`, `kind`, `app_id`, `game_name`, `inherits`). **Resolution** starts
+unticked: it depends on the machine's display. Group ids are internal: they are **not** in the
+exported text (only dotted keys are), so an export made with any older tree still imports, each
+key landing in whatever group holds it now (`tests/test_profile_export.cpp`).
+
+`Why split (2026-12-15):` the user: *"make sure that the profile import and export section what
+to import is updated so it accommodates all of the recently added settings ... And make sure that
+it's more granular than it is right now."* Rule: parent = the Shell's rail group, a group = an
+area, or an area's own section heading (`Frame generation: Debug`) or one effect
+(`Shaders: Bloom`) when the area holds distinct settings; an effect's or module's parameters stay
+with its switch. A **split** area lists explicit leaf paths, so a leaf added later and put in no
+group fails the unassigned-leaf test instead of silently riding along (an area kept whole, like
+Zoom, still takes new leaves automatically). The tree keeps two levels: ~45 rows scroll in the
+pane (wheel, and the keyboard cursor scrolls itself into view); a third level would only hide
+rows behind more clicks.
+
+| Parent | Group (id) | Paths |
+|---|---|---|
+| Display | General (`display.general`) | `gamescope.` vrr_enabled, tearing_enabled, auto_vsync, low_latency_wakeup, force_windows_fullscreen |
+| | Resolution (`display.resolution`, unticked) | `gamescope.nested_*` |
+| | Upscaling, Frame limiter, HDR | filter/scaler/sharpness; fps_limit; hdr_enabled, sdr_gamut_wideness, sdr_on_hdr_brightness_nits, hdr_input_gain, sdr_input_gain |
+| | Shaders: Preview, Saturation, Vibrancy, Color Boost, Pre-Sharpen, Bloom, Shadow Control, Adaptive Brightness, Adaptive Gamma, Adaptive Brightness V2 (`display.shaders.*`) | `reshade.<effect>`, `reshade.preview_split` |
+| Motion | Frame generation (`motion.framegen`) | enabled, mode, multiplier, target_fps, priority, motion_version, v3_hybrid_variant, quality, expert |
+| | Frame generation: Artifact protection, Pausing and limits, Learned motion, Motion version 3, Motion search, Debug | the matching `framegen.*` rows of that Shell section |
+| | Motion blur, Motion blur: Interpolation | `motion_blur.*` (interpolation: same_as_framegen, motion_version, quality) |
+| Overlay | HUD, HUD: Placement, HUD: Appearance | `fps_display.*` (HUD: switch, readout, visibility) |
+| | Crosshair, Crosshair: Auto-hide, Crosshair: Scaling | `crosshair.*` (Crosshair: switch, line, dot, outline) |
+| | Zoom | `zoom` |
+| Input | General (`input.general`) | `gamescope.force_grab_cursor`, `force_grab_keyboard`, `force_grab_fullscreen_only` |
+| | Autoclicker, Null binds | `autoclicker`, `null_binds` |
+| Audio | Mixer, Effects | `audio.capture`; `audio.dynamics` |
+| Settings | Appearance: Notifications, System | `notifications`; `system` (clipboard sync) |
+
+Not in a profile, so not exportable (global or per game, outside the profile file): True Sens,
+the keybinds, the Steam overlay switches, Compatibility switches, the Shell's own look
+(`overlay.*`), per-game selected profile.
 
 ## Export dialog
 

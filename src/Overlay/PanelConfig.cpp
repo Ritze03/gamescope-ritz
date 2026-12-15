@@ -348,6 +348,7 @@ namespace gamescope
 			std::string sSubject;        // the profile Copy/Edit acts on
 			bool        bGame = false;
 			std::string sAppId, sName;
+			std::string sAutoName;       // Create: the name last filled in from the GameID
 			bool        bEditingAppId = false, bEditingName = false;
 			std::string sNameError, sAppIdError, sOpError;
 			std::string sCreatedName;    // set by fnValidate for fnPrimary
@@ -367,6 +368,12 @@ namespace gamescope
 		{
 			Form &f = s_Form;
 			ui::controls::Switch( LabeledRow( ctx, "Game specific" ), "gamespecific", &f.bGame );
+			// Create only: the name follows the GameID until the user types one
+			// (never while the name field has the keyboard).
+			if ( f.eKind == FormKind::Create && !f.bEditingName )
+				if ( std::optional<std::string> o = panelconfig::CreateAutoName(
+					     f.bGame, f.sAppId, f.sName, f.sAutoName, s_Profiles.all ) )
+					f.sName = f.sAutoName = *o;
 			if ( f.bGame )
 			{
 				ui::controls::Text( LabeledRow( ctx, "GameID" ), "gameid", &f.sAppId, &f.bEditingAppId,

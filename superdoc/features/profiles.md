@@ -385,7 +385,15 @@ Captures were taken headless. Top to bottom, exactly the sketch:
    - **Create**: `Game specific` switch (off by default) -> when on, `GameID` (prefilled
      with the running game's app id, editable) -> `New profile name`; primary
      **Create** -> `CreateProfile( meta )` from the current resolved values, then the
-     new profile is selected (`Created 'X'`). A new game profile inherits the general
+     new profile is selected (`Created 'X'`). **The name starts as the GameID** while
+     `Game specific` is on and no name was typed (`panelconfig::CreateAutoName()`,
+     2026-12-15; the ID itself, not the game's title, made free like an import's name
+     -- `730 2` -- and stripped of characters a name refuses; empty with no usable
+     ID). It follows edits to GameID, goes back to empty when the switch is turned
+     off, and is never touched once the user typed something or while the name field
+     has the keyboard. Copy and Edit keep their own prefill. `Why:` the user: *"when
+     creating a new profile and it's game specific, make the profile name the game ID
+     by default. Right now it's just not filled at all by default."* A new game profile inherits the general
      profile in play (`NewGameInherits()`: the session profile when it is general,
      else the session's own parent), so it starts as a clean child storing nothing.
    - **Copy** (`Copy 'Rust'`): the same fields prefilled from the selected profile;

@@ -134,8 +134,21 @@ TEST_CASE( "export groups partition the serialised settings", "[profile_export]"
 
     // The tripwire itself: take a group away and keys become unassigned.
     std::vector<pe::ExportGroup> fewer = pe::Groups();
-    fewer.erase( fewer.begin() + 3 ); // Frame generation
+    fewer.erase( std::find_if( fewer.begin(), fewer.end(), []( const pe::ExportGroup &g ) { return g.id == "motion.framegen"; } ) );
     CHECK( !pe::UnassignedKeys( fewer ).empty() );
+
+    // Split sections list explicit leaves, so a leaf added later and placed in no
+    // group is caught: dropping one path from a split group must show it.
+    std::vector<pe::ExportGroup> hole = pe::Groups();
+    for ( pe::ExportGroup &g : hole )
+        if ( g.id == "motion.framegen_debug" )
+            g.paths.erase( std::find( g.paths.begin(), g.paths.end(), "framegen.debug_view" ) );
+    CHECK( pe::UnassignedKeys( hole ) == std::vector<std::string>{ "framegen.debug_view" } );
+    // ...which only holds while no group swallows a whole split section.
+    for ( const pe::ExportGroup &g : pe::Groups() )
+        for ( const std::string &p : g.paths )
+            for ( const char *pszSection : { "gamescope", "reshade", "framegen", "motion_blur", "fps_display", "crosshair", "audio" } )
+                CHECK( p != pszSection );
 
     // lag_buffer is serialised, so it must be excluded, not grouped.
     bool bLag = false;
@@ -201,10 +214,18 @@ TEST_CASE( "export: subset, and the file is pretty-printed", "[profile_export]" 
     REQUIRE( p.groups_present.size() == 1 );
     CHECK( p.groups_present[ 0 ] == "motion.framegen" );
 
-    // Resolution is its own group: not in a General-only export.
-    j = nlohmann::json::parse( ExportOf( "Src", { "display.general" } ) );
+    // Each Display area is its own group: the frame limiter alone has no
+    // General, Resolution or force-grab setting in it.
+    j = nlohmann::json::parse( ExportOf( "Src", { "display.frame_limiter" } ) );
     CHECK( j[ "settings" ][ "gamescope" ].contains( "fps_limit" ) );
+    CHECK( j[ "settings" ][ "gamescope" ].size() == 1 );
+    j = nlohmann::json::parse( ExportOf( "Src", { "display.general" } ) );
+    CHECK( !j[ "settings" ][ "gamescope" ].contains( "fps_limit" ) );
     CHECK( !j[ "settings" ][ "gamescope" ].contains( "nested_width" ) );
+    CHECK( !j[ "settings" ][ "gamescope" ].contains( "force_grab_cursor" ) );
+    j = nlohmann::json::parse( ExportOf( "Src", { "input.general" } ) );
+    CHECK( j[ "settings" ][ "gamescope" ].size() == 3 );
+    CHECK( j[ "settings" ][ "gamescope" ].contains( "force_grab_fullscreen_only" ) );
 
     // Never exported, however ticked.
     j = nlohmann::json::parse( ExportOf( "Src", AllGroups() ) );
@@ -212,6 +233,35 @@ TEST_CASE( "export: subset, and the file is pretty-printed", "[profile_export]" 
     CHECK( !j[ "settings" ].contains( "lag_buffer" ) );
     CHECK( !j.contains( "schema_version" ) );
     CHECK( !j[ "settings" ].contains( "name" ) );
+}
+
+TEST_CASE( "an export made before the groups were split still imports", "[profile_export]" )
+{
+    // Group ids are not in the text, so an old export is just dotted keys: every
+    // key of it must land in some group of the current tree, none unknown.
+    TempHome home;
+    MakeGeneral( "Dest", Settings{} );
+    const char *pszOld = R"({
+      "gamescope_ritz_export": 1, "profile": "Old",
+      "settings": {
+        "gamescope": { "fps_limit": 90, "filter": "FSR", "force_grab_cursor": true, "hdr_input_gain": 1.5, "nested_width": 1280 },
+        "reshade": { "bloom": { "enabled": true }, "saturation": { "strength": 1.2 } },
+        "framegen": { "enabled": true, "v3_smear": 0.5, "debug_view": "stats" },
+        "fps_display": { "enabled": true, "margin_x": 4 },
+        "crosshair": { "enabled": true, "hide_mode": "focus", "scale_width": 100 },
+        "audio": { "capture": true, "dynamics": { "ratio": 3.0 } },
+        "notifications": { "muted": true }, "system": { "clipboard_sync": false }
+      } })";
+    pe::ParsedExport p = pe::ParseExport( pszOld );
+    REQUIRE( p.valid );
+    CHECK( p.unknown_count == 0 );
+    CHECK( p.groups_present.size() >= 15 );
+    pe::ApplyResult r = pe::ApplyImport( p, "Dest", false, AllGroups() );
+    REQUIRE( r.success );
+    CHECK( r.unknown == 0 );
+    CHECK( LoadProfile( "Dest" )->gamescope.fps_limit == 90 );
+    CHECK( LoadProfile( "Dest" )->gamescope.force_grab_cursor );
+    CHECK( LoadProfile( "Dest" )->audio.dynamics.ratio == 3.0f );
 }
 
 TEST_CASE( "export: nothing ticked gives an empty settings object", "[profile_export]" )
