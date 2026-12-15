@@ -627,3 +627,136 @@ TEST_CASE( "check: the dry run refuses exactly what apply refuses and writes not
     CHECK( Slurp( ProfilePath( "Dest" ) ) == sBefore );
     CHECK( !std::filesystem::exists( ProfilePath( "Dest" ) + ".bak" ) );
 }
+
+// "Only in fullscreen" (force_grab_fullscreen_only) and its two force-grab
+// siblings must travel through every route (Paste and From profile both parse an
+// ExportSettings() text, so one path covers both): a general,
+// a parentless game and an inheriting game profile as either end, a new profile
+// or an existing one, one group ticked or all.
+TEST_CASE( "import: the force-grab switches travel like every other setting", "[profile_export]" )
+{
+    using Get = bool ( * )( const Settings & );
+    struct Sw { const char *name; Get get; void ( *set )( Settings &, bool ); };
+    const Sw switches[] = {
+        { "only_in_fullscreen", []( const Settings &s ) { return s.gamescope.force_grab_fullscreen_only; },
+          []( Settings &s, bool b ) { s.gamescope.force_grab_fullscreen_only = b; } },
+        { "cursor", []( const Settings &s ) { return s.gamescope.force_grab_cursor; },
+          []( Settings &s, bool b ) { s.gamescope.force_grab_cursor = b; } },
+        { "keyboard", []( const Settings &s ) { return s.gamescope.force_grab_keyboard; },
+          []( Settings &s, bool b ) { s.gamescope.force_grab_keyboard = b; } },
+    };
+    enum Kind { General, GameAlone, GameInheriting };
+    const pe::GroupSet onlyInput{ "input.general" };
+
+    for ( const Sw &sw : switches )
+    for ( Kind kSrc : { General, GameAlone, GameInheriting } )
+    for ( Kind kDst : { General, GameAlone, GameInheriting } )
+    for ( bool bValue : { true, false } )
+    for ( bool bAll : { true, false } )
+    for ( int nDstFile : { 0, 1, 2 } ) // 0 = destination holds the opposite, 1 = same, 2 = new profile
+    {
+        CAPTURE( sw.name, int( kSrc ), int( kDst ), bValue, bAll, nDstFile );
+        TempHome home;
+        auto make = [&]( const std::string &sName, Kind k, bool b, bool bParentFlag )
+        {
+            Settings par = Modified();
+            sw.set( par, bParentFlag );
+            if ( k == General )
+            {
+                Settings s = par;
+                sw.set( s, b );
+                MakeGeneral( sName, s );
+                return;
+            }
+            if ( k == GameInheriting )
+            {
+                MakeGeneral( sName + "Parent", par );
+                Settings s = par;
+                sw.set( s, b );
+                MakeGame( sName, sName + "Parent", s );
+                return;
+            }
+            Settings s = par;
+            sw.set( s, b );
+            ProfileMeta m;
+            m.name = sName;
+            m.kind = ProfileKind::Game;
+            m.app_id = "777";
+            REQUIRE( SaveProfile( m, s ) );
+        };
+        // The source's parent holds the opposite value, so an inherited value differs from its own.
+        make( "Src", kSrc, bValue, !bValue );
+        if ( nDstFile != 2 )
+            make( "Dst", kDst, nDstFile == 0 ? !bValue : bValue, !bValue );
+
+        const std::string sText = ExportOf( "Src", bAll ? AllGroups() : onlyInput, /* bResolved */ true );
+        pe::ParsedExport p = pe::ParseExport( sText );
+        REQUIRE( p.valid );
+        const pe::GroupSet ticks = bAll ? AllGroups() : onlyInput;
+
+        const std::string sDest = nDstFile == 2 ? std::string( "Fresh" ) : std::string( "Dst" );
+        pe::DiffResult d = pe::DiffImport( p, nDstFile == 2 ? std::string() : sDest, ticks );
+        const std::string sKey = std::string( "gamescope.force_grab_" ) +
+            ( sw.name == std::string( "only_in_fullscreen" ) ? "fullscreen_only" : sw.name );
+        const bool bRow = std::any_of( d.rows.begin(), d.rows.end(), [&]( const pe::DiffRow &r ) { return r.key == sKey; } );
+        // A new profile starts from the defaults (false).
+        const bool bExpectRow = nDstFile == 0 || ( nDstFile == 2 && bValue );
+        CHECK( bRow == bExpectRow );
+
+        pe::ApplyResult r = pe::ApplyImport( p, sDest, nDstFile == 2, ticks );
+        REQUIRE( r.success );
+        std::optional<Settings> got = LoadProfile( r.destination );
+        REQUIRE( got );
+        CHECK( sw.get( *got ) == bValue );
+    }
+}
+
+TEST_CASE( "import: into the session profile, around a panel's own saves", "[profile_export]" )
+{
+    for ( bool bInherit : { false, true } )
+    for ( bool bPanelSavesBefore : { false, true } )
+    for ( bool bPanelReloads : { false, true } )
+    {
+        CAPTURE( bInherit, bPanelSavesBefore, bPanelReloads );
+        TempHome home;
+        Settings src = Modified();
+        src.gamescope.force_grab_cursor = true;
+        src.gamescope.force_grab_fullscreen_only = true;
+        MakeGeneral( "Src", src );
+        Settings base = Modified();
+        MakeGeneral( "Base", base );
+        if ( bInherit )
+            MakeGame( "Dst", "Base", base );
+        else
+            MakeGeneral( "Dst", base );
+        REQUIRE( UseSessionProfile( "Dst" ).ok );
+
+        Settings panel = ResolvedSettings();
+        CHECK( !panel.gamescope.force_grab_fullscreen_only );
+        if ( bPanelSavesBefore )
+        {
+            panel.gamescope.force_grab_cursor = true; // flipped in the Shell just before
+            EnqueueRoutedWrite( panel );              // pending, not flushed
+        }
+        pe::ParsedExport p = pe::ParseExport( ExportOf( "Src", AllGroups(), true ) );
+        REQUIRE( p.valid );
+        pe::ApplyResult r = pe::ApplyImport( p, "Dst", false, AllGroups() );
+        REQUIRE( r.success );
+        BumpConfigGeneration();
+
+        CHECK( ResolvedSettings().gamescope.force_grab_fullscreen_only );
+        CHECK( LoadProfile( "Dst" )->gamescope.force_grab_fullscreen_only );
+        if ( bPanelReloads )
+            panel = ResolvedSettings();
+        panel.gamescope.sharpness = 7; // some later edit by the same panel
+        EnqueueRoutedWrite( panel );
+        FlushPendingWrites();
+        std::optional<Settings> got = LoadProfile( "Dst" );
+        REQUIRE( got );
+        CHECK( got->gamescope.sharpness == 7 );
+        // A panel that did not reload would write back its old section; the
+        // panels all reload on the generation bump before they save.
+        if ( bPanelReloads )
+            CHECK( got->gamescope.force_grab_fullscreen_only );
+    }
+}
