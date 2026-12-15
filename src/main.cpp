@@ -686,6 +686,7 @@ static void ritz_apply_config_live(const gamescope::config::Settings &config, bo
 	// must exist); this is the profile-switch half, a no-op until that has run.
 	if ( !Given( Opt::FramerateLimit ) )
 		gamescope::PanelDisplay_ApplyConfigFpsLimit( config, /*bStartup*/ false );
+	steamcompmgr_set_force_grab_fullscreen_only( config.gamescope.force_grab_fullscreen_only );
 	if ( !Given( Opt::GrabCursor ) )
 		steamcompmgr_set_force_relative_mouse( config.gamescope.force_grab_cursor );
 	// input.general's "Force grab keyboard" -- mirrors force_grab_cursor
@@ -697,11 +698,10 @@ static void ritz_apply_config_live(const gamescope::config::Settings &config, bo
 	if ( !Given( Opt::GrabKeyboard ) )
 	{
 		g_bGrabbed = config.gamescope.force_grab_keyboard;
-#if HAVE_SDL2
-		gamescope::SDLBackend_SetKeyboardGrabbed( config.gamescope.force_grab_keyboard );
-#endif
-		gamescope::WaylandBackend_SetKeyboardGrabbed( config.gamescope.force_grab_keyboard );
 	}
+	// Pushes both grabs (wanted + "Only in fullscreen" + outer window state)
+	// to the backends in one place; a no-op where the backend isn't running.
+	steamcompmgr_apply_force_grabs();
 	if ( !Given( Opt::ForceWindowsFullscreen ) )
 		steamcompmgr_set_force_windows_fullscreen( config.gamescope.force_windows_fullscreen );
 	set_color_sdr_gamut_wideness( config.gamescope.sdr_gamut_wideness );
@@ -775,8 +775,9 @@ static void apply_ritz_config_to_startup_state(const gamescope::config::Settings
 	// saved `true` came back as off after a restart until some Display
 	// row's getter happened to reload the area and re-push it
 	// (settings-audit 2026-09-07, "late apply").
+	steamcompmgr_set_force_grab_fullscreen_only( config.gamescope.force_grab_fullscreen_only );
 	if ( !Given( Opt::GrabCursor ) )
-		g_bForceRelativeMouse = config.gamescope.force_grab_cursor;
+		steamcompmgr_set_force_relative_mouse( config.gamescope.force_grab_cursor );
 }
 
 static enum gamescope::GamescopeBackend parse_backend_name(const char *str)
@@ -1319,7 +1320,7 @@ int main(int argc, char **argv)
 					cv_tearing_enabled = true;
 					gamescope::LaunchOptions::MarkGiven( gamescope::LaunchOptions::Opt::ImmediateFlips, "--immediate-flips" );
 				} else if (strcmp(opt_name, "force-grab-cursor") == 0) {
-					g_bForceRelativeMouse = true;
+					steamcompmgr_set_force_relative_mouse( true );
 					gamescope::LaunchOptions::MarkGiven( gamescope::LaunchOptions::Opt::GrabCursor, "--force-grab-cursor" );
 				} else if (strcmp(opt_name, "display-index") == 0) {
 					g_nNestedDisplayIndex = parse_integer( optarg, opt_name );

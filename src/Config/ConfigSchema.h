@@ -94,6 +94,9 @@ namespace gamescope::config
         // never binds zwp_keyboard_shortcuts_inhibit_manager_v1 -- no host-shortcut
         // inhibition happens there yet. See superdoc/features/input-general.md.
         bool force_grab_keyboard = false;
+        // input.general's "Only in fullscreen" (2026-12-15, ForceGrab.h): both force grabs act
+        // only while the outer window is fullscreen. Additive: absent = false.
+        bool force_grab_fullscreen_only = false;
 
         // HDR tab -- gamescope_color_mgmt_t fields (rendervulkan.hpp) via
         // their existing set_*() functions. Meaningless while hdr_enabled is

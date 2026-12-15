@@ -213,6 +213,34 @@ very first load — removed rather than special-cased, per the fix in `PanelInpu
 change's scope; it predates this feature and has no CLI-flag equivalent to stomp the same
 way).
 
+## Only in fullscreen
+
+`input.force_grab_fullscreen_only` (config `gamescope.force_grab_fullscreen_only`,
+default off, per profile; 2026-12-15), directly below the two grabs. When on, Force grab
+cursor and keyboard (each only if itself on) act **only while gamescope's own outer window
+is fullscreen**; leaving fullscreen releases them live, entering re-applies them, no
+restart. Off = exactly the old behaviour. The row is disabled unless a grab is on and the
+backend is SDL or Wayland (embedded has no outer window and counts as always fullscreen).
+
+`Why:` the user wants the grab only while playing fullscreen, so a windowed gamescope does
+not trap the mouse and keyboard.
+
+How it works (`src/ForceGrab.h`, pinned by `tests/test_force_grab.cpp`):
+`EffectiveForceGrab( wanted, onlyFullscreen, outerFullscreen )`. The **wanted** values are
+the cursor's `s_bForceGrabCursorWanted` (steamcompmgr.cpp; what the row shows) and
+`g_bGrabbed` (keyboard; also `-g`, Super+G). `g_bForceRelativeMouse` is now the
+**effective** cursor grab (every consumer reads it), and only the effective keyboard value
+is pushed to the backends. Everything funnels through `steamcompmgr_apply_force_grabs()`
+(row setters, profile switch in `ritz_apply_config_live()`).
+
+The outer window's state is the **host's real one**, not gamescope's request:
+- SDL: `SDL_GetWindowFlags() & SDL_WINDOW_FULLSCREEN`, read on every `SDL_WINDOWEVENT`.
+- Wayland: `LIBDECOR_WINDOW_STATE_FULLSCREEN` from each libdecor configure
+  (`CWaylandPlane::LibDecor_Frame_Configure`).
+Both call `steamcompmgr_set_outer_window_fullscreen()`, which only flags a change; the
+steamcompmgr paint loop re-applies the grabs (they touch compositor state, the backends
+call from their own threads). Super+G on SDL still flips the keyboard grab directly.
+
 ## See also
 
 - [Terminology's Rail group entry](../meta/TERMINOLOGY.md) — where INPUT sits among the

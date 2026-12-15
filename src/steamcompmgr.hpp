@@ -225,6 +225,12 @@ extern void steamcompmgr_set_app_refresh_cycle_override( gamescope::GamescopeScr
 // writing the global directly (as the pre-#68 PanelDisplay.cpp did) has no
 // effect once the process is already running.
 extern void steamcompmgr_set_force_relative_mouse( bool bForce );
+// Force grab "Only in fullscreen" (ForceGrab.h): the switch's value, and the
+// one re-apply of both grabs from wanted + outer-window state. The wanted
+// cursor grab is what the row shows; g_bForceRelativeMouse is the effective one.
+extern void steamcompmgr_set_force_grab_fullscreen_only( bool bOnly );
+extern bool steamcompmgr_force_grab_cursor_wanted();
+extern void steamcompmgr_apply_force_grabs();
 
 // Live-effect entry point for --force-windows-fullscreen's per-Xwayland-ctx
 // state (xwayland_ctx_t::force_windows_fullscreen) -- mirrors what the

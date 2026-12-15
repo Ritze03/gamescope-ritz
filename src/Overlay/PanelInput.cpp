@@ -193,7 +193,7 @@ namespace gamescope
 		// that function).
 		a.Switch( "input.force_grab_cursor", "Force grab cursor",
 			ui::AnyBind::Of<bool>(
-				[]{ return g_bForceRelativeMouse; },
+				[]{ return steamcompmgr_force_grab_cursor_wanted(); },
 				[]( bool b ) {
 					EnsureConfigLoaded();
 					s_Settings.gamescope.force_grab_cursor = b;
@@ -221,17 +221,15 @@ namespace gamescope
 					EnsureConfigLoaded();
 					s_Settings.gamescope.force_grab_keyboard = b;
 					g_bGrabbed = b;
-					// Live on SDL and, since 2026-09-27, on Wayland -- see
+					// Re-applies both grabs (cursor too, harmlessly) with the
+					// "Only in fullscreen" gate. Live on SDL and, since 2026-09-27, on Wayland -- see
 					// this file's header comment for what "live" means per
 					// backend. Both are no-ops on every OTHER backend
 					// (DRM/OpenVR/Headless), and WaylandBackend_
 					// SetKeyboardGrabbed() is itself a no-op if the host
 					// compositor never advertised
 					// zwp_keyboard_shortcuts_inhibit_manager_v1.
-#if HAVE_SDL2
-					SDLBackend_SetKeyboardGrabbed( b );
-#endif
-					WaylandBackend_SetKeyboardGrabbed( b );
+					steamcompmgr_apply_force_grabs();
 					QueueSave();
 				} ) )
 			.Key( "gamescope.force_grab_keyboard" )
@@ -251,6 +249,33 @@ namespace gamescope
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::GrabKeyboard ); },
 				( std::string( "Set by the launch option " ) + LaunchOptions::Spelling( LaunchOptions::Opt::GrabKeyboard ) +
 				  " -- remove it from the launch options to change this here." ).c_str() );
+
+		// "Only in fullscreen" (2026-12-15, ForceGrab.h): both grabs above act
+		// only while the host reports gamescope's outer window fullscreen;
+		// leaving/entering fullscreen releases/re-applies them live
+		// (steamcompmgr_apply_force_grabs()). Nothing to gate on DRM/OpenVR/
+		// Headless (no outer window), so the row is disabled there.
+		a.Switch( "input.force_grab_fullscreen_only", "Only in fullscreen",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.gamescope.force_grab_fullscreen_only; },
+				[]( bool b ) {
+					EnsureConfigLoaded();
+					s_Settings.gamescope.force_grab_fullscreen_only = b;
+					steamcompmgr_set_force_grab_fullscreen_only( b );
+					steamcompmgr_apply_force_grabs();
+					QueueSave();
+				} ) )
+			.Key( "gamescope.force_grab_fullscreen_only" )
+			.Help( "Makes Force grab cursor and Force grab keyboard act only while gamescope's own "
+			       "window is fullscreen, so a windowed gamescope never traps your mouse or "
+			       "keyboard. Leaving fullscreen lets go at once; going fullscreen grabs again. "
+			       "Only for the nested (SDL and Wayland) backends." )
+			.Default( false )
+			.Keywords( "fullscreen windowed grab cursor keyboard only conditional" )
+			.DisabledUnless( []{
+				return ( CurrentBackendIsSDL() || CurrentBackendIsWayland() ) &&
+				       ( g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed );
+			}, "Turn on Force grab cursor or Force grab keyboard first (nested window only)." );
 
 		a.Group( "Diagnostics" );
 
