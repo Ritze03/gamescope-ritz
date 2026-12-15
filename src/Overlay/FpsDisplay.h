@@ -88,6 +88,25 @@ namespace gamescope
 			return ulElapsedNs < kGlideNs;
 		}
 
+		// The game counts as "delivering frames" if it committed within the
+		// last 100 ms (a 10 fps floor; below that the HUD falls back to timer
+		// repaints, which at that rate cost nothing noticeable).
+		constexpr uint64_t kGameRunningNs = 100ull * 1000000ull;
+		constexpr uint64_t kKeepaliveNs = 500ull * 1000000ull;
+
+		// Whether the repaint-timer thread may force a repaint now. Never
+		// while the game is delivering frames: each game frame repaints the
+		// HUD anyway, so a forced repaint would only be an EXTRA paint, and
+		// under VRR an extra paint is an extra scanout (the monitor bursts
+		// to a high refresh rate). Idle game: glide ticks every wake, plus a
+		// keepalive every 500 ms.
+		inline bool TimerShouldRepaint( bool bGliding, uint64_t ulSinceLastCommitNs, uint64_t ulSinceLastRequestNs )
+		{
+			if ( ulSinceLastCommitNs < kGameRunningNs )
+				return false;
+			return bGliding || ulSinceLastRequestNs >= kKeepaliveNs;
+		}
+
 		// How many digit cells the readout's box is sized for: the number's
 		// own digit count, never fewer than 3. 0-999 sit in a 3-cell box
 		// that never resizes; 1000 grows it to 4, 12345 to 5. Capped at 7
