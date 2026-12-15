@@ -740,7 +740,7 @@ namespace gamescope::config
     struct ReshadeVibrancySettings
     {
         bool enabled = false;
-        // 0.0..2.0, 0.0 neutral (identity, for every pixel, regardless of
+        // 0.0..5.0, 0.0 neutral (identity, for every pixel, regardless of
         // its own saturation -- unlike Saturation's multiplier, 0.0 here is
         // NOT greyscale). Applied in src/shaders/cs_effects_layer0.comp
         // (effects_common.h's grade()) as:

@@ -108,7 +108,7 @@ direction ever feels backwards in practice, that is the thing to revisit; the ma
 below is not a misunderstanding, it is the literal spec.
 
 **Config**: `ReshadeVibrancySettings` — `enabled` (default false), `strength` (float,
-0.0..3.0, default 0.0/neutral). One param — no skin-tone toggle: skin tones sit at a
+0.0..5.0, default 0.0/neutral). One param — no skin-tone toggle: skin tones sit at a
 moderate, not extreme, saturation, so this effect already gives them a moderate rather
 than maximal boost on its own; adding a second toggle to suppress an effect this mild on
 skin was not worth a second control (see the panel's own comment for the same point).
@@ -142,13 +142,13 @@ at 0, one at 255 — `sat = 1.0` exactly) is *already as saturated as an 8-bit e
 represent*, so no `strength` can push its measured chroma any further; this is not a bug,
 it is the ceiling every colour effect in this pipeline runs into eventually.
 
-**Range `0.0..3.0`, additive on top of the always-present `1.0`:** `strength` is added to
+**Range `0.0..5.0`, additive on top of the always-present `1.0`:** `strength` is added to
 a neutral `1.0` gain, so `0.0` here is simply "off" and needs no second special value,
 unlike Saturation's `0.0..3.0` multiplier, which has to reach `0.0` (full grey) as one of
-its endpoints. At `strength = 3.0` the most saturated pixels get four times their original
-chroma before clamping (`gain = 4`).
+its endpoints. At `strength = 5.0` the most saturated pixels get six times their original
+chroma before clamping (`gain = 6`).
 
-`Why:` raised from 2.0 to 3.0 on 2026-10-04 at the user's request (at 3.0 the gain is 4).
+`Why:` raised from 2.0 to 3.0 on 2026-10-04 at the user's request (at 3.0 the gain is 4), and to 5.0 on 2026-12-15 at the user's request (at 5.0 the gain is 6).
 
 **Where it sits in the Effects band, and why:** registered immediately after Saturation
 (`PanelShaders.cpp`), so the two colour-intensity effects read together — a user

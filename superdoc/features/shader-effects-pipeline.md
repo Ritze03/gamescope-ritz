@@ -178,7 +178,7 @@ grades its pixels.
 | --- | --- |
 | `uint u_flags` | bits: `1<<0` Shadow Control, `1<<1` Saturation, `1<<2` Saturation's protect skin, `1<<3` Pre-Sharpen, `1<<4` Adaptive Brightness, `1<<5` Adaptive Brightness's **Dynamic** mode (else Whole image), `1<<6` Vibrancy (added 2026-09-08), `1<<7` Adaptive Gamma (added 2026-09-08), `1<<8` Bloom (added 2026-09-08 — gates only the composite; the three dispatches that build the glow are simply not recorded when it is clear); `1<<9` was the experimental Brightness Map effect (removed 2026-09-14, left unused rather than reassigned; reused by Adaptive Brightness V2), `1<<10` Preview split, `1<<11` Color Boost (added 2026-10-29), `1<<31` reset history (the history texture was created this frame, or the pre-pass is resuming after a frame in which it did not run — see "Resets on resume" below) |
 | `float u_saturation` | 0..3, 1 neutral (renamed from `u_vibrancy` 2026-09-08 — same meaning, see below) |
-| `float u_vibrancy` | 0..3, 0 neutral (added 2026-09-08 — the new effect's own strength; unrelated to the field above despite the name) |
+| `float u_vibrancy` | 0..5, 0 neutral (added 2026-09-08 — the new effect's own strength; unrelated to the field above despite the name) |
 | `float u_shadowLift` | 0..1, 0 neutral |
 | `float u_colorBoost` | 0..3, 0 neutral (added 2026-10-29; **appended LAST** in both the GLSL block and `EffectsPushData_t`, masked to 0 by the host while the effect is off). The curve exponent is `1 + u_colorBoost` |
 | `uint u_rcasCon` | `floatBitsToUint(con.x)` for RCAS, 0 when sharpen is off |
