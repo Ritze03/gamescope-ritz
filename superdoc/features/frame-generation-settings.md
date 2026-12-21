@@ -31,12 +31,12 @@ keybind, config section `framegen` (schema stays 5; additive).
 | `framegen.pyramid_min_side` | 16-256 (default 48), clamped on load | the row "Pyramid smallest level" (dropdown 16 / 24 / 32 / 48 / 64 / 96 / 128 / 256). **Structural**: a change goes through the library's `reconfigure()` (GPU wait, buffers re-created, the estimate is dropped), like a Quality change. Every motion version but V3, which builds its own pyramid, so the row is hidden under V3 with the guard Off (Learned: only its buffer layout). A stored value that is not in the list shows the nearest entry and is not rewritten until the user picks one. Additive (2026-11-19) |
 | `framegen.search_penalty` | float 0-255 (default 0.5), clamped on load (non-finite: 0.5) | the row "Search penalty" (slider 0-4, step 0.05; a stored value above 4 is not clamped by being displayed). Runtime; V1, V2 and Learned, and V3 while the Motion guard is on (hidden under V3 with the guard off). Written rounded to hundredths. Additive (2026-11-19) |
 
-| `framegen.v3_smear` | float 0-1 (default 0.35), clamped on load (non-finite or wrong type: default) | the row "Smear" (slider, step 0.05, group "Motion version 3"), used only while V3 runs. Runtime. Written rounded to hundredths. Additive (2026-11-19) |
-| `framegen.v3_occl_soft` | float 0.25-4 (default 1.0), clamped on load | the row "Occlusion softness" (slider, step 0.05), V3 only. Runtime. Additive (2026-11-19) |
-| `framegen.v3_unsure` | float 0.25-4 (default 1.0), clamped on load | the row "Unsure sensitivity" (slider, step 0.05), V3 only. Runtime. Additive (2026-11-19) |
-| `framegen.v3_scene_cut` | float 0-4 (default 0 = Never since 2026-11-19), clamped on load; a stored 0.45 (the old default) loads as 0, see [motion-v3](frame-generation-motion-v3.md#scene-cut-default-never) | the row "Scene cut threshold" (slider, step 0.05, 0 shown as "Never"), V3 only. Runtime, read by the estimate (applies from the next real pair). Additive (2026-11-19) |
+| `framegen.v3_smear` | float 0-1 (default 0.35), clamped on load (non-finite or wrong type: default) | the row "Smear" (slider, step 0.05, group "Motion version 3 and 4"), used only while V3 or V4.0 runs. Runtime. Written rounded to hundredths. Additive (2026-11-19) |
+| `framegen.v3_occl_soft` | float 0.25-4 (default 1.0), clamped on load | the row "Occlusion softness" (slider, step 0.05), V3 and V4.0. Runtime. Additive (2026-11-19) |
+| `framegen.v3_unsure` | float 0.25-4 (default 1.0), clamped on load | the row "Unsure sensitivity" (slider, step 0.05), V3 and V4.0. Runtime. Additive (2026-11-19) |
+| `framegen.v3_scene_cut` | float 0-4 (default 0 = Never since 2026-11-19), clamped on load; a stored 0.45 (the old default) loads as 0, see [motion-v3](frame-generation-motion-v3.md#scene-cut-default-never) | the row "Scene cut threshold" (slider, step 0.05, 0 shown as "Never"), V3 and V4.0. Runtime, read by the estimate (applies from the next real pair). Additive (2026-11-19) |
 | `framegen.v3_colour_window` | bool (default false; absent or wrong type: false) | the row "Colour-weighted matching" (switch), V3 only. Runtime, applies from the next real pair. Experiment: motion search weighted by colour similarity. Additive (2026-11-19) |
-| `framegen.v3_guard` | string `"off"` / `"guard"` / `"v2_motion"` (default `"off"` again since 2026-11-23, it was `"guard"` for one day; absent, wrong type or unknown: `"off"`; the stored value always acts, also with Expert settings off) | the row "Motion guard" (segmented Choice Off / Guard / V2 motion, group "Artifact protection", directly above Artifact safety; shown while V3 or V3 Hybrid is selected, no Expert row since 2026-11-23), V3 only. Runtime, applies from the next real pair. Experiment: V2's motion search corrects (Guard) or replaces (V2 motion) V3's motion. While it is not Off the search rows act on it. Additive (2026-11-20). See [motion-v3](frame-generation-motion-v3.md#motion-guard) |
+| `framegen.v3_guard` | string `"off"` / `"guard"` / `"v2_motion"` (default `"off"` again since 2026-11-23, it was `"guard"` for one day; absent, wrong type or unknown: `"off"`; the stored value always acts, also with Expert settings off) | the row "Motion guard" (segmented Choice Off / Guard / V2 motion, group "Artifact protection", directly above Artifact safety; shown while V3 is the version in force, V4.0 excluded, no Expert row since 2026-11-23), V3 only. Runtime, applies from the next real pair. Experiment: V2's motion search corrects (Guard) or replaces (V2 motion) V3's motion. While it is not Off the search rows act on it. Additive (2026-11-20). See [motion-v3](frame-generation-motion-v3.md#motion-guard) |
 | `framegen.v3_hybrid_variant` | string `"fluidity"` (default) / `"consistency"`; absent, wrong type or unknown: `"fluidity"`; a stored `"a_c"` loads `"fluidity"` and `"ar4_c"` `"consistency"` (the fifteen strings `"a"` .. `"ar4_c"` of 2026-11-23/24, all others load the default; the next save writes the new string) | the row "Hybrid variant" (segmented Choice Fluidity / Consistency, directly under Motion version), shown while V3 Hybrid is selected, also with Expert settings off (not one of the 14 tuning values, never reset by `FrameGenEffective()`). Runtime, applies at the next synthesis. Additive (2026-11-23), two values since 2026-11-24. See [V3 Hybrid](frame-generation-v3-hybrid.md) |
 | `framegen.expert` | bool (default false; wrong type: false; absent: false, also for an old profile with changed tuning values, see "Expert settings") | the row "Expert settings" (switch, last row of group "Frame generation"): shows the 15 tuning rows of the selected Motion version and puts their stored values in force; off hides them and the defaults act. Additive (2026-11-20), schema stays 5 |
 | `framegen.debug` | bool (default false; absent or wrong type: false) | the row "Debug options" (switch, group "Frame generation", beside Expert settings): shows the group "Debug"; while off its children read false. Additive (2026-11-23). See [debug](frame-generation-debug.md) |
@@ -45,7 +45,7 @@ keybind, config section `framegen` (schema stays 5; additive).
 | `framegen.debug_view` | string (default `off`; `ui_highlight`, `ui_removed`, `motion`) | the row "Debug view" (group "Debug", its first row); unknown or wrong-typed loads `off`; reads `off` through `FrameGenEffective()` while `framegen.debug` is off, stored value kept. Additive (2026-11-23) |
 | `framegen.v3_detail_split` | bool (default false; absent or wrong type: false) | the row "Detail from one frame" (switch), V3 only. Runtime, applies from the next generated frame. Experiment: fine detail from one frame. Additive (2026-11-19) |
 
-**Motion version 3 (2026-11-19).** The four `v3_*` rows and the two switches (the Motion guard is in "Artifact protection" since 2026-11-23) form the group "Motion version 3" (column 1,
+**Motion version 3 (2026-11-19).** The four `v3_*` rows and the two switches (the Motion guard is in "Artifact protection" since 2026-11-23) form the group "Motion version 3 and 4" (named "Motion version 3" until 2026-12-22; column 1,
 after "Learned motion" until 2026-11-20), shown only with Expert settings on and V3 the version the interpolator runs
 (see "Expert settings" below). Under V3 the
 Search radius, Search radius (coarsest level), Pyramid smallest level and Search penalty rows are hidden
@@ -109,9 +109,12 @@ The version rule only: whether frame generation is on is not asked, a shown row 
 | Rows | Shown under the effective version |
 | --- | --- |
 | Learned precision, Zero-motion test, Static guard | Learned |
-| Smear, Occlusion softness, Unsure sensitivity, Scene cut threshold, Colour-weighted matching, Detail from one frame | V3 |
+| Smear, Occlusion softness, Unsure sensitivity, Scene cut threshold | V3, [V4.0](frame-generation-v4.md) |
+| Colour-weighted matching, Detail from one frame | V3 (not V4.0; V3.5 greys Colour-weighted matching) |
 | Search radius, Search radius (coarsest level) | V1, V2, and V3 while Motion guard is not Off |
 | Pyramid smallest level, Search penalty | V1, V2, Learned, and V3 while Motion guard is not Off |
+
+The Motion guard row is not an Expert row: it shows under V3 (not V4.0) with Expert settings on or off.
 
 A hidden row is gone from the sheet (from the frame after the click that hides it, never in the middle of a draw pass), from keyboard navigation and from the command palette: a
 row that does not act must not be findable (searching "smear" finds nothing under V1 or with
@@ -164,7 +167,7 @@ profile): the values arrive but stay out of force until Expert settings is turne
 
 **Order and name.** The groups were reordered the same day to what the user approved on a mockup:
 column 0 "Frame generation", "Artifact protection"; column 1 "Pausing and limits", "Status",
-"Learned motion", "Motion version 3", "Motion search" (until then "Expert: motion search", renamed
+"Learned motion", "Motion version 3 and 4", "Motion search" (until then "Expert: motion search", renamed
 because the switch now says "expert"). Declaration order only decides placement, the palette's tie
 order and keyboard order; nothing else depends on it.
 
@@ -203,7 +206,7 @@ version, Quality, Expert settings), then "Artifact protection" (Motion guard, sh
 protection, UI protection, Crosshair box size). Column 1 (reordered 2026-11-20, see "Expert
 settings" below): "Pausing and limits" (Pause at refresh rate, Pause while cursor visible, Limit to
 GPU speed), "Status", then the three groups that only show with Expert settings on: "Learned
-motion" (Learned precision, Zero-motion test, Static guard), "Motion version 3" (six rows; the Motion guard moved out 2026-11-23) and
+motion" (Learned precision, Zero-motion test, Static guard), "Motion version 3 and 4" (six rows, four under V4.0; the Motion guard moved out 2026-11-23) and
 "Motion search" (Search radius, Search radius (coarsest level), Pyramid smallest level, Search
 penalty; 2026-11-19). Priority and Quality are `.Segmented()` buttons (as is Motion blur's Measured
 against and Quality), because the user wanted them "like Motion version"; a row that cannot fit

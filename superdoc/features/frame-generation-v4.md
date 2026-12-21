@@ -36,13 +36,25 @@ Settings V4 reads: the blend, `v3Smear`, `v3OcclSoft`, `v3Unsure`, `v3SceneCut`,
 Artifact safety's Off (`globalFallback`), flow scale (Quality 2, Performance 4), UI protection and Motion
 blur. It ignores Motion guard, Colour-weighted matching and Detail from one frame.
 
+The four values, as read from the library at `45d672f` (not run):
+
+- `v3SceneCut` and `v3Smear`, `v3OcclSoft`, `v3Unsure` all travel in `V3PC` (`framegen.cpp:2638-2639`).
+- Scene cut: `recordV4Estimate()` runs V3's `v3_hist` and `v3_decide` with it; the cut is `v3_decide.comp:78`.
+- Occlusion softness and Unsure sensitivity: `v3_project.comp:69-70` (also 88, 103), in the `-DV4=1` build.
+- Smear: `v3_synth.comp:535-541`. It means **less** than under V3: it acts only on clear failures (ramp from
+  `V4_SM0` = 0.6), and V4's own blur along the position error (`v3_project.comp:153-169`) runs with Smear 0.
+
+With Expert settings off the four take their defaults, as under V3. Each is in the V3 word, so a change
+applies live.
+
 ## Overlay
 
-**V4.0** and **V4.0 Hybrid** follow V3.5 Hybrid in the list (`kMotionKeys` indices 7 and 8). The V3 rows stay;
-**Motion guard**, **Colour-weighted matching** and **Detail from one frame** are greyed with a reason
-(`V4InForce()`), and the Motion search rows are not shown (no guard, so nothing reads them). The **Hybrid
-variant** row shows for `v4_hybrid`. From the command line:
-`gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4.0) / `8` (V4.0 Hybrid).
+**V4.0** and **V4.0 Hybrid** follow V3.5 Hybrid in the list (`kMotionKeys` indices 7 and 8). With Expert
+settings on, the group **Motion version 3 and 4** shows Smear, Occlusion softness, Unsure sensitivity and
+Scene cut threshold. **Motion guard**, **Colour-weighted matching** and **Detail from one frame** are hidden
+(`V4InForce()`), with Expert on or off, and so are the Motion search rows (no guard, so nothing reads them).
+When Motion blur has its own V3, those rows act and show. The **Hybrid variant** row shows for `v4_hybrid`.
+From the command line: `gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4.0) / `8` (V4.0 Hybrid).
 
 ## The failure path
 
@@ -53,6 +65,11 @@ V3 (or V3 Hybrid, same blend, same settings) runs where V4 cannot:
   version 3: <reason>`).
 - `EnsureReady()`: `setSettings()` or `reconfigure()` fails on V4 (its pipelines, created on first use, or
   its buffers), and it is retried once as V3, with one error line.
+
+`ToLibrarySettings()` sets the Motion guard, Colour-weighted matching and Detail from one frame to Off for a
+V4.0 request (`fghost::DropV4Ignored()`); the stored config is not changed. `Why:` their rows are hidden
+under V4.0, and the V3 fallback must not run on values nobody can see (the guard costs time and memory,
+Detail from one frame also switches the Hybrid's blend off).
 
 Nothing retries per frame; the next settings change asks for V4 again (and may hitch again if it fails again).
 
@@ -87,6 +104,9 @@ down.
 
 ## Tests
 
-`tests/test_framegen_v3.cpp` (mapping, bit 57, distinct words, `V4Label()`), `tests/test_config.cpp` (round
+`tests/test_framegen_v3.cpp` (mapping, bit 57, distinct words, `V4Label()`,
+`DropV4Ignored()`), `tests/test_config.cpp` (round
 trip, Motion blur rejects), `tests/test_framegen_capture.cpp` (header, settings dump),
 `tests/test_fps_counter.cpp` (stats line). Nothing that needs a GPU is tested.
+
+Row visibility is not tested: `PanelFrameGen.cpp` is not in the test binary.

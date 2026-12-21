@@ -39,7 +39,7 @@ default stays `v1`. Library details: `subprojects/FrameGen/INTEGRATION.md`, "Mot
 ## The four settings, two switches and the Motion guard
 
 All six are runtime (`setSettings()`; no buffers re-created, the estimate is kept). Group "Motion
-version 3" in the Frame generation area (column 1, after "Learned motion"); sliders with
+version 3 and 4" in the Frame generation area (the four sliders also act under [V4.0](frame-generation-v4.md)) (column 1, after "Learned motion"); sliders with
 step 0.05; **shown** only with Expert settings on and V3 the version the interpolator actually
 runs (`ShowV3Rows()`; see [Expert settings](frame-generation-settings.md#expert-settings)), and
 **enabled** only while Frame generation or Motion blur is on (`V3RowsUsable()`; Motion blur's own

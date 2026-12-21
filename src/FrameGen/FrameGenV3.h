@@ -85,6 +85,19 @@ namespace fghost
 		c->v4 = ( ( u >> 57 ) & 1u ) != 0;
 	}
 
+	// The settings V4.0 ignores, set to Off for a V4.0 request: their rows are hidden then, and the host's V3 fallback must not run
+	// on stored values nobody can see (the guard costs time and memory, Detail from one frame also switches the Hybrid's blend off).
+	inline Config DropV4Ignored( Config c )
+	{
+		if ( c.motion == Motion::V3 && c.v4 )
+		{
+			c.v3Guard = 0;
+			c.v3ColourWindow = false;
+			c.v3DetailSplit = false;
+		}
+		return c;
+	}
+
 	// V3 Hybrid (2026-11-23): the config's motion_version string plus the variant key become the host's Motion and
 	// blend. "v3_hybrid" is Motion::V3 with a blend of 1..kHybridBlendMax (the stored variant strings of HybridVariants.h; anything else is Fluidity), so every
 	// Motion::V3 check applies to it unchanged. Every other version has blend 0, whatever the variant says; an unknown
