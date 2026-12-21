@@ -285,6 +285,7 @@ namespace fghost
 		// literal, "" = no cheap reason). Read by the compositor thread's status line through BlendActive() / BlendWhy().
 		std::atomic<bool> g_bBlendActive{ false };
 		std::atomic<bool> g_bV35Active{ false };   // V3.5's motion passes really run (Interpolator::v3MotionActive())
+		std::atomic<bool> g_bV4Active{ false };    // the library really runs MotionVersion::V4
 		std::atomic<const char *> g_pszBlendWhy{ "" };
 		// Debug view: the row's index of the view the library draws now (0 = none), and whether the wanted one was refused.
 		std::atomic<int> g_nDebugViewActive{ 0 };
@@ -461,6 +462,7 @@ namespace fghost
 			// the occlusion softness and unsure sensitivity start at 25 hundredths).
 			uint64_t ulAppliedV3 = 0;
 			int nV35Logged = 0;     // V3.5's state last logged, see PublishBlend()
+			int nV4Logged = 0;      // V4.0's state last logged, see PublishBlend()
 			int nBlendLogged = 0;   // the blend state last logged (variant * 4 + state), see PublishBlend()
 			// The Debug view index (FrameGenDebug.h) last handled by ApplyDebugView(): accepted OR refused, so a refused view
 			// is not retried every frame (the next change of the row retries). 0 = Off, which init() starts with.
@@ -572,7 +574,7 @@ namespace fghost
 			// Motion version: a request; ResolveMotion() drops V2 / Learned / V3 to V1 where the library refuses it.
 			s.motionVersion = c.motion == Motion::V2 ? framegen::MotionVersion::V2
 				: c.motion == Motion::Learned ? framegen::MotionVersion::Learned
-				: c.motion == Motion::V3 ? framegen::MotionVersion::V3 : framegen::MotionVersion::V1;
+				: c.motion == Motion::V3 ? ( c.v4 ? framegen::MotionVersion::V4 : framegen::MotionVersion::V3 ) : framegen::MotionVersion::V1;
 			// Learned's activation precision, zero-motion test and static guard (every other
 			// version ignores all three). The library has ONE net and refuses any other value
 			// under EVERY motion version, so the net is always E2v5.
@@ -619,6 +621,19 @@ namespace fghost
 		// check must judge the value that will actually be applied).
 		framegen::Settings ResolveMotion( const Host_t &H, framegen::Settings s )
 		{
+			// V4.0 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings
+			// (the same blend), checked below like any V3 request. Logged here; this only runs on a settings change.
+			if ( s.motionVersion == framegen::MotionVersion::V4 )
+			{
+				const char *pszV4 = H.interp.settingsError( s );
+				if ( !pszV4 )
+				{
+					g_pszMotionNote.store( "", std::memory_order_relaxed );
+					return s;
+				}
+				fg_log.warnf( "frame generation: V4.0 refused, running Motion version 3: %s", pszV4 );
+				s.motionVersion = framegen::MotionVersion::V3;
+			}
 			const bool bLearned = s.motionVersion == framegen::MotionVersion::Learned;
 			const bool bV3 = s.motionVersion == framegen::MotionVersion::V3;
 			const char *pszWhy = nullptr;
@@ -750,11 +765,13 @@ namespace fghost
 			H.ulAppliedV3 = 0;
 			H.nBlendLogged = 0;
 			H.nV35Logged = 0;
+			H.nV4Logged = 0;
 			H.nDebugViewHandled = 0;
 			g_nDebugViewActive.store( 0, std::memory_order_relaxed );
 			g_bDebugViewRefused.store( false, std::memory_order_relaxed );
 			g_bBlendActive.store( false, std::memory_order_relaxed );
 			g_bV35Active.store( false, std::memory_order_relaxed );
+			g_bV4Active.store( false, std::memory_order_relaxed );
 			g_pszBlendWhy.store( "", std::memory_order_relaxed );
 			g_uGate.fetch_and( ~kGateLive, std::memory_order_relaxed );
 			g_flLastPairGpuMs.store( -1.0f, std::memory_order_relaxed );
@@ -852,7 +869,7 @@ namespace fghost
 				const framegen::Format eFmt = H.plan.eFormat;
 				if ( eFmt != framegen::Format::Rgba8 && eFmt != framegen::Format::Rgb10 )
 					pszWhy = "format";
-				else if ( H.interp.settings().v3DetailSplit )
+				else if ( H.interp.settings().motionVersion == framegen::MotionVersion::V3 && H.interp.settings().v3DetailSplit )   // V4 ignores it
 					pszWhy = "detail split";
 			}
 			g_bBlendActive.store( bActive, std::memory_order_relaxed );
@@ -865,6 +882,16 @@ namespace fghost
 			{
 				H.nV35Logged = nV35;
 				fg_log.infof( "frame generation: Motion version 3 motion detection %s", nV35 == 1 ? "V3.5" : nV35 == 2 ? "V3.5 requested but not active (V3's own runs)" : "V3 (own)" );
+			}
+			// V4.0: the same three states (0 not asked, 1 running, 2 asked but not running).
+			const bool bV4Asked = c.motion == Motion::V3 && c.v4;
+			const bool bV4 = bV4Asked && H.interp.settings().motionVersion == framegen::MotionVersion::V4;
+			g_bV4Active.store( bV4, std::memory_order_relaxed );
+			const int nV4 = !bV4Asked ? 0 : bV4 ? 1 : 2;
+			if ( nV4 != H.nV4Logged )
+			{
+				H.nV4Logged = nV4;
+				fg_log.infof( "frame generation: Motion version %s", nV4 == 1 ? "V4.0" : nV4 == 2 ? "V4.0 requested but not active" : "V4.0 off" );
 			}
 			const int nKey = nSel * 4 + ( nSel == 0 ? 0 : bActive ? 1 : 2 );
 			if ( nKey != H.nBlendLogged )
@@ -1046,7 +1073,8 @@ namespace fghost
 				// V3 is the exception: it honours flowScale (1, 2, 4), so it follows the Quality row like V1
 				// (Quality 2, Performance 4: 0.89 ms against 0.44 ms per real pair at 1080p) and keeps the
 				// row's sub-pixel value, which it ignores.
-				if ( want.motionVersion != framegen::MotionVersion::V1 && want.motionVersion != framegen::MotionVersion::V3 )
+				if ( want.motionVersion != framegen::MotionVersion::V1 && want.motionVersion != framegen::MotionVersion::V3
+					&& want.motionVersion != framegen::MotionVersion::V4 )   // V4 takes flowScale 1, 2, 4 like V3
 				{
 					want.flowScale = 2;
 					want.subpixel = true;
@@ -1063,7 +1091,17 @@ namespace fghost
 					// size-dependent buffers, so every earlier record must have retired,
 					// and the next synth needs a new estimate.
 					g_device.waitIdle();   // WAITIDLE 3 of 3: Quality preset change
-					if ( !H.interp.reconfigure( want ) )
+					bool bDone = H.interp.reconfigure( want );
+					// A refusal or a failed V4 pipeline creation changes nothing: retry as V3, so a structural change that
+					// lands together with V4 never ends frame generation.
+					if ( !bDone && want.motionVersion == framegen::MotionVersion::V4 )
+					{
+						fg_log.errorf( "frame generation: the library could not create V4.0; running Motion version 3" );
+						want.motionVersion = framegen::MotionVersion::V3;
+						want = ResolveMotion( H, want );   // the V3 request gets V3's own checks (the guard, down to V1)
+						bDone = H.interp.reconfigure( want );
+					}
+					if ( !bDone )
 					{
 						fg_log.errorf( "frame generation unavailable: could not reconfigure (flowScale %u, pyramidMinSide %u; changed: %s)",
 							want.flowScale, want.pyramidMinSide,
@@ -1084,6 +1122,14 @@ namespace fghost
 					// V3.5's pipelines are created here the first time (about 275 ms with an empty shader cache): if that fails, retry as plain
 					// V3 / V3 Hybrid so frame generation never ends up on a refused request; the status shows `V3.5(off)`.
 					bool bSet = H.interp.setSettings( want );
+					// V4.0's 23 pipelines are created here the first time: if that fails, V3 with the same settings.
+					if ( !bSet && want.motionVersion == framegen::MotionVersion::V4 )
+					{
+						fg_log.errorf( "frame generation: the library could not create V4.0 (its pipelines or buffers); running Motion version 3" );
+						want.motionVersion = framegen::MotionVersion::V3;
+						want = ResolveMotion( H, want );   // the V3 request gets V3's own checks (the guard, down to V1)
+						bSet = H.interp.setSettings( want );
+					}
 					if ( !bSet && want.v3Motion != 0 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V3.5 (its pipelines); running Motion version 3 with its own motion detection" );
@@ -2162,6 +2208,7 @@ namespace fghost
 
 	bool BlendActive() { return g_bBlendActive.load( std::memory_order_relaxed ); }
 	bool V35Active() { return g_bV35Active.load( std::memory_order_relaxed ); }
+	bool V4Active() { return g_bV4Active.load( std::memory_order_relaxed ); }
 	const char *BlendWhy() { return g_pszBlendWhy.load( std::memory_order_relaxed ); }
 	int  DebugViewActive() { return g_nDebugViewActive.load( std::memory_order_relaxed ); }
 	bool DebugViewRefused() { return g_bDebugViewRefused.load( std::memory_order_relaxed ); }
@@ -2219,6 +2266,7 @@ namespace fghost
 		{
 			cfg.v3Blend = 0;
 			cfg.v3Motion = 0;
+			cfg.v4 = false;
 		}
 		const bool bLagOn = ( g_uLag.load( std::memory_order_relaxed ) & kLagEnabledBit ) != 0;
 
@@ -2273,7 +2321,7 @@ namespace fghost
 				const auto MotionText = []( framegen::MotionVersion e ) -> const char *
 				{
 					return e == framegen::MotionVersion::V2 ? "V2" : e == framegen::MotionVersion::Learned ? "Learned"
-						: e == framegen::MotionVersion::V3 ? "V3" : "V1";
+						: e == framegen::MotionVersion::V3 ? "V3" : e == framegen::MotionVersion::V4 ? "V4" : "V1";
 				};
 				capture::Env env;
 				env.uWidth = g_pHost->uWidth;
@@ -2281,7 +2329,7 @@ namespace fghost
 				env.nVkFormat = int( g_pHost->pRing[ 0 ]->format() );
 				env.uDrmFormat = g_pHost->pRing[ 0 ]->drmFormat();
 				env.pSettings = &sInEffect;
-				env.pszMotionWanted = cfg.motion == Motion::V2 ? "V2" : cfg.motion == Motion::Learned ? "Learned" : cfg.motion == Motion::V3 ? "V3" : "V1";
+				env.pszMotionWanted = cfg.motion == Motion::V2 ? "V2" : cfg.motion == Motion::Learned ? "Learned" : cfg.motion == Motion::V3 ? ( cfg.v4 ? "V4" : "V3" ) : "V1";
 				env.pszMotionEffective = MotionText( sInEffect.motionVersion );
 				env.nBlend = cfg.motion == Motion::V3 ? cfg.v3Blend : 0;
 				env.bBlendActive = g_pHost->interp.v3BlendActive();

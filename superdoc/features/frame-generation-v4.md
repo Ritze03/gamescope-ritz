@@ -1,0 +1,92 @@
+# Frame generation: V4.0 and V4.0 Hybrid
+
+Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
+list (added 2026-12-22, library pin `45d672f`). The default stays V1 and no stored config is moved to V4.
+
+- **V4.0**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
+  own in the library, not V3 with a flag.
+- **V4.0 Hybrid**: V4.0 plus V3 Hybrid's learned blend (`framegen.v3_hybrid_variant`: Fluidity or
+  Consistency). The nets were trained on V3.5's motion.
+
+**State: never run on a GPU**, neither by the library nor by this host. No quality figure, no measured cost
+(about 0.6 ms per real frame pair at 1080p, 2x, is only an estimate from the driver compiler's report). Only
+the build and the CPU tests have run.
+
+## Config and mapping
+
+`framegen.motion_version` accepts two more strings, **`v4`** and **`v4_hybrid`**. No new key.
+`motion_blur.motion_version` rejects them like any unknown string (it keeps `v1`).
+
+| `motion_version` | variant | `fghost::Motion` | `Config::v3Blend` | `Config::v4` |
+|---|---|---|---|---|
+| `v4` | any | `V3` | 0 | true |
+| `v4_hybrid` | fluidity / consistency (other: Fluidity) | `V3` | 1 / 2 | true |
+
+`Config::v3Motion` is 0 for both. `ToLibrarySettings()` turns `Motion::V3` + `v4` into
+`framegen::MotionVersion::V4`.
+
+`Why no fifth Motion value:` `fghost::Motion` is packed into bits 28-29 of the main config word, and that
+word has no free bit (bits 30 and 31 are taken). V4 reads V3's settings and follows V3's host rules (flow
+scale from the Quality row, the V3 rows), so it is `Motion::V3` plus `Config::v4`, as V3 Hybrid and
+[V3.5](frame-generation-v3-5.md) are `Motion::V3` plus a value. `v4` is bit 57 of the V3 word (`PackV3()`),
+which is part of the applied key, so a switch among V3, V3.5, V4.0 and their Hybrids is always noticed.
+Motion blur's own V3 (own settings on) clears it, like the blend.
+
+Settings V4 reads: the blend, `v3Smear`, `v3OcclSoft`, `v3Unsure`, `v3SceneCut`, Static HUD protection,
+Artifact safety's Off (`globalFallback`), flow scale (Quality 2, Performance 4), UI protection and Motion
+blur. It ignores Motion guard, Colour-weighted matching and Detail from one frame.
+
+## Overlay
+
+**V4.0** and **V4.0 Hybrid** follow V3.5 Hybrid in the list (`kMotionKeys` indices 7 and 8). The V3 rows stay;
+**Motion guard**, **Colour-weighted matching** and **Detail from one frame** are greyed with a reason
+(`V4InForce()`), and the Motion search rows are not shown (no guard, so nothing reads them). The **Hybrid
+variant** row shows for `v4_hybrid`. From the command line:
+`gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4.0) / `8` (V4.0 Hybrid).
+
+## The failure path
+
+V3 (or V3 Hybrid, same blend, same settings) runs where V4 cannot:
+
+- `ResolveMotion()`: `settingsError()` refuses V4 (the format's V4 shaders are not built, or the size limit)
+  and the request becomes V3, which then gets V3's own checks. One warning (`V4.0 refused, running Motion
+  version 3: <reason>`).
+- `EnsureReady()`: `setSettings()` or `reconfigure()` fails on V4 (its pipelines, created on first use, or
+  its buffers), and it is retried once as V3, with one error line.
+
+Nothing retries per frame; the next settings change asks for V4 again (and may hitch again if it fails again).
+
+## Status text
+
+| State | Status log line | Stats overlay line 1 | Capture header |
+|---|---|---|---|
+| V4.0 running | `motion=V4.0` | `V4.0 ...` | `motion_wanted=V4 motion_effective=V4` |
+| asked, V3 running | `motion=V4.0(off)` | `V4.0(off) ...` | `motion_wanted=V4 motion_effective=V3 fallback_v1=0` |
+
+With the Hybrid the blend is named too (`blend=Fluidity`, `V4.0 Hybrid Fluidity`; `(off)` when the nets do not
+run: they exist for 8-bit and 10-bit only). The row's Status line adds `· V4.0(off)` while generating. The
+host log also has `Motion version V4.0` / `V4.0 requested but not active`. `g_bV4Active` is read from the
+library's settings in effect (`fghost::V4Active()`). `fallback_v1` is 1 only when V1 runs.
+
+## Build
+
+This repo lists the library's shaders itself (`src/meson.build`):
+
+- Mandatory (included without a probe): `v4_pyr`, `v4_code`, `v4_check`, `v4_coarse`, `v4_search`, `v4_tree`,
+  `v4_cam`, `v4_edge`, `v4_keep`; `v3_occl_4`, `v3_fill_4`, `v3_project_4`, `v3_synth_4` (`-DV4=1`);
+  `v3_synth_4b` (`-DV4=1 -DV3B=1`).
+- Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
+  builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit.
+- NV12 / P010 are not built, as for every other version.
+
+## Memory
+
+The library's figures at flow scale 2, device memory: 73.3 MiB at 1080p (V3's 56.0 + 17.3), 130.2 MiB at
+1440p, 292.9 MiB at 4K. A version that was used earlier keeps its own buffers until frame generation is torn
+down.
+
+## Tests
+
+`tests/test_framegen_v3.cpp` (mapping, bit 57, distinct words, `V4Label()`), `tests/test_config.cpp` (round
+trip, Motion blur rejects), `tests/test_framegen_capture.cpp` (header, settings dump),
+`tests/test_fps_counter.cpp` (stats line). Nothing that needs a GPU is tested.

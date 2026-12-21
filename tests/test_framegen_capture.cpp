@@ -180,6 +180,12 @@ TEST_CASE( "capture: the header line is key=value tokens in one line", "[framege
 	REQUIRE( s.find( "library_commit=275fef0" ) != std::string::npos );
 	REQUIRE( s.find( "motion_wanted=V3 motion_effective=V1 fallback_v1=1 flowScale=2 n=40" ) != std::string::npos );
 
+	// A V4.0 request that runs Motion version 3 is not a fall back to V1.
+	HeaderInfo v4 = h;
+	v4.sMotionWanted = "V4";
+	v4.sMotionEffective = "V3";
+	REQUIRE( FormatHeaderLine( v4 ).find( "motion_wanted=V4 motion_effective=V3 fallback_v1=0 " ) != std::string::npos );
+
 	// An empty value stays a token; a space inside one cannot split it.
 	h.sLibraryCommit = "";
 	h.sRitzVersion = "a b";
@@ -220,6 +226,10 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 	auto Has = [ & ]( const char *pszLine ) { return std::find( w.begin(), w.end(), std::string( pszLine ) ) != w.end(); };
 	REQUIRE( Has( "setting motionVersion=3 text=V3" ) );
 	REQUIRE( Has( "setting v3Guard=2 text=V2Motion" ) );
+	framegen::Settings m4;
+	m4.motionVersion = framegen::MotionVersion::V4;
+	const auto w4 = FormatSettingLines( m4 );
+	REQUIRE( std::find( w4.begin(), w4.end(), std::string( "setting motionVersion=4 text=V4" ) ) != w4.end() );
 	REQUIRE( Has( "setting v3Blend=3" ) );
 	REQUIRE( Has( "setting uiBoxOffsetX=-5" ) );
 	REQUIRE( Has( "setting subpixel=0" ) );

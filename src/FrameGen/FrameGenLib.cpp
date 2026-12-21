@@ -17,4 +17,6 @@
 // 14 shaders are plain, unconditional includes). MotionVersion::Learned itself needs the eight ml_* shaders (ml_dup, ml_reduce, ml_pyr, ml_match, ml_conv, ml_out, ml_zero, ml_guard) plus
 // the generated ml_weights.h holding the one net, e2v5 (src/meson.build); with any missing the library compiles but refuses
 // Learned at init().
+// MotionVersion::V4 (2026-12-22): its nine v4_* passes, v3_occl/fill/project/synth_4 and v3_synth_4b are plain, unconditional includes;
+// v3_synth_4_rgb10, v3_synth_4_f16 and v3_synth_4b_rgb10 are probed.
 #include "../../subprojects/FrameGen/gpu/framegen.cpp"

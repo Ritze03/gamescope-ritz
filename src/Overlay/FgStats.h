@@ -16,7 +16,7 @@ namespace fgstats
 	struct Input
 	{
 		bool        bFrameGen = false;     // frame generation switched on
-		std::string sMotion;               // "V1", "V2", "Learned", "V3"
+		std::string sMotion;               // "V1", "V2", "Learned", "V3", V4Label() ("V4.0", "V4.0(off)")
 		std::string sBlend;                // V3 Hybrid's BlendLabel() ("Fluidity", "Fluidity(off)"), "" = none
 		std::string sV35;                  // V3.5's V35Label() ("V3.5", "V3.5(off)"), "" = not requested
 		std::string sQuality;              // "Quality" / "Performance"
@@ -59,7 +59,7 @@ namespace fgstats
 
 		std::string s = in.sMotion;
 		if ( !in.sBlend.empty() )
-			s = "V3 Hybrid " + in.sBlend;
+			s = ( in.sMotion.rfind( "V4", 0 ) == 0 ? in.sMotion : std::string( "V3" ) ) + " Hybrid " + in.sBlend;
 		if ( !in.sV35.empty() )
 			s += "   motion " + in.sV35;
 		if ( !in.sQuality.empty() )

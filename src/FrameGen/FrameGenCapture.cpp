@@ -320,7 +320,7 @@ namespace fghost::capture
 			kVersion, Token( h.sWallStart ).c_str(), (unsigned long long)h.ulStartNs, h.uWidth, h.uHeight, h.nVkFormat,
 			VkFormatName( h.nVkFormat ), h.uBytesPerPixel, Token( h.sLibraryCommit ).c_str(), Token( h.sRitzVersion ).c_str(),
 			Token( h.sRitzCommit ).c_str(), h.bRitzDirty ? 1 : 0, Token( h.sMotionWanted ).c_str(), Token( h.sMotionEffective ).c_str(),
-			h.sMotionWanted != h.sMotionEffective ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ViewToken( h.nView ).c_str(), h.uFlowScale, h.nFrames, double( h.flPrepareMs ), h.bPreparedEarly ? 1 : 0 );
+			h.sMotionWanted != h.sMotionEffective && h.sMotionEffective == "V1" ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ViewToken( h.nView ).c_str(), h.uFlowScale, h.nFrames, double( h.flPrepareMs ), h.bPreparedEarly ? 1 : 0 );
 	}
 
 	uint64_t MaxDecisionGapNs( const std::vector<DecisionRec> &v, uint64_t *pulAfterCounter )
@@ -396,8 +396,8 @@ namespace fghost::capture
 		}
 		{
 			const uint32_t u = uint32_t( s.motionVersion );
-			static const char *const k[] = { "V1", "V2", "Learned", "V3" };
-			E( "motionVersion", u, u < 4 ? k[ u ] : "Unknown" );
+			static const char *const k[] = { "V1", "V2", "Learned", "V3", "V4" };
+			E( "motionVersion", u, u < 5 ? k[ u ] : "Unknown" );
 		}
 		{
 			const uint32_t u = uint32_t( s.v2Mode );
@@ -655,7 +655,7 @@ namespace fghost::capture
 			kVersion, Token( h.sWallStart ).c_str(), (unsigned long long)h.ulStartNs, h.uWidth, h.uHeight, h.nVkFormat,
 			VkFormatName( h.nVkFormat ), h.uBytesPerPixel, Token( h.sLibraryCommit ).c_str(), Token( h.sRitzVersion ).c_str(),
 			Token( h.sRitzCommit ).c_str(), h.bRitzDirty ? 1 : 0, Token( h.sMotionWanted ).c_str(), Token( h.sMotionEffective ).c_str(),
-			h.sMotionWanted != h.sMotionEffective ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ViewToken( h.nView ).c_str(), h.uFlowScale, nSeconds, double( flSensitivity ), double( kMetricBase ),
+			h.sMotionWanted != h.sMotionEffective && h.sMotionEffective == "V1" ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ViewToken( h.nView ).c_str(), h.uFlowScale, nSeconds, double( flSensitivity ), double( kMetricBase ),
 			double( kMetricPairGain ), kMetricBlock, kMetricStep, kWatchMaxDumps, kFrames, kWatchAfterTrigger );
 	}
 

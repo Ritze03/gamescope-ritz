@@ -104,7 +104,7 @@ complete.
 capture v=1 start_wall=<local time, %Y-%m-%dT%H:%M:%S%z> start_mono_ns=<n> width=<w> height=<h>
         vk_format=<VkFormat number> format_name=<name> bytes_per_pixel=<n> pitch=tight
         library_commit=<short hash or unknown> ritz_version=<About version> ritz_commit=<hash>
-        ritz_dirty=<0|1> motion_wanted=<V1|V2|Learned|V3> motion_effective=<...> fallback_v1=<0|1>
+        ritz_dirty=<0|1> motion_wanted=<V1|V2|Learned|V3|V4> motion_effective=<...> fallback_v1=<0|1>
         flowScale=<n> n=40 prepare_ms=<float> prepared_early=<0|1>
 ```
 (one line; `fallback_v1=1` when the library refused the wanted motion version and runs V1;

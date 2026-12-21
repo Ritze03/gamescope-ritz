@@ -12,7 +12,9 @@
 //   bits 50-51  v3Guard        0 Off, 1 Guard, 2 V2 motion (3 unpacks as 0)
 //   bits 52-55  v3Blend        0 off (V3's own rule), 1..2 = V3 Hybrid variants (HybridVariants.h; only
 //                              1..kHybridBlendMax are written, today 1..2; four bits, the range is small today)
-//   bits 56-63  unused, written as 0 and ignored on unpack
+//   bit  56     v3Motion       1 = V3.5
+//   bit  57     v4             1 = V4.0 (Motion::V3 plus this bit; v3Motion is 0 then)
+//   bits 58-63  unused, written as 0 and ignored on unpack
 // The whole word is the applied key's comparison in EnsureReady(), so a change to either switch is noticed.
 // `Why a sixth word:` the five existing words (config, UI box, Learned, reach, blur) and the 64-bit applied key in
 // EnsureReady() have no free bit left, and four values at twelve bits need 48.
@@ -58,7 +60,8 @@ namespace fghost
 			| ( uint64_t( c.v3DetailSplit ) << 49 )
 			| ( uint64_t( c.v3Guard >= 1 && c.v3Guard <= 2 ? c.v3Guard : 0 ) << 50 )
 			| ( uint64_t( c.v3Blend >= 1 && c.v3Blend <= nBlendMax ? c.v3Blend : 0 ) << 52 )
-			| ( uint64_t( c.v3Motion == 1 ? 1 : 0 ) << 56 );   // V3.5: the library's kV3MotionMax is 1
+			| ( uint64_t( c.v3Motion == 1 ? 1 : 0 ) << 56 )    // V3.5: the library's kV3MotionMax is 1
+			| ( uint64_t( c.v4 ) << 57 );
 	}
 
 	inline void UnpackV3( uint64_t u, Config *c, int nBlendMax = kHybridBlendMax )
@@ -79,6 +82,7 @@ namespace fghost
 			c->v3Blend = uBlend <= uint64_t( nBlendMax ) ? int( uBlend ) : 0;
 		}
 		c->v3Motion = int( ( u >> 56 ) & 1u );
+		c->v4 = ( ( u >> 57 ) & 1u ) != 0;
 	}
 
 	// V3 Hybrid (2026-11-23): the config's motion_version string plus the variant key become the host's Motion and
@@ -90,6 +94,7 @@ namespace fghost
 		Motion motion = Motion::V1;
 		int blend = 0;
 		int v3Motion = 0;   // 1 = V3.5 ("v3_5", "v3_5_hybrid"): V3 with the library's v3Motion = 1
+		bool v4 = false;    // "v4", "v4_hybrid": the library's MotionVersion::V4 (Config::v4)
 	};
 
 	inline MotionChoice MotionFromKeys( std::string_view svMotion, std::string_view svVariant )
@@ -106,6 +111,10 @@ namespace fghost
 			return { Motion::V3, 0, 1 };
 		if ( svMotion == "v3_5_hybrid" )
 			return { Motion::V3, std::max( 1, HybridBlendFromKey( svVariant ) ), 1 };
+		if ( svMotion == "v4" )
+			return { Motion::V3, 0, 0, true };
+		if ( svMotion == "v4_hybrid" )
+			return { Motion::V3, std::max( 1, HybridBlendFromKey( svVariant ) ), 0, true };
 		return { Motion::V1, 0, 0 };
 	}
 
@@ -128,5 +137,12 @@ namespace fghost
 	inline std::string V35Label( int nV3Motion, bool bActive )
 	{
 		return nV3Motion != 1 ? std::string() : bActive ? "V3.5" : "V3.5(off)";
+	}
+
+	// V4.0 (2026-12-22), for a selection with Config::v4: "V4.0" while the library runs MotionVersion::V4, "V4.0(off)" when it was asked for but
+	// something else runs (the host fell back to V3, or the renderer is not live).
+	inline std::string V4Label( bool bActive )
+	{
+		return bActive ? "V4.0" : "V4.0(off)";
 	}
 }

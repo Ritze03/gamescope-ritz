@@ -8133,6 +8133,7 @@ namespace
 		int nBlend = 0;            // V3 Hybrid's variant selected (0 = none)
 		bool bBlendActive = false; // ... and the learned blend really runs (else the token reads `A(off)`)
 		int nV35 = 0;              // V3.5 requested (0 = no, 1 = running, 2 = requested but not running)
+		int nV4 = 0;               // V4.0 requested, the same three states
 	};
 	FrameGenLog_t s_FrameGenLog;
 
@@ -8357,6 +8358,7 @@ namespace
 		const int nBlend = cfg.motion == fghost::Motion::V3 ? cfg.v3Blend : 0;
 		const bool bBlendActive = nBlend != 0 && fghost::BlendActive();   // published by the render thread, see FrameGenHost.cpp
 		const int nV35 = cfg.motion != fghost::Motion::V3 || cfg.v3Motion != 1 ? 0 : fghost::V35Active() ? 1 : 2;
+		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : fghost::V4Active() ? 1 : 2;
 		const int nBlurKey = blur.samples | ( blur.amountPercent << 4 ) | ( int( blur.relative ) << 11 ) | ( int( blur.weights ) << 12 );
 		const fghost::LagBufferConfig lag = fghost::GetLagBufferConfig();
 		const int nLagKey = lag.lookbackMin | ( lag.maxBufferMs << 4 ) | ( int( lag.testMode ) << 12 );
@@ -8371,7 +8373,7 @@ namespace
 			status.reason != L.ePass || eUnavailable != L.eUnavailable ||
 			cfg.enabled != L.bFg || blur.enabled != L.bBlur || status.blurActive != L.bBlurActive || nBlurKey != L.nBlurKey ||
 			lag.enabled != L.bLag || nLagKey != L.nLagKey || nLagTarget != L.nLagTarget || nLagSpike != L.nLagSpike ||
-			nLagOutliers != L.nLagOutliers || nLagHistory != L.nLagHistory || bLagSettled != L.bLagSettled || nBlend != L.nBlend || bBlendActive != L.bBlendActive || nV35 != L.nV35;
+			nLagOutliers != L.nLagOutliers || nLagHistory != L.nLagHistory || bLagSettled != L.bLagSettled || nBlend != L.nBlend || bBlendActive != L.bBlendActive || nV35 != L.nV35 || nV4 != L.nV4;
 		constexpr uint64_t kPeriodNs = 5ull * 1000ull * 1000ull * 1000ull;
 		const bool bPeriodic = !bChanged && ulNow - L.ulLastLine >= kPeriodNs;
 		if ( !bChanged && !bPeriodic )
@@ -8379,7 +8381,7 @@ namespace
 
 		L = { true, int( cfg.mode ), cfg.multiplier, cfg.targetFps, int( cfg.priority ), cfg.pauseAtRefresh, bExtra, bGenerating, status.reason, eUnavailable, ulNow,
 			cfg.enabled, blur.enabled, status.blurActive, nBlurKey,
-			lag.enabled, nLagKey, nLagTarget, nLagSpike, nLagOutliers, nLagHistory, bLagSettled, nBlend, bBlendActive, nV35 };
+			lag.enabled, nLagKey, nLagTarget, nLagSpike, nLagOutliers, nLagHistory, bLagSettled, nBlend, bBlendActive, nV35, nV4 };
 
 		char szMode[ 64 ];
 		FrameGen_ModeText( cfg, szMode, sizeof( szMode ) );
@@ -8387,6 +8389,8 @@ namespace
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", blend=%s", fghost::BlendLabel( nBlend, bBlendActive ).c_str() );
 		if ( nV35 )
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V35Label( 1, nV35 == 1 ).c_str() );
+		if ( nV4 )
+			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V4Label( nV4 == 1 ).c_str() );
 		const char *pszPriority = cfg.priority == fghost::Priority::Smoothness ? "smoothness" : "low latency";
 
 		// "motion blur off" / "motion blur 4 samples, 50% shown frame, gaussian, window 8.3 ms"

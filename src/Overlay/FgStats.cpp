@@ -101,7 +101,8 @@ namespace fgstats
 
 			Input in;
 			in.bFrameGen = cfg.enabled;
-			in.sMotion = MotionName( cfg.motion );
+			const bool bV4 = cfg.motion == fghost::Motion::V3 && cfg.v4;
+			in.sMotion = bV4 ? fghost::V4Label( fghost::V4Active() ) : std::string( MotionName( cfg.motion ) );
 			const int nBlend = cfg.motion == fghost::Motion::V3 ? cfg.v3Blend : 0;
 			if ( nBlend )
 				in.sBlend = fghost::BlendLabel( nBlend, fghost::BlendActive() );

@@ -96,6 +96,8 @@ namespace fghost
 	// Config::v3*; see superdoc/features/frame-generation-motion-v3.md). The two bits are full, so V3 Hybrid
 	// (2026-11-23) is NOT a fifth value: it is Motion::V3 plus Config::v3Blend (superdoc/features/
 	// frame-generation-v3-hybrid.md), and every Motion::V3 check applies to it.
+	// V4.0 (2026-12-22) is Motion::V3 plus Config::v4: the library's MotionVersion::V4 runs in V3's frame and reads V3's
+	// settings, so the Motion::V3 checks apply to it too (superdoc/features/frame-generation-v4.md).
 	enum class Motion : uint8_t { V1, V2, Learned, V3 };
 
 	// The crosshair box's side, in tenths of a percent of the game's height
@@ -316,6 +318,10 @@ namespace fghost
 		// Motion::V3 only, runtime (V3.5, 2026-11-25): 1 = the library's improved motion detection (Settings::v3Motion = 1), 0 = V3's own. Any
 		// other value is treated as 0. Packed with the V3 word.
 		int v3Motion = 0;
+		// Motion::V3 only, runtime (V4.0, 2026-12-22, experimental): run the library's MotionVersion::V4 instead of V3. It reads v3Blend
+		// (V4.0 Hybrid), v3Smear, v3OcclSoft, v3Unsure and v3SceneCut, and ignores v3Motion, v3Guard, v3ColourWindow and v3DetailSplit.
+		// Where the library refuses it, V3 runs with the same settings. Packed with the V3 word.
+		bool v4 = false;
 	};
 
 	// Replace the whole config. Thread-safe, cheap, callable at any time
@@ -511,6 +517,8 @@ namespace fghost
 	const char *BlendWhy();
 	// V3.5: whether the library really runs its motion passes (v3MotionActive(), published by the render thread; false while not live). Thread-safe.
 	bool V35Active();
+	// V4.0: whether the library really runs MotionVersion::V4 (published by the render thread; false while not live). Thread-safe.
+	bool V4Active();
 
 	// Debug view: the view the library is really drawing (0 = none; the row's index), and whether a wanted view was
 	// refused (the library cannot draw it: shader variants missing, pipeline creation failed). Thread-safe.

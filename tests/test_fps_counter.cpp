@@ -499,6 +499,9 @@ TEST_CASE( "fgstats: a blend that is selected but not running reads (off)", "[fp
     REQUIRE( fgstats::FormatLines( in )[0] == "V3 Hybrid Fluidity(off)   Quality   10-bit" );
     in.sBlend.clear();
     REQUIRE( fgstats::FormatLines( in )[0] == "V3   Quality   10-bit" );
+    in.sBlend = "Fluidity(off)";
+    in.sMotion = "V4.0(off)";   // V4.0 Hybrid asked, Motion version 3 running
+    REQUIRE( fgstats::FormatLines( in )[0] == "V4.0(off) Hybrid Fluidity(off)   Quality   10-bit" );
 }
 
 TEST_CASE( "fgstats: not generating names the reason", "[fps_counter]" )
