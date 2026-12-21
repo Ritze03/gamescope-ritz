@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-22
+
+### Added
+- **Frame generation V4.0**: two experimental, untested Motion versions, V4.0 and V4.0
+  Hybrid, can now be selected.
+
 ## 2026-12-15
 
 ### Added

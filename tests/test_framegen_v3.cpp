@@ -1,5 +1,6 @@
 // Unit tests for FrameGen/FrameGenV3.h: Motion version 3's four runtime values packed in one 64-bit word
 // (superdoc/features/frame-generation-motion-v3.md). No GPU, no compositor.
+#include <set>
 #include <catch2/catch_test_macros.hpp>
 #include <limits>
 
@@ -385,6 +386,50 @@ TEST_CASE( "framegen v3: v3Motion takes bit 56 and leaves bits 0-55 alone", "[fr
 	Config e; e.v3Motion = 1;
 	UnpackV3( uOff, &e );
 	REQUIRE( e.v3Motion == 0 );
+}
+
+TEST_CASE( "framegen v3: v4 / v4_hybrid are Motion::V3 plus Config::v4 and the blend", "[framegen_v3]" )
+{
+	const auto Is = []( const char *pszMotion, const char *pszVariant, int nBlend, bool bV4 )
+	{
+		const MotionChoice c = MotionFromKeys( pszMotion, pszVariant );
+		return c.motion == Motion::V3 && c.blend == nBlend && c.v3Motion == 0 && c.v4 == bV4;
+	};
+	REQUIRE( Is( "v4", "fluidity", 0, true ) );
+	REQUIRE( Is( "v4", "consistency", 0, true ) );
+	REQUIRE( Is( "v4_hybrid", "fluidity", 1, true ) );
+	REQUIRE( Is( "v4_hybrid", "consistency", 2, true ) );
+	REQUIRE( Is( "v4_hybrid", "x", 1, true ) );
+	for ( const char *psz : { "v3", "v3_hybrid", "v3_5", "v3_5_hybrid" } )
+		REQUIRE_FALSE( MotionFromKeys( psz, "fluidity" ).v4 );
+}
+
+TEST_CASE( "framegen v3: v4 takes bit 57, so every V3-family version packs differently", "[framegen_v3]" )
+{
+	std::set<uint64_t> words;
+	for ( const char *psz : { "v3", "v3_hybrid", "v3_5", "v3_5_hybrid", "v4", "v4_hybrid" } )
+	{
+		const MotionChoice m = MotionFromKeys( psz, "fluidity" );
+		Config c;
+		c.v3Blend = m.blend;
+		c.v3Motion = m.v3Motion;
+		c.v4 = m.v4;
+		const uint64_t u = PackV3( c );
+		words.insert( u );
+		Config r;
+		UnpackV3( u, &r );
+		REQUIRE( r.v4 == m.v4 );
+		REQUIRE( r.v3Blend == m.blend );
+		REQUIRE( r.v3Motion == m.v3Motion );
+	}
+	REQUIRE( words.size() == 6 );
+	Config c;
+	const uint64_t uOff = PackV3( c );
+	c.v4 = true;
+	REQUIRE( PackV3( c ) == ( uOff | ( 1ull << 57 ) ) );
+	REQUIRE_FALSE( Config{}.v4 );
+	REQUIRE( V4Label( true ) == "V4.0" );
+	REQUIRE( V4Label( false ) == "V4.0(off)" );
 }
 
 TEST_CASE( "framegen v3: the V3.5 label is honest", "[framegen_v3]" )

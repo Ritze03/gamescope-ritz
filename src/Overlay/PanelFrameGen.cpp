@@ -84,7 +84,7 @@ namespace gamescope
 		constexpr ui::Option kQualityOptions[] = { { 0, "Quality" }, { 1, "Performance" } };
 		// Display order V1, V2, V3, V3 Hybrid, V3.5, V3.5 Hybrid, Learned; the values stay the kMotionKeys indices (a Choice maps a click to
 		// Option::nValue, not to the array position).
-		constexpr ui::Option kMotionOptions[]  = { { 0, "V1" }, { 1, "V2" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" }, { 2, "Learned" } };
+		constexpr ui::Option kMotionOptions[]  = { { 0, "V1" }, { 1, "V2" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" }, { 7, "V4.0" }, { 8, "V4.0 Hybrid" }, { 2, "Learned" } };
 		// V3 Hybrid's variant (2026-11-23): the ids are blend - 1.
 		// Built from the variant table (fghost/HybridVariants.h); the labels are string literals.
 		const std::array<ui::Option, fghost::kHybridBlendMax> &VariantOptions()
@@ -130,8 +130,9 @@ namespace gamescope
 		constexpr const char *kPriorityKeys[] = { "low_latency", "smoothness" };
 		constexpr const char *kQualityKeys[] = { "quality", "performance" };
 		// Index 0-3 = fghost::Motion's values; 4 = "v3_hybrid", which is Motion::V3 plus a blend (no fifth enum value); 5 = "v3_5" and
-		// 6 = "v3_5_hybrid" (2026-11-25), Motion::V3 plus the library's v3Motion = 1 (and the blend for the Hybrid).
-		constexpr const char *kMotionKeys[]  = { "v1", "v2", "learned", "v3", "v3_hybrid", "v3_5", "v3_5_hybrid" };
+		// 6 = "v3_5_hybrid" (2026-11-25), Motion::V3 plus the library's v3Motion = 1 (and the blend for the Hybrid);
+		// 7 = "v4" and 8 = "v4_hybrid" (2026-12-22), Motion::V3 plus Config::v4 (and the blend for the Hybrid).
+		constexpr const char *kMotionKeys[]  = { "v1", "v2", "learned", "v3", "v3_hybrid", "v3_5", "v3_5_hybrid", "v4", "v4_hybrid" };
 		constexpr const char *kSafetyKeys[]  = { "low", "default", "high", "off", "very_low" };
 		constexpr const char *kHudKeys[]     = { "off", "normal", "strong" };
 		constexpr const char *kGuardKeys[]   = { "off", "guard", "v2_motion" };
@@ -241,6 +242,7 @@ namespace gamescope
 				c.motion = m.motion;
 				c.v3Blend = m.blend;
 				c.v3Motion = m.v3Motion;
+				c.v4 = m.v4;
 			}
 			c.learnedHalf = f.learned_half;
 			c.learnedZeroTest = f.learned_zero_test;
@@ -331,7 +333,17 @@ namespace gamescope
 			const config::Settings &st = s_Settings;
 			const bool bBlurOwn = st.motion_blur.enabled && !st.motion_blur.same_as_framegen;
 			const std::string &s = bBlurOwn ? st.motion_blur.motion_version : st.framegen.motion_version;
-			return s == "v3" || s == "v3_hybrid" || s == "v3_5" || s == "v3_5_hybrid";   // V3 Hybrid and V3.5 are V3 for every row rule
+			// V3 Hybrid, V3.5 and V4.0 are V3 for every row rule; the rows V3.5 or V4.0 ignore are greyed by their own rules.
+			return s == "v3" || s == "v3_hybrid" || s == "v3_5" || s == "v3_5_hybrid" || s == "v4" || s == "v4_hybrid";
+		}
+
+		// V4.0 runs (Frame generation's own row, unless Motion blur has its own plain V3): it ignores the Motion guard,
+		// Colour-weighted matching and Detail from one frame.
+		bool V4InForce()
+		{
+			const config::Settings &st = s_Settings;
+			const bool bBlurOwn = st.motion_blur.enabled && !st.motion_blur.same_as_framegen;
+			return !bBlurOwn && ( st.framegen.motion_version == "v4" || st.framegen.motion_version == "v4_hybrid" );
 		}
 
 		// V3.5 runs (Frame generation's own row, unless Motion blur has its own plain V3): V3's colour-weighted matching has no effect then.
@@ -354,7 +366,8 @@ namespace gamescope
 		bool HybridSelected()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.framegen.motion_version == "v3_hybrid" || s_Settings.framegen.motion_version == "v3_5_hybrid";
+			const std::string &s = s_Settings.framegen.motion_version;
+			return s == "v3_hybrid" || s == "v3_5_hybrid" || s == "v4_hybrid";
 		}
 
 		bool V3RowsUsable()
@@ -367,7 +380,13 @@ namespace gamescope
 		bool ColourWindowUsable()
 		{
 			EnsureConfigLoaded();
-			return V3RowsUsable() && !V35InForce();
+			return V3RowsUsable() && !V35InForce() && !V4InForce();
+		}
+
+		// The Motion guard and Detail from one frame: V3 rows V4.0 ignores.
+		bool V3OnlyRowsUsable()
+		{
+			return V3RowsUsable() && !V4InForce();
 		}
 
 		// Expert reach rows: they matter while the interpolator runs (Frame generation or Motion blur on); the search
@@ -383,7 +402,7 @@ namespace gamescope
 		bool V3GuardOn()
 		{
 			// The stored guard always acts (no Expert row since 2026-11-23); FrameGenEffective() leaves it alone.
-			return EffectiveMotionIsV3() && config::FrameGenEffective( s_Settings.framegen ).v3_guard != "off";
+			return EffectiveMotionIsV3() && !V4InForce() && config::FrameGenEffective( s_Settings.framegen ).v3_guard != "off";
 		}
 
 		// The version rule of the two search-row groups (which motion versions the rows act on), without "something is on".
@@ -510,6 +529,10 @@ namespace gamescope
 					s += " · ";
 					s += rs.formatTag;
 				}
+				// V4.0 was asked for but Motion version 3 runs.
+				if ( ( f.motion_version == "v4" || f.motion_version == "v4_hybrid" ) && !fghost::V4Active()
+					&& !( s_Settings.motion_blur.enabled && !s_Settings.motion_blur.same_as_framegen ) )
+					s += " · " + fghost::V4Label( false );
 				// V2 was asked for but the library refused it for this content or GPU: its reason.
 				if ( rs.motionNote && rs.motionNote[ 0 ] )
 				{
@@ -615,8 +638,8 @@ namespace gamescope
 
 		a.Choice( "framegen.motion_version", "Motion version",
 			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.motion_version, kMotionKeys, 7, 0 ); },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.motion_version = kMotionKeys[ ClampIdx( n, 6 ) ]; PersistAndPush(); } ),
+				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.motion_version, kMotionKeys, 9, 0 ); },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.motion_version = kMotionKeys[ ClampIdx( n, 8 ) ]; PersistAndPush(); } ),
 			kMotionOptions, std::size( kMotionOptions ) )
 			.Help( "V2 is a newer, experimental way of making the in-between frames: it bends "
 			       "the picture along the motion and stretches it over gaps instead of falling "
@@ -632,6 +655,10 @@ namespace gamescope
 			       "fewer wrong vectors on flat surfaces, camera turns and zooms; about 0.5 ms more per "
 			       "frame pair at 1080p. V3.5 Hybrid: V3.5 with the learned blend. The first switch to either "
 			       "may stall for a moment. "
+			       "V4.0 (experimental, untested): a new way of finding the motion, with V3's picture "
+			       "generation on top. How it looks and what it costs have not been measured. V4.0 Hybrid: "
+			       "V4.0 with the learned blend. The first switch to either may stall for a moment. Where V4.0 "
+			       "cannot run, V3 runs instead and the Status line says so. "
 			       "Learned is an experimental, opt-in estimator: a small neural network finds the "
 			       "motion instead of V1's search, then V1 makes the picture. It costs several "
 			       "times V1's GPU time (1080p 2x on an RX 7900 XTX: about 1.4 ms, "
@@ -641,7 +668,7 @@ namespace gamescope
 			       "identical frames are left alone. If it cannot run the Status line says why and "
 			       "V1 runs." )
 			.Default( 0 )
-			.Keywords( "frame generation motion version v1 v2 v3 v3.5 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" )
+			.Keywords( "frame generation motion version v1 v2 v3 v3.5 v4 v4.0 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" )
 			.DisabledUnless( On, "frame generation is off" );
 
 		a.Choice( "framegen.v3_hybrid_variant", "Hybrid variant",
@@ -651,10 +678,10 @@ namespace gamescope
 			VariantOptions().data(), VariantOptions().size() )
 			.Help( "Fluidity: sharper, can show double contours at edges. Consistency: fewer double "
 			       "contours at edges, a little softer. Both are experimental; judge them by eye. Takes effect at once. "
-			       "Has no effect while Detail from one frame is on." )
+			       "Under V3 and V3.5 it has no effect while Detail from one frame is on." )
 			.Default( 0 )
 			.Segmented()
-			.Keywords( "frame generation v3 hybrid variant learned blend fluidity consistency experiment compare" )
+			.Keywords( "frame generation v3 v4 hybrid variant learned blend fluidity consistency experiment compare" )
 			.ShownWhen( HybridSelected )
 			.DisabledUnless( On, "frame generation is off" );
 
@@ -721,7 +748,7 @@ namespace gamescope
 			.Default( 0 )
 			.Keywords( "frame generation v3 motion guard v2 motion artifacts experiment large artifacts" )
 			.ShownWhen( ShowGuardRow )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.DisabledUnless( V3OnlyRowsUsable, "Not used by V4.0 (or Motion version is not V3, or nothing that uses it is on)" );
 
 		a.Choice( "framegen.safety", "Artifact safety",
 			ui::AnyBind::Of<int>(
@@ -996,7 +1023,7 @@ namespace gamescope
 			.Default( false )
 			.Keywords( "frame generation v3 colour color weighted matching window motion search experiment" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( ColourWindowUsable, "Not used by V3.5 (or Motion version is not V3, or nothing that uses it is on)" );
+			.DisabledUnless( ColourWindowUsable, "Not used by V3.5 or V4.0 (or Motion version is not V3, or nothing that uses it is on)" );
 
 		a.Switch( "framegen.v3_detail_split", "Detail from one frame",
 			ui::AnyBind::Of<bool>(
@@ -1007,7 +1034,7 @@ namespace gamescope
 			.Default( false )
 			.Keywords( "frame generation v3 detail split one frame texture text sharp crisp experiment" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.DisabledUnless( V3OnlyRowsUsable, "Not used by V4.0 (or Motion version is not V3, or nothing that uses it is on)" );
 
 		a.Group( "Motion search" );
 		a.GroupColumn( 1 );

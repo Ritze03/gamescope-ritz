@@ -151,7 +151,9 @@ foreach name : ['luma', 'down', 'medhist', 'search', 'median3', 'subpix', 'pixfi
                 # Motion guard (2026-11-20; library f301d7d): 2 more plain compiles, no define.
                 'v3_anchor', 'v3_guard',
                 # V3.5 (2026-11-25; library a1d18f9): 3 more plain compiles; its dense and search passes (-DV35=1) are below.
-                'v35_stats', 'v35_rgn', 'v35_reg']
+                'v35_stats', 'v35_rgn', 'v35_reg',
+                # Motion version 4 (2026-12-22; library 45d672f): 9 plain compiles, no define, mandatory. Its builds of V3's passes (-DV4=1) are below.
+                'v4_pyr', 'v4_code', 'v4_check', 'v4_coarse', 'v4_search', 'v4_tree', 'v4_cam', 'v4_edge', 'v4_keep']
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', '--vn', name + '_spv',
              '-o', '@OUTPUT@', framegen_gpu_dir / 'shaders' / (name + '.comp')]
   if framegen_has_depfile
@@ -204,7 +206,11 @@ foreach h : [['-DV3J=1', 'v3_search', 'v3_search_j'], ['-DV3J=1', 'v3_search_top
              ['-DV3J=1', 'v3_dense', 'v3_dense_j'], ['-DV3L=1', 'v3_synth', 'v3_synth_l'],
              ['-DV3B=1', 'v3_synth', 'v3_synth_b'],
              ['-DV35=1', 'v3_dense', 'v3_dense_35'],   # V3.5's dense pass (Settings::v3Motion = 1)
-             ['-DV35=1', 'v3_search', 'v3_search_35']]   # V3.5's block search (reads the parent level's regularised slot)
+             ['-DV35=1', 'v3_search', 'v3_search_35'],   # V3.5's block search (reads the parent level's regularised slot)
+             # Motion version 4 (library gpu/meson.build v4_gen / v4b_gen): V3's occlusion, fill, projection and synthesis with -DV4=1,
+             # and the synthesis with V4.0 Hybrid's nets (-DV4=1 -DV3B=1). All mandatory: framegen.cpp includes them without a probe.
+             ['-DV4=1', 'v3_occl', 'v3_occl_4'], ['-DV4=1', 'v3_fill', 'v3_fill_4'], ['-DV4=1', 'v3_project', 'v3_project_4'],
+             ['-DV4=1', 'v3_synth', 'v3_synth_4'], [['-DV4=1', '-DV3B=1'], 'v3_synth', 'v3_synth_4b']]
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', h[0], '--vn', h[2] + '_spv',
              '-o', '@OUTPUT@', framegen_gpu_dir / 'shaders' / (h[1] + '.comp')]
   if framegen_has_depfile
@@ -358,6 +364,28 @@ else
     command : [glsl_compiler, fg_args],
   )
 endif
+
+# Motion version 4's synthesis per format (-DV4=1), and V4.0 Hybrid's in rgb10. framegen.cpp probes each with __has_include inside V3's probe of
+# the same format, so a missing one builds fine and V4 is then refused in that format (or V4.0 Hybrid runs the rule in 10-bit).
+foreach v : [['v3_synth_4_rgb10', ['-DFG_FORMAT_RGB10=1', '-DV4=1']], ['v3_synth_4_f16', ['-DFG_FORMAT_F16=1', '-DV4=1']],
+             ['v3_synth_4b_rgb10', ['-DFG_FORMAT_RGB10=1', '-DV4=1', '-DV3B=1']]]
+  fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', v[1], '--vn', v[0] + '_spv',
+             '-o', '@OUTPUT@', framegen_gpu_dir / 'shaders' / 'v3_synth.comp']
+  if framegen_has_depfile
+    framegen_shaders += custom_target(
+      'framegen_' + v[0] + '_spv',
+      output  : v[0] + '_spv.h',
+      command : [glsl_compiler, fg_args, '--depfile', '@DEPFILE@'],
+      depfile : v[0] + '_spv.h.d',
+    )
+  else
+    framegen_shaders += custom_target(
+      'framegen_' + v[0] + '_spv',
+      output  : v[0] + '_spv.h',
+      command : [glsl_compiler, fg_args],
+    )
+  endif
+endforeach
 
 # cs_fg_copy.comp again, with a `dst` in the game's own bit depth (see the shader's
 # header and descriptor_set.h's DST_FORMAT): the ring copy of a 10-bit / fp16 game.

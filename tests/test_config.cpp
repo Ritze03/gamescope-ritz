@@ -1960,7 +1960,7 @@ TEST_CASE( "framegen: motion_version round-trips, defaults when absent, invalid 
     REQUIRE( l.framegen.motion_version == "v2" );
     REQUIRE( l.framegen.quality == "performance" );
 
-    s.framegen.motion_version = "v4";
+    s.framegen.motion_version = "v9";
     REQUIRE( SaveSections( s ) );
     l = LoadSections();
     REQUIRE( l.framegen.motion_version == "v1" );
@@ -5193,6 +5193,37 @@ TEST_CASE( "framegen: an unknown motion_version string next to V3.5 keeps the de
     std::ofstream( ProfilePath( "T" ) ) << R"({ "schema_version": 5, "name": "T", "kind": "general",
         "framegen": { "motion_version": "v3_6" } })";
     REQUIRE( LoadSections().framegen.motion_version == "v1" );
+}
+
+// V4.0 (2026-12-22): "v4" and "v4_hybrid", two more framegen.motion_version strings (the variant is v3_hybrid_variant).
+TEST_CASE( "framegen: v4 and v4_hybrid round-trip with the variant", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    for ( const char *pszMotion : { "v4", "v4_hybrid" } )
+        for ( const char *pszVariant : { "fluidity", "consistency" } )
+        {
+            Settings s{};
+            s.framegen.motion_version = pszMotion;
+            s.framegen.v3_hybrid_variant = pszVariant;
+            REQUIRE( SaveSections( s ) );
+            const Settings l = LoadSections();
+            REQUIRE( l.framegen.motion_version == pszMotion );
+            REQUIRE( l.framegen.v3_hybrid_variant == pszVariant );
+            REQUIRE( FrameGenEffective( l.framegen ).motion_version == pszMotion );
+        }
+}
+
+TEST_CASE( "motion_blur: motion_version v4 and v4_hybrid are rejected like any unknown string", "[config]" )
+{
+    for ( const char *psz : { "v4", "v4_hybrid" } )
+    {
+        TempConfigHome home;
+        std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+        std::ofstream( ProfilePath( "T" ) ) << "{ \"schema_version\": 5, \"name\": \"T\", \"kind\": \"general\", "
+            "\"motion_blur\": { \"motion_version\": \"" << psz << "\" } }";
+        REQUIRE( LoadSections().motion_blur.motion_version == "v1" );
+    }
 }
 
 // Debug view (2026-11-23): the four stored strings, an unknown one loads "off", and the master switch gates it.
