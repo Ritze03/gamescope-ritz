@@ -432,6 +432,23 @@ TEST_CASE( "framegen v3: v4 takes bit 57, so every V3-family version packs diffe
 	REQUIRE( V4Label( false ) == "V4.0(off)" );
 }
 
+TEST_CASE( "framegen v3: a V4.0 request drops the settings V4.0 ignores, and only those", "[framegen_v3]" )
+{
+	Config c;
+	c.motion = Motion::V3;
+	c.v3Guard = 2; c.v3ColourWindow = true; c.v3DetailSplit = true;
+	c.v3Smear = 0.8f; c.v3OcclSoft = 2.0f; c.v3Unsure = 3.0f; c.v3SceneCut = 1.5f; c.v3Blend = 1;
+	REQUIRE( PackV3( DropV4Ignored( c ) ) == PackV3( c ) );   // plain V3 keeps everything
+	c.v4 = true;
+	const Config d = DropV4Ignored( c );
+	REQUIRE( d.v3Guard == 0 );
+	REQUIRE_FALSE( d.v3ColourWindow );
+	REQUIRE_FALSE( d.v3DetailSplit );
+	Config e = c;
+	e.v3Guard = 0; e.v3ColourWindow = false; e.v3DetailSplit = false;
+	REQUIRE( PackV3( d ) == PackV3( e ) );   // the four values it reads, the blend and v4 itself are untouched
+}
+
 TEST_CASE( "framegen v3: the V3.5 label is honest", "[framegen_v3]" )
 {
 	REQUIRE( V35Label( 1, true ) == "V3.5" );

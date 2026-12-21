@@ -333,7 +333,8 @@ namespace gamescope
 			const config::Settings &st = s_Settings;
 			const bool bBlurOwn = st.motion_blur.enabled && !st.motion_blur.same_as_framegen;
 			const std::string &s = bBlurOwn ? st.motion_blur.motion_version : st.framegen.motion_version;
-			// V3 Hybrid, V3.5 and V4.0 are V3 for every row rule; the rows V3.5 or V4.0 ignore are greyed by their own rules.
+			// V3 Hybrid, V3.5 and V4.0 are V3 for every row rule, except: the rows V4.0 ignores are hidden (V4InForce()), and V3.5 greys
+			// Colour-weighted matching (V35InForce()).
 			return s == "v3" || s == "v3_hybrid" || s == "v3_5" || s == "v3_5_hybrid" || s == "v4" || s == "v4_hybrid";
 		}
 
@@ -360,7 +361,7 @@ namespace gamescope
 		bool ShowGuardRow()
 		{
 			EnsureConfigLoaded();
-			return EffectiveMotionIsV3();
+			return EffectiveMotionIsV3() && !V4InForce();
 		}
 
 		bool HybridSelected()
@@ -380,13 +381,7 @@ namespace gamescope
 		bool ColourWindowUsable()
 		{
 			EnsureConfigLoaded();
-			return V3RowsUsable() && !V35InForce() && !V4InForce();
-		}
-
-		// The Motion guard and Detail from one frame: V3 rows V4.0 ignores.
-		bool V3OnlyRowsUsable()
-		{
-			return V3RowsUsable() && !V4InForce();
+			return V3RowsUsable() && !V35InForce();
 		}
 
 		// Expert reach rows: they matter while the interpolator runs (Frame generation or Motion blur on); the search
@@ -439,6 +434,7 @@ namespace gamescope
 
 		bool ShowLearnedRows() { return ExpertOn() && EffectiveMotionIsLearned(); }
 		bool ShowV3Rows()      { return ExpertOn() && EffectiveMotionIsV3(); }
+		bool ShowV3OnlyRows()  { return ShowV3Rows() && !V4InForce(); }   // Colour-weighted matching, Detail from one frame
 		bool ShowRadiusRows()  { return ExpertOn() && RadiusVersionApplies(); }
 		bool ShowPenaltyRows() { return ExpertOn() && PenaltyVersionApplies(); }
 
@@ -698,7 +694,8 @@ namespace gamescope
 			       "and keeps the side of the picture that is still visible at edges, Performance "
 			       "is a simpler warp, a little less clean around moving edges (1080p 2x, RX 7900 "
 			       "XTX: V1 0.30, V2 Quality 0.24, V2 Performance 0.14 ms per game frame); "
-			       "switching does not interrupt the picture." )
+			       "switching does not interrupt the picture. Motion versions V3 and V4.0: Performance "
+			       "estimates motion at a quarter resolution instead of half." )
 			.Segmented()
 			.Default( 0 )
 			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode" )
@@ -748,7 +745,7 @@ namespace gamescope
 			.Default( 0 )
 			.Keywords( "frame generation v3 motion guard v2 motion artifacts experiment large artifacts" )
 			.ShownWhen( ShowGuardRow )
-			.DisabledUnless( V3OnlyRowsUsable, "Not used by V4.0 (or Motion version is not V3, or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
 
 		a.Choice( "framegen.safety", "Artifact safety",
 			ui::AnyBind::Of<int>(
@@ -761,9 +758,9 @@ namespace gamescope
 			       "more where the motion is wrong). All four also show the real "
 			       "frame when more than 15% of the picture is untrusted or on a scene cut. Off "
 			       "never falls back: smoothest, but expect smearing on fast flicks and blended "
-			       "scene cuts. Motion version 3 has no mismatch ranges (it has its own Smear and "
-			       "Unsure settings): for it only Off matters, which stops its failed-estimate "
-			       "fallback." )
+			       "scene cuts. The V3 and V4.0 Motion versions have no mismatch ranges (they have "
+			       "their own Smear and Unsure settings): for them only Off matters, which stops "
+			       "their failed-estimate fallback." )
 			.Default( 1 )
 			.Keywords( "frame generation artifact safety artefacts ghosting trust fallback" )
 			.DisabledUnless( On, "frame generation is off" );
@@ -780,7 +777,8 @@ namespace gamescope
 			       "steadies fixed overlays (text, lists, panels) against fast scene motion and "
 			       "does not affect slow movement. Strong holds overlays harder but can cost a "
 			       "little picture quality in busy scenes; it does not fix a radar or minimap "
-			       "whose map itself moves." )
+			       "whose map itself moves. V4.0 uses this setting too, in its own way; its effect "
+			       "there is untested." )
 			.Default( 2 )
 			.Keywords( "frame generation static hud protection ui wobble see-through" )
 			.DisabledUnless( On, "frame generation is off" );
@@ -938,7 +936,7 @@ namespace gamescope
 			.ShownWhen( ShowLearnedRows )
 			.DisabledUnless( LearnedRowsUsable, "Motion version is not Learned (or nothing that uses it is on)" );
 
-		a.Group( "Motion version 3" );
+		a.Group( "Motion version 3 and 4" );
 		a.GroupColumn( 1 );
 
 		a.Slider( "framegen.v3_smear", "Smear",
@@ -950,14 +948,16 @@ namespace gamescope
 					s_Settings.framegen.v3_smear = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.0f, 1.0f );
 					PersistAndPush();
 				} ) )
-			.Help( "How strongly Motion version 3 smears the picture along the motion where it is "
-			       "unsure. 0 does not smear at all: sharper, but a wrong spot then shows as a sharp ghost. "
-			       "Only used while Motion version is V3." )
+			.Help( "How strongly the picture is smeared along the motion where the estimate is "
+			       "unsure. 0 does not smear: sharper, but a wrong spot then shows as a sharp ghost. "
+			       "V4.0 applies it only to spots that clearly failed, and also adds a short blur of "
+			       "its own where the motion is uncertain, which this setting does not turn off. "
+			       "Used by the V3 and V4.0 Motion versions." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.Default( 0.35f )
-			.Keywords( "frame generation v3 smear blur unsure motion ghost sharp" )
+			.Keywords( "frame generation v3 v4 v4.0 smear blur unsure motion ghost sharp" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
 
 		a.Slider( "framegen.v3_occl_soft", "Occlusion softness",
 			ui::AnyBind::Of<float>(
@@ -968,14 +968,14 @@ namespace gamescope
 					s_Settings.framegen.v3_occl_soft = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.25f, 4.0f );
 					PersistAndPush();
 				} ) )
-			.Help( "How soft Motion version 3's decision is about areas that one of the two real "
-			       "frames hides (behind a moving object). Higher is a softer, more one-sided "
-			       "transition at the edge of such an area. Only used while Motion version is V3." )
+			.Help( "How soft the decision is about areas that one of the two real frames hides "
+			       "(behind a moving object). Higher is a softer, more one-sided transition at the "
+			       "edge of such an area. Used by the V3 and V4.0 Motion versions." )
 			.Range( 0.25f, 4.0f ).Step( 0.05f )
 			.Default( 1.0f )
-			.Keywords( "frame generation v3 occlusion softness hidden edge disocclusion" )
+			.Keywords( "frame generation v3 v4 v4.0 occlusion softness hidden edge disocclusion" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
 
 		a.Slider( "framegen.v3_unsure", "Unsure sensitivity",
 			ui::AnyBind::Of<float>(
@@ -986,14 +986,13 @@ namespace gamescope
 					s_Settings.framegen.v3_unsure = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.25f, 4.0f );
 					PersistAndPush();
 				} ) )
-			.Help( "How readily Motion version 3 counts a spot as unsure. Higher trusts worse "
-			       "matches: less smearing, more risk of wrong spots. Only used while Motion "
-			       "version is V3." )
+			.Help( "How readily a spot counts as unsure. Higher trusts worse matches: less "
+			       "smearing, more risk of wrong spots. Used by the V3 and V4.0 Motion versions." )
 			.Range( 0.25f, 4.0f ).Step( 0.05f )
 			.Default( 1.0f )
-			.Keywords( "frame generation v3 unsure sensitivity trust match smear" )
+			.Keywords( "frame generation v3 v4 v4.0 unsure sensitivity trust match smear" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
 
 		a.Slider( "framegen.v3_scene_cut", "Scene cut threshold",
 			ui::AnyBind::Of<float>(
@@ -1004,15 +1003,15 @@ namespace gamescope
 					s_Settings.framegen.v3_scene_cut = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.0f, 4.0f );
 					PersistAndPush();
 				} ) )
-			.Help( "0 = Never (default). Above 0, V3 shows the previous real frame when two frames "
-			       "differ this much; on fast motion that looks like lag. Only used while Motion "
-			       "version is V3." )
+			.Help( "0 = Never (default). Above 0, a real frame is shown instead of generated ones "
+			       "when two frames differ this much; on fast motion that looks like lag. Used by "
+			       "the V3 and V4.0 Motion versions." )
 			.Range( 0.0f, 4.0f ).Step( 0.05f )
 			.Default( 0.0f )
 			.ZeroMeans( "Never" )
-			.Keywords( "frame generation v3 scene cut threshold histogram cut transition" )
+			.Keywords( "frame generation v3 v4 v4.0 scene cut threshold histogram cut transition" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
 
 		a.Switch( "framegen.v3_colour_window", "Colour-weighted matching",
 			ui::AnyBind::Of<bool>(
@@ -1022,8 +1021,8 @@ namespace gamescope
 			       "coloured moving objects; can break areas next to flat dark regions. +0.05 ms." )
 			.Default( false )
 			.Keywords( "frame generation v3 colour color weighted matching window motion search experiment" )
-			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( ColourWindowUsable, "Not used by V3.5 or V4.0 (or Motion version is not V3, or nothing that uses it is on)" );
+			.ShownWhen( ShowV3OnlyRows )
+			.DisabledUnless( ColourWindowUsable, "Not used by V3.5 (or Motion version is not V3, or nothing that uses it is on)" );
 
 		a.Switch( "framegen.v3_detail_split", "Detail from one frame",
 			ui::AnyBind::Of<bool>(
@@ -1033,8 +1032,8 @@ namespace gamescope
 			       "Slightly crisper texture and text. +0.06 ms per generated frame." )
 			.Default( false )
 			.Keywords( "frame generation v3 detail split one frame texture text sharp crisp experiment" )
-			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3OnlyRowsUsable, "Not used by V4.0 (or Motion version is not V3, or nothing that uses it is on)" );
+			.ShownWhen( ShowV3OnlyRows )
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
 
 		a.Group( "Motion search" );
 		a.GroupColumn( 1 );

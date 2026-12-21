@@ -510,8 +510,9 @@ namespace fghost
 			return *g_pHost;
 		}
 
-		framegen::Settings ToLibrarySettings( const Config &c, const BlurConfig &b, uint32_t nUiHistory )
+		framegen::Settings ToLibrarySettings( const Config &cUser, const BlurConfig &b, uint32_t nUiHistory )
 		{
+			const Config c = DropV4Ignored( cUser );
 			framegen::Settings s;   // everything else stays at the library's approved defaults
 
 			if ( c.quality == Quality::Performance )
