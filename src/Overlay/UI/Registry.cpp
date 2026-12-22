@@ -731,6 +731,20 @@ namespace gamescope::ui
 		return *this;
 	}
 
+	Entry &Entry::AlsoDisabledUnless( std::function<bool()> pred, const char *pszReason )
+	{
+		if ( !pszReason || !*pszReason )
+		{
+			ReportViolation( Law::ReasonRequired, m_sId,
+				"AlsoDisabledUnless() needs a reason string, exactly like "
+				"DisabledUnless() -- see that law's own message." );
+			return *this;
+		}
+		m_AlsoEnabled = std::move( pred );
+		m_sAlsoReason = pszReason;
+		return *this;
+	}
+
 	// See the header comment: a SECOND, independent slot from DisabledUnless
 	// above, so registering this never clobbers a row's existing predicate
 	// (or vice versa -- a row can call these two calls in either order).
@@ -770,9 +784,11 @@ namespace gamescope::ui
 		// useful to show while the real blocker is the launch flag.
 		if ( IsLaunchLocked() )
 			return m_sLaunchLockReason;
-		if ( !m_Enabled || m_Enabled() )
-			return {};
-		return m_sReason;
+		if ( m_Enabled && !m_Enabled() )
+			return m_sReason;
+		if ( m_AlsoEnabled && !m_AlsoEnabled() )
+			return m_sAlsoReason;
+		return {};
 	}
 
 	Parameter &Entry::Param( const char *pszLeaf, const char *pszTitle, AnyBind bind )

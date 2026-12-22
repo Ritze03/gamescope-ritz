@@ -1021,6 +1021,22 @@ TEST_CASE( "law: DisabledUnless has no spelling without a reason", "[overlay_ui]
 	REQUIRE( e.DisabledReason().empty() );
 }
 
+TEST_CASE( "registry: AlsoDisabledUnless gives the second reason once the first condition holds", "[overlay_ui]" )
+{
+	ui::Registry reg;
+	ui::Area &area = reg.Add( "a", "A", ui::Section::Display );
+	bool b = false, bFits = false, bOn = false;
+
+	ui::Entry &e = area.Switch( "a.x", "X", ui::Bind( &b ) ).Help( "h" )
+		.DisabledUnless( [ &bFits ] { return bFits; }, "wrong version" )
+		.AlsoDisabledUnless( [ &bOn ] { return bOn; }, "switch is off" );
+	REQUIRE( e.DisabledReason() == "wrong version" );
+	bFits = true;
+	REQUIRE( e.DisabledReason() == "switch is off" );
+	bOn = true;
+	REQUIRE( e.DisabledReason().empty() );
+}
+
 TEST_CASE( "law: LockedByLaunchOption has no spelling without a reason", "[overlay_ui]" )
 {
 	// Same law, same enforcement mechanism as DisabledUnless() just above --

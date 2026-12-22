@@ -25,6 +25,9 @@ All notable user-facing changes, newest first. Categories:
 - **V4.0 around the crosshair**: with Crosshair V2, V4.0 should no longer drag the
   picture around the crosshair.
 
+### Info
+- **Mouse warp**: its settings now have their own group and are always shown.
+
 ## 2026-12-15
 
 ### Added
