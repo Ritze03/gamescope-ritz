@@ -198,7 +198,7 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 {
 	const framegen::Settings s;
 	const auto v = FormatSettingLines( s );
-	REQUIRE( v.size() == 46 );   // every field (the static_assert in FrameGenCapture.cpp guards the struct's size)
+	REQUIRE( v.size() == 48 );   // every field (the static_assert in FrameGenCapture.cpp guards the struct's size)
 	std::set<std::string> names;
 	for ( const std::string &l : v )
 	{
@@ -209,7 +209,7 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 		REQUIRE( nEq != std::string::npos );
 		names.insert( t[ 1 ].substr( 0, nEq ) );
 	}
-	REQUIRE( names.size() == 46 );   // all distinct
+	REQUIRE( names.size() == 48 );   // all distinct
 	for ( const char *pszName : { "trustLow", "searchPenalty", "uiProtection", "blurWeights", "motionVersion", "v2Mode", "v2StaticMask",
 		"v3Smear", "v3Guard", "v3Blend", "learnedNet", "learnedStaticGuard", "flowScale", "pyramidMinSide", "uiBoxOffsetX" } )
 		REQUIRE( names.count( pszName ) == 1 );
@@ -898,6 +898,39 @@ TEST_CASE( "capture: the header says (off) when the selected variant is not runn
 	REQUIRE( FormatHeaderLine( h ).find( "blend=" ) == std::string::npos );
 }
 
+TEST_CASE( "capture: Mouse warp shows in the header and the lines only while it is on", "[framegen_capture]" )
+{
+	HeaderInfo h;
+	h.sMotionWanted = h.sMotionEffective = "V4";
+	h.uFlowScale = 2;
+	REQUIRE( FormatHeaderLine( h ).find( "mouse_warp" ) == std::string::npos );
+	h.bMouseWarp = h.bMouseActive = true;
+	h.nCatchUp = 100;
+	h.nFov = 90;
+	h.nView = 4;
+	REQUIRE( FormatHeaderLine( h ).find( " mouse_warp=on catch_up=100 fov=90 view=held flowScale=2" ) != std::string::npos );
+
+	DecisionRec r;
+	REQUIRE( FormatDecisionLine( r ).find( "turn" ) == std::string::npos );
+	r.turnX = 1.5f;
+	REQUIRE( FormatDecisionLine( r ).find( " turnX=1.5 turnY=0" ) != std::string::npos );
+	FrameInfo f;
+	REQUIRE( FormatFrameLine( f ).find( "turn" ) == std::string::npos );
+	f.flTurnY = -2.0f;
+	REQUIRE( FormatFrameLine( f ).find( " turnX=0 turnY=-2" ) != std::string::npos );
+
+	framegen::Settings s;
+	s.mouseTurn = true;
+	bool bTurn = false, bFocal = false;
+	for ( const std::string &l : FormatSettingLines( s ) )
+	{
+		bTurn |= l == "setting mouseTurn=1";
+		bFocal |= l.rfind( "setting mouseFocal=0.666", 0 ) == 0;
+	}
+	REQUIRE( bTurn );
+	REQUIRE( bFocal );
+}
+
 // A capture taken while a library Debug view marks the generated frames says so (2026-11-23).
 TEST_CASE( "capture: the header carries a view= token only while a Debug view is drawn", "[framegen_capture]" )
 {
@@ -918,6 +951,6 @@ TEST_CASE( "capture: the header carries a view= token only while a Debug view is
 	h.nBlend = 2;   // beside the blend token
 	h.nView = 3;
 	REQUIRE( FormatHeaderLine( h ).find( "fallback_v1=0 blend=Consistency view=motion flowScale=2" ) != std::string::npos );
-	h.nView = 4;    // out of range: nothing
+	h.nView = 5;    // out of range: nothing
 	REQUIRE( FormatHeaderLine( h ).find( "view=" ) == std::string::npos );
 }

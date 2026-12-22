@@ -404,6 +404,9 @@ in `src/Backends/OpenVRBackend.cpp` now takes focus on the visible edge) and
   `src/steamcompmgr.cpp`, the hook `fghost::RecordBaseLayer` in `vulkan_composite()`.
 - **Motion blur** — [motion-blur](../features/motion-blur.md):
   `fghost::BlurConfig` (`src/FrameGen/FrameGenHost.h`), `src/Overlay/PanelMotionBlur.cpp`.
+- **Mouse warp** (experimental) →
+  [mouse-warp](../features/frame-generation-mouse-warp.md): `src/FrameGen/MouseEvents.h`,
+  `src/FrameGen/MouseWarp.h`; `ritz_mouse_log` = `src/MouseLog.{h,cpp}`.
 - **Lag spike buffer** (disabled 2026-11-07, kill switch `fghost::kLagBufferAvailable`) — [lag-spike-buffer](../features/lag-spike-buffer.md):
   `fghost::LagBufferConfig`, `src/Overlay/PanelLagBuffer.cpp`.
 

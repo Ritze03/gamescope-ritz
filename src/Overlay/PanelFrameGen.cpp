@@ -57,6 +57,7 @@
 #include "Config/ConfigManager.h"
 #include "FrameGen/FrameGenDebug.h"   // kDebugViewKeys, DebugViewFromKey()
 #include "FrameGen/FrameGenHost.h"
+#include "FrameGen/MouseWarp.h"   // MouseWarpText(), MouseState()
 #include "FrameGen/FrameGenV3.h"   // MotionFromKeys(): motion_version + variant -> Motion + blend
 #include "main.hpp"   // g_nNestedWidth / g_nNestedHeight, the game-size fallback
 
@@ -101,7 +102,7 @@ namespace gamescope
 		constexpr ui::Option kLearnedPrecOptions[] = { { 0, "Full" }, { 1, "Half" } };
 		constexpr ui::Option kSafetyOptions[]  = { { 3, "Off" }, { 4, "Very low" }, { 0, "Low" }, { 1, "Default" }, { 2, "High" } };
 		// Debug view: ids = fghost::kDebugViewKeys indices (FrameGenDebug.h), the row's order.
-		constexpr ui::Option kDebugViewOptions[] = { { 0, "Off" }, { 1, "UI highlighted" }, { 2, "UI removed" }, { 3, "Motion map" } };
+		constexpr ui::Option kDebugViewOptions[] = { { 0, "Off" }, { 1, "UI highlighted" }, { 2, "UI removed" }, { 3, "Motion map" }, { 4, "Held areas" } };
 		constexpr ui::Option kHudOptions[]     = { { 0, "Off" }, { 1, "Normal" }, { 2, "Strong" } };
 		// Motion guard (Motion version 3; 2026-11-20): the ids are fghost::Config::v3Guard's values, the index into kGuardKeys.
 		constexpr ui::Option kGuardOptions[]   = { { 0, "Off" }, { 1, "Guard" }, { 2, "V2 motion" } };
@@ -244,6 +245,9 @@ namespace gamescope
 				c.v3Motion = m.v3Motion;
 				c.v4 = m.v4;
 			}
+			c.mouseWarp = f.mouse_warp;
+			c.mouseCatchUp = f.mouse_catch_up;
+			c.mouseFov = f.mouse_fov;
 			c.learnedHalf = f.learned_half;
 			c.learnedZeroTest = f.learned_zero_test;
 			c.learnedStaticGuard = f.learned_static_guard;
@@ -445,6 +449,23 @@ namespace gamescope
 			return s_Settings.framegen.debug;
 		}
 
+		bool MouseWarpOn()
+		{
+			EnsureConfigLoaded();
+			return s_Settings.framegen.mouse_warp;
+		}
+
+		bool MouseWarpRowUsable()
+		{
+			EnsureConfigLoaded();
+			return s_Settings.framegen.enabled && V4InForce();
+		}
+
+		bool MouseWarpRuns()
+		{
+			return MouseWarpOn() && MouseWarpRowUsable();
+		}
+
 		bool UiOn()
 		{
 			EnsureConfigLoaded();
@@ -455,7 +476,9 @@ namespace gamescope
 		bool BoxRowUsable()
 		{
 			EnsureConfigLoaded();
-			return UiOn() && s_Settings.framegen.ui_protection != "whole_screen_v2";
+			// Mouse warp forces Crosshair V2, so the size applies then whatever the UI protection row says; only Whole
+			// screen V2 keeps its whole-frame box.
+			return s_Settings.framegen.ui_protection != "whole_screen_v2" && ( MouseWarpRuns() || UiOn() );
 		}
 
 		// Pause at refresh rate: a Target already caps the output at the target
@@ -701,6 +724,60 @@ namespace gamescope
 			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode" )
 			.DisabledUnless( On, "frame generation is off" );
 
+		// Mouse warp (experimental, 2026-12-22; superdoc/features/frame-generation-mouse-warp.md).
+		const char *pszNeedsV4 = "needs Motion version V4.0 or V4.0 Hybrid, with frame generation on";
+		a.Switch( "framegen.mouse_warp", "Mouse warp",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
+				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
+			.Help( "Experimental. Turns the finished picture by what your mouse has done since, so the "
+			       "view reacts sooner. Only with Motion version V4.0 or V4.0 Hybrid, and only while the "
+			       "game has captured the mouse. It first learns how the game turns: move the mouse around. "
+			       "Nothing is turned while the game is as fast as your display. "
+			       "While it is on, UI protection is Crosshair V2 "
+			       "(or Whole screen V2 if you chose that). Thin lines such as a sniper scope's turn with the picture "
+			       "outside the crosshair box; a larger box keeps them in place." )
+			.Default( false )
+			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
+
+		a.Slider( "framegen.mouse_catch_up", "Catch-up",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_catch_up; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_catch_up = std::clamp( n, 0, 100 ); PersistAndPush(); } ) )
+			.Help( "How far the view runs ahead of the game's own picture. 100 %: follows the mouse at "
+			       "once. 0 %: only removes the delay frame generation adds. Lower it if moving enemies "
+			       "seem to lag behind the crosshair." )
+			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
+			.Default( fghost::kMouseCatchUpDefault )
+			.Keywords( "frame generation mouse warp catch up latency delay ahead enemies" )
+			.ShownWhen( MouseWarpOn )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
+
+		a.Slider( "framegen.mouse_fov", "Field of view",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_fov; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_fov = std::clamp( n, fghost::kMouseFovMin, fghost::kMouseFovMax ); PersistAndPush(); } ) )
+			.Help( "The game's field of view, as the game's own setting shows it (most games: 90). "
+			       "A wrong value makes the sides of the picture move slightly wrong in quick turns." )
+			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f )
+			.Default( fghost::kMouseFovDefault )
+			.Keywords( "frame generation mouse warp field of view fov" )
+			.ShownWhen( MouseWarpOn )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
+
+		a.Facts( "framegen.mouse_warp_status", "Mouse warp status", []
+		{
+			EnsureConfigLoaded();
+			fghost::MouseWarpState s = fghost::MouseState( ToHostConfig( s_Settings.framegen ), fghost::GetPacingStatus(), fghost::MouseTurnActive() );
+			s.bV4 = V4InForce();
+			return s_Settings.framegen.enabled ? fghost::MouseWarpText( s ) : std::string( "Off" );
+		} )
+			.Help( "Whether Mouse warp is turning the picture. While this overlay is open it is paused; "
+			       "\"learned\" means it already knows how the game turns." )
+			.Keywords( "frame generation mouse warp status learning active paused" )
+			.ShownWhen( MouseWarpOn );
+
 		a.Switch( "framegen.expert", "Expert settings",
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.expert; },
@@ -800,7 +877,8 @@ namespace gamescope
 			       "(crosshairs, text, lines) but not wide solid panels; Whole screen protects solid "
 			       "panels but can miss thin lines over a moving picture. None can protect see-through or changing UI. Off for "
 			       "racing games or anything without a fixed HUD. Select this row or the box size "
-			       "to see what lies under the box." )
+			       "to see what lies under the box. While Mouse warp is on, Crosshair V2 is used "
+			       "whatever is chosen here (your choice is kept); Whole screen V2 stays as it is." )
 			.Default( 1 )
 			.Preview( ui::Entry::PreviewKind::UiBox )
 			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" )
@@ -1124,7 +1202,8 @@ namespace gamescope
 			       "frame generation uses it. Crosshair V2 and Whole screen V2 keep the UI in the picture for "
 			       "frame generation, so there the fill is made only for this view. A large UI area keeps its "
 			       "middle. The UI views need UI protection. Motion map tints moving areas: the "
-			       "colour is the direction, the strength the speed. The game's own frames are not marked." )
+			       "colour is the direction, the strength the speed. Held areas marks in red what Mouse warp keeps "
+			       "still instead of turning. The game's own frames are not marked." )
 			.Default( 0 )
 			.Keywords( "frame generation debug view ui protection highlighted removed filtered motion map vectors direction test" )
 			.ShownWhen( DebugOn )

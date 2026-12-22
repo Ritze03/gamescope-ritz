@@ -12,6 +12,7 @@
 #include "FrameGenCapture.h"
 #include "StaleFrame.h"
 #include "FrameGenDebug.h"
+#include "MouseWarp.h"
 
 #include <algorithm>
 #include <atomic>
@@ -112,9 +113,10 @@ namespace fghost
 			return PackUiBox( c.uiBoxTenths, c.uiWholeFrame );   // bits 0-7 tenths, bit 8 Whole screen V2
 		}
 
-		static_assert( sizeof( framegen::Settings ) == 164, "framegen::Settings changed size: re-check ToLibrarySettings() and the library pin" );
+		static_assert( sizeof( framegen::Settings ) == 172, "framegen::Settings changed size: re-check ToLibrarySettings() and the library pin" );
 		static_assert( uint8_t( framegen::DebugView::Off ) == 0 && uint8_t( framegen::DebugView::Motion ) == 1
-			&& uint8_t( framegen::DebugView::UiMask ) == 2 && uint8_t( framegen::DebugView::UiClean ) == 3,
+			&& uint8_t( framegen::DebugView::UiMask ) == 2 && uint8_t( framegen::DebugView::UiClean ) == 3
+			&& uint8_t( framegen::DebugView::Held ) == 4,
 			"LibraryDebugView() (FrameGenDebug.h) maps the row's index onto these values" );
 		static_assert( kUiBoxMaxTenths <= 255, "the box size has 8 bits (48-55) in the library-config key" );
 		std::atomic<uint32_t> g_uUiBox{ uint32_t( kUiBoxDefaultTenths ) };
@@ -139,9 +141,10 @@ namespace fghost
 		};
 		BoxPending_t g_BoxPending;
 
-		Config Unpack( uint32_t u, uint32_t uBox, uint32_t uLearned, uint32_t uReach, uint64_t ulV3 )
+		Config Unpack( uint32_t u, uint32_t uBox, uint32_t uLearned, uint32_t uReach, uint64_t ulV3, uint32_t uMouse )
 		{
 			Config c;
+			UnpackMouse( uMouse, &c );
 			UnpackReach( uReach, &c );
 			UnpackV3( ulV3, &c );
 			UnpackUiBox( uBox, &c.uiBoxTenths, &c.uiWholeFrame );
@@ -170,6 +173,8 @@ namespace fghost
 		std::atomic<uint32_t> g_uLearned{ PackLearned( Config{} ) };
 		std::atomic<uint32_t> g_uReach{ PackReach( Config{} ) };
 		std::atomic<uint64_t> g_ulV3{ PackV3( Config{} ) };
+		std::atomic<uint32_t> g_uMouse{ PackMouse( Config{} ) };   // Mouse warp's three settings
+		CameraFits g_Fits;   // Mouse warp's camera fits, render thread -> pacer
 
 		// The motion-blur config, its own word (the frame generation word is full):
 		// bits 0-3 samples, 4-10 amount percent, 11 relative (1 = game), 12 weights
@@ -286,6 +291,7 @@ namespace fghost
 		std::atomic<bool> g_bBlendActive{ false };
 		std::atomic<bool> g_bV35Active{ false };   // V3.5's motion passes really run (Interpolator::v3MotionActive())
 		std::atomic<bool> g_bV4Active{ false };    // the library really runs MotionVersion::V4
+		std::atomic<bool> g_bMouseTurn{ false };   // Mouse warp: the library can turn (mouseTurnActive())
 		std::atomic<const char *> g_pszBlendWhy{ "" };
 		// Debug view: the row's index of the view the library draws now (0 = none), and whether the wanted one was refused.
 		std::atomic<int> g_nDebugViewActive{ 0 };
@@ -400,6 +406,7 @@ namespace fghost
 			// The pair and window it was generated from (ritz_fg_capture: a repaint reports the output's own).
 			uint64_t ulPrevId = 0, ulCurrId = 0;
 			float flT0 = 1.0f, flT1 = 1.0f;
+			float flTurnX = 0.0f, flTurnY = 0.0f;   // Mouse warp: part of the picture's identity, next to ulOutId
 		};
 
 		struct Host_t
@@ -461,6 +468,8 @@ namespace fghost
 			// The V3 word (PackV3) last applied, for the same reason. 0 = none applied (a real V3 word is never 0:
 			// the occlusion softness and unsure sensitivity start at 25 hundredths).
 			uint64_t ulAppliedV3 = 0;
+			uint32_t uAppliedMouse = 0;   // MouseLibraryKey() last applied; 0 while Mouse warp is not in force
+			int nMouseLogged = 0;         // Mouse warp's state last logged (0 off, 1 running, 2 asked but not running)
 			int nV35Logged = 0;     // V3.5's state last logged, see PublishBlend()
 			int nV4Logged = 0;      // V4.0's state last logged, see PublishBlend()
 			int nBlendLogged = 0;   // the blend state last logged (variant * 4 + state), see PublishBlend()
@@ -510,6 +519,26 @@ namespace fghost
 			return *g_pHost;
 		}
 
+		void SetLibraryUi( framegen::Settings &s, const Config &c, UiProt eUi )
+		{
+			UiBoxSettings( eUi == UiProt::CrosshairV2, c.uiWholeFrame, c.uiBoxTenths, &s.uiBoxHeightFrac, &s.uiBoxWidth, &s.uiBoxHeight );
+			switch ( eUi )
+			{
+				case UiProt::Off:         s.uiProtection = framegen::UiProtection::Off; break;
+				case UiProt::Crosshair:   s.uiProtection = framegen::UiProtection::Crosshair; break;
+				case UiProt::WholeScreen: s.uiProtection = framegen::UiProtection::WholeScreen; break;
+				case UiProt::CrosshairV2: s.uiProtection = framegen::UiProtection::CrosshairV2; break;
+			}
+		}
+
+		// The same request without the turn: the user's own UI protection again.
+		void DropTurn( framegen::Settings &s, const Config &c )
+		{
+			s.mouseTurn = false;
+			s.mouseFocal = framegen::Settings{}.mouseFocal;
+			SetLibraryUi( s, c, c.ui );
+		}
+
 		framegen::Settings ToLibrarySettings( const Config &cUser, const BlurConfig &b, uint32_t nUiHistory )
 		{
 			const Config c = DropV4Ignored( cUser );
@@ -555,13 +584,12 @@ namespace fghost
 			// of the frame height); everything else (still frames, threshold, V2's
 			// contrast / leave / re-entry, uiEstimateFill = false) stays at the
 			// library's defaults.
-			UiBoxSettings( c.ui == UiProt::CrosshairV2, c.uiWholeFrame, c.uiBoxTenths, &s.uiBoxHeightFrac, &s.uiBoxWidth, &s.uiBoxHeight );
-			switch ( c.ui )
+			SetLibraryUi( s, c, EffectiveUi( c.ui, MouseWarpInForce( c ) ) );
+			// Mouse warp: left at the library's defaults unless in force.
+			if ( MouseWarpInForce( c ) )
 			{
-				case UiProt::Off:         s.uiProtection = framegen::UiProtection::Off; break;
-				case UiProt::Crosshair:   s.uiProtection = framegen::UiProtection::Crosshair; break;
-				case UiProt::WholeScreen: s.uiProtection = framegen::UiProtection::WholeScreen; break;
-				case UiProt::CrosshairV2: s.uiProtection = framegen::UiProtection::CrosshairV2; break;
+				s.mouseTurn = true;
+				s.mouseFocal = MouseFocal( c.mouseFov );
 			}
 
 			// Motion blur: the sample count and weights (runtime, no wait). The window
@@ -620,8 +648,24 @@ namespace fghost
 		// changes. Learned is checked with flowScale 2 (ToLibrarySettings may carry 4 from the
 		// Quality row's Performance; EnsureReady() forces 2 for Learned right after, so the
 		// check must judge the value that will actually be applied).
-		framegen::Settings ResolveMotion( const Host_t &H, framegen::Settings s )
+		framegen::Settings ResolveMotion( const Host_t &H, framegen::Settings s, const Config &c )
 		{
+			// Mouse warp refused: the same request without the turn, tried FIRST, so that V4.0 is kept. This only runs on a
+			// settings change, so it logs once per change.
+			if ( s.mouseTurn )
+			{
+				const char *pszTurn = nullptr;
+				const bool bOk = TryWithoutTurnFirst( s, [&]( framegen::Settings &x ) { DropTurn( x, c ); },
+					[&]( const framegen::Settings &x )
+					{
+						const char *psz = H.interp.settingsError( x );
+						if ( psz && x.mouseTurn )
+							pszTurn = psz;
+						return !psz;
+					} );
+				if ( bOk && !s.mouseTurn )
+					fg_log.warnf( "frame generation: Mouse warp refused, running without it: %s", pszTurn );
+			}
 			// V4.0 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings
 			// (the same blend), checked below like any V3 request. Logged here; this only runs on a settings change.
 			if ( s.motionVersion == framegen::MotionVersion::V4 )
@@ -703,6 +747,7 @@ namespace fghost
 			H.bEstimateValid = false;
 			H.nPairSynths = 0;
 			InvalidateOutputs( H );
+			g_Fits.Reset();   // the pair ids of anything not yet handed over are gone
 			// The library's stillness counters compare consecutive observed frames; a
 			// gap here only costs the exact "N consecutive frames" (it compares the
 			// frames on either side), so there is nothing to reset on its side.
@@ -764,6 +809,8 @@ namespace fghost
 			H.uAppliedConfig = 0;
 			H.uAppliedReach = 0;
 			H.ulAppliedV3 = 0;
+			H.uAppliedMouse = 0;
+			H.nMouseLogged = 0;
 			H.nBlendLogged = 0;
 			H.nV35Logged = 0;
 			H.nV4Logged = 0;
@@ -773,6 +820,7 @@ namespace fghost
 			g_bBlendActive.store( false, std::memory_order_relaxed );
 			g_bV35Active.store( false, std::memory_order_relaxed );
 			g_bV4Active.store( false, std::memory_order_relaxed );
+			g_bMouseTurn.store( false, std::memory_order_relaxed );
 			g_pszBlendWhy.store( "", std::memory_order_relaxed );
 			g_uGate.fetch_and( ~kGateLive, std::memory_order_relaxed );
 			g_flLastPairGpuMs.store( -1.0f, std::memory_order_relaxed );
@@ -894,6 +942,15 @@ namespace fghost
 				H.nV4Logged = nV4;
 				fg_log.infof( "frame generation: Motion version %s", nV4 == 1 ? "V4.0" : nV4 == 2 ? "V4.0 requested but not active" : "V4.0 off" );
 			}
+			// Mouse warp: the same three states. Off logs nothing.
+			const bool bTurn = MouseWarpInForce( c ) && H.interp.settings().mouseTurn && H.interp.mouseTurnActive();
+			g_bMouseTurn.store( bTurn, std::memory_order_relaxed );
+			const int nMouse = !MouseWarpInForce( c ) ? 0 : bTurn ? 1 : 2;
+			if ( nMouse != H.nMouseLogged )
+			{
+				H.nMouseLogged = nMouse;
+				fg_log.infof( "frame generation: Mouse warp %s", nMouse == 1 ? "ready (UI protection: Crosshair V2)" : nMouse == 2 ? "requested but not active" : "off" );
+			}
 			const int nKey = nSel * 4 + ( nSel == 0 ? 0 : bActive ? 1 : 2 );
 			if ( nKey != H.nBlendLogged )
 			{
@@ -971,6 +1028,7 @@ namespace fghost
 
 			const uint32_t uReach = PackReach( c );
 			const uint64_t ulV3 = PackV3( c );
+			const uint32_t uMouse = MouseLibraryKey( c );
 
 			if ( !H.bLive )
 			{
@@ -996,6 +1054,8 @@ namespace fghost
 				// known to be accepted (setSettings creates its pipelines, no GPU wait).
 				info.settings = want;
 				info.settings.motionVersion = framegen::MotionVersion::V1;
+				if ( info.settings.mouseTurn )
+					DropTurn( info.settings, c );   // V4.0 only; the change block below applies it
 
 				H.plan = plan;
 				H.uWidth = w;
@@ -1018,6 +1078,7 @@ namespace fghost
 				H.uAppliedConfig = bWantV2 ? ~uLibraryConfig : uLibraryConfig;
 				H.uAppliedReach = uReach;   // init() took want's reach values (info.settings = want)
 				H.ulAppliedV3 = ulV3;       // ... and its V3 values
+				H.uAppliedMouse = uMouse;   // a turn is only asked for with V4.0, which the change block applies
 				H.bProfiling = g_device.supportsTimestamps() && H.interp.setProfiling( true );
 				fg_log.infof( "frame generation ready: %ux%u, flowScale %u, GPU timing %s, format %s%s",
 					w, h, want.flowScale, H.bProfiling ? "on" : "n/a",
@@ -1059,9 +1120,9 @@ namespace fghost
 				// applies a pending change.
 			}
 
-			if ( uLibraryConfig != H.uAppliedConfig || uReach != H.uAppliedReach || ulV3 != H.ulAppliedV3 )
+			if ( uLibraryConfig != H.uAppliedConfig || uReach != H.uAppliedReach || ulV3 != H.ulAppliedV3 || uMouse != H.uAppliedMouse )
 			{
-				want = ResolveMotion( H, want );
+				want = ResolveMotion( H, want, c );
 				// V2 always estimates at the library's own flowScale 2 / sub-pixel (its
 				// measured numbers), so the one Quality setting is only V2's mode there:
 				// a Quality change while V2 runs is a plain setSettings() (no GPU wait, no
@@ -1084,6 +1145,8 @@ namespace fghost
 				const framegen::UiProtection eUiWas = H.interp.settings().uiProtection;
 				const float flUiBoxWas = H.interp.settings().uiBoxHeightFrac;
 				const uint32_t uUiBoxWWas = H.interp.settings().uiBoxWidth, uUiBoxHWas = H.interp.settings().uiBoxHeight;
+				const bool bTurnWas = H.interp.settings().mouseTurn;
+				const auto Drop = [&]( framegen::Settings &x ) { DropTurn( x, c ); };
 				const bool bFlowChange = want.flowScale != H.interp.settings().flowScale;
 				const bool bPyramidChange = want.pyramidMinSide != H.interp.settings().pyramidMinSide;
 				if ( bFlowChange || bPyramidChange )
@@ -1092,14 +1155,18 @@ namespace fghost
 					// size-dependent buffers, so every earlier record must have retired,
 					// and the next synth needs a new estimate.
 					g_device.waitIdle();   // WAITIDLE 3 of 3: Quality preset change
-					bool bDone = H.interp.reconfigure( want );
+					const auto Reconfigure = [&]( const framegen::Settings &x ) { return H.interp.reconfigure( x ); };
+					const bool bTurnAsked = want.mouseTurn;
+					bool bDone = TryWithoutTurnFirst( want, Drop, Reconfigure );
+					if ( bDone && bTurnAsked && !want.mouseTurn )
+						fg_log.errorf( "frame generation: the library could not create Mouse warp; running without it" );
 					// A refusal or a failed V4 pipeline creation changes nothing: retry as V3, so a structural change that
 					// lands together with V4 never ends frame generation.
 					if ( !bDone && want.motionVersion == framegen::MotionVersion::V4 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V4.0; running Motion version 3" );
 						want.motionVersion = framegen::MotionVersion::V3;
-						want = ResolveMotion( H, want );   // the V3 request gets V3's own checks (the guard, down to V1)
+						want = ResolveMotion( H, want, c );   // the V3 request gets V3's own checks (the guard, down to V1)
 						bDone = H.interp.reconfigure( want );
 					}
 					if ( !bDone )
@@ -1122,13 +1189,17 @@ namespace fghost
 					// logged once and not retried every frame (the next change retries).
 					// V3.5's pipelines are created here the first time (about 275 ms with an empty shader cache): if that fails, retry as plain
 					// V3 / V3 Hybrid so frame generation never ends up on a refused request; the status shows `V3.5(off)`.
-					bool bSet = H.interp.setSettings( want );
-					// V4.0's 24 pipelines are created here the first time: if that fails, V3 with the same settings.
+					// Mouse warp's pipelines and images are created here the first time: without it first, so V4.0 is kept.
+					const bool bTurnAsked = want.mouseTurn;
+					bool bSet = TryWithoutTurnFirst( want, Drop, [&]( const framegen::Settings &x ) { return H.interp.setSettings( x ); } );
+					if ( bSet && bTurnAsked && !want.mouseTurn )
+						fg_log.errorf( "frame generation: the library could not create Mouse warp; running without it" );
+					// V4.0's 24 pipelines (Mouse warp adds 4, above) are created here the first time: if that fails, V3 with the same settings.
 					if ( !bSet && want.motionVersion == framegen::MotionVersion::V4 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V4.0 (its pipelines or buffers); running Motion version 3" );
 						want.motionVersion = framegen::MotionVersion::V3;
-						want = ResolveMotion( H, want );   // the V3 request gets V3's own checks (the guard, down to V1)
+						want = ResolveMotion( H, want, c );   // the V3 request gets V3's own checks (the guard, down to V1)
 						bSet = H.interp.setSettings( want );
 					}
 					if ( !bSet && want.v3Motion != 0 )
@@ -1170,11 +1241,21 @@ namespace fghost
 				else if ( H.interp.settings().uiProtection != eUiWas || H.interp.settings().uiBoxHeightFrac != flUiBoxWas
 					|| H.interp.settings().uiBoxWidth != uUiBoxWWas || H.interp.settings().uiBoxHeight != uUiBoxHWas )
 					H.bEstimateValid = false;
+				// Mouse warp switched: the estimate has to be recorded with (or without) the turn's passes, and the serials
+				// start over. A changed field of view only changes finished pictures.
+				if ( H.interp.settings().mouseTurn != bTurnWas )
+				{
+					H.bEstimateValid = false;
+					g_Fits.Reset();
+				}
+				if ( uMouse != H.uAppliedMouse )
+					InvalidateOutputs( H );
 				// A V3 Hybrid variant switch (or V3 <-> V3 Hybrid) is only a runtime setting: the same library motion
 				// version, no estimate dropped, no GPU wait. PublishBlend() below logs it.
 				H.uAppliedConfig = uLibraryConfig;
 				H.uAppliedReach = uReach;
 				H.ulAppliedV3 = ulV3;
+				H.uAppliedMouse = uMouse;
 			}
 			PublishBlend( H, c );
 			ApplyDebugView( H, nDebugView );
@@ -1226,6 +1307,8 @@ namespace fghost
 			//   start, [ui_detect, ui_inpaint]*      one pair per observed real frame
 			//   luma .. pixel field                  the motion estimate
 			//   [lookup,] mismatch, resolve, fallback[, ui_patch]    one per synth
+			//   Mouse warp adds "hold" after the estimate's last pass (estimate share) and "turn" behind a turned
+			//   synth's own stamps (synthesis share); neither starts a synth, so neither needs a case below.
 			//   blur lookup, blur mismatch, blur resolve, blur fixup[, ui_patch]
 			//                                        one per BLURRED output: counted as
 			//                                        its sample count (H.nProfileBlurSamples),
@@ -2076,6 +2159,7 @@ namespace fghost
 		g_uLearned.store( PackLearned( cfg ), std::memory_order_relaxed );
 		g_uReach.store( PackReach( cfg ), std::memory_order_relaxed );
 		g_ulV3.store( PackV3( cfg ), std::memory_order_relaxed );
+		g_uMouse.store( PackMouse( cfg ), std::memory_order_relaxed );
 		UpdateGate();
 	}
 
@@ -2146,7 +2230,7 @@ namespace fghost
 
 	Config GetConfig()
 	{
-		return Unpack( g_uConfig.load( std::memory_order_relaxed ), g_uUiBox.load( std::memory_order_relaxed ), g_uLearned.load( std::memory_order_relaxed ), g_uReach.load( std::memory_order_relaxed ), g_ulV3.load( std::memory_order_relaxed ) );
+		return Unpack( g_uConfig.load( std::memory_order_relaxed ), g_uUiBox.load( std::memory_order_relaxed ), g_uLearned.load( std::memory_order_relaxed ), g_uReach.load( std::memory_order_relaxed ), g_ulV3.load( std::memory_order_relaxed ), g_uMouse.load( std::memory_order_relaxed ) );
 	}
 
 	bool Enabled()
@@ -2210,6 +2294,8 @@ namespace fghost
 	bool BlendActive() { return g_bBlendActive.load( std::memory_order_relaxed ); }
 	bool V35Active() { return g_bV35Active.load( std::memory_order_relaxed ); }
 	bool V4Active() { return g_bV4Active.load( std::memory_order_relaxed ); }
+	bool MouseTurnActive() { return g_bMouseTurn.load( std::memory_order_relaxed ); }
+	bool TakeCameraFit( CameraFitMsg *pOut ) { return g_Fits.Take( pOut ); }
 	const char *BlendWhy() { return g_pszBlendWhy.load( std::memory_order_relaxed ); }
 	int  DebugViewActive() { return g_nDebugViewActive.load( std::memory_order_relaxed ); }
 	bool DebugViewRefused() { return g_bDebugViewRefused.load( std::memory_order_relaxed ); }
@@ -2260,7 +2346,7 @@ namespace fghost
 		if ( blurCfg.enabled && blurCfg.useOwnInterp )
 			uPackedConfig = ( uPackedConfig & ~( 0x3u << 4 | 0x3u << 28 ) ) | ( uint32_t( blurCfg.quality ) << 4 ) | ( uint32_t( blurCfg.motion ) << 28 );
 		const uint32_t uPackedLearned = g_uLearned.load( std::memory_order_relaxed );
-		Config cfg = Unpack( uPackedConfig, g_uUiBox.load( std::memory_order_relaxed ), uPackedLearned, g_uReach.load( std::memory_order_relaxed ), g_ulV3.load( std::memory_order_relaxed ) );
+		Config cfg = Unpack( uPackedConfig, g_uUiBox.load( std::memory_order_relaxed ), uPackedLearned, g_uReach.load( std::memory_order_relaxed ), g_ulV3.load( std::memory_order_relaxed ), g_uMouse.load( std::memory_order_relaxed ) );
 		// Motion blur's own Motion version has no V3 Hybrid entry: its V3 is plain V3, whatever Frame generation's row says
 		// (the other V3 settings are shared; the blend is Frame generation's choice only).
 		if ( blurCfg.enabled && blurCfg.useOwnInterp )
@@ -2279,7 +2365,8 @@ namespace fghost
 			ulCaptureKey = 1469598103934665603ull;
 			for ( const uint64_t ul : { uint64_t( uPackedConfig ), uint64_t( uPackedBlur ), uint64_t( uPackedLearned ),
 				uint64_t( g_uUiBox.load( std::memory_order_relaxed ) ), uint64_t( g_uReach.load( std::memory_order_relaxed ) ), uint64_t( g_uDebug.load( std::memory_order_relaxed ) ),
-				g_ulV3.load( std::memory_order_relaxed ), uint64_t( g_uLag.load( std::memory_order_relaxed ) ) } )
+				g_ulV3.load( std::memory_order_relaxed ), uint64_t( g_uLag.load( std::memory_order_relaxed ) ),
+				uint64_t( cfg.mouseWarp ? g_uMouse.load( std::memory_order_relaxed ) : 0u ) } )
 				ulCaptureKey = ( ulCaptureKey ^ ul ) * 1099511628211ull;
 			capture::Poll( get_time_in_nanos(), ulCaptureKey );
 		}
@@ -2337,6 +2424,10 @@ namespace fghost
 				env.nV35 = cfg.motion == Motion::V3 ? cfg.v3Motion : 0;
 				env.bV35Active = g_pHost->interp.v3MotionActive();
 				env.nView = DebugViewActive();   // what the library really draws (0 when refused)
+				env.bMouseWarp = cfg.mouseWarp;
+				env.bMouseActive = MouseTurnActive();
+				env.nCatchUp = cfg.mouseCatchUp;
+				env.nFov = cfg.mouseFov;
 				capture::Start( env, ulNowNs, ulCaptureKey );
 			}
 		}
@@ -2359,7 +2450,9 @@ namespace fghost
 				// The library's UI counters keep following the real frames (nothing here
 				// touches the Interpolator otherwise: DropFrames() forgets the HOST's ring
 				// only, and EnsureReady() is not reached, so no setSettings()/resize()).
-				TrackWhileInert( *g_pHost, pLayer0, eColorspace, cfg, req.newestId );
+				Config cInert = cfg;   // the UI mode the library has (Mouse warp forces Crosshair V2)
+				cInert.ui = EffectiveUi( cfg.ui, g_pHost->interp.settings().mouseTurn );
+				TrackWhileInert( *g_pHost, pLayer0, eColorspace, cInert, req.newestId );
 				DropFrames( *g_pHost );
 			}
 			return nullptr;
@@ -2409,6 +2502,8 @@ namespace fghost
 		SetReason( Unavailable::Ok );
 		g_pszFormatTag.store( PlanTag( plan, eColorspace ), std::memory_order_relaxed );
 
+		// Mouse warp forces Crosshair V2 in the library: the observes, the history and the box preview follow.
+		cfg.ui = EffectiveUi( cfg.ui, H.interp.settings().mouseTurn );
 		const bool bUi = cfg.ui != UiProt::Off;
 
 		// The ring and the library's UI-protection history FOLLOW the pacer's depth
@@ -2525,7 +2620,8 @@ namespace fghost
 			OutSlot_t *pHit = nullptr;
 			for ( OutSlot_t &o : H.out )
 			{
-				if ( o.bValid && o.ulOutId == req.outId )
+				// The turn is part of the picture: the same instant with another turn is drawn anew.
+				if ( o.bValid && o.ulOutId == req.outId && o.flTurnX == req.turnX && o.flTurnY == req.turnY )
 					pHit = &o;
 			}
 
@@ -2551,6 +2647,8 @@ namespace fghost
 					fi.flT1 = req.t1;
 					fi.nSynthRet = 1;
 					fi.bCached = true;
+					fi.flTurnX = pHit->flTurnX;
+					fi.flTurnY = pHit->flTurnY;
 					fi.bMismatchHost = pHit->ulPrevId != req.prevId || pHit->ulCurrId != req.currId || CaptureDupIds( H, req.prevId, req.currId );
 					fi.nOutSlot = int( pHit - H.out );
 					fi.nPrevSlot = nPrevSlot;
@@ -2585,6 +2683,8 @@ namespace fghost
 					pCb->prepareSrcImage( pPrev );
 					pCb->prepareSrcImage( pCurr );
 					pCb->insertBarrier();
+					// The serial only advances for an estimate recorded while the turn is active.
+					const uint32_t uSerialBefore = H.interp.lastEstimateSerial();
 					bOk = H.interp.recordEstimate( pCb->rawBuffer(), pPrev->srgbView(), pCurr->srgbView() );
 					nEstimateRet = bOk ? 1 : 0;
 					if ( bOk )
@@ -2596,6 +2696,8 @@ namespace fghost
 						H.ulEstPrevStamp = H.ulSlotWrite[ nPrevSlot ];
 						H.ulEstCurrStamp = H.ulSlotWrite[ nCurrSlot ];
 						H.nPairSynths = 0;
+						if ( H.interp.settings().mouseTurn )
+							g_Fits.NoteEstimate( uSerialBefore, H.interp.lastEstimateSerial(), req.prevId, req.currId );
 						if ( H.bProfiling )
 						{
 							H.bProfileOpen = true;
@@ -2605,7 +2707,9 @@ namespace fghost
 					}
 				}
 
-				if ( bOk && H.nPairSynths >= kMaxSynthsPerPair )
+				// While Mouse warp turns the picture, a late game frame goes on getting new turns of one pair, and an
+				// old output would be an old view: no cap then (a composite records one synth in its own command buffer).
+				if ( bOk && H.nPairSynths >= kMaxSynthsPerPair && !H.interp.settings().mouseTurn )
 				{
 					// Over the per-pair synth cap (pacing stops asking long before this):
 					// show the most recent output of the pool, or the real frame.
@@ -2634,6 +2738,8 @@ namespace fghost
 							fi.ulNewestId = req.newestId;
 							fi.flT0 = pNear->flT0;
 							fi.flT1 = pNear->flT1;
+							fi.flTurnX = pNear->flTurnX;
+							fi.flTurnY = pNear->flTurnY;
 							fi.nEstimateRet = nEstimateRet;
 							fi.nSynthRet = 1;
 							fi.bNear = true;
@@ -2664,7 +2770,8 @@ namespace fghost
 						// A window of zero length (blur off, or amount 0) is one instant: the
 						// library's own plain-synth path, identical to recordSynth( t1 ).
 						const bool bBlurred = req.t0 < req.t1 && H.interp.settings().blurSamples >= 2;
-						bOk = H.interp.recordSynthBlur( pCb->rawBuffer(), pPrev->srgbView(), pCurr->srgbView(), pOut->srgbView(), req.t0, req.t1 );
+						bOk = H.interp.recordSynthBlur( pCb->rawBuffer(), pPrev->srgbView(), pCurr->srgbView(), pOut->srgbView(), req.t0, req.t1,
+							framegen::Turn{ req.turnX, req.turnY } );
 						bSynthRefused = !bOk;
 						if ( bOk )
 						{
@@ -2676,6 +2783,8 @@ namespace fghost
 							pSlot->ulCurrId = req.currId;
 							pSlot->flT0 = req.t0;
 							pSlot->flT1 = req.t1;
+							pSlot->flTurnX = req.turnX;
+							pSlot->flTurnY = req.turnY;
 							pSlot->ulUse = ++H.ulUseClock;
 							H.nPairSynths++;
 							if ( H.bProfileOpen )
@@ -2701,6 +2810,8 @@ namespace fghost
 								fi.nEstimateRet = nEstimateRet;
 								fi.nSynthRet = 1;
 								fi.bCached = false;
+								fi.flTurnX = req.turnX;
+								fi.flTurnY = req.turnY;
 								fi.bStaleHost = nEstimateRet < 0 && CaptureStale( H, nPrevSlot, nCurrSlot );
 								fi.bMismatchHost = H.ulEstPrev != req.prevId || H.ulEstCurr != req.currId || CaptureDupIds( H, req.prevId, req.currId );
 								fi.nOutSlot = int( pSlot - H.out );
@@ -2744,6 +2855,8 @@ namespace fghost
 					fi.ulNewestId = req.newestId;
 					fi.flT0 = req.t0;
 					fi.flT1 = req.t1;
+					fi.flTurnX = req.turnX;
+					fi.flTurnY = req.turnY;
 					fi.nEstimateRet = nEstimateRet;
 					fi.nSynthRet = bSynthRefused ? 0 : -1;
 					fi.nPrevSlot = nPrevSlot;
@@ -2829,10 +2942,16 @@ namespace fghost
 				StaleDiagSubmitted( ulSeq );
 			if ( bProfileWritten )
 				H.ulProfileSeq = ulSeq;
+			g_Fits.Submitted( ulSeq );
 			if ( bBoxPreviewRecorded )
 				BoxPreviewSubmitted( ulSeq );
 			capture::Submitted( ulSeq );   // a no-op unless this composite recorded capture copies
 		}
+
+		// Mouse warp: hand the camera fits of finished estimates to the pacer, in order (FrameGen/MouseWarp.h).
+		if ( H.interp.settings().mouseTurn )
+			g_Fits.Drain<framegen::CameraFit>( [&]( framegen::CameraFit &fit, uint32_t uAfter ) { return H.interp.readCameraFit( fit, uAfter ); },
+				g_device.completedSeqNo() );
 
 		// Cheap poll for the finished pair's timings (a counter read, never a wait).
 		if ( H.bProfiling )

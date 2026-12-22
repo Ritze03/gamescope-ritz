@@ -118,6 +118,8 @@
 #include "FrameGen/FrameGenHost.h"
 #include "FrameGen/FrameGenV3.h"
 #include "FrameGen/HostShown.h"
+#include "FrameGen/MouseEvents.h"
+#include "FrameGen/MouseWarp.h"
 #include "FrameGen/PairSpanGuard.h"
 #include "FrameGen/StaleFrame.h"
 #include <xf86drm.h>
@@ -153,6 +155,7 @@ static const int g_nBaseCursorScale = 36;
 
 #define GPUVIS_TRACE_IMPLEMENTATION
 #include "gpuvis_trace_utils.h"
+#include "MouseLog.h"
 
 LogScope xwm_log("xwm");
 LogScope focus_log("focus");
@@ -8128,6 +8131,7 @@ namespace
 		bool bBlendActive = false; // ... and the learned blend really runs (else the token reads `A(off)`)
 		int nV35 = 0;              // V3.5 requested (0 = no, 1 = running, 2 = requested but not running)
 		int nV4 = 0;               // V4.0 requested, the same three states
+		int nMouse = 0;            // Mouse warp's state key (0 = off)
 	};
 	FrameGenLog_t s_FrameGenLog;
 
@@ -8353,6 +8357,10 @@ namespace
 		const bool bBlendActive = nBlend != 0 && fghost::BlendActive();   // published by the render thread, see FrameGenHost.cpp
 		const int nV35 = cfg.motion != fghost::Motion::V3 || cfg.v3Motion != 1 ? 0 : fghost::V35Active() ? 1 : 2;
 		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : fghost::V4Active() ? 1 : 2;
+		// Mouse warp's state (0 and no text while it is off): the words change the line at once, the numbers with the period.
+		const fghost::MouseWarpState mouse = fghost::MouseState( cfg, status, fghost::MouseTurnActive() );
+		const std::string sMouseState = fghost::MouseWarpText( mouse );
+		const int nMouse = sMouseState.empty() ? 0 : int( std::hash<std::string>{}( sMouseState ) & 0x7FFFFFFF ) | 1;
 		const int nBlurKey = blur.samples | ( blur.amountPercent << 4 ) | ( int( blur.relative ) << 11 ) | ( int( blur.weights ) << 12 );
 		const fghost::LagBufferConfig lag = fghost::GetLagBufferConfig();
 		const int nLagKey = lag.lookbackMin | ( lag.maxBufferMs << 4 ) | ( int( lag.testMode ) << 12 );
@@ -8367,7 +8375,7 @@ namespace
 			status.reason != L.ePass || eUnavailable != L.eUnavailable ||
 			cfg.enabled != L.bFg || blur.enabled != L.bBlur || status.blurActive != L.bBlurActive || nBlurKey != L.nBlurKey ||
 			lag.enabled != L.bLag || nLagKey != L.nLagKey || nLagTarget != L.nLagTarget || nLagSpike != L.nLagSpike ||
-			nLagOutliers != L.nLagOutliers || nLagHistory != L.nLagHistory || bLagSettled != L.bLagSettled || nBlend != L.nBlend || bBlendActive != L.bBlendActive || nV35 != L.nV35 || nV4 != L.nV4;
+			nLagOutliers != L.nLagOutliers || nLagHistory != L.nLagHistory || bLagSettled != L.bLagSettled || nBlend != L.nBlend || bBlendActive != L.bBlendActive || nV35 != L.nV35 || nV4 != L.nV4 || nMouse != L.nMouse;
 		constexpr uint64_t kPeriodNs = 5ull * 1000ull * 1000ull * 1000ull;
 		const bool bPeriodic = !bChanged && ulNow - L.ulLastLine >= kPeriodNs;
 		if ( !bChanged && !bPeriodic )
@@ -8375,9 +8383,9 @@ namespace
 
 		L = { true, int( cfg.mode ), cfg.multiplier, cfg.targetFps, int( cfg.priority ), cfg.pauseAtRefresh, bExtra, bGenerating, status.reason, eUnavailable, ulNow,
 			cfg.enabled, blur.enabled, status.blurActive, nBlurKey,
-			lag.enabled, nLagKey, nLagTarget, nLagSpike, nLagOutliers, nLagHistory, bLagSettled, nBlend, bBlendActive, nV35, nV4 };
+			lag.enabled, nLagKey, nLagTarget, nLagSpike, nLagOutliers, nLagHistory, bLagSettled, nBlend, bBlendActive, nV35, nV4, nMouse };
 
-		char szMode[ 64 ];
+		char szMode[ 320 ];
 		FrameGen_ModeText( cfg, szMode, sizeof( szMode ) );
 		if ( nBlend )
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", blend=%s", fghost::BlendLabel( nBlend, bBlendActive ).c_str() );
@@ -8385,6 +8393,8 @@ namespace
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V35Label( 1, nV35 == 1 ).c_str() );
 		if ( nV4 )
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V4Label( nV4 == 1 ).c_str() );
+		if ( nMouse )
+			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", %s", fghost::MouseWarpLogText( mouse ).c_str() );
 		const char *pszPriority = cfg.priority == fghost::Priority::Smoothness ? "smoothness" : "low latency";
 
 		// "motion blur off" / "motion blur 4 samples, 50% shown frame, gaussian, window 8.3 ms"
@@ -8493,7 +8503,7 @@ namespace
 				(unsigned long long)s_FrameGenSpan.ulPairs, (unsigned long long)s_FrameGenSpan.ulPaints );
 	}
 
-	fghost::PacingStatus FrameGen_ToStatus( const fgpacing::Pacer::Report &r )
+	fghost::PacingStatus FrameGen_ToStatus( const fgpacing::Pacer::Report &r, bool bPointerCaptured )
 	{
 		fghost::PacingStatus status;
 		status.valid = true;
@@ -8517,6 +8527,14 @@ namespace
 		status.reason = fghost::PassReason( uint8_t( r.reason ) );
 		status.steadyMultiplier = r.steadyMultiplier;
 		status.generating = r.generating;
+		status.pointerCaptured = bPointerCaptured;
+		status.mouseReady = r.mouseReady;
+		status.mouseStrength = r.mouseStrength;
+		status.mouseGain = r.mouseGain;
+		status.mouseLagMs = r.mouseLagMs;
+		status.mouseMatch = r.mouseMatch;
+		status.mouseTurnPx = r.mouseTurnPx;
+		status.mouseFits = r.mouseFits;
 		return status;
 	}
 
@@ -8577,6 +8595,7 @@ namespace
 		d.prevId = 0;
 		d.currId = 0;
 		d.t = d.t0 = d.t1 = 1.0f;
+		d.turnX = d.turnY = 0.0f;
 	}
 }
 
@@ -8776,6 +8795,32 @@ static void FrameGen_OnArrival( steamcompmgr_win_t *w, commit_t *pCommit )
 	s_FrameGen.bArrivalRepaint = true;
 }
 
+// The commit paint_all() will take as layer 0 (paint_window(): the window's last done commit); 0 when
+// layer 0 is not a plain game frame (a fade, the Steam UI, a streaming client, no commit yet).
+// Shared with ritz_mouse_log's `p` line.
+static uint64_t FrameGen_Layer0Id( global_focus_t *pPaintFocus )
+{
+	steamcompmgr_win_t *pFocusWindow = pPaintFocus ? pPaintFocus->focusWindow : nullptr;
+	if ( pFocusWindow && !pFocusWindow->isSteamStreamingClient &&
+		 !window_is_steam( pFocusWindow ) && !is_fading_out() )
+		return (uint64_t)window_last_done_commit_id( pFocusWindow );
+	return 0;
+}
+
+// V of a paint: when it is presented (see FrameGen_PrePaint(), which explains the choice).
+// Shared with ritz_mouse_log's `p` line.
+static uint64_t FrameGen_PresentTarget( bool bVblank, uint64_t ulNow, uint64_t ulExtraTarget )
+{
+	const uint64_t ulTarget = g_SteamCompMgrVBlankTime.schedule.ulTargetVBlank;
+	constexpr uint64_t kPlausibleNs = 1000ull * 1000ull * 1000ull;
+	const bool bPlausible = bVblank && ulTarget != 0 && ulTarget < ulNow + kPlausibleNs && ulTarget + kPlausibleNs > ulNow;
+	uint64_t ulPresent = bPlausible ? std::max( ulTarget, ulNow ) : ulNow;
+	// An extra-timer tick is presented at the time the timer was armed for.
+	if ( ulExtraTarget > 1 )
+		ulPresent = ulExtraTarget;
+	return ulPresent;
+}
+
 // Right before paint_all(): decide what this vblank shows and tell the renderer.
 // ulExtraTarget: the extra timer's target when this paint is one of its ticks
 // (V for it), else 0. bCanExceed: the backend could show a present between
@@ -8797,6 +8842,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 			s_FrameGen.bRepaintNext = false;
 			s_FrameGen.bExtraWantNext = false;
 			s_FrameGen.pacer.Reset();
+			fgmouse::Get().SetWanted( false );   // Mouse warp: stop storing mouse events
 			fghost::SetFrame( fghost::FrameRequest{} );
 
 			fghost::PacingStatus status;
@@ -8828,15 +8874,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 		return false;
 	}
 
-	steamcompmgr_win_t *pFocusWindow = pPaintFocus ? pPaintFocus->focusWindow : nullptr;
-	uint64_t ulLayer0Id = 0;
-	if ( pFocusWindow && !pFocusWindow->isSteamStreamingClient &&
-		 !window_is_steam( pFocusWindow ) && !is_fading_out() )
-	{
-		// The commit paint_all() will take as layer 0 (paint_window(): the window's
-		// last done commit).
-		ulLayer0Id = (uint64_t)window_last_done_commit_id( pFocusWindow );
-	}
+	const uint64_t ulLayer0Id = FrameGen_Layer0Id( pPaintFocus );
 
 	if ( ulLayer0Id == 0 )
 	{
@@ -8844,6 +8882,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 		// client, no commit yet): the renderer stays inert and the next game frame
 		// starts a fresh sequence.
 		s_FrameGen.pacer.Discontinuity();
+		fgmouse::Get().SetWanted( false );   // Mouse warp: nothing is paced, drop the stored events
 		s_FrameGen.bRepaintNext = false;
 		s_FrameGen.bExtraWantNext = false;
 		fghost::SetFrame( fghost::FrameRequest{} );
@@ -8872,15 +8911,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	// longer pads its delay for that gap (frame-gen-ritz PR #8: D = max(0, i - o) +
 	// a p75 jitter, no paint-lead term): the host keeps the lead no longer than
 	// drawing needs instead (the Low-latency wake-up setting, CVBlankTimer::MeasuredLead()).
-	{
-		const uint64_t ulTarget = g_SteamCompMgrVBlankTime.schedule.ulTargetVBlank;
-		constexpr uint64_t kPlausibleNs = 1000ull * 1000ull * 1000ull;
-		const bool bPlausible = bVblank && ulTarget != 0 && ulTarget < ulNow + kPlausibleNs && ulTarget + kPlausibleNs > ulNow;
-		in.presentNs = bPlausible ? std::max( ulTarget, ulNow ) : ulNow;
-		// An extra-timer tick is presented at the time the timer was armed for.
-		if ( ulExtraTarget > 1 )
-			in.presentNs = ulExtraTarget;
-	}
+	in.presentNs = FrameGen_PresentTarget( bVblank, ulNow, ulExtraTarget );
 	in.mode = fgpacing::Mode( uint8_t( cfg.mode ) );
 	in.multiplier = cfg.multiplier;
 	in.targetFps = cfg.targetFps;
@@ -8918,6 +8949,36 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	in.blurAmount = double( blurCfg.amountPercent ) / 100.0;
 	in.blurRelative = fgpacing::BlurRelative( uint8_t( blurCfg.relative ) );
 
+	// Mouse warp (superdoc/features/frame-generation-mouse-warp.md): on only while the setting is on, Frame generation's
+	// V4.0 is in force and the library can turn. Off: every new Inputs field keeps its default and nothing is stored;
+	// the one thing paid is SetWanted( false ), a compare of a relaxed flag.
+	const bool bBlurOwn = blurCfg.enabled && blurCfg.useOwnInterp;
+	in.mouseTurn = !bBlurOwn && fghost::MouseWarpInForce( cfg ) && fghost::MouseTurnActive();
+	fgmouse::Get().SetWanted( in.mouseTurn );
+	bool bPointerCaptured = false;
+	if ( in.mouseTurn )
+	{
+		bPointerCaptured = fghost::PointerCaptured( wlserver.bCursorHasImage,
+			wlserver.bMouseConstraintLocked.load( std::memory_order_relaxed ), gamescope::SettingsOverlay_IsCapturingInput() );
+		in.pointerCaptured = bPointerCaptured;
+		in.mouseCatchUp = float( cfg.mouseCatchUp ) / 100.0f;
+
+		// Camera fits of finished estimates, oldest first, BEFORE OnPaint.
+		fghost::CameraFitMsg fit;
+		while ( fghost::TakeCameraFit( &fit ) )
+			s_FrameGen.pacer.OnCameraFit( fit.prevId, fit.currId, fit.shiftX, fit.shiftY, fit.valid );
+
+		// The motion the game was sent since the last paint, each with the time it was received; valid for this
+		// OnPaint() call only.
+		static fgmouse::Event s_aMouseRaw[ fgmouse::kCap ];
+		static fgpacing::MouseEvent s_aMouse[ fgmouse::kCap ];
+		const int nMouse = fgmouse::Get().Drain( s_aMouseRaw );
+		for ( int i = 0; i < nMouse; i++ )
+			s_aMouse[ i ] = fgpacing::MouseEvent{ fgpacing::Ns( s_aMouseRaw[ i ].ns ), s_aMouseRaw[ i ].dx, s_aMouseRaw[ i ].dy };
+		in.mouse = s_aMouse;
+		in.mouseCount = nMouse;
+	}
+
 	s_FrameGenSpan.NotePaint( ulLayer0Id );   // the frame OnPaint() pushes as its newest, with its arrival
 	fgpacing::Pacer::Decision d = s_FrameGen.pacer.OnPaint( in, ulLayer0Id, bVblank, !bGenuineRepaint );
 	FrameGen_PairSpanGuard( d, ulNow );   // before the capture records it and the renderer gets it
@@ -8940,14 +9001,23 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 		rec.repaintNext = d.repaintNext;
 		rec.newOutput = d.newOutput;
 		rec.reason = s_FrameGen.uLastReason;
+		rec.turnX = d.turnX;
+		rec.turnY = d.turnY;
 		fghost::capture::Decisions().Push( rec );
 	}
 	if ( d.skip )
 	{
 		// Nothing is due: leave the renderer's request and the pacing status alone
 		// (the previous output is still the one on screen) and ask for the next vblank.
-		s_FrameGen.bOwnForce = true;
-		force_repaint();
+		// Mouse warp on and nothing more known to show (repaintNext false): go idle instead of skipping every
+		// tick; the next arrival wakes the loop. With Mouse warp off a skip asks for the next tick as before.
+		if ( in.mouseTurn && !d.repaintNext )
+			s_FrameGen.bExtraWantNext = false;
+		else
+		{
+			s_FrameGen.bOwnForce = true;
+			force_repaint();
+		}
 		return true;
 	}
 	s_FrameGen.bArrivalRepaint = false;
@@ -8967,6 +9037,8 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	request.t1 = d.t1;
 	request.showId = d.showId;
 	request.historyDepth = s_FrameGen.pacer.HistoryDepth();
+	request.turnX = d.turnX;
+	request.turnY = d.turnY;
 	fghost::SetFrame( request );
 	s_FrameGen.bRepaintNext = d.repaintNext;
 	s_FrameGen.bExtraWantNext = false;   // this paint answered it; PostPaint sets it again if more is due
@@ -8994,7 +9066,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 
 	if ( s_FrameGen.pacer.StatusDue( in.now ) )
 	{
-		const fghost::PacingStatus status = FrameGen_ToStatus( s_FrameGen.pacer.TakeStatus( in, in.now ) );
+		const fghost::PacingStatus status = FrameGen_ToStatus( s_FrameGen.pacer.TakeStatus( in, in.now ), bPointerCaptured );
 		s_FrameGen.uLastReason = uint8_t( status.reason );
 		fghost::PublishPacingStatus( status );
 		FrameGen_LogStatus( status, renderStatus.reason, in.now );
@@ -9103,6 +9175,9 @@ bool handle_done_commit( steamcompmgr_win_t *w, xwayland_ctx_t *ctx, uint64_t co
 							s_Status.ulArrivalsNew++;
 						if ( s_FrameGen.bActive )
 							FrameGen_OnArrival( w, pArrived );
+						// ritz_mouse_log: the same focused-window condition, with frame generation on or off.
+						if ( mouselog::On() )
+							mouselog::LogFrame( pArrived->present_time, pArrived->commitID, pArrived->ulReceivedNs );
 					}
 
 					focusWindow_engine = w->engineName;
@@ -11994,6 +12069,11 @@ steamcompmgr_main(int argc, char **argv)
 
 				if ( !bFGSkip )
 				{
+					if ( mouselog::On() && pPaintFocus == GetCurrentFocus() )   // ritz_mouse_log `p`, frame generation on or off
+					{
+						const uint64_t ulLogNow = get_time_in_nanos();
+						mouselog::LogPaint( ulLogNow, FrameGen_Layer0Id( pPaintFocus ), FrameGen_PresentTarget( bPaintTick, ulLogNow, ulFGExtraTarget ) );
+					}
 					s_ePaintCause = bIsVBlankFromTimer ? PaintCause_t::Tick : ulFGExtraTarget ? PaintCause_t::Extra : PaintCause_t::Other;
 					paint_all( pPaintFocus, eFlipType == FlipType::Async || bFGTearPresent || bAutoVsyncAsync );
 					// Auto V-Sync: was this paint one the loop never flips async, whatever the

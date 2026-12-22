@@ -113,7 +113,7 @@ namespace gamescope
                     GetBackend()->NotifyPhysicalInput( InputType::Mouse );
 
                     wlserver_lock();
-                    wlserver_mousemotion( flDx, flDy, ++s_uSequence );
+                    wlserver_mousemotion( flDx, flDy, ++s_uSequence, libinput_event_pointer_get_time_usec( pPointerEvent ) );
                     wlserver_unlock();
                 }
                 break;

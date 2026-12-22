@@ -124,6 +124,9 @@ very frame last tracked observes it again (one still-step of over-count, harmles
 The debug log (`framegen` scope) counts tracked frames ("UI protection: tracking while
 passing through") and notes the resume ("observing again after N tracked real frames").
 
+*2026-12-22:* while [Mouse warp](frame-generation-mouse-warp.md) is in force the library gets
+Crosshair V2 whatever the row says (the stored value is kept).
+
 ## Whole screen V2
 
 **What each detector can and cannot find (measured 2026-11-23, headless test: grey gradient scrolling 4 px per frame, static white elements; reading confirmed from the shader code by the library's author).**

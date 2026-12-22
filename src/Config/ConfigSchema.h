@@ -607,6 +607,13 @@ namespace gamescope::config
         // unknown value loads "fluidity"; the old "a_c" loads "fluidity" and "ar4_c" "consistency" (fghost::HybridKeyFromStored()).
         // ADDITIVE. Not an Expert tuning value: always in force, never reset by FrameGenEffective(). Applies live.
         std::string v3_hybrid_variant = "fluidity";
+        // Mouse warp (2026-12-22, experimental; superdoc/features/frame-generation-mouse-warp.md): turns the finished picture by
+        // the mouse's movement. Acts only under motion_version "v4" / "v4_hybrid". ADDITIVE: absent loads off, 100 and 90. Not an
+        // Expert tuning value. mouse_catch_up: percent, 0..100 (the pacer's, how far the view runs ahead of the game's own
+        // picture). mouse_fov: the game's field of view in degrees (horizontal at 4:3), 30..150.
+        bool mouse_warp = false;
+        int mouse_catch_up = 100;
+        int mouse_fov = 90;
         // Expert settings (2026-11-20): the switch for the 13 tuning values above (learned_*, v3_* except v3_guard and
         // v3_hybrid_variant, search_radius, search_radius_top, pyramid_min_side, search_penalty). While it is false they are hidden in the overlay and
         // config::FrameGenEffective() hands the interpolator their DEFAULTS; the stored values are never touched.

@@ -125,6 +125,11 @@ namespace fghost
 	constexpr float kV3UnsureMin = 0.25f, kV3UnsureMax = 4.0f, kV3UnsureDefault = 1.0f;
 	constexpr float kV3SceneCutMin = 0.0f, kV3SceneCutMax = 4.0f, kV3SceneCutDefault = 0.0f;   // 0 = never a scene cut (the default since 2026-11-19)
 
+	// Mouse warp's "Field of view" (whole degrees, horizontal at 4:3). 30..150 keeps the focal length inside the
+	// library's [0.1, 10] (2.49 .. 0.18).
+	constexpr int kMouseFovMin = 30, kMouseFovMax = 150, kMouseFovDefault = 90;
+	constexpr int kMouseCatchUpDefault = 100;   // percent
+
 	// What the user asked for. Off = nothing runs. Fixed = a multiplier of the
 	// game's rate (output saturates at the refresh rate, it never steps down).
 	// Target = aim at an output frame rate whatever the game does.
@@ -322,6 +327,12 @@ namespace fghost
 		// (V4.0 Hybrid), v3Smear, v3OcclSoft, v3Unsure and v3SceneCut, and ignores v3Motion, v3Guard, v3ColourWindow and v3DetailSplit.
 		// Where the library refuses it, V3 runs with the same settings. Packed with the V3 word.
 		bool v4 = false;
+		// Mouse warp (experimental, 2026-12-22; FrameGen/MouseWarp.h): turn the finished picture by the mouse's movement.
+		// In force only under V4.0 / V4.0 Hybrid. Catch-up in percent (the pacer's), the field of view in degrees. Their
+		// own packed word.
+		bool mouseWarp = false;
+		int mouseCatchUp = kMouseCatchUpDefault;
+		int mouseFov = kMouseFovDefault;
 	};
 
 	// Replace the whole config. Thread-safe, cheap, callable at any time
@@ -390,6 +401,9 @@ namespace fghost
 		// rises, and shrinks them only after it has stayed lower for a while, at a
 		// point where it waits for the GPU anyway.
 		int historyDepth = 3;
+		// Mouse warp: the pacer's Decision::turnX / turnY, passed on as framegen::Turn. (0, 0) = no turn. The same outId
+		// with another turn is another picture.
+		float turnX = 0.0f, turnY = 0.0f;
 	};
 
 	// Called by pacing from the steamcompmgr thread before each composite.
@@ -519,6 +533,11 @@ namespace fghost
 	bool V35Active();
 	// V4.0: whether the library really runs MotionVersion::V4 (published by the render thread; false while not live). Thread-safe.
 	bool V4Active();
+	// Mouse warp: whether the library can turn the picture (mouseTurnActive(); false while not live). Thread-safe.
+	bool MouseTurnActive();
+	// Mouse warp: the oldest camera fit not yet taken (FrameGen/MouseWarp.h CameraFits); for the pacer's thread.
+	struct CameraFitMsg;
+	bool TakeCameraFit( CameraFitMsg *pOut );
 
 	// Debug view: the view the library is really drawing (0 = none; the row's index), and whether a wanted view was
 	// refused (the library cannot draw it: shader variants missing, pipeline creation failed). Thread-safe.
@@ -589,6 +608,11 @@ namespace fghost
 		// it): the status is only republished about every 250 ms while the pacer is
 		// being driven, so a reader treats an old one as "not generating".
 		uint64_t publishedNs = 0;
+		// Mouse warp: the host's own signal and the pacer's calibration report.
+		bool     pointerCaptured = false;
+		bool     mouseReady = false;
+		float    mouseStrength = 0.0f, mouseGain = 0.0f, mouseLagMs = 0.0f, mouseMatch = 0.0f, mouseTurnPx = 0.0f;
+		uint32_t mouseFits = 0;
 	};
 
 	// Mutex-protected snapshot, one writer (pacing), any reader (the panel).

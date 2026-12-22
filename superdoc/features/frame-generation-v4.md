@@ -1,7 +1,7 @@
 # Frame generation: V4.0 and V4.0 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22; library pin `b7232b0` since the same day, before it `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `597966c` since the same day (Mouse warp), before it `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4.0**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
@@ -109,6 +109,10 @@ GPU**.
 - With a box, V4.0's output is therefore no longer bit-identical to UI protection Off outside the box and the
   motion reach.
 
+## Mouse warp
+
+V4.0 and V4.0 Hybrid are the only versions [Mouse warp](frame-generation-mouse-warp.md) acts on.
+
 ## The failure path
 
 This fallback has never been triggered on a GPU.
@@ -147,8 +151,11 @@ This repo lists the library's shaders itself (`src/meson.build`):
 - Mandatory (included without a probe): `v4_pyr`, `v4_code`, `v4_check`, `v4_coarse`, `v4_search`, `v4_tree`,
   `v4_cam`, `v4_edge`, `v4_keep`, `v4_ui`; `v3_occl_4`, `v3_fill_4`, `v3_project_4`, `v3_synth_4` (`-DV4=1`);
   `v3_synth_4b` (`-DV4=1 -DV3B=1`).
+- Mandatory for [Mouse warp](frame-generation-mouse-warp.md): `v4_hold`, `v4_turnfit`, `v4_sure`, `v4_turn`
+  (14 `v4_*` passes in all; `v4_turn.glsl` is only included).
 - Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
-  builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit.
+  builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit. Likewise
+  `v4_turn_rgb10` and `v4_turn_f16`: without one Mouse warp is inactive in that format.
 - NV12 / P010 are not built, as for every other version.
 
 ## Memory

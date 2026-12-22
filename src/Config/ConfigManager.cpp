@@ -410,13 +410,16 @@ namespace gamescope::config
                     // fifteen-variant strings map to their successors (HybridKeyFromStored), so the next save writes the new string.
                     f.v3_hybrid_variant = fghost::HybridKeyFromStored( JGetString( *pFrameGen, "v3_hybrid_variant", "" ) );
                 }
+                f.mouse_warp = JGetBool( *pFrameGen, "mouse_warp", f.mouse_warp );
+                f.mouse_catch_up = std::clamp( JGetInt( *pFrameGen, "mouse_catch_up", f.mouse_catch_up ), 0, 100 );
+                f.mouse_fov = std::clamp( JGetInt( *pFrameGen, "mouse_fov", f.mouse_fov ), 30, 150 );
                 f.expert = JGetBool( *pFrameGen, "expert", f.expert );
                 f.debug = JGetBool( *pFrameGen, "debug", f.debug );
                 f.debug_only_generated = JGetBool( *pFrameGen, "debug_only_generated", f.debug_only_generated );
                 f.debug_stats = JGetBool( *pFrameGen, "debug_stats", f.debug_stats );
                 {
                     const std::string sView = JGetString( *pFrameGen, "debug_view", "" );
-                    f.debug_view = ( sView == "off" || sView == "ui_highlight" || sView == "ui_removed" || sView == "motion" ) ? sView : FrameGenSettings{}.debug_view;
+                    f.debug_view = ( sView == "off" || sView == "ui_highlight" || sView == "ui_removed" || sView == "motion" || sView == "held" ) ? sView : FrameGenSettings{}.debug_view;
                 }
             }
 
@@ -930,6 +933,9 @@ namespace gamescope::config
             jFrameGen[ "v3_detail_split" ] = fg.v3_detail_split;
             jFrameGen[ "v3_guard" ] = fg.v3_guard;
             jFrameGen[ "v3_hybrid_variant" ] = fg.v3_hybrid_variant;
+            jFrameGen[ "mouse_warp" ] = fg.mouse_warp;
+            jFrameGen[ "mouse_catch_up" ] = fg.mouse_catch_up;
+            jFrameGen[ "mouse_fov" ] = fg.mouse_fov;
             jFrameGen[ "expert" ] = fg.expert;
             jFrameGen[ "debug" ] = fg.debug;
             jFrameGen[ "debug_only_generated" ] = fg.debug_only_generated;
