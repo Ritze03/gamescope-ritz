@@ -239,6 +239,8 @@ casually. `planning/ui-design-guide.md` is partly behind the code: use
 - [Runtime knobs and FPS](planning/runtime-knobs-and-fps.md),
   [PipeWire loudness](planning/pipewire-loudness.md),
   [ReShade shaders](planning/reshade-shaders.md) — feature scouting.
+- [Low-latency measurements](planning/low-latency-measurements.md) — the input-to-display
+  delay baseline against upstream gamescope, its method (`scripts/latency-bench/`) and limits.
 - [Feature ideas](planning/feature-ideas-research.md) and
   [Feature ideas 2026-09-05](planning/feature-ideas-2026-09-05.md) — prioritised ideas.
 - [Requests 2026-09-04](planning/requests-2026-09-04.md),
