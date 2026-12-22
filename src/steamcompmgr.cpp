@@ -8598,6 +8598,7 @@ namespace
 		d.currId = 0;
 		d.t = d.t0 = d.t1 = 1.0f;
 		d.turnX = d.turnY = 0.0f;
+		d.pairTurnX = d.pairTurnY = 0.0f;
 	}
 }
 
@@ -9046,6 +9047,8 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	request.historyDepth = s_FrameGen.pacer.HistoryDepth();
 	request.turnX = d.turnX;
 	request.turnY = d.turnY;
+	request.pairTurnX = d.pairTurnX;   // with prevId / currId: the estimate of this pair
+	request.pairTurnY = d.pairTurnY;
 	fghost::SetFrame( request );
 	s_FrameGen.bRepaintNext = d.repaintNext;
 	s_FrameGen.bExtraWantNext = false;   // this paint answered it; PostPaint sets it again if more is due

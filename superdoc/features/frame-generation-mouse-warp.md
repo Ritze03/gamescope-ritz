@@ -2,13 +2,15 @@
 
 *2026-12-22. Experimental, off by default, Motion versions V4.0 and V4.0 Hybrid only. Part of
 [Frame generation](frame-generation.md). The library calls it "mouse turn". What was and was not
-run is under [Tests](#tests). Dynamic added 2026-12-23.*
+run is under [Tests](#tests). Dynamic added 2026-12-23; the handling of HUD and weapon replaced the same day (library `4d906cb`); since library `44eed4c` thin HUD text is
+found at coarse flow too and the calibration survives frame generation off and on.*
 
 ## What it does
 
 The library makes V4.0's normal in-between picture, then turns the whole finished picture, as one
 camera rotation, by what the mouse has done since. No picture is drawn ahead of the newest real
-frame. A weight takes the turn back around what stands still (HUD, the player's own weapon).
+frame. The scenery turns at one speed everywhere; what stands on the screen (HUD, the player's own
+weapon or figure) stays. See [What stands](#what-stands).
 
 `Why this way` (the reasons the first attempt was replaced; the library's measurements):
 
@@ -19,6 +21,20 @@ frame. A weight takes the turn back around what stands still (HUD, the player's 
 
 One rotation of a finished picture has none of these: it cannot tear, it applies to every shown
 picture alike, and the factor comes from a camera fit of its own.
+
+## What stands
+
+The library learns, per cell of the screen (about 8 px at 1440x1080), what stays in place while the
+mouse turns the camera. For that the host passes each pair's own turn to the estimate. Only a part
+learned to stand is kept in place; scenery is stretched only right beside such a part, on the side
+where it comes out from under it. Standing is also checked on the two real frames pixel by pixel,
+because a coarse flow (flow scale 4) gives thin or see-through HUD text the motion of what is behind
+it. The library's rules: `subprojects/FrameGen/gpu/V4.md` section 11.
+
+`Why:` the user, from playing CS2: *"Top and bottom parts of the screen shift in a different speed,
+than the middle (major eye sore). This is because of static elements, like a radar, guns on the
+screen or HUD in general."* The earlier method blended the turn down softly around standing things,
+so whole bands of scenery near them turned slower.
 
 ## Settings
 
@@ -112,6 +128,12 @@ The row's help says so, and selecting **Crosshair box size** shows the box. The 
 - **Captured** (`Inputs::pointerCaptured`): the game hides its cursor (no cursor image, or a pointer
   lock of its own) and the overlay (shell or launcher) is closed. The host's pointer lock is NOT
   asked: with that condition the first attempt almost always read "waiting for mouse capture".
+- **Pair turn:** `Decision::pairTurnX/Y` go through `FrameRequest` to `recordEstimate()` of the same
+  pair; without it the library learns nothing and nothing turns. It travels in the request with
+  `prevId` / `currId`, and the pacer computes it anew at every paint from that pair's arrivals, so a
+  repeated paint cannot hand over another pair's value. (0, 0) = unknown (no pair, turn not in
+  play, nothing calibrated yet, or Dynamic **Whole effect** at 60 FPS or less, so nothing is
+  learned meanwhile).
 - **Turn:** `Decision::turnX/Y` go through `FrameRequest` to `recordSynthBlur()`. The output cache
   treats another turn as another picture. The 24-synths-per-pair cap is lifted while turning: a
   late game frame goes on being turned, and an old output would be an old view.
@@ -119,8 +141,15 @@ The row's help says so, and selecting **Crosshair box size** shows the box. The 
   ids; once that command buffer has finished (the device's completed sequence number) it reads the
   camera fits (`readCameraFit(fit, after)`), queues them (8, oldest dropped) and the pacer's thread
   passes each, once and in order, to `Pacer::OnCameraFit()`. A serial that goes backwards, a
-  restarted renderer, a size or format change or a gap forgets everything. The pacer learns the
-  pixels per count and the game's lag from these.
+  restarted renderer, a size or format change or a gap drops whatever is still in the hand-over. The
+  pacer learns the pixels per count and the game's lag from these, and takes a factor into use only
+  once the lag is settled (the very first time this can take up to about 1 s longer).
+- **Kept:** what the pacer has learned survives frame generation (and motion blur and the lag spike
+  buffer) being switched off and on: `Pacer::Reset()` keeps it while the game's window, size and
+  format stay the same, and another one forgets it. The turn then fades in from 0. Fits still queued
+  from before name frames the pacer no longer knows, so they are ignored, and no mouse motion is
+  stored in between. Nothing is saved across a restart. A sensitivity changed meanwhile is noticed
+  like one changed during play.
 - **Refusal:** if the library refuses the settings with the turn, the same request is retried without
   it first, so V4.0 keeps running (logged once per change).
 - **Off:** the library settings, pacer inputs, requests, commands and UI mode are those of before;
@@ -152,7 +181,8 @@ anything is learned it still reads `learning, move the mouse`, because learning 
 When no new game frame arrives for 500 ms (a loading screen, a freeze) the turn fades out, the pacer
 stops asking for ticks and the loop goes idle until the next frame.
 
-For testing: Debug view **Held areas** marks in red what stays still instead of turning;
+For testing: Debug view **Held areas** marks in red what stays still instead of turning (all of the
+picture until that is learned);
 [`ritz_mouse_log`](mouse-motion-log.md) records the raw mouse and frame times;
 `ritz_fg_capture` records the settings and each turn
 ([capture](frame-generation-capture.md)).
@@ -162,23 +192,37 @@ For testing: Debug view **Held areas** marks in red what stays still instead of 
 - Dynamic follows the average rate: after a sudden drop or rise it takes about half a second.
 
 - While the game is as fast as the display nothing is generated, so nothing is turned.
+- After a start or a size change nothing turns until about 0.1 to 0.18 picture widths of turning have
+  been seen.
+- A new HUD part or a newly held weapon turns along until it is learned, after about 0.12 widths of
+  turning; a new weapon wobbles for about a second of play.
+- Nothing is learned from a pair while the picture does not move as the mouse says (next to a wall,
+  or something else moving the camera).
 - The sides stretch in quick turns.
+- Beside a standing part, on the side where scenery comes out from under it, the scenery is stretched
+  (over up to three turn lengths).
+- A part the camera keeps in place for long (something the player circles) stands for a moment
+  afterwards.
+- Long bars lying along the turn are learned only once the turn has some part across them.
 - Very quick flicks are only partly caught up (at most about 38 px at the centre at 1280x960).
 - Enemies are as old as today while the view is new: they sit a little behind the crosshair when
   tracking.
-- Thin lines through the middle, such as a sniper scope's, turn with the picture outside the
-  crosshair box; a larger Crosshair box size keeps them in place (the library's box goes up to
-  512 x 512 px; the row's own maximum is a share of the game's height).
+- A sight or mark close to the centre (within 0.06 widths) that touches nothing farther out turns
+  with the picture, and so may thin lines such as a sniper scope's outside the crosshair box; a larger
+  Crosshair box size keeps them in place (the library's box goes up to 512 x 512 px; the row's own
+  maximum is a share of the game's height).
 - A crosshair larger than the crosshair box leaves faint copies of its tips beside it.
 - A see-through crosshair is not found by Crosshair V2 and turns with the picture.
-- A gun sight in the middle (aiming down sights) turns until its cells count as held.
 
 ## Played in a real game
 
-The user has played CS2 with it (2026-12-22, library `03552d5`). Two findings:
+The user has played CS2 with it (2026-12-22, library `03552d5`). Two findings, both addressed in the
+library since:
 
-- **Open:** the top and bottom of the screen turn slower than the middle around the HUD and the gun.
-  The library is working on it.
+- **The top and bottom of the screen turned slower than the middle** around the HUD and the gun.
+  Library `4d906cb` turns the scenery at one speed, `44eed4c` also finds thin HUD text (see
+  [What stands](#what-stands)). **Not yet run
+  on a GPU or in a game.**
 - **It paused while walking close to a wall.** Library `8e68498` learns and judges from changes of
   speed for this; so far only simulated, not confirmed in the game.
 
@@ -190,7 +234,9 @@ texts, and Dynamic (curve, game rate, the three modes, texts). Dynamic has not b
 session. The library's own check recorded its passes under the Vulkan validation layer without
 submitting them.
 
-**GPU smoke test (2026-12-22, AMD RADV, 1280x720, hidden nested run).** A private headless
+**GPU smoke test (2026-12-22, AMD RADV, 1280x720, hidden nested run).** Made with the earlier
+handling of HUD and weapon: what it says about held areas, rims and stretching no longer applies, and
+library `44eed4c` has not run on a GPU. A private headless
 Wayland compositor hosted this build with a throwaway test game (hidden locked cursor, textured
 sphere turned by relative motion, static HUD and crosshair, 30 fps; target 120 fps, V4.0,
 Crosshair V2), fed by `gamescopectl wlserver_debug_mouse_motion`. (`--backend headless` cannot

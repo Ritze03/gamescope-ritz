@@ -14,6 +14,8 @@ All notable user-facing changes, newest first. Categories:
   warp, when the game runs below 95 FPS (nothing left at 60).
 
 ### Fixed
+- **Mouse warp near the HUD**: the top and bottom of the picture should now turn at the same
+  speed as the middle.
 - **Mouse warp next to walls**: it should now stay on while you walk close to a wall.
 - **Stats overlay**: it no longer shows while frame generation is off.
 - **Debug view**: it stays on when you change other frame generation settings.
