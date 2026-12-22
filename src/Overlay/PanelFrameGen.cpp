@@ -730,13 +730,13 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
-			.Help( "Experimental. Turns the finished picture by what your mouse has done since, so the "
-			       "view reacts sooner. Only with Motion version V4.0 or V4.0 Hybrid, and only while the "
-			       "game has captured the mouse. It first learns how the game turns: move the mouse around. "
-			       "Nothing is turned while the game is as fast as your display. "
-			       "While it is on, UI protection is Crosshair V2 "
-			       "(or Whole screen V2 if you chose that). Thin lines such as a sniper scope's turn with the picture "
-			       "outside the crosshair box; a larger box keeps them in place." )
+			.Help( "Experimental. Turns the finished picture by your mouse movement since, so the view "
+			       "reacts sooner. Needs Motion version V4.0 or V4.0 Hybrid and a game that has captured "
+			       "the mouse. Move the mouse first so it learns how the game turns. Nothing turns while "
+			       "the game is as fast as your display. UI protection is then Crosshair V2 (or Whole "
+			       "screen V2, if chosen). The Crosshair box must cover the whole crosshair, or its tips "
+			       "turn with the picture: select Crosshair box size to see the box. Thin lines outside "
+			       "it, such as a sniper scope's, turn too; a larger box keeps them in place." )
 			.Default( false )
 			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
 			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
