@@ -24,8 +24,6 @@ All notable user-facing changes, newest first. Categories:
   sharpened twice (they may look slightly softer than before).
 - **V4.0 around the crosshair**: with Crosshair V2, V4.0 should no longer drag the
   picture around the crosshair.
-- **FPS display**: a changing number no longer holds up the picture while the game keeps
-  the graphics card busy.
 
 ## 2026-12-15
 
