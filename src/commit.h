@@ -21,6 +21,8 @@ struct UpscaledTexture_t
 	uint32_t uOutputHeight = 0;
 	gamescope::Rc<CVulkanTexture> pTexture{};
 	VkColorSpaceKHR colorspace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+	// Baked into the picture, so a moved slider must not reuse it.
+	int nSharpness = 0;
 };
 
 struct commit_t final : public gamescope::RcObject, public gamescope::IWaitable, public gamescope::NonCopyable
@@ -53,6 +55,7 @@ struct commit_t final : public gamescope::RcObject, public gamescope::IWaitable,
 		if ( upscaledTexture &&
 			 upscaledTexture->eFilter == eFilter &&
 			 upscaledTexture->eScaler == eScaler &&
+			 upscaledTexture->nSharpness == g_upscaleFilterSharpness &&
 			 upscaledTexture->uOutputWidth == g_nOutputWidth &&
 			 upscaledTexture->uOutputHeight == g_nOutputHeight )
 		{

@@ -137,6 +137,12 @@ by the same RCAS/NIS strength the Sharpness slider drives when actually upscalin
 - The pre-emptive FIFO upscale path (`steamcompmgr.cpp`, `bPreemptiveUpscale`)
   sets `useFSRLayer0`/`useNISLayer0` through the same `FilterPassApplies()` (since
   2026-12-22; it also fires for a downscale, and used to feed that to EASU/NIS).
+  Its result is **not filtered again at present time**: `paint_all()` leaves both
+  flags off while layer 0 is that texture (`bBaseLayerEffectsApplied`). *Why:* since
+  the passes also run at `1:1`, a second pass sharpened every such frame twice. The
+  sharpness is baked in, so `commit_t::GetTexture()` also compares it: after the
+  slider moves, a still picture falls back to the game's own buffer and is filtered
+  at present time with the new strength.
 - The overlay's own blur-behind pass (`SettingsOverlay.cpp`) and the `g_BlurMode`
   path (`steamcompmgr.cpp`) both already clear both flags unconditionally whenever
   they need the base layer for their own effect instead — unaffected by this change.
