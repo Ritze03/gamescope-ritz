@@ -191,6 +191,8 @@ int main(int argc, char **argv)
 		frames++;
 		const uint64_t now = now_ns();
 		if (now - mark >= 1000000000ull) {
+			if (!use_vk && start == mark)
+				vk_layers_loaded();	// zink: the swapchain (and so the layer) exists by now
 			fprintf(out, "FPS %.1f %dx%d relative %d\n", frames * 1e9 / (now - mark), w, h, SDL_GetRelativeMouseMode());
 			if (load_target_ms > 0)
 				fprintf(out, "LOAD %d %.2f\n", (int)load_passes, load_ms);
