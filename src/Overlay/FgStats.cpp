@@ -126,7 +126,7 @@ namespace fgstats
 			in.flPairMs = rs.lastPairGpuMs;
 			in.flUiMs = rs.lastUiMs;
 			const bool bTurn = fghost::MouseTurnActive();
-			in.sUiProtection = fghost::UiModeName( fghost::EffectiveUi( cfg.ui, bTurn ), cfg.uiWholeFrame && !bTurn );
+			in.sUiProtection = fghost::UiModeName( fghost::EffectiveUi( cfg.ui, bTurn ), cfg.uiWholeFrame );
 			const fghost::MouseWarpState mouse = fghost::MouseState( cfg, st, bTurn );
 			if ( mouse.bOn )
 			{

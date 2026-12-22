@@ -476,8 +476,9 @@ namespace gamescope
 		bool BoxRowUsable()
 		{
 			EnsureConfigLoaded();
-			// Mouse warp forces Crosshair V2, so the size applies then whatever the UI protection row says.
-			return MouseWarpRuns() || ( UiOn() && s_Settings.framegen.ui_protection != "whole_screen_v2" );
+			// Mouse warp forces Crosshair V2, so the size applies then whatever the UI protection row says; only Whole
+			// screen V2 keeps its whole-frame box.
+			return s_Settings.framegen.ui_protection != "whole_screen_v2" && ( MouseWarpRuns() || UiOn() );
 		}
 
 		// Pause at refresh rate: a Target already caps the output at the target
@@ -733,7 +734,9 @@ namespace gamescope
 			       "view reacts sooner. Only with Motion version V4.0 or V4.0 Hybrid, and only while the "
 			       "game has captured the mouse. It first learns how the game turns: move the mouse around. "
 			       "Nothing is turned while the game is as fast as your display. "
-			       "While it is on, UI protection is Crosshair V2." )
+			       "While it is on, UI protection is Crosshair V2 "
+			       "(or Whole screen V2 if you chose that). Thin lines such as a sniper scope's turn with the picture "
+			       "outside the crosshair box; a larger box keeps them in place." )
 			.Default( false )
 			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
 			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
@@ -875,7 +878,7 @@ namespace gamescope
 			       "panels but can miss thin lines over a moving picture. None can protect see-through or changing UI. Off for "
 			       "racing games or anything without a fixed HUD. Select this row or the box size "
 			       "to see what lies under the box. While Mouse warp is on, Crosshair V2 is used "
-			       "whatever is chosen here (your choice is kept)." )
+			       "whatever is chosen here (your choice is kept); Whole screen V2 stays as it is." )
 			.Default( 1 )
 			.Preview( ui::Entry::PreviewKind::UiBox )
 			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" )

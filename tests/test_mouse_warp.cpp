@@ -6,6 +6,7 @@
 
 #include <vector>
 
+#include "FrameGen/FrameGenDebug.h"
 #include "FrameGen/MouseEvents.h"
 #include "FrameGen/MouseWarp.h"
 
@@ -304,18 +305,36 @@ TEST_CASE( "mouse warp: status texts", "[mouse_warp]" )
 	REQUIRE( MouseWarpText( s ) == "Not active: cannot turn the picture right now" );
 	s.bActive = true;
 	REQUIRE( MouseWarpText( s ) == "paused: a menu or the overlay is open" );
-	s.bReady = true;
+	s.flGain = -0.8f;   // learned: the pacer's factor is negative
 	REQUIRE( MouseWarpText( s ) == "paused: a menu or the overlay is open (learned)" );
 	s.bCaptured = true;
 	REQUIRE( MouseWarpText( s ) == "ready, no generated pictures right now" );
-	s.bReady = false;
+	s.flGain = 0.0f;
 	REQUIRE( MouseWarpText( s ) == "paused: not generating frames" );
-	s.bReady = true;
 	s.bGenerating = true;
-	REQUIRE( MouseWarpText( s ) == "paused: the picture does not follow the mouse" );
-	s.bReady = false;
 	REQUIRE( MouseWarpText( s ) == "learning, move the mouse" );
+	// Learned, not in use (spectating; the picture follows less than expected): not "learning".
+	s.flGain = -0.8f;
+	s.bReady = false;
+	REQUIRE( MouseWarpText( s ) == "paused: the picture does not follow the mouse" );
+	s.bReady = true;
 	s.flStrength = 0.5f;
 	REQUIRE( MouseWarpText( s ) == "active" );
-	REQUIRE( MouseWarpLogText( s ).rfind( "mouse warp: active, strength 0.50 gain", 0 ) == 0 );
+	REQUIRE( MouseWarpLogText( s ).rfind( "mouse warp: active, in use yes strength 0.50 gain -0.800", 0 ) == 0 );
+}
+
+TEST_CASE( "mouse warp: a stored Whole screen V2 keeps its whole-frame box, the other modes get the box", "[mouse_warp]" )
+{
+	const auto Box = []( UiProt eUser, bool bWholeFrame )
+	{
+		float flFrac = 0.0f;
+		uint32_t uW = 1, uH = 1;
+		const UiProt e = EffectiveUi( eUser, true );
+		UiBoxSettings( e == UiProt::CrosshairV2, bWholeFrame, 25, &flFrac, &uW, &uH );
+		REQUIRE( e == UiProt::CrosshairV2 );
+		return uW;
+	};
+	REQUIRE( Box( UiProt::CrosshairV2, true ) == kWholeFrameBoxPx );   // Whole screen V2 as stored
+	for ( UiProt e : { UiProt::Off, UiProt::Crosshair, UiProt::WholeScreen, UiProt::CrosshairV2 } )
+		REQUIRE( Box( e, false ) == 0u );
 }

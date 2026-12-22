@@ -1,8 +1,8 @@
 # Mouse warp
 
 *2026-12-22. Experimental, off by default, Motion versions V4.0 and V4.0 Hybrid only. Part of
-[Frame generation](frame-generation.md). The library calls it "mouse turn". **It has not run on a
-GPU or in a game yet**: built against the library's renderer half; its pacer half is still a stand-in.*
+[Frame generation](frame-generation.md). The library calls it "mouse turn". **Never played in a
+real game**; what was and was not run is under [Tests](#tests).*
 
 ## What it does
 
@@ -41,8 +41,8 @@ slightly behind the crosshair. 0 % only removes the delay frame generation adds.
 
 **UI protection is Crosshair V2 while Mouse warp is in force**, whatever the row says, else the
 crosshair would turn with the picture. The stored value is not changed and is back when Mouse warp
-is off; the box size applies (and its row is usable). With Whole screen V2 stored, its whole-picture
-box is replaced by the crosshair box for that time.
+is off; the box size applies (and its row is usable). A stored Whole screen V2 keeps its
+whole-frame box (it is Crosshair V2's method on the whole picture and works with the turn).
 
 ## Host side
 
@@ -70,12 +70,21 @@ box is replaced by the crosshair box for that time.
 ## Status
 
 The "Mouse warp status" line, the Stats overlay and the status log line: `learning, move the mouse`,
-`active` (the pacer's strength, 0..1, is above 0: the picture is being turned now),
-`paused: a menu or the overlay is open` (with `(learned)` once calibrated, since the panel
-is only read with the overlay open), `ready, no generated pictures right now` (calibrated, but
-nothing is being generated), `paused: not generating frames`, `paused: the picture does not
-follow the mouse`, `Not active: ...`. Stats overlay and log add strength, gain (px per count), lag,
-match, turn (px) and fits. The log's state word changes the line at once, the numbers every 5 s.
+`active` (the pacer's strength, 0..1, is above 0: pictures are being turned now),
+`paused: a menu or the overlay is open` (with `(learned)` once a factor is learned, since the panel
+is only read with the overlay open), `ready, no generated pictures right now` (learned, but nothing
+is being generated), `paused: not generating frames`, `paused: the picture does not follow the
+mouse` (learned, but not turning), `Not active: ...`.
+
+"Learned" is `gain != 0`. The pacer's numbers, as shown in the Stats overlay and log: `in use`
+(`mouseReady`: false while spectating or when the picture follows clearly less than expected; the
+learned factor stays), strength, gain (px per count; 0 before calibration, then **negative**: mouse
+right moves the content left), lag (reads 10 ms before anything is learned), match (of what is being
+learned; falls to 0 when that restarts), turn (px) and fits. The log's state word changes the line at
+once, the numbers every 5 s.
+
+When no new game frame arrives for 500 ms (a loading screen, a freeze) the turn fades out, the pacer
+stops asking for ticks and the loop goes idle until the next frame.
 
 For testing: Debug view **Held areas** marks in red what stays still instead of turning;
 [`ritz_mouse_log`](mouse-motion-log.md) records the raw mouse and frame times;
@@ -89,6 +98,9 @@ For testing: Debug view **Held areas** marks in red what stays still instead of 
 - Very quick flicks are only partly caught up (at most about 38 px at the centre at 1280x960).
 - Enemies are as old as today while the view is new: they sit a little behind the crosshair when
   tracking.
+- Thin lines through the middle, such as a sniper scope's, turn with the picture outside the
+  crosshair box; a larger Crosshair box size keeps them in place (the library's box goes up to
+  512 x 512 px; the row's own maximum is a share of the game's height).
 - A see-through crosshair is not found by Crosshair V2 and turns with the picture.
 - A gun sight in the middle (aiming down sights) turns until its cells count as held.
 

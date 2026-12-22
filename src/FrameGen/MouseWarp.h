@@ -215,13 +215,16 @@ namespace fghost
 			return "Not active: needs V4.0 or V4.0 Hybrid";
 		if ( !s.bActive )
 			return "Not active: cannot turn the picture right now";
+		// The pacer keeps the learned factor (gain, negative) while it is not in use (bReady false: spectating, a picture
+		// that follows clearly less than expected), so "learned" is gain != 0.
+		const bool bLearned = s.flGain != 0.0f;
 		if ( !s.bCaptured )
-			return s.bReady ? "paused: a menu or the overlay is open (learned)" : "paused: a menu or the overlay is open";
+			return bLearned ? "paused: a menu or the overlay is open (learned)" : "paused: a menu or the overlay is open";
 		if ( !s.bGenerating )
-			return s.bReady ? "ready, no generated pictures right now" : "paused: not generating frames";
+			return bLearned ? "ready, no generated pictures right now" : "paused: not generating frames";
 		if ( s.flStrength > 0.0f )
 			return "active";
-		return s.bReady ? "paused: the picture does not follow the mouse" : "learning, move the mouse";
+		return bLearned ? "paused: the picture does not follow the mouse" : "learning, move the mouse";
 	}
 
 	// The state from the effective config, the last pacing status and MouseTurnActive().
@@ -246,9 +249,9 @@ namespace fghost
 	// The calibration's numbers, plain ASCII.
 	inline std::string MouseWarpNumbers( const MouseWarpState &s )
 	{
-		char sz[ 160 ];
-		snprintf( sz, sizeof( sz ), "strength %.2f gain %.3f px/count lag %.1f ms match %.2f turn %.1f px fits %u",
-			double( s.flStrength ), double( s.flGain ), double( s.flLagMs ), double( s.flMatch ), double( s.flTurnPx ), unsigned( s.uFits ) );
+		char sz[ 192 ];
+		snprintf( sz, sizeof( sz ), "in use %s strength %.2f gain %.3f px/count lag %.1f ms match %.2f turn %.1f px fits %u",
+			s.bReady ? "yes" : "no", double( s.flStrength ), double( s.flGain ), double( s.flLagMs ), double( s.flMatch ), double( s.flTurnPx ), unsigned( s.uFits ) );
 		return sz;
 	}
 

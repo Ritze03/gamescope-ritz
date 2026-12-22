@@ -9009,8 +9009,15 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	{
 		// Nothing is due: leave the renderer's request and the pacing status alone
 		// (the previous output is still the one on screen) and ask for the next vblank.
-		s_FrameGen.bOwnForce = true;
-		force_repaint();
+		// Mouse warp on and nothing more known to show (repaintNext false): go idle instead of skipping every
+		// tick; the next arrival wakes the loop. With Mouse warp off a skip asks for the next tick as before.
+		if ( in.mouseTurn && !d.repaintNext )
+			s_FrameGen.bExtraWantNext = false;
+		else
+		{
+			s_FrameGen.bOwnForce = true;
+			force_repaint();
+		}
 		return true;
 	}
 	s_FrameGen.bArrivalRepaint = false;

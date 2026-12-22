@@ -153,9 +153,9 @@ foreach name : ['luma', 'down', 'medhist', 'search', 'median3', 'subpix', 'pixfi
                 'v3_anchor', 'v3_guard',
                 # V3.5 (2026-11-25; library a1d18f9): 3 more plain compiles; its dense and search passes (-DV35=1) are below.
                 'v35_stats', 'v35_rgn', 'v35_reg',
-                # Motion version 4 (2026-12-22; library b7232b0): 10 plain compiles, no define, mandatory. Its builds of V3's passes (-DV4=1) are below.
+                # Motion version 4 (2026-12-22; library 597966c): 10 plain compiles, no define, mandatory. Its builds of V3's passes (-DV4=1) are below.
                 'v4_pyr', 'v4_code', 'v4_check', 'v4_coarse', 'v4_search', 'v4_tree', 'v4_cam', 'v4_edge', 'v4_keep', 'v4_ui',
-                # Mouse turn (Settings::mouseTurn; library 3767dbd): 4 plain compiles, mandatory. v4_turn writes colour, so it
+                # Mouse turn (Settings::mouseTurn; library 597966c): 4 plain compiles, mandatory. v4_turn writes colour, so it
                 # is also in framegen_colour_shaders below (probed by the library; without one the turn is inactive there).
                 'v4_hold', 'v4_turnfit', 'v4_sure', 'v4_turn']
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', '--vn', name + '_spv',
