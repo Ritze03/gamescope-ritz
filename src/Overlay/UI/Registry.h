@@ -495,6 +495,10 @@ namespace gamescope::ui
 		// One disabled mechanism, and there is no overload without a reason
 		// (API.md §5). The reason renders in Configure; the row draws at 0.55.
 		Entry &DisabledUnless( std::function<bool()> pred, const char *pszReason );
+		// A second condition with its own reason, asked only while
+		// DisabledUnless() allows the row: for a row that greys for two
+		// different things and has to say which one.
+		Entry &AlsoDisabledUnless( std::function<bool()> pred, const char *pszReason );
 
 		// ---- launch-option lock (superdoc/features/launch-option-lock.md) --
 		// A SECOND, independent disabled mechanism, deliberately not folded
@@ -884,6 +888,8 @@ namespace gamescope::ui
 		std::function<std::vector<Option>()> m_OptionsFn;         // OptionsFrom() -- a live option set
 		std::function<bool()> m_Enabled;
 		std::function<bool()> m_LaunchLockPred;   // LockedByLaunchOption()
+		std::function<bool()> m_AlsoEnabled;      // AlsoDisabledUnless()
+		std::string m_sAlsoReason;
 		std::string           m_sLaunchLockReason;
 		std::function<std::string( const std::string & )> m_Validate;
 		std::function<double()>      m_Scalar;    // Meter

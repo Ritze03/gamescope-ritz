@@ -43,8 +43,9 @@ a.Slider( "overlay.example.opacity", "Opacity",
   Params on a row: each aborts at startup. Do NOT add a second hand-copied "of 10" anywhere; read
   `ui::ParamBudget()`.
 - Do NOT add a disabled state without a reason: `.DisabledUnless( pred, "Why it is off." )` has no
-  overload without one, and the reason renders in the Inspector. Do NOT fold a launch-flag lock into
-  it; use `.LockedByLaunchOption()` (a separate slot, because a row can need both).
+  overload without one, and the reason renders in the Inspector. Two different causes that need
+  different reasons: add `.AlsoDisabledUnless( pred2, "..." )`; do not call `DisabledUnless`
+  twice. Do NOT fold a launch-flag lock into it; use `.LockedByLaunchOption()` (a separate slot, because a row can need both).
 - Do NOT put a `Facts`/`Meter`/`Note` where a setting belongs: they are read-only kinds, excluded
   from the palette, and have no setter.
 - Use `Note` for running text the player must read in the sheet (a tip at the top of an area, the

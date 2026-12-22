@@ -63,7 +63,8 @@ a.Switch( "input.force_grab_cursor", "Force grab cursor",
 | `Content( fn )` | content area | A body of lines (Log, About) beneath the rows; the call site returns data, never draws. |
 
 Other per-row calls: `.Param( leaf, title, bind )` (inspector-depth parameters), `.Live( leaf, fn )`
-(read-only Details readout), `.DisabledUnless( pred, reason )`, `.LockedByLaunchOption( pred, reason )`
+(read-only Details readout), `.DisabledUnless( pred, reason )`, `.AlsoDisabledUnless( pred, reason )` (a second condition with its own
+reason, asked only while the first allows the row), `.LockedByLaunchOption( pred, reason )`
 ([launch-option-lock.md](launch-option-lock.md)), `.Preview( PreviewKind )`, `.HideFromPalette()`,
 `.InspectorVerb( label, verb, fn, fnShown )`, `.Key()`, `.Items()` / list verbs for `List`.
 Area-level: `.Keywords()`, `.Summary()`, `.Badge()`, `.AvailableWhen()`, `.WarnWhen()`, `.Group()` /
