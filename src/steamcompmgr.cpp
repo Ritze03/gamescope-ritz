@@ -91,6 +91,7 @@
 #include "UpscaleFilterGate.h"
 #include "LimiterPace.h"
 #include "AutoVsync.h"
+#include "ArrivalPaint.h"
 #include "vblankmanager.hpp"
 #include "log.hpp"
 #include "Utils/Defer.h"
@@ -8290,6 +8291,11 @@ namespace
 		"output on its vblank (it does not tear), cap frame generation's output at the refresh and pace it on "
 		"the vblank timer. 0 = always pace past the refresh." );
 
+	gamescope::ConVar<int> cv_ritz_arrival_composite( "ritz_arrival_composite", 2,
+		"Nested Wayland: a new game frame that gamescope composites (HUD, crosshair, filter, effects) is painted as soon "
+		"as it is ready when the host tears (Allow tearing on, proven) or VRR is active, at most this many times per "
+		"refresh. 0 = as before 2026-12-22: tearing composites wait for the refresh timer, VRR composites are not bounded." );
+
 	bool FrameGen_HostVsync()
 	{
 		return autovsync::FrameGenCap( cv_ritz_auto_vsync, cv_ritz_fg_host_vsync,
@@ -8732,7 +8738,7 @@ static void StatusLine_Tick()
 			" | overlay draws %.1f/s late %.1f"
 			" | host sent %.1f shown %.1f discarded %.1f zero-copy %.1f torn %.1f /s, feedback refresh %.3f Hz"
 			" | refresh timer %.1f/s nested %.3f output %.3f Hz | vrr adaptive_sync %d host-vrr %d active %d lead %s %.2f ms"
-			" | tearing enabled %d supported %d hint %s | verdict host-vsync %d samples %llu (total %llu) test %d fg_host_vsync %d fg-cap %d"
+			" | tearing enabled %d supported %d hint %s | verdict host-vsync %d samples %llu (total %llu) test %d fg_host_vsync %d fg-cap %d host-tears %d"
 			" | limiter user %d target %d file %d,%u %s | auto-vsync %s %s | fg %s%s blur %s",
 			double( C.ulGameFrames ) / flSec, Pct( C.ulFifoPaints ), Pct( C.ulWantsAsyncPaints ), int( bFifoNow ), int( bWantsAsyncNow ),
 			double( C.ulPaints ) / flSec, double( C.ulAsyncPaints ) / flSec, Pct( C.ulCompositePaints ), int( s_AutoVsyncGate.bOn ), double( dn ) / flSec,
@@ -8744,7 +8750,7 @@ static void StatusLine_Tick()
 			int( bool( cv_adaptive_sync ) ), int( H.bHostVrr.load( std::memory_order_relaxed ) ), int( bVrrActive ), pszLead, Timer.GetLastLead() / 1e6,
 			int( bool( cv_tearing_enabled ) ), int( pBackend && pBackend->SupportsTearing() ), H.bAsyncHint.load( std::memory_order_relaxed ) ? "async" : "vsync",
 			int( H.bHostVsync.load( std::memory_order_relaxed ) ), (unsigned long long)dv, (unsigned long long)v,
-			H.nVsyncTestHook.load( std::memory_order_relaxed ), int( bool( cv_ritz_fg_host_vsync ) ), int( FrameGen_HostVsync() ),
+			H.nVsyncTestHook.load( std::memory_order_relaxed ), int( bool( cv_ritz_fg_host_vsync ) ), int( FrameGen_HostVsync() ), int( H.bHostTears.load( std::memory_order_relaxed ) ),
 			s_nAutoVsyncUserLimit, g_nSteamCompMgrTargetFPS, g_nSteamCompMgrTargetFPS != 0 ? 1 : 0, g_uLimiterPaceFps, pszLimiter,
 			cv_ritz_auto_vsync ? "on" : "off", szAuto,
 			fgCfg.enabled ? "on" : "off", !fghost::Active() ? "" : fghost::GetPacingStatus().fgActive ? " generating" : " passing through",
@@ -11927,6 +11933,14 @@ steamcompmgr_main(int argc, char **argv)
 			const bool bSurfaceWantsAsync = (g_HeldCommits[HELD_COMMIT_BASE] != nullptr && g_HeldCommits[HELD_COMMIT_BASE]->async);
 			const bool bTearing = cv_tearing_enabled && GetBackend()->SupportsTearing() && bSurfaceWantsAsync;
 
+			// Composited paints go on arrival too once the host has proven that it tears
+			// (ArrivalPaint.h; nested Wayland only). Not with frame generation or motion blur
+			// on: their paints stay paced as they are, generating or not.
+			const bool bNestedWayland = FrameGen_IsNestedWayland();
+			const bool bArrivalOn = cv_ritz_arrival_composite > 0;
+			const bool bHostTears = bArrivalOn && bNestedWayland && !fghost::RenderWanted() &&
+				fghostshown::Get().bHostTears.load( std::memory_order_relaxed );
+
 			enum class FlipType
 			{
 				Normal,
@@ -11950,9 +11964,10 @@ steamcompmgr_main(int argc, char **argv)
 
 				if ( nIgnoredOverlayRepaints )
 					eFlipType = FlipType::Normal;
-				if ( bHasOverlay ) // Don't tear if the Steam or perf overlay is up atm.
-					eFlipType = FlipType::Normal;
-				if ( GetVBlankTimer().WasCompositing() )
+				// Don't tear if the Steam or perf overlay is up atm. A composited paint waits
+				// for the tick unless the host tears: composition is waited for before the
+				// frame is handed on, so on a tearing host there is nothing left to wait for.
+				if ( !arrivalpaint::PaintOnArrival( bHasOverlay, GetVBlankTimer().WasCompositing(), bHostTears ) )
 					eFlipType = FlipType::Normal;
 			}
 			else
@@ -11996,7 +12011,7 @@ steamcompmgr_main(int argc, char **argv)
 			// NOT an exclusion here: on this backend the hint only tells the host how it
 			// may schedule the buffer, it does not make the commit wait for anything
 			// (see superdoc/features/backend-wayland.md, Tearing).
-			const bool bHostTearOk = cv_tearing_enabled && GetBackend()->SupportsTearing() && FrameGen_IsNestedWayland();
+			const bool bHostTearOk = cv_tearing_enabled && GetBackend()->SupportsTearing() && bNestedWayland;
 			const bool bFGHostAsync = bHostTearOk &&
 				s_TearHint.Update( get_time_in_nanos(),
 					// On a host found not to tear (FrameGen_HostVsync()) the output timer is
@@ -12015,11 +12030,18 @@ steamcompmgr_main(int argc, char **argv)
 			// tearing hint: the limited game reports FIFO, so bTearing is false, but the hint
 			// must stay async or the verdict stops sampling and the limit could never lift when
 			// the host starts to tear (e.g. made fullscreen). On such a host the hint does nothing.
-			// Only for that cause: a limit held because gamescope composites its paints has
-			// nothing to sample, and its composited paints stay the sync flips they are.
+			// Also for a limit held because gamescope composites its paints: a host that turns out
+			// to tear lifts it (the proof below). Not for "tearing is not requested".
 			const bool bAutoVsyncAsync = bHostTearOk && steamcompmgr_auto_vsync_fps() != 0 &&
-				s_eAutoVsyncCause == autovsync::Cause::HostVsync &&
+				( s_eAutoVsyncCause == autovsync::Cause::HostVsync ||
+				  ( bArrivalOn && s_eAutoVsyncCause == autovsync::Cause::Composites ) ) &&
 				!bHasOverlay && !is_fading_out();
+			// The hint for a game that asks for async, composited or not, whenever it paints (the
+			// tick and forced repaints included): a state, so that it does not change with the
+			// paint path, and the feedback of composited paints proves or disproves tearing.
+			// It never makes a commit wait, and does nothing on a host that does not tear.
+			const bool bGameAsync = bHostTearOk && bArrivalOn && !bFGTimerPaced &&
+				bSurfaceWantsAsync && !bHasOverlay && !is_fading_out();
 
 			bool bShouldPaint = false;
 
@@ -12083,6 +12105,16 @@ steamcompmgr_main(int argc, char **argv)
 				bShouldPaint = false;
 			}
 
+			// Composited paints on arrival (tearing, VRR) are bounded per refresh, nested only;
+			// tick and forced paints are not held back, so a held commit is never lost.
+			static uint64_t s_ulLastPaint = 0;
+			if ( bShouldPaint && bArrivalOn && bNestedWayland && !bFGTimerPaced && !bIsVBlankFromTimer && !bForceRepaint &&
+			     ( eFlipType == FlipType::Async || eFlipType == FlipType::VRR ) && GetVBlankTimer().WasCompositing() &&
+			     g_nOutputRefresh > 0 &&
+			     arrivalpaint::TooSoon( get_time_in_nanos(), s_ulLastPaint,
+			                            gamescope::mHzToRefreshCycle( g_nOutputRefresh ), cv_ritz_arrival_composite ) )
+				bShouldPaint = false;
+
 			if ( bShouldPaint )
 			{
 				// Genuine = something other than frame generation wants this paint.
@@ -12103,10 +12135,15 @@ steamcompmgr_main(int argc, char **argv)
 						mouselog::LogPaint( ulLogNow, FrameGen_Layer0Id( pPaintFocus ), FrameGen_PresentTarget( bPaintTick, ulLogNow, ulFGExtraTarget ) );
 					}
 					s_ePaintCause = bIsVBlankFromTimer ? PaintCause_t::Tick : ulFGExtraTarget ? PaintCause_t::Extra : PaintCause_t::Other;
-					paint_all( pPaintFocus, eFlipType == FlipType::Async || bFGTearPresent || bAutoVsyncAsync );
+					// A paint without a timer wake-up: its draw time starts now, not at the last
+					// wake-up, or the wake-up lead learns up to a whole refresh from it.
+					if ( bArrivalOn && bNestedWayland && !bFGTimerPaced && !bIsVBlankFromTimer && !ulFGExtraTarget )
+						g_SteamCompMgrVBlankTime.ulWakeupTime = get_time_in_nanos();
+					s_ulLastPaint = get_time_in_nanos();
+					paint_all( pPaintFocus, eFlipType == FlipType::Async || bFGTearPresent || bAutoVsyncAsync || bGameAsync );
 					// Auto V-Sync: was this paint one the loop never flips async, whatever the
 					// game asks (composited, or an overlay window up)? See AutoVsync.h.
-					s_AutoVsyncGate.Note( get_time_in_nanos(), GetVBlankTimer().WasCompositing() || bHasOverlay );
+					s_AutoVsyncGate.Note( get_time_in_nanos(), bHasOverlay || ( GetVBlankTimer().WasCompositing() && !bHostTears ) );
 
 					bPainted = true;
 				}

@@ -26,7 +26,7 @@ are of that commit. `T` = one refresh (3.57 ms at 280 Hz, 6.94 ms at 144 Hz).
 | 3 | Commit reaches the wlserver thread, queued, compositor thread nudged | `wlserver.cpp` | same | one thread hop, U (tens of us assumed) |
 | 4 | Import, then wait for the acquire fence | `steamcompmgr.cpp:9872-9874`; `commit.cpp:80-92` (image waiter thread, then nudge) | `v:steamcompmgr.cpp:7830` | two more hops; fence wait is the game's GPU work |
 | 5 | Loop reads new commits, then takes the finished ones (fixed 2026-12-22; the order was the other way round, `4d25610` `steamcompmgr.cpp:11646` before `:11736`) | a fence already signalled calls `Signal()` without a nudge | still the old order (`v::9173`, `v::9254`) | before the fix such a commit waited for the next wake-up, up to `T`. Measured: [low-latency-measurements.md](low-latency-measurements.md) |
-| 6 | Flip type | `steamcompmgr.cpp:11900-11931`: VRR = paint on arrival; tearing + async game + no overlay + **last paint not composited** = paint on arrival; else paint on the next timer tick | `v::9395-9418`, but `SupportsTearing()` is **false** on nested Wayland (`v:WaylandBackend.cpp:2292`) | tick path: mean `T/2 + lead` from fence to the targeted vblank, D |
+| 6 | Flip type | `steamcompmgr.cpp:11900-11931`: VRR = paint on arrival; tearing + async game + no overlay + **last paint not composited** = paint on arrival; else paint on the next timer tick | `v::9395-9418`, but `SupportsTearing()` is **false** on nested Wayland (`v:WaylandBackend.cpp:2292`) | tick path: mean `T/2 + lead` from fence to the targeted vblank, D. Since 2026-12-22 nested Wayland paints composited frames on arrival too once the host has proven tearing |
 | 7 | FIFO commits released one per tick | `handle_done_commits_xwayland` (`steamcompmgr.cpp:9223`) | same | 0..`T` plus the game's queued frames, C |
 | 8 | Wake-up lead before the vblank | `max(last 60 draws, 0.75) + 0.75` ms, 1.5 ms .. `T` (`vblankmanager.hpp:204-218`); VRR: upstream's | rolling draw time + 1.65 ms red zone, floor 2.4 ms while compositing | 280 Hz composite: vanilla 3.57, ours 1.5-2.5 typical (M: 1.85-1.9); passthrough: vanilla about 1.8-2.0, ours 1.5, D |
 | 9 | `paint_all` | `steamcompmgr.cpp:2981` | | CPU, U |
@@ -55,9 +55,11 @@ Passthrough (game dmabuf on the host surface, no GPU work by gamescope) needs ev
 
 Time cost of being composited (not GPU load):
 
-1. Under tearing setting on, the paint leaves the arrival path for the tick path (`:11927`):
-   mean `T/2 + lead` = 3.3-5.4 ms at 280 Hz, 5-10 ms at 144 Hz, to the vblank (D). This is not
-   worse than vanilla on this host, which has no arrival path without VRR.
+1. Under tearing setting on, the paint left the arrival path for the tick path (`:11927`):
+   mean `T/2 + lead` = 3.3-5.4 ms at 280 Hz, 5-10 ms at 144 Hz, to the vblank (D). This was not
+   worse than vanilla on this host, which has no arrival path without VRR. **Changed
+   2026-12-22**: on a host that tears, composited frames go on arrival
+   ([backend-wayland](../features/backend-wayland.md#tearing)).
 2. Composite time enters the draw maximum, hence the lead.
 3. Under VRR the paint stays on arrival: the cost is only the composite itself.
 
@@ -371,7 +373,8 @@ Bench: about 308 commits/s to 280 Hz, 209-241 shown, `unready` at 9.5 % (Low lat
 takes only images no host attach holds, `wl_buffer.release` ends the hold, four images, and the
 bench counted `no free image` 0. (R, M)
 
-**Most likely cause of `unready`:** the committed image gets a **new write fence from later
+**Confirmed 2026-12-22** by the experiment below (10.0 % by the latch-time check, 0.0 % by the
+commit-time fences, same run; [measurements](low-latency-measurements.md)). **Cause of `unready`:** the committed image gets a **new write fence from later
 submissions that never touch it**.
 
 1. Nested Wayland allocates output images without the WSI memory struct (the direct-scanout

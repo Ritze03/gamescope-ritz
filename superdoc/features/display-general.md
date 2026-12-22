@@ -43,7 +43,9 @@ Default Off. Writes `gamescope.tearing_enabled` and `cv_tearing_enabled` (`src/s
 shows new frames the instant they are ready instead of waiting for the screen; more responsive, but
 fast camera movement can show a faint horizontal line. It only takes effect when the backend
 supports tearing (`IBackend::SupportsTearing()`) **and** the focused surface asked for an async flip
-(`bSurfaceWantsAsync`, from the game's present mode); a compositing frame is always a sync flip. The
+(`bSurfaceWantsAsync`, from the game's present mode); on DRM a compositing frame is a sync flip,
+nested Wayland paints it on arrival too once the host has proven that it tears
+([backend-wayland.md](backend-wayland.md#tearing)). The
 `GAMESCOPE_ALLOW_TEARING` root-window property writes the same ConVar. Under the Wayland backend with
 frame generation the host tearing hint has its own rules, in
 [backend-wayland.md](backend-wayland.md#tearing) and [frame-generation-pacing.md](frame-generation-pacing.md).
@@ -84,7 +86,9 @@ refresh**, and the limit lifts as soon as it can. The rule is the pure
      `ritz_fg_host_vsync` is frame generation's test switch);
   3. **gamescope composites its paints** (2026-11-22): `autovsync::CompositeGate`, fed after every
      paint with "this paint can never flip async, whatever the game asks": the backend composited
-     it (`GetVBlankTimer().WasCompositing()`, set from `bNeedsFullComposite` after each Present) or
+     it (`GetVBlankTimer().WasCompositing()`, set from `bNeedsFullComposite` after each Present) on
+     a host that has not proven that it tears (2026-12-22,
+     [backend-wayland.md](backend-wayland.md#tearing)), or
      an overlay window was up (`bHasOverlay`). Both are the main loop's own reasons to force a
      `Normal` flip and neither depends on the game's present mode, which the limit itself turns to
      FIFO. Left out: `nIgnoredOverlayRepaints` and a fade (one-off paints; the debounce covers them).
@@ -100,7 +104,8 @@ refresh**, and the limit lifts as soon as it can. The rule is the pure
      composited, and a composited paint is never flipped async (`WasCompositing()` in the `bTearing`
      branch). gamescope then paints once per vblank-timer tick and flips in sync, so it never sends
      more than one frame per refresh, whatever the host would do with a torn frame; game frames above
-     the refresh are dropped inside gamescope, the very beat this switch removes. The hint never
+     the refresh are dropped inside gamescope, the very beat this switch removes. (Since
+     2026-12-22 this holds only until the host has proven tearing.) The hint never
      went async, the verdict never sampled and stayed at "tearing", and the switch did nothing (a
      game at about 220 fps on 280 Hz with tearing on). The host's verdict is irrelevant in that
      state.
@@ -116,11 +121,9 @@ refresh**, and the limit lifts as soon as it can. The rule is the pure
   (`bAutoVsyncAsync` beside `paint_all()`): the held game reports FIFO, so without this the hint would
   turn to vsync, the verdict would stop sampling and the limit could never lift when the host starts
   to tear (e.g. the window made fullscreen). Overlay up or a fade: vsync, as for every hint.
-  Only for cause 2 (`s_eAutoVsyncCause == Cause::HostVsync`): a limit held because gamescope
-  composites has nothing to sample, and its composited paints stay the sync flips they always were,
-  so what is sent to the host does not change. The verdict is fed only while gamescope does not
-  composite and the unlimited game asks for async: then cause 3 lifts after its debounce, the paints
-  flip async, the verdict samples, and causes 2 / none decide as before. A vsynced game (FIFO by its
+  For cause 2 and, since 2026-12-22, cause 3 (not cause 1): a composited paint carries the hint
+  too, so a host that turns out to tear proves it, the gate stops counting composites and the
+  limit lifts. A vsynced game (FIFO by its
   own choice) on a host that does not tear, with nothing composited, still never feeds the verdict:
   it is limited by its own vsync then anyway.
 - One log line per change of state, e.g. `auto v-sync: limiting the game to 280 fps (the host does

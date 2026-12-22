@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "ArrivalPaint.h"
 #include "rendervulkan.hpp"
 #include "wlserver.hpp"
 #include "vblankmanager.hpp"
@@ -328,6 +329,7 @@ namespace gamescope
         // Last hint sent. The protocol's own default (until set) is vsync.
         bool m_bSentAsyncHint = false;
         fghostshown::VsyncVerdict m_VsyncVerdict;
+        arrivalpaint::TearProof m_TearProof;
         // Content time of each commit with a feedback object, in commit order (the judder
         // measure, FrameGen/Judder.h). Presented and discarded both consume their entry.
         std::mutex m_FeedbackContentMutex;
@@ -335,7 +337,7 @@ namespace gamescope
         uint64_t TakeFeedbackContent( struct wp_presentation_feedback *pFeedback );
         // The same commits' send time and whether they attached no new buffer (the
         // `status: timer` line's latency and same-buffer counts), under the same mutex.
-        struct FeedbackCommit_t { struct wp_presentation_feedback *pFeedback; uint64_t ulCommitNs; bool bNoNewBuffer; };
+        struct FeedbackCommit_t { struct wp_presentation_feedback *pFeedback; uint64_t ulCommitNs; bool bNoNewBuffer; bool bAsync; };
         std::deque<FeedbackCommit_t> m_FeedbackCommit;
         std::optional<FeedbackCommit_t> TakeFeedbackCommit( struct wp_presentation_feedback *pFeedback );
         wl_subsurface *m_pSubsurface = nullptr;
@@ -1347,6 +1349,11 @@ namespace gamescope
     {
         UpdateFullscreenState();
 
+        // Double-buffered on the toplevel, applied by its commit at the end (plane 0 commits
+        // last, and latches the sync subsurfaces committed before it). Set before the planes
+        // ask for feedback, so that each feedback knows the hint of its own commit.
+        m_Planes[0].SetPresentationHint( bAsync );
+
         bool bNeedsFullComposite = false;
         const bool bBlockScanout = m_bVisible && ScanoutBlockWanted();
 
@@ -1509,10 +1516,6 @@ namespace gamescope
                 }
             }
         }
-
-        // Double-buffered on the toplevel, applied by the commit just below (plane 0
-        // commits last, and latches the sync subsurfaces committed before it).
-        m_Planes[0].SetPresentationHint( bAsync );
 
         for ( int i = 7; i >= 0; i-- )
             m_Planes[i].Commit();
@@ -2007,7 +2010,7 @@ namespace gamescope
                     const bool bNoNewBuffer = oState->pBuffer == pPreviousBuffer;
                     if ( m_FeedbackCommit.size() >= 64 )
                         m_FeedbackCommit.pop_front();
-                    m_FeedbackCommit.push_back( FeedbackCommit_t{ pFeedback, get_time_in_nanos(), bNoNewBuffer } );
+                    m_FeedbackCommit.push_back( FeedbackCommit_t{ pFeedback, get_time_in_nanos(), bNoNewBuffer, m_bSentAsyncHint } );
                     GetVBlankTimer().NoteHostCommit( bNoNewBuffer );
                 }
                 // Test hook (ritz_host_vsync_test): forces the verdict per commit sent while the hint is
@@ -2429,6 +2432,13 @@ namespace gamescope
             J.meter.Note( ulTime, ulContent, ulRefreshNs );
         }
         const std::optional<FeedbackCommit_t> oCommit = TakeFeedbackCommit( pFeedback );
+        // Proof that the host really tears, for painting composited frames on arrival. Only a
+        // new picture sent with the async hint says anything.
+        if ( oCommit && oCommit->bAsync && !oCommit->bNoNewBuffer )
+        {
+            const bool bTears = m_TearProof.Note( !( uFlags & WP_PRESENTATION_FEEDBACK_KIND_VSYNC ) );
+            fghostshown::Get().bHostTears.store( bTears && cv_ritz_host_vsync_test != 1, std::memory_order_relaxed );
+        }
         if ( oCommit )
             GetVBlankTimer().NoteHostLatency( int64_t( ulTime - oCommit->ulCommitNs ), oCommit->bNoNewBuffer );
         GetVBlankTimer().MarkVBlank( ulTime, true, gamescope::VBlankSource::HostFeedback );

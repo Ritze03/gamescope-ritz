@@ -123,10 +123,10 @@ if the host offers it.
   for the **toplevel plane only** (plane 0, the libdecor surface; the sync subsurfaces
   latch with it, and a host decides tearing from the window's root surface).
   `CWaylandConnector::Present( pFrameInfo, bAsync )` calls
-  `m_Planes[0].SetPresentationHint( bAsync )` just before the commit loop: `async` for an
-  async/tearing present, `vsync` otherwise, sent **only when it changes** (the protocol's
-  own default is vsync). The hint is double-buffered, so plane 0's commit — the last of the
-  loop — applies it.
+  `m_Planes[0].SetPresentationHint( bAsync )` before it fills the planes (so each feedback
+  knows its own commit's hint): `async` for an async/tearing present, `vsync` otherwise, sent
+  **only when it changes** (the protocol's own default is vsync). The hint is double-buffered,
+  so plane 0's commit — the last of the loop — applies it.
 - **`SupportsTearing()`** returns `m_pTearingControlManager != nullptr`, i.e. "the host
   offers the protocol". The main loop's `bTearing` (`cv_tearing_enabled &&
   SupportsTearing() && the base commit wants async`) therefore becomes true nested exactly as
@@ -147,6 +147,37 @@ if the host offers it.
   `fghostshown::VsyncVerdict` (`src/FrameGen/HostShown.h`); a host that keeps vsyncing them
   makes frame generation pace at the refresh on the vblank timer instead of oversupplying. See
   [frame-generation-pacing.md](frame-generation-pacing.md), "A host that does not tear".
+- **Painting on arrival, also when composited (2026-12-22).** A new game frame whose commit asks
+  for async (IMMEDIATE or MAILBOX) is painted as soon as it is ready while Allow tearing is on. A
+  passthrough paint always did; a composited one (HUD, crosshair, filter, effects, a colour
+  setting) waited for the next refresh-timer tick, a mean `T/2 + lead` later. It now goes on
+  arrival too **once the host has proven that it tears**. The rule is
+  `arrivalpaint::PaintOnArrival()` and the proof `arrivalpaint::TearProof` (`src/ArrivalPaint.h`,
+  `tests/test_arrival_paint.cpp`).
+  - `Why` safe: nested Wayland waits for the composite before it commits (`vulkan_wait()`), so on a
+    tearing host there is nothing left that a sync flip would protect.
+  - **Proof.** `Wayland_PresentationFeedback_Presented()` feeds every new picture sent with the
+    `async` hint: 16 in a row without the `VSYNC` flag prove tearing; 2 of the last 8 with it end
+    the proof at once, and each loss doubles the run needed (up to 1024; 2048 torn in a row reset
+    it). Not proven at start. `Why` not the `VsyncVerdict`: that starts as "tearing", and a host
+    that waits for its vblank must not get composites it cannot show (Hyprland does not bind the
+    hint; a windowed game).
+  - **The hint** is now `async` for an async game whenever it paints, composited and tick paints
+    and forced repaints included (not over a Steam/mangoapp overlay or a fade). It is what gets
+    the proof sampled, and it stays put instead of following the paint path. It never makes a
+    commit wait.
+  - **Unchanged:** frame generation or motion blur on (their paints stay paced, generating or
+    not), a fade, an overlay window, forced repaints (on the tick), VRR (already on arrival),
+    DRM, SDL, OpenVR, and a FIFO game.
+  - **Rate.** No cap: a paint waits for its composite on the main loop, so one composite is in
+    flight at most and the newest commit wins. GPU cost and game fps:
+    [low-latency-measurements.md](../planning/low-latency-measurements.md).
+  - A paint without a timer wake-up measures its draw time from its own start (2026-12-22):
+    measured from the last wake-up, arrivals widened the wake-up lead to a whole refresh.
+  - `ritz_arrival_composite 0` (ConVar, default 1) restores the tick-paced composite. The
+    `status:` line shows `host-tears 0/1`.
+  - A host that never sets the `VSYNC` flag although it waits would be taken as tearing; then
+    composites are painted per game frame and the host shows the newest, which costs GPU time.
 - **Tearing off, or a host without the protocol:** `async` is only ever requested when
   `bTearing` (or the output-timer state above, which needs the setting too) holds, so with the setting off the hint stays at its initial `vsync` and no
   request is sent; without the protocol no object is created. Wire behaviour is as before.

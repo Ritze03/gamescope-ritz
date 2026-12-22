@@ -20,6 +20,8 @@ All notable user-facing changes, newest first. Categories:
   disable its state toggle so games still get the key but you never type in capitals.
 
 ### Fixed
+- **Delay with tearing**: with Allow tearing on a screen that tears, new game frames now
+  show sooner while the HUD, crosshair, a filter or an effect is on.
 - **Double sharpening with V-Sync**: with FSR or NIS, games using V-Sync are no longer
   sharpened twice (they may look slightly softer than before).
 - **V4.0 around the crosshair**: with Crosshair V2, V4.0 should no longer drag the

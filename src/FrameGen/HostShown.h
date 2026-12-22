@@ -28,6 +28,9 @@ namespace fghostshown
 		std::atomic<uint64_t> ulNoFreeImage{ 0 };
 		// The host showed our async-hinted commits on its vblank (VsyncVerdict below).
 		std::atomic<bool> bHostVsync{ false };
+		// The host has proven that it tears (arrivalpaint::TearProof, ArrivalPaint.h; starts
+		// false, unlike bHostVsync's "tearing" default).
+		std::atomic<bool> bHostTears{ false };
 		// For the `status:` line (ritz_status): presented feedbacks fed to the verdict (or
 		// forced by the test hook), the hint the toplevel carries now, and the refresh period
 		// the last `presented` reported (0 = none: the host is variable, VRR).
