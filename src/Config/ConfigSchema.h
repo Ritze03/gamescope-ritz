@@ -615,8 +615,8 @@ namespace gamescope::config
         // the mouse's movement. Acts only under motion_version "v4" / "v4_hybrid". ADDITIVE: absent loads off, 100 and 90. Not an
         // Expert tuning value. mouse_catch_up: percent, 0..100 (the pacer's, how far the view runs ahead of the game's own
         // picture). mouse_fov: the game's field of view in degrees (horizontal at 4:3), 30..150.
-        // mouse_dynamic (2026-12-23): "off" | "catch_up" | "whole", what fades out between 95 and 60 FPS of the game
-        // (mouse_catch_up stays the maximum). Absent, wrong-typed or unknown loads "off".
+        // mouse_dynamic (2026-12-23): "off" | "catch_up" | "whole", what fades out between 95 and 60 FPS of the game.
+        // mouse_catch_up counts only while it is "off" (else Catch-up is 100 % before fading); it is kept. Absent, wrong-typed or unknown loads "off".
         bool mouse_warp = false;
         int mouse_catch_up = 100;
         int mouse_fov = 90;

@@ -25,13 +25,14 @@ picture alike, and the factor comes from a camera fit of its own.
 | key (`framegen.`) | row | values |
 |---|---|---|
 | `mouse_warp` | Mouse warp | Off (default) / On. Greyed unless V4.0 / V4.0 Hybrid is in force |
-| `mouse_catch_up` | Catch-up | 0..100 %, default **100** |
-| `mouse_dynamic` | Dynamic | `off` (default) / `catch_up` / `whole`: Off, Catch-up only, Whole effect |
+| `mouse_dynamic` | Dynamic Catch-up | `off` (default) / `catch_up` / `whole`: Off, Catch-up only, Whole effect |
+| `mouse_catch_up` | Catch-up | 0..100 %, default **100**. Shown only while Dynamic Catch-up is Off |
 | `mouse_fov` | Field of view | 30..150, default 90; horizontal at 4:3, the Source convention |
 
-The five rows (Mouse warp, Catch-up, Dynamic, Field of view, Mouse warp status) are a group of their own,
-**Mouse warp (EXPERIMENTAL)**, in column 1 after "Motion search" and directly above "Debug", and all
-five are always shown. Catch-up, Dynamic, Field of view and the status line are greyed with "Mouse warp is off" while
+The rows (Mouse warp, Dynamic Catch-up, Catch-up, Field of view, Mouse warp status) are a group of their own,
+**Mouse warp (EXPERIMENTAL)**, in column 1 after "Motion search" and directly above "Debug". All are
+shown, except Catch-up while Dynamic Catch-up is not Off (`ShownWhen`), because its value then does not
+count. All but the switch are greyed with "Mouse warp is off" while
 the switch is off (the status then reads `Off`); while frame generation is off or the Motion version
 does not fit, the reason is the Motion version one instead (`Entry::AlsoDisabledUnless()`).
 `Why:` the user: *"it's just sitting in the middle of nowhere and then it shows more options when
@@ -48,7 +49,7 @@ slightly behind the crosshair. 0 % only removes the delay frame generation adds.
 `Why 30..150:` the library takes `mouseFocal` in [0.1, 10]; `mouseFocal = 0.5 / (0.75 tan(fov/2))`
 (90 gives 2/3) is 2.49 at 30 and 0.18 at 150, while 170 would already fall below 0.1.
 
-### Dynamic
+### Dynamic Catch-up
 
 Fades part of Mouse warp out as the game gets slower:
 `fade = clamp((fps - 60) / 35, 0, 1)`, so all of it from 95 FPS, nothing at 60 and below, linear in
@@ -58,12 +59,17 @@ between. `fps` is the **game's** real frame rate, never the output rate. A fade 
 | value | `Inputs::mouseAmount` (the whole turn) | `Inputs::mouseCatchUp` |
 |---|---|---|
 | `off` | 1 | the slider |
-| `catch_up` | 1 | slider x fade |
-| `whole` | fade | the slider |
+| `catch_up` | 1 | fade |
+| `whole` | fade | 1 |
 
-The Catch-up slider is the maximum in every mode; it is never forced to 100 %. So `catch_up` does
-nothing at Catch-up 0 %, and it never removes the turn that only makes up for frame generation's own
-delay.
+The slider counts only with `off`. In the other two Catch-up is 100 % before fading; the stored value
+is kept for when it is `off` again. `catch_up` never removes the turn that only makes up for frame
+generation's own delay. The capture header's `catch_up=` then says 100, the maximum in force.
+
+`Why the slider is replaced and hidden:` it used to be the maximum in every mode. The user: *"With
+"Dynamic" on anything else than Off, does it even use the slider above anymore? If not, rename it to
+"Dynamic Catch-up". If its set to off, show the slider below"*. A slider that silently was a maximum
+was easy to miss, and at 0 % `catch_up` did nothing.
 
 `Why the two fades both exist:` the user asked for a Dynamic mode that stays at 100 % from 95 FPS
 and reaches 0 % at 60, and, offered a fade of Catch-up alone or of the whole effect: *"Can we expose
@@ -79,7 +85,7 @@ first clamped to half .. twice the mean.
   at a 50 ms lag shifts the turn's content time by about 0.2 ms; no quantising is needed. The pacer
   never lets that time run backwards, so a step larger than one paint would hold it for a paint.
 - Intervals over 500 ms (a pause, a loading screen) are not counted. Another window starts over.
-- Before two frames have arrived there is no rate and the fade is 1 (as with Dynamic off).
+- Before two frames have arrived there is no rate and the fade is 1 (as with Dynamic Catch-up off).
 
 `Why not the pacer's` `Report::gameFps` (the status line's "game 79.9 fps"): it is the median of 8
 intervals published every 250 ms, about 3 to 4 times noisier (same simulation).
@@ -137,10 +143,10 @@ game, 10 ms while that is not known), match (of what is being
 learned; falls to 0 when that restarts), turn (px) and fits. The log's state word changes the line at
 once, the numbers every 5 s.
 
-While Dynamic is not Off the state words are followed by its fade, `, dynamic catch-up 57 %` or
+While Dynamic Catch-up is not Off the state words are followed by its fade, `, dynamic catch-up 57 %` or
 `, dynamic 57 %` (status line, Stats overlay, log; the log writes a new line for changed words, not
 for a changed percentage). With Whole effect at 60 FPS or less the strength is 0 by design and the
-state reads `paused: the game runs at 60 FPS or less (Dynamic)`, without a percentage; before
+state reads `paused: the game runs at 60 FPS or less (Dynamic Catch-up)`, without a percentage; before
 anything is learned it still reads `learning, move the mouse`, because learning goes on.
 
 When no new game frame arrives for 500 ms (a loading screen, a freeze) the turn fades out, the pacer
