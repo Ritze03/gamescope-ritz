@@ -1016,6 +1016,9 @@ struct VulkanOutput_t
 
 	// NIS and FSR
 	gamescope::OwningRc<CVulkanTexture> tmpOutput;
+	// cs_downscale.comp's output: layer 0 area-averaged down to the output
+	// size ahead of FSR/NIS. Only allocated once a downscale happens.
+	gamescope::OwningRc<CVulkanTexture> downscaleOutput;
 
 	// Native layer-0 effects pre-pass output (cs_effects_layer0.comp), pooled
 	// at the base layer's source size like tmpOutput -- see
@@ -1117,6 +1120,7 @@ enum ShaderType {
 	SHADER_TYPE_EASU,
 	SHADER_TYPE_RCAS,
 	SHADER_TYPE_NIS,
+	SHADER_TYPE_DOWNSCALE, // cs_downscale.comp: the area average ahead of FSR/NIS when downscaling
 	SHADER_TYPE_RGB_TO_NV12,
 	SHADER_TYPE_EFFECTS_LAYER0, // cs_effects_layer0.comp: the bundled Shaders-area effects, pre-scale, on layer 0
 	SHADER_TYPE_EFFECTS_MEASURE, // cs_effects_measure.comp: Adaptive Brightness's one-workgroup measure/adapt pass

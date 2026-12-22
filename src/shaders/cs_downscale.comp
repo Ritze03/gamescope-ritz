@@ -1,0 +1,73 @@
+#version 460
+
+// cs_downscale.comp -- the area-average shrink that runs ahead of FSR/NIS when
+// the game renders above the output size (superdoc/features/scaling-filters.md).
+// Neither EASU nor NIS can scale down, so the picture is brought down to the
+// output size here and sharpened afterwards.
+//
+// Slot 0 is layer 0's raw UNORM view (values still sRGB-encoded), read with
+// texelFetch. SDR only (UpscaleFilterGate.h): average in linear light, write
+// back sRGB-encoded, which is what EASU, RCAS and NIS expect of their input.
+// An axis with u_dstSize == u_srcSize is copied through.
+
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_scalar_block_layout : require
+
+#include "descriptor_set.h"
+#include "downscale_footprint.h"
+
+// The same curves as colorimetry.h's, which cannot be included on its own
+// (it wants the composite shaders' uniforms).
+vec3 srgbToLinear(vec3 color)
+{
+    vec3 loPart = color / 12.92f;
+    vec3 hiPart = pow((color + 0.055f) / 1.055f, vec3(12.0f / 5.0f));
+    return mix(hiPart, loPart, lessThanEqual(color, vec3(0.04045f)));
+}
+
+vec3 linearToSrgb(vec3 color)
+{
+    vec3 loPart = color * 12.92f;
+    vec3 hiPart = pow(color, vec3(5.0f / 12.0f)) * 1.055f - 0.055f;
+    return mix(hiPart, loPart, lessThanEqual(color, vec3(0.0031308f)));
+}
+
+layout(
+  local_size_x = 8,
+  local_size_y = 8,
+  local_size_z = 1) in;
+
+layout(binding = 0, scalar)
+uniform layers_t {
+    uvec2 u_srcSize;
+    uvec2 u_dstSize;
+};
+
+void main()
+{
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 srcSize = ivec2(u_srcSize);
+    ivec2 dstSize = ivec2(u_dstSize);
+    if (any(greaterThanEqual(pos, dstSize)))
+        return;
+
+    ivec2 taps = ivec2(downscale_taps(pos.x, srcSize.x, dstSize.x),
+                       downscale_taps(pos.y, srcSize.y, dstSize.y));
+
+    vec3 sum = vec3(0.0f);
+    float total = 0.0f;
+    for (int ky = 0; ky < taps.y; ky++)
+    {
+        int y = downscale_texel(pos.y, ky, srcSize.y, dstSize.y);
+        float wy = float(downscale_weight(pos.y, ky, srcSize.y, dstSize.y));
+        for (int kx = 0; kx < taps.x; kx++)
+        {
+            int x = downscale_texel(pos.x, kx, srcSize.x, dstSize.x);
+            float w = wy * float(downscale_weight(pos.x, kx, srcSize.x, dstSize.x));
+            sum += w * srgbToLinear(texelFetch(s_samplers[0], ivec2(x, y), 0).rgb);
+            total += w;
+        }
+    }
+
+    imageStore(dst, pos, vec4(linearToSrgb(sum / total), 1.0f));
+}

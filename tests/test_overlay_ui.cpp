@@ -3971,36 +3971,103 @@ TEST_CASE( "abv2 preview: the lift half's aim agrees with the GPU once darkening
 // =========================================================================
 //  FSR/NIS native-resolution gate (2026-09-22)
 // =========================================================================
-TEST_CASE( "FilterPassApplies: FSR/NIS run at native res, not on downscale", "[upscale_filter_gate]" )
+TEST_CASE( "FilterPassApplies: FSR/NIS run upscaling, at native and on an SDR downscale", "[upscale_filter_gate]" )
 {
-	// The user: "make sure that FreeSync and NIST upscaling works even at
-	// the native resolution, so it behaves more like a filter instead of an
-	// actual upscaler" -- see UpscaleFilterGate.h and
-	// superdoc/features/scaling-filters.md's "FSR/NIS apply at native
-	// resolution too".
+	const auto sdr = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
 
-	// Upscaling (scale < 1 on both axes) -- always applied, unchanged from
-	// before this change.
-	REQUIRE( FilterPassApplies( 0.5f, 0.5f ) );
+	REQUIRE( FilterPassApplies( 0.5f, 0.5f, sdr, false ) );
+	REQUIRE( FilterPassApplies( 1.0f, 1.0f, sdr, false ) );
+	REQUIRE( FilterPassApplies( 1.5f, 1.5f, sdr, false ) );
+	REQUIRE( FilterPassApplies( 0.5f, 1.5f, GAMESCOPE_APP_TEXTURE_COLORSPACE_LINEAR, false ) );
 
-	// Exact native resolution (scale == 1) -- the new case: must now apply,
-	// where before the gate required scale strictly < 1 and skipped both
-	// passes here.
-	REQUIRE( FilterPassApplies( 1.0f, 1.0f ) );
+	// The shrink pass is SDR RGB only; anything else is filtered unless it downscales.
+	for ( auto cs : { GAMESCOPE_APP_TEXTURE_COLORSPACE_SCRGB, GAMESCOPE_APP_TEXTURE_COLORSPACE_HDR10_PQ,
+	                  GAMESCOPE_APP_TEXTURE_COLORSPACE_PASSTHRU } )
+	{
+		REQUIRE( FilterPassApplies( 0.5f, 0.5f, cs, false ) );
+		REQUIRE( FilterPassApplies( 1.0005f, 1.0005f, cs, false ) );
+		REQUIRE_FALSE( FilterPassApplies( 1.5f, 1.5f, cs, false ) );
+		REQUIRE_FALSE( FilterPassApplies( 0.5f, 1.5f, cs, false ) );
+	}
+	REQUIRE( FilterPassApplies( 1.0f, 1.0f, sdr, true ) );
+	REQUIRE_FALSE( FilterPassApplies( 1.5f, 1.0f, sdr, true ) );
+}
 
-	// Just inside the epsilon band above 1.0 (float rounding at "native"
-	// landing a hair over 1.0 rather than exactly on it) -- still applies.
-	REQUIRE( FilterPassApplies( 1.0005f, 1.0005f ) );
+TEST_CASE( "FilterShrunkSize / FilterNeedsEasu", "[upscale_filter_gate]" )
+{
+	// Native (within rounding) and upscaled axes keep the texture's size.
+	REQUIRE( FilterShrunkSize( 1920, 1.0f ) == 1920 );
+	REQUIRE( FilterShrunkSize( 1920, 1.0005f ) == 1920 );
+	REQUIRE( FilterShrunkSize( 1280, 1280.0f / 1920.0f ) == 1280 );
+	// Downscaled: the on-screen size, not one short of it through float division.
+	for ( uint32_t uSrc = 721; uSrc <= 7680; uSrc++ )
+	{
+		for ( uint32_t uDst : { 720u, 1080u, 1200u, 1920u, 2560u, 3440u } )
+		{
+			if ( uSrc < uDst + 8 )
+				continue;
+			const float flScale = float( 1.0 / float( double( uDst ) / uSrc ) );
+			REQUIRE( FilterShrunkSize( uSrc, flScale ) == uDst );
+		}
+	}
+	// A vanishing destination never gives a zero-sized image.
+	REQUIRE( FilterShrunkSize( 1920, 1.0e9f ) == 1 );
 
-	// A real downscale on both axes -- stays excluded: EASU is documented
-	// 1x-4x UPsampling only, and NIS's NVScalerUpdateConfig() rejects
-	// kScale > 1.
-	REQUIRE_FALSE( FilterPassApplies( 1.5f, 1.5f ) );
+	REQUIRE( FilterNeedsEasu( 0.5f, 0.5f ) );
+	REQUIRE( FilterNeedsEasu( 1.0f, 1.0f ) );
+	REQUIRE( FilterNeedsEasu( 0.5f, 1.5f ) );
+	REQUIRE_FALSE( FilterNeedsEasu( 1.5f, 1.5f ) );
+	REQUIRE_FALSE( FilterNeedsEasu( 1.5f, 1.0f ) );
+}
 
-	// Mixed axes -- one axis downscaling is enough to exclude the whole
-	// layer (the gate is an AND over both axes, not an OR).
-	REQUIRE_FALSE( FilterPassApplies( 0.5f, 1.5f ) );
-	REQUIRE_FALSE( FilterPassApplies( 1.5f, 0.5f ) );
+namespace downscale
+{
+#include "shaders/downscale_footprint.h"
+}
+
+TEST_CASE( "downscale footprint: weights cover every source texel equally", "[upscale_filter_gate]" )
+{
+	const std::pair<int, int> sizes[] = { { 2, 1 }, { 2560, 1920 }, { 1920, 1280 }, { 1921, 1280 },
+	                                      { 1440, 1439 }, { 3840, 1080 }, { 7680, 1097 }, { 1080, 1080 } };
+	for ( auto [ src, dst ] : sizes )
+	{
+		std::vector<int> used( src, 0 );
+		for ( int i = 0; i < dst; i++ )
+		{
+			int nSum = 0;
+			for ( int k = 0; k < downscale::downscale_taps( i, src, dst ); k++ )
+			{
+				const int t = downscale::downscale_texel( i, k, src, dst );
+				REQUIRE( t >= 0 );
+				REQUIRE( t < src );
+				const int w = downscale::downscale_weight( i, k, src, dst );
+				REQUIRE( w > 0 );
+				nSum += w;
+				used[t] += w;
+			}
+			// Weights add up to the footprint, so a flat image stays flat.
+			REQUIRE( nSum == src );
+		}
+		// Every source texel counts for exactly dst units in total.
+		for ( int w : used )
+			REQUIRE( w == dst );
+	}
+
+	// 2:1 is the plain mean of the two texels.
+	REQUIRE( downscale::downscale_taps( 5, 3840, 1920 ) == 2 );
+	REQUIRE( downscale::downscale_texel( 5, 0, 3840, 1920 ) == 10 );
+	REQUIRE( downscale::downscale_weight( 5, 0, 3840, 1920 ) == downscale::downscale_weight( 5, 1, 3840, 1920 ) );
+
+	// Past 7:1 the tap count is capped and stays in bounds.
+	for ( int i = 0; i < 100; i++ )
+	{
+		REQUIRE( downscale::downscale_taps( i, 8192, 100 ) == DOWNSCALE_MAX_TAPS );
+		for ( int k = 0; k < DOWNSCALE_MAX_TAPS; k++ )
+		{
+			REQUIRE( downscale::downscale_texel( i, k, 8192, 100 ) >= 0 );
+			REQUIRE( downscale::downscale_texel( i, k, 8192, 100 ) < 8192 );
+		}
+	}
 }
 
 TEST_CASE( "an Entry's ValueText() hook and Preview() are plain declarations", "[overlay_ui]" )

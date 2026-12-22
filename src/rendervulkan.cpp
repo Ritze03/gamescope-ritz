@@ -36,6 +36,7 @@
 #include "wlr_end.hpp"
 
 #include "rendervulkan.hpp"
+#include "UpscaleFilterGate.h"
 #include "main.hpp"
 #include "steamcompmgr.hpp"
 #include "log.hpp"
@@ -52,6 +53,7 @@
 #include "cs_composite_blur.h"
 #include "cs_composite_blur_cond.h"
 #include "cs_composite_rcas.h"
+#include "cs_downscale.h"
 #include "cs_easu.h"
 #include "cs_easu_fp16.h"
 #include "cs_effects_bloom_blurh.h"
@@ -1041,6 +1043,7 @@ bool CVulkanDevice::createShaders()
 	SHADER(BLUR_COND, cs_composite_blur_cond);
 	SHADER(BLUR_FIRST_PASS, cs_gaussian_blur_horizontal);
 	SHADER(RCAS, cs_composite_rcas);
+	SHADER(DOWNSCALE, cs_downscale);
 	if (m_bSupportsFp16)
 	{
 		SHADER(EASU, cs_easu_fp16);
@@ -1320,6 +1323,7 @@ void CVulkanDevice::compileAllPipelines(std::stop_token st)
 	SHADER(RCAS, k_nMaxLayers, k_nMaxYcbcrMask_ToPreCompile, 1);
 	SHADER(EASU, 1, 1, 1);
 	SHADER(NIS, 1, 1, 1);
+	SHADER(DOWNSCALE, 1, 1, 1);
 	SHADER(RGB_TO_NV12, 1, 1, 1);
 	SHADER(EFFECTS_LAYER0, 1, 1, 1);
 	SHADER(EFFECTS_MEASURE, 1, 1, 1);
@@ -3773,6 +3777,30 @@ static void update_tmp_images( uint32_t width, uint32_t height )
 	}
 }
 
+// The shrink pass's output, same pooling as update_tmp_images() above.
+static bool update_downscale_image( uint32_t width, uint32_t height )
+{
+	if ( g_output.downscaleOutput != nullptr
+			&& width == g_output.downscaleOutput->width()
+			&& height == g_output.downscaleOutput->height() )
+	{
+		return true;
+	}
+
+	CVulkanTexture::createFlags createFlags;
+	createFlags.bSampled = true;
+	createFlags.bStorage = true;
+
+	g_output.downscaleOutput = new CVulkanTexture();
+	if ( !g_output.downscaleOutput->BInit( width, height, 1u, DRM_FORMAT_ARGB8888, createFlags, nullptr ) )
+	{
+		vk_log.errorf( "failed to create downscale output" );
+		g_output.downscaleOutput = nullptr;
+		return false;
+	}
+	return true;
+}
+
 // Storage format for the native effects pre-pass output: the base layer's own
 // DRM format when the device can use it as an optimal-tiled storage+sampled
 // image (keeps a 10-bit game at 10 bits), else ARGB8888. Why the check: 10-bit
@@ -5537,6 +5565,12 @@ struct NisPushData_t
 			tempX, tempY);
 	}
 };
+
+struct DownscalePushData_t
+{
+	uint32_t uSrcWidth, uSrcHeight;
+	uint32_t uDstWidth, uDstHeight;
+};
 #pragma pack(pop)
 
 void bind_all_layers(CVulkanCmdBuffer* cmdBuffer, const struct FrameInfo_t *frameInfo)
@@ -6395,6 +6429,51 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			force_repaint();
 	}
 
+	// DOWNSCALING UNDER FSR/NIS (superdoc/features/scaling-filters.md). Neither
+	// EASU nor NIS can scale down, so the downscaled axes of layer 0 are first
+	// area-averaged to the output size; the branches below then see a layer at
+	// native size (or still upscaled on the other axis). After the effects and
+	// zoom, which both want the source-resolution picture. SDR RGB only, which
+	// the callers that set the flags guarantee (FilterPassApplies()).
+	bool bEasu = true;
+	if ( ( frameInfo->useFSRLayer0 || frameInfo->useNISLayer0 )
+		&& ( FilterAxisDownscales( frameInfo->layers.get( 0 ).scale.x ) || FilterAxisDownscales( frameInfo->layers.get( 0 ).scale.y ) ) )
+	{
+		const FrameInfo_t::Layer_t &base = frameInfo->layers.get( 0 );
+		const vec2_t scale = base.scale;
+		const uint32_t uSrcW = base.tex->width();
+		const uint32_t uSrcH = base.tex->height();
+		const uint32_t uDstW = FilterShrunkSize( uSrcW, scale.x );
+		const uint32_t uDstH = FilterShrunkSize( uSrcH, scale.y );
+		if ( update_downscale_image( uDstW, uDstH ) )
+		{
+			cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_DOWNSCALE ) );
+			cmdBuffer->bindTarget( g_output.downscaleOutput );
+			cmdBuffer->bindTexture( 0, base.tex );
+			cmdBuffer->setTextureSrgb( 0, true );
+			cmdBuffer->setSamplerUnnormalized( 0, true );
+			cmdBuffer->setSamplerNearest( 0, true );
+			cmdBuffer->uploadConstants<DownscalePushData_t>( uSrcW, uSrcH, uDstW, uDstH );
+			cmdBuffer->dispatch( div_roundup( uDstW, 8 ), div_roundup( uDstH, 8 ) );
+
+			SubstituteLayer0( g_output.downscaleOutput );
+			// An axis that is not upscaled is now exactly at output size.
+			vec2_t &newScale = effectsFrameInfo.layers.get( 0 ).scale;
+			if ( !FilterAxisUpscales( scale.x ) )
+				newScale.x = 1.0f;
+			if ( !FilterAxisUpscales( scale.y ) )
+				newScale.y = 1.0f;
+			bEasu = FilterNeedsEasu( scale.x, scale.y );
+		}
+		else
+		{
+			// No scratch image: the plain blit, rather than a filter fed a downscale.
+			SubstituteLayer0( base.tex );
+			effectsFrameInfo.useFSRLayer0 = false;
+			effectsFrameInfo.useNISLayer0 = false;
+		}
+	}
+
 	if ( frameInfo->useFSRLayer0 )
 	{
 		uint32_t inputX = frameInfo->layers.get( 0 ).tex->width();
@@ -6403,23 +6482,27 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		uint32_t tempX = frameInfo->layers.get( 0 ).integerWidth();
 		uint32_t tempY = frameInfo->layers.get( 0 ).integerHeight();
 
-		update_tmp_images(tempX, tempY);
+		// Without EASU the shrunk image is already what RCAS reads.
+		if ( bEasu )
+		{
+			update_tmp_images(tempX, tempY);
 
-		cmdBuffer->bindPipeline(g_device.pipeline(SHADER_TYPE_EASU));
-		cmdBuffer->bindTarget(g_output.tmpOutput);
-		cmdBuffer->bindTexture(0, frameInfo->layers.get( 0 ).tex);
-		cmdBuffer->setTextureSrgb(0, true);
-		cmdBuffer->setSamplerUnnormalized(0, false);
-		cmdBuffer->setSamplerNearest(0, false);
-		cmdBuffer->uploadConstants<EasuPushData_t>(inputX, inputY, tempX, tempY);
+			cmdBuffer->bindPipeline(g_device.pipeline(SHADER_TYPE_EASU));
+			cmdBuffer->bindTarget(g_output.tmpOutput);
+			cmdBuffer->bindTexture(0, frameInfo->layers.get( 0 ).tex);
+			cmdBuffer->setTextureSrgb(0, true);
+			cmdBuffer->setSamplerUnnormalized(0, false);
+			cmdBuffer->setSamplerNearest(0, false);
+			cmdBuffer->uploadConstants<EasuPushData_t>(inputX, inputY, tempX, tempY);
+
+			cmdBuffer->dispatch(div_roundup(tempX, 16), div_roundup(tempY, 16));
+		}
 
 		int pixelsPerGroup = 16;
 
-		cmdBuffer->dispatch(div_roundup(tempX, pixelsPerGroup), div_roundup(tempY, pixelsPerGroup));
-
 		cmdBuffer->bindPipeline(g_device.pipeline(SHADER_TYPE_RCAS, frameInfo->layers.count(), frameInfo->ycbcrMask() & ~1, 0u, frameInfo->colorspaceMask(), outputTF ));
 		bind_all_layers(cmdBuffer.get(), frameInfo);
-		cmdBuffer->bindTexture(0, g_output.tmpOutput);
+		cmdBuffer->bindTexture(0, bEasu ? gamescope::Rc<CVulkanTexture>{ g_output.tmpOutput } : frameInfo->layers.get( 0 ).tex);
 		cmdBuffer->setTextureSrgb(0, true);
 		cmdBuffer->setSamplerUnnormalized(0, false);
 		cmdBuffer->setSamplerNearest(0, false);
