@@ -53,7 +53,7 @@ namespace arrivalpaint
 		bool m_bProven = false;
 	};
 
-	// The bound on composited paints on arrival (tearing and VRR): at most nPerRefresh of them per
+	// The bound on composited paints on arrival under tearing: at most nPerRefresh of them per
 	// refresh, so a game far above the refresh does not have every frame composited for pictures
 	// nobody sees. A commit held back stays pending: the next one, or the refresh-timer tick,
 	// paints the newest. 0 per refresh = no bound.

@@ -167,15 +167,23 @@ if the host offers it.
     the proof sampled, and it stays put instead of following the paint path. It never makes a
     commit wait.
   - **Unchanged:** frame generation or motion blur on (their paints stay paced, generating or
-    not), a fade, an overlay window, forced repaints (on the tick), VRR (already on arrival),
-    DRM, SDL, OpenVR, and a FIFO game.
-  - **Rate.** No cap: a paint waits for its composite on the main loop, so one composite is in
-    flight at most and the newest commit wins. GPU cost and game fps:
-    [low-latency-measurements.md](../planning/low-latency-measurements.md).
-  - A paint without a timer wake-up measures its draw time from its own start (2026-12-22):
+    not), a fade, an overlay window, forced repaints (on the tick), VRR (composites already went
+    on arrival; no bound, no hint change), DRM, SDL, OpenVR, and a FIFO game.
+  - **Rate.** A paint waits for its composite on the main loop, so one composite is in flight at
+    most and the newest commit wins. On top, composited arrivals under tearing are bounded to
+    **four per refresh** (`arrivalpaint::TooSoon()`; 1120/s at 280 Hz). A commit held back is
+    painted with the next one or on the tick. `Why` four: at 9000 game fps it cost about 7 % of
+    the compute engine; two cost 3.5 % but the picture was 0.5 ms older, eight 13 % for 0.2 ms
+    less. Numbers: [low-latency-measurements.md](../planning/low-latency-measurements.md).
+    Passthrough paints are not bounded (they cost no GPU).
+  - **VRR is not bounded** (2026-12-22): with a game far above the refresh its composites take
+    about half the compute engine, as before this change. A bound of four was tried and dropped:
+    it saved the GPU but showed an older picture (0.3 to 0.5 ms; 1.6 ms with a GPU-loaded game).
+  - A paint without a timer wake-up (not under VRR) measures its draw time from its own start (2026-12-22):
     measured from the last wake-up, arrivals widened the wake-up lead to a whole refresh.
-  - `ritz_arrival_composite 0` (ConVar, default 1) restores the tick-paced composite. The
-    `status:` line shows `host-tears 0/1`.
+  - `ritz_arrival_composite` (ConVar, default 4) is that bound; `0` restores the behaviour
+    before (tearing composites on the tick). The `status:` line shows
+    `host-tears 0/1`.
   - A host that never sets the `VSYNC` flag although it waits would be taken as tearing; then
     composites are painted per game frame and the host shows the newest, which costs GPU time.
 - **Tearing off, or a host without the protocol:** `async` is only ever requested when

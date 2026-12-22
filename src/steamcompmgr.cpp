@@ -8291,10 +8291,10 @@ namespace
 		"output on its vblank (it does not tear), cap frame generation's output at the refresh and pace it on "
 		"the vblank timer. 0 = always pace past the refresh." );
 
-	gamescope::ConVar<int> cv_ritz_arrival_composite( "ritz_arrival_composite", 2,
+	gamescope::ConVar<int> cv_ritz_arrival_composite( "ritz_arrival_composite", 4,
 		"Nested Wayland: a new game frame that gamescope composites (HUD, crosshair, filter, effects) is painted as soon "
-		"as it is ready when the host tears (Allow tearing on, proven) or VRR is active, at most this many times per "
-		"refresh. 0 = as before 2026-12-22: tearing composites wait for the refresh timer, VRR composites are not bounded." );
+		"as it is ready when the host tears (Allow tearing on, proven), at most this many times per refresh. "
+		"0 = as before 2026-12-22: such frames wait for the refresh timer. VRR is not affected." );
 
 	bool FrameGen_HostVsync()
 	{
@@ -12040,7 +12040,7 @@ steamcompmgr_main(int argc, char **argv)
 			// tick and forced repaints included): a state, so that it does not change with the
 			// paint path, and the feedback of composited paints proves or disproves tearing.
 			// It never makes a commit wait, and does nothing on a host that does not tear.
-			const bool bGameAsync = bHostTearOk && bArrivalOn && !bFGTimerPaced &&
+			const bool bGameAsync = bHostTearOk && bArrivalOn && !bVRR && !bFGTimerPaced &&
 				bSurfaceWantsAsync && !bHasOverlay && !is_fading_out();
 
 			bool bShouldPaint = false;
@@ -12105,11 +12105,12 @@ steamcompmgr_main(int argc, char **argv)
 				bShouldPaint = false;
 			}
 
-			// Composited paints on arrival (tearing, VRR) are bounded per refresh, nested only;
+			// Composited paints on arrival under tearing are bounded per refresh, nested only (VRR,
+			// which always painted them on arrival, is left as it was);
 			// tick and forced paints are not held back, so a held commit is never lost.
 			static uint64_t s_ulLastPaint = 0;
 			if ( bShouldPaint && bArrivalOn && bNestedWayland && !bFGTimerPaced && !bIsVBlankFromTimer && !bForceRepaint &&
-			     ( eFlipType == FlipType::Async || eFlipType == FlipType::VRR ) && GetVBlankTimer().WasCompositing() &&
+			     eFlipType == FlipType::Async && GetVBlankTimer().WasCompositing() &&
 			     g_nOutputRefresh > 0 &&
 			     arrivalpaint::TooSoon( get_time_in_nanos(), s_ulLastPaint,
 			                            gamescope::mHzToRefreshCycle( g_nOutputRefresh ), cv_ritz_arrival_composite ) )
@@ -12137,7 +12138,7 @@ steamcompmgr_main(int argc, char **argv)
 					s_ePaintCause = bIsVBlankFromTimer ? PaintCause_t::Tick : ulFGExtraTarget ? PaintCause_t::Extra : PaintCause_t::Other;
 					// A paint without a timer wake-up: its draw time starts now, not at the last
 					// wake-up, or the wake-up lead learns up to a whole refresh from it.
-					if ( bArrivalOn && bNestedWayland && !bFGTimerPaced && !bIsVBlankFromTimer && !ulFGExtraTarget )
+					if ( bArrivalOn && bNestedWayland && !bVRR && !bFGTimerPaced && !bIsVBlankFromTimer && !ulFGExtraTarget )
 						g_SteamCompMgrVBlankTime.ulWakeupTime = get_time_in_nanos();
 					s_ulLastPaint = get_time_in_nanos();
 					paint_all( pPaintFocus, eFlipType == FlipType::Async || bFGTearPresent || bAutoVsyncAsync || bGameAsync );

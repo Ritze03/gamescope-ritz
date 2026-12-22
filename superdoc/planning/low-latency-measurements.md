@@ -246,3 +246,77 @@ new order. The first commit is drained before its window is in the window list a
 the client never gets a frame callback. The new order only narrows that window (inferred from the
 code, not proven); draining `wlserver_xdg_commit_queue()` before checking `wlserver_xdg_dirty()`
 should close it.
+
+## 2026-12-22: composited frames painted on arrival under tearing
+
+The change: [backend-wayland.md](../features/backend-wayland.md) "Painting on arrival, also
+when composited". Builds: **before** = the branch tip without it, **after** = with it,
+**vanilla** = upstream `fcc1341`. Client: the bench's Vulkan client through each build's own WSI
+layer (MAILBOX, so it may tear). Host kinds: `tear` (tearing forced, shown when the commit's
+fences signal), `vrr`, `notear`, see `scripts/latency-bench/README.md`. Total input-to-shown
+median in ms, run range in brackets; runs of the builds interleaved; 3 to 5 runs of 100 to 120
+events.
+
+**Noise.** Run medians of one configuration spread 0.3 to 0.5 ms (one outlier run of up to
+3 ms in some series). The VRR 200 fps case shows it: before and after run the same code there
+and still differed by 0.3 ms. A difference under about 0.5 ms decides nothing.
+
+### 280 Hz, 200 fps game
+
+| Host | HUD on, before | HUD on, after | vanilla |
+|---|---|---|---|
+| tear | 4.61 (4.56-4.84) | **3.10** (2.95-3.20) | default 4.58 (4.53-5.15), best 4.56 (4.54-4.94) |
+| vrr | 2.92 (2.81-3.00) | 2.63 (2.56-2.97), same code | best 2.63 (2.58-3.11) |
+| notear | 6.03 (5.76-6.22) | 6.19 (6.05-6.58) | default 6.24 (6.13-6.34) |
+
+- Tearing: p95 7.56 to 5.21, p99 8.29 to 5.38; gamescope's GPU use 3.9 to 1.2 % (one paint per
+  game frame instead of one per tick plus the cursor's). Passthrough (no HUD) is 2.9 to 3.0
+  either way, so composited now costs about 0.1 ms over passthrough.
+- The same with crosshair (4.96 to 2.69), FSR (4.66 to 2.96), one effect (4.60 to 3.26), and at
+  144 Hz (6.42 to 3.10; vanilla 15.75, where it holds the game below the refresh it asks for).
+- A host that advertises the tearing protocol and does not tear: unchanged, the proof never
+  comes.
+- Auto V-Sync on: 3.05 on the tearing host, 6.21 (before 6.18) on the other.
+
+### Faster games (280 Hz)
+
+| Host, game | before | after | game fps before / after | compute GPU % before / after |
+|---|---|---|---|---|
+| tear, 600 fps | 3.23 | **1.30** | 602 / 602 | 4.8 / 3.7 |
+| tear, uncapped | 2.13 | **0.73** | 9211 / 8884 | 1.8 / 6.8 |
+
+VRR, uncapped: not changed (2.3 to 2.5, about 48 % compute); vanilla best 5.76.
+
+**The bound on composited arrivals** (paints per refresh, game uncapped, HUD on):
+
+| Bound | tear ms / GPU % | vrr ms / GPU % |
+|---|---|---|
+| none (old code) | 2.18 / 1.8 (on the tick) | 2.46 / 49 |
+| 2 | 1.24 / 3.5 | 3.08 / 3.4 |
+| **4** | 0.75 / 6.8 | 2.56 / 6.6 (and 2.77 against 2.26 in a later series) |
+| 8 | 0.53 / 13.3 | 2.28 / 12.9 |
+
+So tearing is bounded at four and VRR is left unbounded: any bound that saves GPU there shows an
+older picture.
+
+### With the GPU loaded (tear host)
+
+| Load | before | after | vanilla |
+|---|---|---|---|
+| the game itself (`--gpu-load 4`, zink, 200 fps, 5 runs) | 9.99 | **7.21** (passthrough 6.83) | 14.32 |
+| another process (`--gpu-hog`, 3 runs) | 7.76 | **3.15** (one run 5.92) | 9.86 (one run 5.67) |
+| the game, uncapped (`--gpu-load 1`) | 6.73 | **5.17** | - |
+
+At uncapped under load the game loses about 4 % of its frames (1007 to 969 fps) to the extra
+composites.
+
+### Commit-time fence check
+
+With frame generation's Target = refresh on a host that does not tear, the old latch-time check
+called 10.0 % of the bench's frames unready (510 of 5095); checked at commit time, as the host
+does, 0.0 %.
+
+### Limits
+
+The bench's tearing host takes a picture as shown the moment its fences signal; there is no
+scanout, and no real tearing compositor was measured.
