@@ -148,9 +148,9 @@ multiplier and Target change `o`; the Motion version changes only the GPU part.
 
 | Idea | Cuts | Gain 280 / 144 Hz | Vanilla has it | Risk, effort, measure, default | Verdict |
 |---|---|---|---|---|---|
-| Overlay draw never on the paint's path | row 11 | removes 3-9 ms spikes; lead back to 1.5-2 from up to `T` | - | low, small; `paint split`, wake-up lead; on | **build** |
+| Overlay draw never on the paint's path | row 11 | removes 3-9 ms spikes; lead back to 1.5-2 from up to `T` | - | low, small; `paint split`, wake-up lead; on | **built**, gain not shown by the bench ([measurements](low-latency-measurements.md)) |
 | Robust lead: ignore lone outliers, margin checked against `presented` | row 8 | 0.5-1.5 ms / up to 4 ms after a spike | no | missed vblanks, medium; commit-to-shown, `missed`; on with fallback | **build** |
-| Take ready commits in the same loop pass | row 5 | up to `T` for affected frames | no | very low, tiny; counter of ready-at-commit; on | **build** |
+| Take ready commits in the same loop pass | row 5 | up to `T` for affected frames | no | very low, tiny; counter of ready-at-commit; on | **built**; on the tick path only about 1-2 % of frames gain |
 | Anti-lag pacing | the game's own render queue (one frame, 2.5-10 ms when GPU bound) | large when GPU bound, 0 when CPU bound | no layer support either | low to verify, high to build | **verify first** |
 | Cap just under refresh under VRR | frames queueing for the host's vsync | 0..`T` when the game exceeds the refresh | manual limit only | low, small; on only under VRR | **build** |
 | Host tearing on Hyprland | the refresh wait itself | mean about `T/2` plus lead: 2-4 / 4-6 ms | cannot (nested) | high: four documented failures (backend-wayland) | **spike** |
@@ -252,7 +252,8 @@ only; host-side ones need a real host.
 
 - Where Hyprland's latch deadline lies against our commit, with and without direct scanout.
 - Which commit wins when several arrive in one refresh under direct scanout without tearing.
-- How often the HUD stall really pins the lead (the 60-paint widening is derived).
+- How often the HUD stall really pinned the lead before 2026-12-22 (the 60-paint widening is
+  derived; the bench's synthetic GPU load did not reproduce it).
 - FSR/NIS and composite GPU time at 1440p and above.
 - Anti-lag through the WSI layer.
 - DRM and SDL were only checked for differences in the chain, not measured; on DRM the flip waits

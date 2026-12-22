@@ -186,3 +186,63 @@ Does not, or only with care:
   versions other than V4.0: not measured.
 - **Mouse warp's effect is not measured**: the marker is static, so a turned picture cannot show,
   and the warp stayed in "learning" (no camera). Its row only says it costs about nothing.
+
+## 2026-12-22: same-pass commit handling and the HUD draw, old against new
+
+Old = `85d0711`; new = the two changes of the [analysis](low-latency-analysis.md)'s shortlist 1
+(HUD and crosshair drawn off the paint's path) and 2 (ready commits taken in the same pass).
+Same method and machine as above; old and new runs interleaved, 150 events per run, 280 Hz,
+200 fps game. **No timing difference is resolved in any case.**
+
+Total median in ms (lowest and highest run median), p95 / p99:
+
+| case (runs per build) | old | new |
+|---|---|---|
+| default (5) | 6.23 (5.91-6.30) 9.20/9.69 | 6.09 (5.79-6.29) 8.80/9.63 |
+| HUD, changing digits (5) | 5.93 (5.77-6.16) 8.99/9.81 | 6.14 (5.61-6.23) 8.89/9.41 |
+| crosshair (3) | 5.98 (5.92-6.12) 8.90/9.94 | 6.13 (6.04-6.14) 8.98/9.57 |
+| FG Low latency, target = refresh (3) | 7.39 (6.68-7.40) 11.48/14.94 | 6.99 (6.92-7.38) 11.70/14.85 |
+| HUD + crosshair + FG (3) | 7.31 (7.26-7.95) 12.27/15.86 | 7.33 (7.32-7.35) 12.54/14.90 |
+| **game loaded** (`--gpu-load 4`, GPU about 83 % busy) | | |
+| HUD, changing digits (5) | 12.94 (12.57-13.11) 17.01/17.80 | 12.91 (12.81-12.99) 17.31/17.82 |
+| crosshair (3) | 13.00 (12.12-13.00) 17.04/17.45 | 12.50 (12.44-12.82) 17.08/17.86 |
+| **second process loaded** (`--gpu-hog 3`, GPU about 69 % busy) | | |
+| HUD, changing digits (5) | 8.54 (7.24-10.81) 11.54/12.61 | 8.88 (6.43-10.43) 12.10/12.85 |
+| crosshair (5) | 7.44 (5.44-9.49) 9.36/10.06 | 6.96 (6.80-8.10) 9.46/9.83 |
+
+The loaded-game **default** case (nothing composited, which neither change should touch) is not in
+the table: its run medians fall anywhere from 8.6 to 14.7 ms in both builds. Over 10 more
+interleaved runs each, old 14.25 against new 14.6 ms, p95 19.3 in both, p99 22.5 against 22.6.
+
+**The HUD change could not be shown to save time here.** With the load in the game, the composite
+itself (compute queue) waited about 4.3 ms, the same with a static crosshair as with changing
+digits, so the draw it no longer waits for was not the longer wait; lead 3.57 ms in both builds.
+With the load in a second process the composite slowed too (about 3 ms with changing digits in
+both builds). The `status:` line shows the mechanism at work: about 7 to 8 paints a second showed
+the previous digits (`late`), each of which would have waited for the general queue before. How
+long that wait was is not measured: the paint split only runs under frame generation. The 3 to
+9 ms stalls in [frame-generation-pacing](../features/frame-generation-pacing.md) were seen with a
+real game; whether this removes them there is unchecked.
+
+**Frame generation under a loaded game collapses in both builds** (`--gpu-load 4`, V4.0, Low
+latency, target = refresh): 26 to 28 pictures a second shown from a 200 fps game, draw time
+14 to 18 ms, total median 37 to 40 ms, p99 120 to 220 ms. Not investigated.
+
+**Ready commits** (`status:` counters; the bench's OpenGL client uses implicit sync and never
+has one, so these are from a hidden headless gamescope with `vkcube`):
+
+- Old order: every commit ready at import waited for a later pass. X11 `vkcube` immediate or
+  mailbox: about 800 to 1100 a second ready, of which only 10 to 23 in a pass that was a tick.
+  FIFO: about 280 a second ready, none in a tick pass.
+- New order: none taken later, X11 and native Wayland alike.
+- What it gains, derived and not measured: on the tick-paced path only the commits that arrive
+  in the tick's own pass gain (up to one refresh, about 1 to 2 % of frames, nothing on the
+  median). Under VRR and tearing, where a finished commit paints at once, every ready commit used
+  to wait for the next wake-up. The bench has neither.
+
+**Native Wayland FIFO client stuck on its first frame** (headless, `--expose-wayland`,
+`vkcube --wsi wayland --present_mode 2`): stalls on the old build and on vanilla, runs with the
+new order. The first commit is drained before its window is in the window list and is dropped, so
+the client never gets a frame callback. The new order only narrows that window (inferred from the
+code, not proven); draining `wlserver_xdg_commit_queue()` before checking `wlserver_xdg_dirty()`
+should close it.
