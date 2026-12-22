@@ -108,4 +108,26 @@ For testing: Debug view **Held areas** marks in red what stays still instead of 
 
 `tests/test_mouse_warp.cpp` (`[mouse_warp]`): event store, in-force rule, off leaves the library key
 alone, packed word, fov to focal, captured, forced UI, retry order, camera-fit hand-over, status
-texts. No GPU or game test yet.
+texts. The library's own check recorded its passes under the Vulkan validation layer without
+submitting them.
+
+**GPU smoke test (2026-12-22, AMD RADV, 1280x720, hidden nested run).** A private headless
+Wayland compositor hosted this build with a throwaway test game (hidden locked cursor, textured
+sphere turned by relative motion, static HUD and crosshair, 30 fps; target 120 fps, V4.0,
+Crosshair V2), fed by `gamescopectl wlserver_debug_mouse_motion`. (`--backend headless` cannot
+test this: it never composites.)
+
+- Status went "learning, move the mouse" to "active" (strength 1.0, match 1.00, presented 120
+  fps); no crash or device error.
+- GPU time, median: "turn" 0.033 ms, "hold" 0.051 ms.
+- Turned frames: HUD blocks in place, crosshair at the centre, middle of the picture intact.
+  Faint marks of the crosshair's arm ends appear beside it, about one turn away; with Mouse warp
+  off small remnants show there too, less regular.
+- Validation layer with synchronisation validation requested: no hazard reported and no message
+  type that the same run with Mouse warp off lacks. Both runs, and a run with frame generation
+  off, do report errors (layouts, a null image view, a YCbCr sampler index, `rgba8` shaders on
+  `BGRA` views).
+- A frozen game with Mouse warp on: paints fall to 0/s, and resume with the game.
+
+**Never played in a real game.** Not tried: a real mouse, other resolutions, HDR/10-bit/fp16,
+V4.0 Hybrid, motion blur, spectating, the DRM backend.
