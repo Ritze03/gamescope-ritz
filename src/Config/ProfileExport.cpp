@@ -40,9 +40,10 @@ namespace gamescope::config::profile_export
             // lists explicit paths, so a setting added later is in no group until
             // someone places it (the unassigned-key test). Ids are not exported.
             // ---- Display
-            add( "display.general", "Display", "General", "VRR, tearing, Auto V-Sync, low-latency wake-up, force fullscreen", true,
+            add( "display.general", "Display", "General", "VRR, tearing, Auto V-Sync, low-latency wake-up and output, force fullscreen", true,
                  { "gamescope.vrr_enabled", "gamescope.tearing_enabled", "gamescope.auto_vsync",
-                   "gamescope.low_latency_wakeup", "gamescope.force_windows_fullscreen" } );
+                   "gamescope.low_latency_wakeup", "gamescope.low_latency_output",
+                   "gamescope.force_windows_fullscreen" } );
             add( "display.resolution", "Display", "Resolution", "Depends on this machine's display", false,
                  { "gamescope.nested_width", "gamescope.nested_height", "gamescope.nested_refresh_hz",
                    "gamescope.nested_lock_aspect", "gamescope.nested_sync_window" } );

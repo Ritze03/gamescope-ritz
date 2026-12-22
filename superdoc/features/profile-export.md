@@ -50,7 +50,7 @@ rows behind more clicks.
 
 | Parent | Group (id) | Paths |
 |---|---|---|
-| Display | General (`display.general`) | `gamescope.` vrr_enabled, tearing_enabled, auto_vsync, low_latency_wakeup, force_windows_fullscreen |
+| Display | General (`display.general`) | `gamescope.` vrr_enabled, tearing_enabled, auto_vsync, low_latency_wakeup, low_latency_output, force_windows_fullscreen |
 | | Resolution (`display.resolution`, unticked) | `gamescope.nested_*` |
 | | Upscaling, Frame limiter, HDR | filter/scaler/sharpness; fps_limit; hdr_enabled, sdr_gamut_wideness, sdr_on_hdr_brightness_nits, hdr_input_gain, sdr_input_gain |
 | | Shaders: Preview, Saturation, Vibrancy, Color Boost, Pre-Sharpen, Bloom, Shadow Control, Adaptive Brightness, Adaptive Gamma, Adaptive Brightness V2 (`display.shaders.*`) | `reshade.<effect>`, `reshade.preview_split` |

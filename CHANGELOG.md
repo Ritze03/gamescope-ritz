@@ -10,6 +10,8 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-22
 
 ### Added
+- **Low-latency output**: a new switch in Display > General turns off the changes that
+  show new frames sooner, in case a game stutters.
 - **Delay profiler**: Other > Compatibility now shows how much delay gamescope adds
   while you play, and which features it comes from.
 - **Frame generation V4.0**: two experimental Motion versions, V4.0 and V4.0 Hybrid, can

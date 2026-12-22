@@ -291,6 +291,7 @@ namespace gamescope
 			cv_tearing_enabled = s_CachedSettings.gamescope.tearing_enabled;
 		gamescope::vblank_measured_lead = s_CachedSettings.gamescope.low_latency_wakeup;
 		cv_ritz_auto_vsync = s_CachedSettings.gamescope.auto_vsync;
+		cv_ritz_low_latency_output = s_CachedSettings.gamescope.low_latency_output;
 		// force_grab_cursor's own push moved with its row to PanelInput.cpp
 		// (2026-09-27, input.general) -- that file's own EnsureConfigLoaded()
 		// re-pushes it now (and gates it the same way), and main.cpp's
@@ -732,6 +733,20 @@ namespace gamescope
 			       "one refresh can repeat the previous image. Off: upstream's cautious timing." )
 			.Default( true )
 			.Keywords( "latency wake-up wakeup vblank lead timing delay input lag draw time" );
+
+		a.Switch( "display.low_latency_output", "Low-latency output",
+			ui::AnyBind::Of<bool>(
+				[]{ return cv_ritz_low_latency_output.Get(); },
+				[]( bool b ) {
+					ApplyEdit(
+						[ b ]( config::Settings &cfg ) { cfg.gamescope.low_latency_output = b; },
+						[ b ] { cv_ritz_low_latency_output = b; } );
+				} ) )
+			.Key( "gamescope.low_latency_output" )
+			.Help( "Shows new game frames sooner, mainly with Allow tearing on while the HUD, crosshair, "
+			       "a filter or an effect is on. Turn it off if a game stutters." )
+			.Default( true )
+			.Keywords( "latency low-latency delay input lag stutter tearing hud frame output" );
 
 		a.Facts( "display.wakeup_lead", "Wake-up lead", []{
 			const gamescope::CVBlankTimer &Timer = GetVBlankTimer();

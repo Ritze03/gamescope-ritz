@@ -144,6 +144,7 @@ namespace gamescope::config
                 s.gamescope.force_grab_cursor = JGetBool( *pGamescope, "force_grab_cursor", s.gamescope.force_grab_cursor );
                 s.gamescope.low_latency_wakeup = JGetBool( *pGamescope, "low_latency_wakeup", s.gamescope.low_latency_wakeup );
                 s.gamescope.auto_vsync = JGetBool( *pGamescope, "auto_vsync", s.gamescope.auto_vsync );
+                s.gamescope.low_latency_output = JGetBool( *pGamescope, "low_latency_output", s.gamescope.low_latency_output );
                 s.gamescope.force_windows_fullscreen = JGetBool( *pGamescope, "force_windows_fullscreen", s.gamescope.force_windows_fullscreen );
                 s.gamescope.force_grab_keyboard = JGetBool( *pGamescope, "force_grab_keyboard", s.gamescope.force_grab_keyboard );
                 s.gamescope.force_grab_fullscreen_only = JGetBool( *pGamescope, "force_grab_fullscreen_only", s.gamescope.force_grab_fullscreen_only );
@@ -796,6 +797,7 @@ namespace gamescope::config
             jGamescope[ "force_grab_cursor" ] = s.gamescope.force_grab_cursor;
             jGamescope[ "low_latency_wakeup" ] = s.gamescope.low_latency_wakeup;
             jGamescope[ "auto_vsync" ] = s.gamescope.auto_vsync;
+            jGamescope[ "low_latency_output" ] = s.gamescope.low_latency_output;
             jGamescope[ "force_windows_fullscreen" ] = s.gamescope.force_windows_fullscreen;
             jGamescope[ "force_grab_keyboard" ] = s.gamescope.force_grab_keyboard;
             jGamescope[ "force_grab_fullscreen_only" ] = s.gamescope.force_grab_fullscreen_only;

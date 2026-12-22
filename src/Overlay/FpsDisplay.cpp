@@ -2151,9 +2151,13 @@ namespace gamescope
 		}
 		const bool bIdle = ulNowNanos - s_ulSeenCommitNs >= fpsmath::kGameRunningNs;
 
+		// Low-latency output off: every paint shows the newest picture and waits for its
+		// draw, as before the rotation. Safe to switch with a draw in flight.
+		const bool bWait = bIdle || !cv_ritz_low_latency_output;
+
 		// Waiting happens only then, and with no picture at all (first frame, resize,
 		// elements changed): on the CPU for a draw still in flight, on the GPU for the new one.
-		if ( s_Rotation.Empty() || bIdle )
+		if ( s_Rotation.Empty() || bWait )
 			DrainPrevSubmission();
 
 		uint64_t ulDrawDone = CompletedValue( s_pTimelineSemaphore );
@@ -2169,7 +2173,7 @@ namespace gamescope
 
 		RestoreContext();
 
-		const int nShown = s_Rotation.Shown( bIdle ? UINT64_MAX : ulDrawDone );
+		const int nShown = s_Rotation.Shown( bWait ? UINT64_MAX : ulDrawDone );
 		const bool bLate = ulHash != s_ulDrawnHash || ( nShown >= 0 && s_Rotation.InFlight( ulDrawDone ) && s_Rotation.DrawPoint( nShown ) <= ulDrawDone );
 		s_bPictureWaiting.store( bLate, std::memory_order_relaxed );
 		if ( bLate )

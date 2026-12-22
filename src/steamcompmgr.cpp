@@ -498,6 +498,11 @@ gamescope::ConVar<bool> cv_tearing_enabled{ "tearing_enabled", false, "Whether o
 // Display > General "Auto V-Sync" (gamescope.auto_vsync mirrors into it; AutoVsync.h).
 gamescope::ConVar<bool> cv_ritz_auto_vsync{ "ritz_auto_vsync", false,
 	"Nested Wayland: limit the game to the refresh while the output cannot show frames faster (tearing off, or a host that does not tear)." };
+// Display > General "Low-latency output" (gamescope.low_latency_output mirrors into it). Off:
+// ritz_arrival_composite acts as 0, commits are imported after the done ones are handled, and
+// the HUD's paint waits for its draw (FpsDisplay.cpp). superdoc/features/display-general.md.
+gamescope::ConVar<bool> cv_ritz_low_latency_output{ "ritz_low_latency_output", true,
+	"Show new game frames sooner (arrival paint, same-pass commit import, HUD drawn without holding the paint)." };
 int g_nSteamMaxHeight = 0;
 bool g_bVRRCapable_CachedValue = false;
 bool g_bVRRInUse_CachedValue = false;
@@ -10872,7 +10877,11 @@ void steamcompmgr_check_xdg(bool vblank, uint64_t vblank_idx)
 		MakeFocusDirty();
 	}
 
-	check_new_xdg_res();   // before the handling: see the Xwayland import in the main loop
+	// Before the handling, or after everything with Low-latency output off: see the
+	// Xwayland import in the main loop.
+	const bool bImportFirst = cv_ritz_low_latency_output;
+	if ( bImportFirst )
+		check_new_xdg_res();
 	handle_done_commits_xdg( vblank, vblank_idx );
 
 	// When we have observed both a complete commit and a VBlank, we should request a new frame.
@@ -10887,6 +10896,9 @@ void steamcompmgr_check_xdg(bool vblank, uint64_t vblank_idx)
 		handle_presented_xdg();
 		wlserver_unlock();
 	}
+
+	if ( !bImportFirst )
+		check_new_xdg_res();
 }
 
 void update_edid_prop()
@@ -11742,12 +11754,17 @@ steamcompmgr_main(int argc, char **argv)
 		// already signalled is put on the done list here, with no nudge to wake the loop
 		// again: imported after the handling below it would miss this pass' paint and wait
 		// for the next wake-up, up to a refresh. One handling call per pass keeps the
-		// one-FIFO-commit-per-tick rule.
+		// one-FIFO-commit-per-tick rule. With Low-latency output off the import stays after
+		// the handling, further down; read once so a live switch cannot skip it in a pass.
+		const bool bImportFirst = cv_ritz_low_latency_output;
+		auto ImportXwaylandCommits = []
 		{
 			gamescope_xwayland_server_t *server = NULL;
 			for (size_t i = 0; (server = wlserver_get_xwayland_server(i)); i++)
 				check_new_xwayland_res(server->ctx.get());
-		}
+		};
+		if ( bImportFirst )
+			ImportXwaylandCommits();
 
 		{
 			gamescope_xwayland_server_t *server = NULL;
@@ -11839,6 +11856,9 @@ steamcompmgr_main(int argc, char **argv)
 		}
 
 		//
+
+		if ( !bImportFirst )
+			ImportXwaylandCommits();
 
 		{
 			GamescopeAppTextureColorspace current_app_colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
@@ -12006,7 +12026,9 @@ steamcompmgr_main(int argc, char **argv)
 			// (ArrivalPaint.h; nested Wayland only). Not with frame generation or motion blur
 			// on: their paints stay paced as they are, generating or not.
 			const bool bNestedWayland = FrameGen_IsNestedWayland();
-			const bool bArrivalOn = cv_ritz_arrival_composite > 0;
+			// Low-latency output off acts as ritz_arrival_composite 0.
+			const int nArrivalComposite = cv_ritz_low_latency_output ? cv_ritz_arrival_composite.Get() : 0;
+			const bool bArrivalOn = nArrivalComposite > 0;
 			const bool bHostTears = bArrivalOn && bNestedWayland && !fghost::RenderWanted() &&
 				fghostshown::Get().bHostTears.load( std::memory_order_relaxed );
 
@@ -12182,7 +12204,7 @@ steamcompmgr_main(int argc, char **argv)
 			     eFlipType == FlipType::Async && GetVBlankTimer().WasCompositing() &&
 			     g_nOutputRefresh > 0 &&
 			     arrivalpaint::TooSoon( get_time_in_nanos(), s_ulLastPaint,
-			                            gamescope::mHzToRefreshCycle( g_nOutputRefresh ), cv_ritz_arrival_composite ) )
+			                            gamescope::mHzToRefreshCycle( g_nOutputRefresh ), nArrivalComposite ) )
 				bShouldPaint = false;
 
 			if ( bShouldPaint )

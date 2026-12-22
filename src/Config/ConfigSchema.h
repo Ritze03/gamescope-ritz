@@ -86,6 +86,10 @@ namespace gamescope::config
         // refresh while the output cannot show frames faster (AutoVsync.h). Mirrors into the
         // ritz_auto_vsync ConVar. Additive, no schema bump: absent = false.
         bool auto_vsync = false;
+        // display.general "Low-latency output" (2026-12-22): this fork's changes that show new
+        // game frames sooner (arrival paint, commit import order, HUD drawing). Mirrors into the
+        // ritz_low_latency_output ConVar. Additive, no schema bump: absent = true.
+        bool low_latency_output = true;
         bool force_windows_fullscreen = false; // mirrors --force-windows-fullscreen; per-Xwayland-ctx, genuinely live via steamcompmgr_set_force_windows_fullscreen()
         // input.general's other row (2026-09-27): mirrors -g/--grab's effect
         // on main.hpp's g_bGrabbed. Live on the SDL backend (PanelInput.cpp's

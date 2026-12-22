@@ -4117,6 +4117,35 @@ TEST_CASE( "gamescope.low_latency_wakeup round-trips and defaults to on", "[conf
     REQUIRE( LoadSections().gamescope.low_latency_wakeup );
 }
 
+TEST_CASE( "gamescope.low_latency_output round-trips and defaults to on", "[config]" )
+{
+    // 2026-12-22: Display > General's "Low-latency output". Additive: a missing or
+    // wrong-typed key loads as ON, the default.
+    TempConfigHome home;
+
+    Settings s{};
+    REQUIRE( s.gamescope.low_latency_output );
+
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    for ( const char *pszBlock : { R"({ "tearing_enabled": true })",
+                                   R"({ "tearing_enabled": true, "low_latency_output": "no" })" } )
+    {
+        std::ofstream( ProfilePath( "T" ) ) << R"({ "schema_version": 5, "name": "T", "kind": "general",
+            "gamescope": )" << pszBlock << " }";
+        Settings old = LoadSections();
+        REQUIRE( old.gamescope.tearing_enabled );
+        REQUIRE( old.gamescope.low_latency_output );
+    }
+
+    s.gamescope.low_latency_output = false;
+    REQUIRE( SaveSections( s ) );
+    REQUIRE_FALSE( LoadSections().gamescope.low_latency_output );
+
+    s.gamescope.low_latency_output = true;
+    REQUIRE( SaveSections( s ) );
+    REQUIRE( LoadSections().gamescope.low_latency_output );
+}
+
 // ---- requests-2026-09-06 item 1: select loads, and edits land in the selection ----
 
 TEST_CASE( "select B then a routed write: B's file changes and A's does not; ResolvedSettings follows the selection", "[config]" )

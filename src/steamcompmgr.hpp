@@ -217,6 +217,8 @@ extern gamescope::ConVar<bool> cv_tearing_enabled;
 // Auto V-Sync (Display > General): the switch, and the limit it holds the game to now (0 = none).
 extern gamescope::ConVar<bool> cv_ritz_auto_vsync;
 extern int steamcompmgr_auto_vsync_fps();
+// Low-latency output (Display > General): the switch over this fork's frame-output timing.
+extern gamescope::ConVar<bool> cv_ritz_low_latency_output;
 
 extern void steamcompmgr_set_app_refresh_cycle_override( gamescope::GamescopeScreenType type, int override_fps, bool change_refresh, bool change_fps_cap );
 

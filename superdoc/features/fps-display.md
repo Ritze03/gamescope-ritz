@@ -30,6 +30,9 @@ waited behind the game's frame, 3-9 ms on about 1 % of paints in a heavy game
 ([pacing](frame-generation-pacing.md#paints-behind-the-games-gpu-burst-2026-11-04)).
 
 - A changed picture appears when its draw has finished: normally the next paint.
+- With Display > General
+  [Low-latency output](display-general.md#low-latency-output-displaylow_latency_output) off,
+  every paint waits for the newest picture, as before the change.
 - While the game delivers no frame, the [repaint timer thread](#the-repaint-timer-thread-2026-12-15-109)
   asks for the paint that shows it; while the game runs, its own next frame does (an extra
   paint would be an extra scanout under VRR).

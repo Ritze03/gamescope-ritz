@@ -676,6 +676,7 @@ static void ritz_apply_config_live(const gamescope::config::Settings &config, bo
 	// force from the first vblank (the vblank timer reads it on its own thread).
 	gamescope::vblank_measured_lead = config.gamescope.low_latency_wakeup;
 	cv_ritz_auto_vsync = config.gamescope.auto_vsync;   // Auto V-Sync: the same plain mirror
+	cv_ritz_low_latency_output = config.gamescope.low_latency_output;   // Low-latency output: the same
 
 	if ( bStartup )
 		return;

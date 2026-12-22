@@ -184,6 +184,9 @@ if the host offers it.
   - `ritz_arrival_composite` (ConVar, default 4) is that bound; `0` restores the behaviour
     before (tearing composites on the tick). The `status:` line shows
     `host-tears 0/1`.
+  - The user's switch is Display > General
+    [Low-latency output](display-general.md#low-latency-output-displaylow_latency_output)
+    (default On): off acts as `ritz_arrival_composite 0`, whatever the ConVar holds.
   - A host that never sets the `VSYNC` flag although it waits would be taken as tearing; then
     composites are painted per game frame and the host shows the newest, which costs GPU time.
 - **Tearing off, or a host without the protocol:** `async` is only ever requested when

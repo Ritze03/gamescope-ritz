@@ -4,7 +4,7 @@ The Display > **General** area (`display.general`, `src/Overlay/PanelDisplay.cpp
 `RegisterGeneral()`) holds the switches a user flips mid-game, so it is registered first and sits above
 the other Display areas. Its Summary line reads like `VRR off · tearing off`, plus
 ` · nested windows maximized` when that switch is on and ` · auto v-sync N` while Auto V-Sync
-holds the game at N fps. Five switches persisted per profile in the
+holds the game at N fps. Six switches persisted per profile in the
 `gamescope.*` config block and mirrored into a live global:
 
 | Row id | Label | Config key | Live target | Launch flag (locks the row) |
@@ -13,6 +13,7 @@ holds the game at N fps. Five switches persisted per profile in the
 | `display.allow_tearing` | Allow tearing | `gamescope.tearing_enabled` | `cv_tearing_enabled` | `--immediate-flips` |
 | `display.auto_vsync` | Auto V-Sync | `gamescope.auto_vsync` | `cv_ritz_auto_vsync` (`ritz_auto_vsync`) | none |
 | `display.low_latency_wakeup` | Low-latency wake-up | `gamescope.low_latency_wakeup` | `vblank_measured_lead` | none |
+| `display.low_latency_output` | Low-latency output | `gamescope.low_latency_output` | `cv_ritz_low_latency_output` (`ritz_low_latency_output`) | none |
 | `display.force_windows_fullscreen` | Force maximize nested window | `gamescope.force_windows_fullscreen` | `steamcompmgr_set_force_windows_fullscreen()` | `--force-windows-fullscreen` |
 
 Block direct scanout and Compress output images lived here until 2026-11-08; they moved to the
@@ -44,7 +45,8 @@ shows new frames the instant they are ready instead of waiting for the screen; m
 fast camera movement can show a faint horizontal line. It only takes effect when the backend
 supports tearing (`IBackend::SupportsTearing()`) **and** the focused surface asked for an async flip
 (`bSurfaceWantsAsync`, from the game's present mode); on DRM a compositing frame is a sync flip,
-nested Wayland paints it on arrival too once the host has proven that it tears
+nested Wayland paints it on arrival too once the host has proven that it tears, while
+[Low-latency output](#low-latency-output-displaylow_latency_output) is on
 ([backend-wayland.md](backend-wayland.md#tearing)). The
 `GAMESCOPE_ALLOW_TEARING` root-window property writes the same ConVar. Under the Wayland backend with
 frame generation the host tearing hint has its own rules, in
@@ -308,6 +310,26 @@ Which host feedback may anchor the grid is in "The refresh timer and the host's 
 without frame generation otherwise measures "time since the last wake-up", up to a whole period,
 which pins the lead at the cap (seen headless, 8.35 ms samples at 120 Hz; not seen on a real host,
 whose async paints were all wake-up paints).
+
+## Low-latency output (`display.low_latency_output`)
+
+Added 2026-12-22. Switch directly under Low-latency wake-up, **default On**, config key
+`gamescope.low_latency_output` (per profile; additive, schema stays 5, missing or wrong type =
+On). Mirrors into `ritz_low_latency_output` the same way as the switch above (`ApplyEdit`,
+`ritz_apply_config_live`, `PushCachedSettingsToLiveState`); applies at once. Help: shows new
+game frames sooner, mainly with Allow tearing on while the HUD, crosshair, a filter or an effect
+is on; turn it off if a game stutters. `Why` one switch: the user asked to be able to turn the
+low-latency changes off, for example if a game stutters. It gates three things; off is the
+timing from before them:
+
+| Change | Off |
+|---|---|
+| Composited frames painted on arrival under tearing ([backend-wayland.md](backend-wayland.md#tearing)) | as `ritz_arrival_composite 0`; the ConVar stays the tuning value |
+| New commits imported before the done ones are handled, in the same main-loop pass (Xwayland and xdg) | imported after, so an already finished commit waits for the next wake-up |
+| HUD/crosshair layer drawn without holding up the paint ([fps-display.md](fps-display.md#drawing-off-the-paints-path-2026-12-22)) | every paint shows the newest picture and waits for its draw; the second texture stays allocated |
+
+Switching live needs no reset: the import order is read once per pass, and a HUD draw in flight is
+waited for by the next paint. Not covered: Low-latency wake-up above and the delay profiler.
 
 ## Related
 
