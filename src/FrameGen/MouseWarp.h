@@ -44,13 +44,85 @@ namespace fghost
 		return ( !bCursorHasImage || bPointerLocked ) && !bOverlayOpen;
 	}
 
-	// The three settings in ONE word, so the render thread never reads the switch and the field of view apart:
-	// bit 0 on, bits 1-7 catch-up percent, bits 8-15 field of view.
+	// ---- Dynamic -------------------------------------------------------
+
+	// Nothing at kMouseFadeLowFps and below, everything from kMouseFadeHighFps, linear in between (the user's numbers).
+	inline constexpr float kMouseFadeLowFps = 60.0f, kMouseFadeHighFps = 95.0f;
+
+	// The fade, 0..1, for the game's smoothed frame rate. No rate yet (<= 0): 1, as with Dynamic off. Below 2 % it is 0,
+	// so a game capped at 60 whose measured rate wobbles around 60 reads as paused and not as barely on.
+	inline float MouseFade( float flGameFps )
+	{
+		if ( !( flGameFps > 0.0f ) )
+			return 1.0f;
+		const float f = std::clamp( ( flGameFps - kMouseFadeLowFps ) / ( kMouseFadeHighFps - kMouseFadeLowFps ), 0.0f, 1.0f );
+		return f < 0.02f ? 0.0f : f;
+	}
+
+	// What the pacer gets: Inputs::mouseAmount and Inputs::mouseCatchUp. The Catch-up slider is the maximum in every mode.
+	struct MouseStrengths
+	{
+		float flAmount = 1.0f, flCatchUp = 0.0f;
+	};
+
+	inline MouseStrengths ApplyMouseDynamic( MouseDynamic e, int nCatchUpPercent, float flFade )
+	{
+		MouseStrengths s{ 1.0f, float( nCatchUpPercent ) / 100.0f };
+		if ( e == MouseDynamic::CatchUp )
+			s.flCatchUp *= flFade;
+		else if ( e == MouseDynamic::Whole )
+			s.flAmount = flFade;
+		return s;
+	}
+
+	// The game's frame rate for the fade, from the arrivals of its real frames: an exponential mean of the intervals with a
+	// time constant of 0.5 s, weighted per frame (one tau's worth of frames), each interval first clamped to half .. twice
+	// the mean, so one hitch moves it by about 1 / (frames in 0.5 s) and not by its length. A young mean is a running
+	// mean. An interval over kGapMs (a pause, a loading screen) is not counted; the mean is kept.
+	// Why not Pacer::Report::gameFps: that is the median of 8 intervals, published every 250 ms.
+	class GameRate
+	{
+	public:
+		static constexpr double kTauMs = 500.0, kGapMs = 500.0;
+
+		void Reset() { *this = GameRate(); }
+
+		// ulKey: the window; another one starts over.
+		void Arrive( uint64_t ulNs, uint64_t ulKey )
+		{
+			if ( ulKey != m_ulKey )
+			{
+				Reset();
+				m_ulKey = ulKey;
+			}
+			if ( m_ulLast && ulNs <= m_ulLast )
+				return;
+			const double flMs = m_ulLast ? double( ulNs - m_ulLast ) / 1e6 : 0.0;
+			m_ulLast = ulNs;
+			if ( !( flMs > 0.0 ) || flMs > kGapMs )
+				return;
+			const double x = m_nCount ? std::clamp( flMs, m_flMs * 0.5, m_flMs * 2.0 ) : flMs;
+			m_nCount = std::min( m_nCount + 1, 1 << 20 );
+			m_flMs += std::min( 1.0, std::max( m_flMs / kTauMs, 1.0 / double( m_nCount ) ) ) * ( x - m_flMs );
+		}
+
+		// 0 until two frames have arrived.
+		float Fps() const { return m_flMs > 0.0 ? float( 1000.0 / m_flMs ) : 0.0f; }
+
+	private:
+		uint64_t m_ulKey = 0, m_ulLast = 0;
+		double m_flMs = 0.0;
+		int m_nCount = 0;
+	};
+
+	// The settings in ONE word, so the render thread never reads the switch and the field of view apart:
+	// bit 0 on, bits 1-7 catch-up percent, bits 8-15 field of view, bits 16-17 Dynamic.
 	inline uint32_t PackMouse( const Config &c )
 	{
 		return ( c.mouseWarp ? 1u : 0u )
 			| ( uint32_t( std::clamp( c.mouseCatchUp, 0, 100 ) ) << 1 )
-			| ( uint32_t( std::clamp( c.mouseFov, kMouseFovMin, kMouseFovMax ) ) << 8 );
+			| ( uint32_t( std::clamp( c.mouseFov, kMouseFovMin, kMouseFovMax ) ) << 8 )
+			| ( uint32_t( c.mouseDynamic ) << 16 );
 	}
 
 	inline void UnpackMouse( uint32_t u, Config *c )
@@ -58,10 +130,12 @@ namespace fghost
 		c->mouseWarp = ( u & 1u ) != 0;
 		c->mouseCatchUp = std::min( int( ( u >> 1 ) & 0x7Fu ), 100 );
 		c->mouseFov = std::clamp( int( ( u >> 8 ) & 0xFFu ), kMouseFovMin, kMouseFovMax );
+		const uint32_t uDynamic = ( u >> 16 ) & 0x3u;
+		c->mouseDynamic = uDynamic <= uint32_t( MouseDynamic::Whole ) ? MouseDynamic( uDynamic ) : MouseDynamic::Off;
 	}
 
 	// The part of the word the library's settings depend on; 0 while Mouse warp is not in force, so with it off no
-	// change of these rows re-applies anything. Catch-up is the pacer's alone.
+	// change of these rows re-applies anything. Catch-up and Dynamic are the pacer's alone.
 	inline uint32_t MouseLibraryKey( const Config &c )
 	{
 		return MouseWarpInForce( c ) ? PackMouse( c ) & 0xFF01u : 0u;
@@ -203,11 +277,16 @@ namespace fghost
 		bool bReady = false;         // the calibration
 		float flStrength = 0, flGain = 0, flLagMs = 0, flMatch = 0, flTurnPx = 0;
 		uint32_t uFits = 0;
+		MouseDynamic eDynamic = MouseDynamic::Off;
+		float flFade = 1.0f;
 	};
 
-	// The overlay's one line. "" while the setting is off. The settings overlay is itself open when this is read there,
-	// so the paused text also says whether the calibration is already done.
-	inline std::string MouseWarpText( const MouseWarpState &s )
+	// The state words. "" while the setting is off. The settings overlay is itself open when this is read there,
+	// so the paused text also says whether the calibration is already done. No numbers in here: the log writes a new
+	// line whenever these words change.
+	inline constexpr const char *kMousePausedSlow = "paused: the game runs at 60 FPS or less (Dynamic)";
+
+	inline std::string MouseWarpStateText( const MouseWarpState &s )
 	{
 		if ( !s.bOn )
 			return "";
@@ -224,7 +303,20 @@ namespace fghost
 			return bLearned ? "ready, no generated pictures right now" : "paused: not generating frames";
 		if ( s.flStrength > 0.0f )
 			return "active";
+		// Dynamic "whole" at 60 FPS and below: strength 0 by design (bReady false is the pacer's own refusal).
+		if ( bLearned && s.bReady && s.eDynamic == MouseDynamic::Whole && s.flFade <= 0.0f )
+			return kMousePausedSlow;
 		return bLearned ? "paused: the picture does not follow the mouse" : "learning, move the mouse";
+	}
+
+	// The overlay's one line: the state words and, while Dynamic is not off, its fade.
+	inline std::string MouseWarpText( const MouseWarpState &s )
+	{
+		std::string sText = MouseWarpStateText( s );
+		if ( s.bOn && s.bV4 && s.bActive && s.eDynamic != MouseDynamic::Off && sText != kMousePausedSlow )
+			sText += std::string( s.eDynamic == MouseDynamic::CatchUp ? ", dynamic catch-up " : ", dynamic " )
+				+ std::to_string( std::lround( s.flFade * 100.0f ) ) + " %";
+		return sText;
 	}
 
 	// The state from the effective config, the last pacing status and MouseTurnActive().
@@ -243,6 +335,8 @@ namespace fghost
 		s.flMatch = st.mouseMatch;
 		s.flTurnPx = st.mouseTurnPx;
 		s.uFits = st.mouseFits;
+		s.eDynamic = c.mouseDynamic;
+		s.flFade = st.mouseFade;
 		return s;
 	}
 

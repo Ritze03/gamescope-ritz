@@ -414,6 +414,8 @@ namespace gamescope::config
                 f.mouse_warp = JGetBool( *pFrameGen, "mouse_warp", f.mouse_warp );
                 f.mouse_catch_up = std::clamp( JGetInt( *pFrameGen, "mouse_catch_up", f.mouse_catch_up ), 0, 100 );
                 f.mouse_fov = std::clamp( JGetInt( *pFrameGen, "mouse_fov", f.mouse_fov ), 30, 150 );
+                const std::string sDynamic = JGetString( *pFrameGen, "mouse_dynamic", "" );
+                f.mouse_dynamic = ( sDynamic == "catch_up" || sDynamic == "whole" ) ? sDynamic : FrameGenSettings{}.mouse_dynamic;
                 f.expert = JGetBool( *pFrameGen, "expert", f.expert );
                 f.debug = JGetBool( *pFrameGen, "debug", f.debug );
                 f.debug_only_generated = JGetBool( *pFrameGen, "debug_only_generated", f.debug_only_generated );
@@ -937,6 +939,7 @@ namespace gamescope::config
             jFrameGen[ "v3_hybrid_variant" ] = fg.v3_hybrid_variant;
             jFrameGen[ "mouse_warp" ] = fg.mouse_warp;
             jFrameGen[ "mouse_catch_up" ] = fg.mouse_catch_up;
+            jFrameGen[ "mouse_dynamic" ] = fg.mouse_dynamic;
             jFrameGen[ "mouse_fov" ] = fg.mouse_fov;
             jFrameGen[ "expert" ] = fg.expert;
             jFrameGen[ "debug" ] = fg.debug;

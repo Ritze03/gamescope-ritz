@@ -69,7 +69,8 @@ namespace gamescope::config::profile_export
             add( "motion.framegen", "Motion", "Frame generation", "Switch, mode, target, Motion version, quality, Expert", true,
                  { "framegen.enabled", "framegen.mode", "framegen.multiplier", "framegen.target_fps", "framegen.priority",
                    "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality", "framegen.expert",
-                   "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov" } );
+                   "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov",
+                   "framegen.mouse_dynamic" } );
             add( "motion.framegen_protection", "Motion", "Frame generation: Artifact protection", "", true,
                  { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection",
                    "framegen.ui_box_height" } );

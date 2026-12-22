@@ -333,6 +333,7 @@ namespace fghost::capture
 		int nView = 0;               // the Debug view the library draws (the row's index: 1 UI highlighted, 2 UI removed, 3 Motion map, 4 Held areas), 0 = none: no `view=` token
 		bool bMouseWarp = false;     // the setting; false = no `mouse_warp=` token
 		bool bMouseActive = false;   // the library can turn (else `mouse_warp=off`)
+		int nDynamic = 0;            // fghost::MouseDynamic; 0 = no `dynamic=` token
 		int nCatchUp = 0, nFov = 0;  // ... and its two values
 		uint32_t uFlowScale = 0;
 		int nFrames = kFrames;
@@ -403,6 +404,7 @@ namespace fghost::capture
 		bool bV35Active = true;                    // Interpolator::v3MotionActive() at the start
 		int nView = 0;                             // the Debug view in effect (HeaderInfo::nView)
 		bool bMouseWarp = false, bMouseActive = false;   // Mouse warp (HeaderInfo)
+		int nDynamic = 0;
 		int nCatchUp = 0, nFov = 0;
 	};
 

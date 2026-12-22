@@ -909,6 +909,8 @@ TEST_CASE( "capture: Mouse warp shows in the header and the lines only while it 
 	h.nFov = 90;
 	h.nView = 4;
 	REQUIRE( FormatHeaderLine( h ).find( " mouse_warp=on catch_up=100 fov=90 view=held flowScale=2" ) != std::string::npos );
+	h.nDynamic = 2;
+	REQUIRE( FormatHeaderLine( h ).find( " fov=90 dynamic=whole view=held " ) != std::string::npos );
 
 	DecisionRec r;
 	REQUIRE( FormatDecisionLine( r ).find( "turn" ) == std::string::npos );

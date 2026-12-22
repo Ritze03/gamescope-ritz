@@ -121,6 +121,18 @@ TEST_CASE( "mouse warp: the packed word round-trips and clamps", "[mouse_warp]" 
 	UnpackMouse( PackMouse( c ), &out );
 	REQUIRE( out.mouseCatchUp == 100 );
 	REQUIRE( out.mouseFov == kMouseFovMin );
+	for ( MouseDynamic e : { MouseDynamic::Off, MouseDynamic::CatchUp, MouseDynamic::Whole } )
+	{
+		c.mouseDynamic = e;
+		UnpackMouse( PackMouse( c ), &out );
+		REQUIRE( out.mouseDynamic == e );
+		REQUIRE( out.mouseFov == kMouseFovMin );
+	}
+	// Dynamic is the pacer's: it re-applies no library setting.
+	Config on = Warp();
+	const uint32_t uKey = MouseLibraryKey( on );
+	on.mouseDynamic = MouseDynamic::Whole;
+	REQUIRE( MouseLibraryKey( on ) == uKey );
 }
 
 TEST_CASE( "mouse warp: field of view to focal length", "[mouse_warp]" )
@@ -337,4 +349,94 @@ TEST_CASE( "mouse warp: a stored Whole screen V2 keeps its whole-frame box, the 
 	REQUIRE( Box( UiProt::CrosshairV2, true ) == kWholeFrameBoxPx );   // Whole screen V2 as stored
 	for ( UiProt e : { UiProt::Off, UiProt::Crosshair, UiProt::WholeScreen, UiProt::CrosshairV2 } )
 		REQUIRE( Box( e, false ) == 0u );
+}
+
+TEST_CASE( "mouse warp dynamic: the fade curve", "[mouse_warp]" )
+{
+	REQUIRE( MouseFade( 95.0f ) == 1.0f );
+	REQUIRE( MouseFade( 60.0f ) == 0.0f );
+	REQUIRE_THAT( MouseFade( 77.5f ), WithinAbs( 0.5, 1e-6 ) );
+	REQUIRE( MouseFade( 240.0f ) == 1.0f );
+	REQUIRE( MouseFade( 30.0f ) == 0.0f );
+	REQUIRE( MouseFade( 60.5f ) == 0.0f );   // the 2 % floor
+	REQUIRE( MouseFade( 61.0f ) > 0.0f );
+	REQUIRE( MouseFade( 0.0f ) == 1.0f );    // no rate yet
+}
+
+namespace
+{
+	// nFrames arrivals flMs apart, continuing at *pNs.
+	void Feed( GameRate &r, uint64_t *pNs, double flMs, int nFrames, uint64_t ulKey = 1 )
+	{
+		for ( int i = 0; i < nFrames; i++ )
+			r.Arrive( *pNs += uint64_t( flMs * 1e6 ), ulKey );
+	}
+}
+
+TEST_CASE( "mouse warp dynamic: the game's rate", "[mouse_warp]" )
+{
+	GameRate r;
+	uint64_t ns = 1000000000;
+	REQUIRE( r.Fps() == 0.0f );
+	Feed( r, &ns, 1000.0 / 120.0, 1 );   // the first frame: still no interval
+	REQUIRE( r.Fps() == 0.0f );
+	REQUIRE( MouseFade( r.Fps() ) == 1.0f );
+	Feed( r, &ns, 1000.0 / 120.0, 1 );
+	REQUIRE_THAT( r.Fps(), WithinAbs( 120.0, 0.01 ) );
+
+	// One 50 ms hitch at 120 FPS counts as 16.7 ms with weight 1/60: 118 FPS, the fade stays full.
+	Feed( r, &ns, 1000.0 / 120.0, 200 );
+	Feed( r, &ns, 50.0, 1 );
+	REQUIRE_THAT( r.Fps(), WithinAbs( 118.0, 0.1 ) );
+	REQUIRE( MouseFade( r.Fps() ) == 1.0f );
+
+	// A pause or loading screen is not an interval.
+	const float flBefore = r.Fps();
+	Feed( r, &ns, 8000.0, 1 );
+	REQUIRE( r.Fps() == flBefore );
+
+	// A real change is followed in about half a second.
+	Feed( r, &ns, 1000.0 / 50.0, 50 );   // 1 s at 50 FPS
+	REQUIRE( r.Fps() < 60.0f );
+	REQUIRE( MouseFade( r.Fps() ) == 0.0f );
+
+	// Another window starts over.
+	Feed( r, &ns, 1000.0 / 120.0, 1, 2 );
+	REQUIRE( r.Fps() == 0.0f );
+}
+
+TEST_CASE( "mouse warp dynamic: what each mode hands the pacer", "[mouse_warp]" )
+{
+	const MouseStrengths off = ApplyMouseDynamic( MouseDynamic::Off, 80, 0.25f );
+	REQUIRE( off.flAmount == 1.0f );
+	REQUIRE_THAT( off.flCatchUp, WithinAbs( 0.8, 1e-6 ) );
+	const MouseStrengths catchUp = ApplyMouseDynamic( MouseDynamic::CatchUp, 80, 0.25f );
+	REQUIRE( catchUp.flAmount == 1.0f );
+	REQUIRE_THAT( catchUp.flCatchUp, WithinAbs( 0.2, 1e-6 ) );
+	const MouseStrengths whole = ApplyMouseDynamic( MouseDynamic::Whole, 80, 0.25f );
+	REQUIRE( whole.flAmount == 0.25f );
+	REQUIRE_THAT( whole.flCatchUp, WithinAbs( 0.8, 1e-6 ) );
+}
+
+TEST_CASE( "mouse warp dynamic: status texts", "[mouse_warp]" )
+{
+	MouseWarpState s;
+	s.bOn = s.bV4 = s.bActive = s.bCaptured = s.bGenerating = s.bReady = true;
+	s.flGain = -0.8f;
+	s.flStrength = 0.5f;
+	s.flFade = 0.57f;
+	REQUIRE( MouseWarpText( s ) == "active" );
+	s.eDynamic = MouseDynamic::CatchUp;
+	REQUIRE( MouseWarpText( s ) == "active, dynamic catch-up 57 %" );
+	REQUIRE( MouseWarpStateText( s ) == "active" );
+	s.eDynamic = MouseDynamic::Whole;
+	REQUIRE( MouseWarpText( s ) == "active, dynamic 57 %" );
+	s.flStrength = 0.0f;
+	s.flFade = 0.0f;
+	REQUIRE( MouseWarpText( s ) == "paused: the game runs at 60 FPS or less (Dynamic)" );
+	// The pacer's own refusal and the learning state keep their words.
+	s.bReady = false;
+	REQUIRE( MouseWarpText( s ) == "paused: the picture does not follow the mouse, dynamic 0 %" );
+	s.flGain = 0.0f;
+	REQUIRE( MouseWarpText( s ) == "learning, move the mouse, dynamic 0 %" );
 }
