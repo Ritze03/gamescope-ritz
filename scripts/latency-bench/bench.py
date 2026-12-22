@@ -179,7 +179,7 @@ def run_one(a, tools, builds, case, outdir):
                     m = re.search(r"wayland display '([^']+)", open(f'{outdir}/gs.log', errors='replace').read())
                     cenv = dict(env, GAMESCOPE_WAYLAND_DISPLAY=m.group(1) if m else 'gamescope-0')
                     cmds = [['ritz_status', '1']] if build != 'vanilla' else []
-                    cmds += [c.split() for c in a.convar]
+                    cmds += [c.split(None, 1) for c in a.convar]   # one value argument, spaces kept
                     for c in cmds:
                         subprocess.run([ctl, *c], env=cenv, capture_output=True, timeout=5)
         info['host_exit'] = host.returncode
