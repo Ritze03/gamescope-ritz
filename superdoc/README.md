@@ -117,6 +117,8 @@ indented under it.
 - [Appearance](features/appearance.md) — the SETTINGS > Appearance area (global, not per profile).
 - [Compatibility](features/diagnostics.md) — the OTHER > Compatibility area (was Diagnostics): Hyprland direct
   scanout check, the two machine-wide host switches and the recommended settings.
+- [Delay profiler](features/delay-profiler.md) — the Compatibility area's delay rows: what
+  gamescope adds while playing, what is measured and what is estimated.
 
 ### Settings & config
 

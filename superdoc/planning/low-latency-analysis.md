@@ -227,6 +227,9 @@ presented feedback see, so build 3 first and re-measure.
 | Host commit and presented time, zero-copy, torn | `FeedbackCommit_t`, `presented` | exists |
 | Pacer hold `D`, blur window | `PacingStatus::delayMs`, `blurWindowMs` | exists |
 
+Built 2026-12-22 as the [delay profiler](../features/delay-profiler.md) (the paint-split
+timestamps and existing stamps; no per-pass GPU split).
+
 Direct per new game frame: `presented - fence` = gamescope + host delay, split into **wait for
 tick** (`wake - fence`), **draw** (`commit - wake`) and **host** (`presented - commit`). Show these
 three live, plus the composite reason. Per feature: GPU time is direct; "added delay" is derived:

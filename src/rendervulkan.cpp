@@ -36,6 +36,7 @@
 #include "wlr_end.hpp"
 
 #include "rendervulkan.hpp"
+#include "DelayProfile.h"
 #include "UpscaleFilterGate.h"
 #include "main.hpp"
 #include "steamcompmgr.hpp"
@@ -4133,6 +4134,7 @@ static constexpr uint32_t kPaintSplitSlots = 4;
 struct PaintSplitSlot_t
 {
 	bool bBusy = false, bFg = false, bPair = false;
+	bool bStats = false;   // for the status line (else a sample for the delay profiler only)
 	uint64_t ulSeq = 0, ulWake = 0, ulFirstSubmit = 0, ulSubmit = 0, ulDone = 0;
 };
 static VkQueryPool s_psPool = VK_NULL_HANDLE;
@@ -4166,6 +4168,13 @@ static void paint_split_collect()
 		const double flWait = std::max( 0.0, double( S.ulDone - S.ulFirstSubmit ) / 1e6 - flExec );
 		if ( flExec >= 0.0 && flExec < 1000.0 )
 		{
+			delayprofile::Global().Gpu( S.ulSubmit, get_time_in_nanos(), flExec,
+				S.bFg && S.bPair ? double( r[ 1 ] - r[ 0 ] ) * flNs / 1e6 : -1.0 );
+			if ( !S.bStats )
+			{
+				S = {};
+				continue;
+			}
 			std::lock_guard<std::mutex> lock( s_psMutex );
 			PaintSplitAgg_t &A = S.bPair ? s_psStats.pair : s_psStats.other;
 			A.n++;
@@ -4202,6 +4211,7 @@ static bool paint_split_open( CVulkanCmdBuffer *pCmd, uint32_t uFirstQuery, uint
 		s_psNext++;
 		s_psSlot[ i ] = {};
 		s_psSlot[ i ].bBusy = true;
+		s_psSlot[ i ].bStats = fghost::RenderWanted();
 		s_psSlot[ i ].ulWake = g_SteamCompMgrVBlankTime.ulWakeupTime;
 		s_psCur = int( i );
 	}
@@ -5826,8 +5836,10 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	const bool bPaintSplitEligible = !pInCommandBuffer;
 	auto cmdBuffer = pInCommandBuffer ? std::move( pInCommandBuffer ) : g_device.commandBuffer();
 
-	// Diagnostic paint split: only the presented composite while Frame generation renders.
-	const bool bPaintSplit = bPaintSplitEligible && pOutputOverride == nullptr && increment && fghost::RenderWanted()
+	// Diagnostic paint split: the presented composite, every one while Frame generation
+	// renders, else one now and then for the delay profiler.
+	const bool bPaintSplit = bPaintSplitEligible && pOutputOverride == nullptr && increment
+		&& ( fghost::RenderWanted() || delayprofile::Global().GpuDue( get_time_in_nanos() ) )
 		&& paint_split_open( cmdBuffer.get(), 2, 2 );
 
 	// Cross-queue sync point: if the settings overlay drew a new frame on the

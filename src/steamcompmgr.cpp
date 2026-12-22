@@ -29,6 +29,7 @@
  *   says above. Not that I can really do anything about it
  */
 
+#include "DelayProfile.h"
 #include "backend.h"
 #include "ForceGrab.h"
 #include "Clipboard/ClipboardSync.h"
@@ -2985,6 +2986,52 @@ gamescope::ConVar<bool> cv_paint_external_overlay_plane{ "paint_external_overlay
 gamescope::ConVar<bool> cv_paint_cursor_plane{ "paint_cursor_plane", true };
 gamescope::ConVar<bool> cv_paint_mura_plane{ "paint_mura_plane", true };
 
+// The rest of a delay profiler sample, after Present() (superdoc/features/delay-profiler.md).
+static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameInfo )
+{
+	p.ulReady = g_ulCurrentBasePlanePresentNs;
+	p.ulEnd = get_time_in_nanos();
+	p.bComposited = GetVBlankTimer().WasCompositing();
+	p.bOnArrival = s_ePaintCause == PaintCause_t::Other;
+
+	// Why it was composited: the conditions of the backends' Present().
+	const FrameInfo_t::Layer_t &base = frameInfo.layers.get( 0 );
+	const bool bScaled = !close_enough( base.scale.x, 1.0f ) || !close_enough( base.scale.y, 1.0f );
+	if ( frameInfo.useFSRLayer0 ) p.uWhy |= delayprofile::kFsr;
+	if ( frameInfo.useNISLayer0 ) p.uWhy |= delayprofile::kNis;
+	if ( ( g_upscaleFilter == GamescopeUpscaleFilter::NEAREST || g_upscaleFilter == GamescopeUpscaleFilter::PIXEL ) && bScaled )
+		p.uWhy |= delayprofile::kFilter;
+	if ( frameInfo.zoom.bActive && !frameInfo.zoom.bPlaced ) p.uWhy |= delayprofile::kZoom;
+	if ( frameInfo.blurLayer0 ) p.uWhy |= delayprofile::kBlur;
+	if ( frameInfo.bFadingOut ) p.uWhy |= delayprofile::kFade;
+	if ( g_bColorSliderInUse ) p.uWhy |= delayprofile::kColor;
+	if ( !g_reshade_effect.empty() ) p.uWhy |= delayprofile::kReshade;
+	if ( g_bOutputHDREnabled && g_bHDRItmEnable ) p.uWhy |= delayprofile::kHdr;
+	if ( vulkan_native_effects_active() )
+	{
+		p.uWhy |= delayprofile::kEffects;
+		const float flUs = vulkan_effects_gpu_us();
+		p.flEffectsGpuMs = flUs < 0 ? -1.0f : flUs / 1000.0f;
+	}
+	if ( fghost::RenderWanted() )
+	{
+		const fghost::PacingStatus status = fghost::GetPacingStatus();
+		if ( fghost::GetConfig().enabled )
+		{
+			p.uWhy |= delayprofile::kFrameGen;
+			if ( status.valid && status.fgActive )
+				p.flHoldMs = status.delayMs;
+		}
+		if ( fghost::GetBlurConfig().enabled )
+		{
+			p.uWhy |= delayprofile::kMotionBlur;
+			if ( status.valid && status.blurActive )
+				p.flBlurMs = status.blurWindowMs / 2.0f;
+		}
+	}
+	delayprofile::Global().Note( p );
+}
+
 static void
 paint_all( global_focus_t *pFocus, bool async )
 {
@@ -3001,6 +3048,9 @@ paint_all( global_focus_t *pFocus, bool async )
 	static long long int paintID = 0;
 
 	g_ulCurrentBasePlanePresentNs = 0;   // set again when this paint draws a base plane
+	// The delay profiler (DelayProfile.h).
+	delayprofile::Paint profile;
+	profile.ulStart = get_time_in_nanos();
 
 	update_color_mgmt();
 
@@ -3458,7 +3508,10 @@ paint_all( global_focus_t *pFocus, bool async )
 		// M4 FPS display: independent visibility flag from the settings overlay
 		// below (see FpsDisplay.h) -- it renders every frame the readout is
 		// enabled, whether or not the settings panel itself is open.
+		const int nLayersBeforeHud = frameInfo.layers.count();
 		gamescope::FpsDisplay_AddLayer( &frameInfo );
+		if ( frameInfo.layers.count() > nLayersBeforeHud )
+			profile.uWhy |= delayprofile::kHud;
 
 		// The zoom (Overlay/Zoom.h): not a layer pushed here but a request
 		// vulkan_composite() turns into layer 1 itself -- the picture in it
@@ -3498,13 +3551,19 @@ paint_all( global_focus_t *pFocus, bool async )
 		// (g_zposNotifications > g_zposFpsDisplay) but still beneath the
 		// settings overlay, whether or not the settings panel is open.
 		gamescope::ForceQuit_Tick();
+		const int nLayersBeforeToast = frameInfo.layers.count();
 		gamescope::Notifications::AddLayer( &frameInfo );
+		if ( frameInfo.layers.count() > nLayersBeforeToast )
+			profile.uWhy |= delayprofile::kToast;
 
 		// M1 settings overlay: drawn last so it composites above every other
 		// layer built above (including the cursor, the FPS HUD and the
 		// toasts). Rendering-only for now -- see SettingsOverlay.h; input
 		// capture is Milestone M2.
+		const int nLayersBeforeMenu = frameInfo.layers.count();
 		gamescope::SettingsOverlay_AddLayer( &frameInfo );
+		if ( frameInfo.layers.count() > nLayersBeforeMenu )
+			delayprofile::Global().Overlay( profile.ulStart );
 	}
 
 	for (uint32_t i = 0; i < EOTF_Count; i++)
@@ -3524,6 +3583,16 @@ paint_all( global_focus_t *pFocus, bool async )
 	if ( pConnector && pConnector->Present( &frameInfo, async ) != 0 )
 	{
 		return;
+	}
+
+	// The delay profiler: only paints that put a new game frame on the screen.
+	{
+		static uint64_t s_ulProfiledCommitId = 0;
+		if ( g_ulCurrentBasePlanePresentNs && g_uCurrentBasePlaneCommitID != s_ulProfiledCommitId )
+		{
+			s_ulProfiledCommitId = g_uCurrentBasePlaneCommitID;
+			DelayProfile_Note( profile, frameInfo );
+		}
 	}
 
 	// The `status:` line (StatusLine_Tick()): paints that reached the backend.

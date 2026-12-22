@@ -1,3 +1,4 @@
+#include "DelayProfile.h"
 #include "backend.h"
 #include "ArrivalPaint.h"
 #include "rendervulkan.hpp"
@@ -2432,6 +2433,8 @@ namespace gamescope
             J.meter.Note( ulTime, ulContent, ulRefreshNs );
         }
         const std::optional<FeedbackCommit_t> oCommit = TakeFeedbackCommit( pFeedback );
+        if ( oCommit && !oCommit->bNoNewBuffer )
+            delayprofile::Global().Host( oCommit->ulCommitNs, ulTime );
         // Proof that the host really tears, for painting composited frames on arrival. Only a
         // new picture sent with the async hint says anything.
         if ( oCommit && oCommit->bAsync && !oCommit->bNoNewBuffer )
