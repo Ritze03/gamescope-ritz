@@ -259,3 +259,183 @@ only; host-side ones need a real host.
 - DRM and SDL were only checked for differences in the chain, not measured; on DRM the flip waits
   for the composite in both (`vulkan_wait`), async flips exist in both, and the same composite
   reasons apply to our HUD and effects.
+
+## Host deadline and wake-up lead (2026-12-22)
+
+Read only (no runs). **R** read in source, **M** measured (journal or docs), **A** assumed.
+Hyprland 0.56.2 (`H:`, `src/`), aquamarine 0.15.1 (`Q:`, `src/`). The development machine's
+running session is **mango** 0.19.15 (wlroots 0.20), not Hyprland; its config mirrors the
+Hyprland one (gamescope: tearing forced, VRR while fullscreen). `V` = the presented time the
+timer aims at, `T` = 3.57 ms.
+
+### When the host takes a commit
+
+Hyprland does not wait for a point before the vblank. Damage from a commit schedules a frame
+at once when no page flip is pending (`H:output/Monitor.cpp:1125`, `Q:backend/drm/DRM.cpp:2955-2990`);
+after a flip completes it renders at once (`Q:backend/drm/DRM.cpp:1472-1504`,
+`H:output/MonitorFrameScheduler.cpp:84`). With a flip pending no second one can be submitted
+(`Q:backend/drm/DRM.cpp:2970`, `:2610`). A dmabuf commit first waits for the implicit fences
+it had when it arrived (`H:protocols/core/Compositor.cpp:172`). (R)
+
+| Case | Latest commit that still makes `V` | Confidence |
+|---|---|---|
+| Direct scanout, fixed refresh | submitted at once (`H:output/Monitor.cpp:2103-2204`): only the kernel latch is left. About **0.2-0.5 ms** before `V` (vblank here is 30 lines, 97 us, from the EDID; kernel commit time A) | low-medium; 1.4 ms passed in the field test, but that ran in VRR mode at full rate (M) |
+| Composited, idle GPU | latch + Hyprland's draw (`H:render/Renderer.cpp:2019-2258`; about 0.15 ms of GPU): **0.4-1 ms** | low |
+| Composited, game loading the GPU | draw waits for the game's job (p50 3.5-4.5 ms, M): **more than `T`**, no lead helps | medium |
+| VRR | no deadline. Shown at `max(commit + latch, last flip + T)` | medium |
+| Tearing | no deadline: rendered from the commit handler and flipped async (`H:desktop/view/Window.cpp:2763-2772`, `H:output/Monitor.cpp:2176`). A window rule `immediate` overrides the missing hint (`H:desktop/view/Window.cpp:1173-1175`); a visible hardware cursor blocks it (`H:output/Monitor.cpp:1978`) | medium |
+
+- `render:new_render_scheduling` (default off): off under direct scanout
+  (`H:output/MonitorFrameScheduler.cpp:14-18`); composited, it can queue a late render one
+  refresh deeper. It does not move the deadline. (R)
+- **A late commit is not just one late frame.** After the frame was rendered or the latch
+  passed, a newer commit does not replace it: it waits for the flip, is rendered right after,
+  and shows at `V + T`. The commit after that again finds a flip pending. While gamescope
+  commits every refresh, the pipeline **stays one deep**: commit-to-shown = lead + `T`, however
+  early the later commits are, until one refresh has no commit. (R, derived; the field test's
+  5.1 ms "before" against 1.4 ms "fixed" at a 1.5 ms lead fits it, M.) The bench host has no
+  such queue (it latches the newest at latch time), so it understates a miss.
+- mango/wlroots commits on the output frame event or an idle schedule
+  (`manage/monitor.c:1408-1466`, `:399-460`), the same one-flip-in-flight model (R, shallow).
+
+### What real logs show
+
+No journal holds a `status:` line (`ritz_status` was never on), so there is **no real
+commit-to-shown value** beyond the Hyprland field test in
+[frame-generation-host-scanout.md](../features/frame-generation-host-scanout.md) (M). Frame
+generation's status lines (mango sessions) do show: gamescope's window really tears
+(`torn` = `shown`, above 280/s) and is often zero-copy; the lead is often the VRR one (2.70 ms);
+on fixed refresh without tearing, 311/s sent gave 229-234 shown (M). Where the window tears or
+VRR is active the deadline question does not arise. This corrects 'on this host neither tears'
+in the display chain above (row 14): the host rule tears without our hint. With tearing but no arrival path (Allow
+tearing off), painting on arrival would save more (mean `T/2`) than any lead tuning (A).
+
+### Design: a self-correcting lead
+
+`lead = draw + margin`, only the margin is learned from presentation feedback.
+
+- **Place:** pure `vblanksched::LeadLearner` in `vblankmanager.hpp` (tests beside
+  `tests/test_vblank_schedule.cpp`); `CalcNextWakeupTime()` uses it instead of `MeasuredLead()`;
+  `WaylandBackend.cpp` adds target vblank, wake time, draw and lead to `FeedbackCommit_t` and
+  reports from `Wayland_PresentationFeedback_Presented()`. Sample only the first paint after a
+  refresh-timer wake-up (as `ArmDrawSample()` marks it).
+- **Sample:** `commit, target, presented, draw, lead, T, flags`, previous sample's `presented`.
+  `k = round((presented - target) / T)`.
+- **State:** `margin` (starts so that the lead equals today's), draw ring of 60, `bad` (largest
+  margin that missed) with an expiry, miss window, clean count, fallback timer.
+- **Draw:** the **second** largest of the 60 (one slow frame is ignored), floor 100 us. Keep the
+  largest composited draw for 10 s as a further floor, so a passthrough stretch does not forget
+  what a composite costs.
+
+Classify each sample, first match wins:
+
+| Sample | Test | Action |
+|---|---|---|
+| discarded, not a timer paint, or VRR | - | ignore |
+| torn / shown at once | no VSYNC flag, or off the grid and `presented - commit < T/4` | ignore; mostly such: use today's lead |
+| on time | `k == 0` | count clean |
+| queued behind our own frame | `k >= 1` and `prev.presented > commit` | not evidence about the margin; 8 in a row: **drain** (skip one paint, at most once a second) |
+| our fault (slow draw, late wake) | `k >= 1` and `target - commit < margin - 100 us` | the draw ring handles it |
+| deadline miss | `k >= 1` otherwise | count miss |
+
+A late game frame cannot be counted: without a new frame there is no commit and no sample.
+
+| Constant | Value | Why |
+|---|---|---|
+| widen after | 2 misses in 128 samples | one lone miss is noise |
+| widen step | +250 us | few steps to any real deadline |
+| shrink | -50 us after 512 clean samples (about 2 s) | slow; today to the floor in about 30 s |
+| margin floor | 200 us | kernel latch plus commit transit (A) |
+| lead cap | `T` | as today |
+| anti-oscillation | never below `bad + 100 us` while `bad` lives (5 min, doubling to 1 h) | settles instead of probing into the cliff |
+| fallback | 3 widenings that do not lower the miss rate: today's lead for 60 s | a host no lead can reach (composited under load) |
+
+A miss followed by the queue is undone by the drain, at the price of one skipped frame.
+Without feedback (other backends), under VRR, and on a tearing host: today's lead exactly.
+Frame generation: vblank-timer paints are sampled like any other (the margin is independent of
+the larger draw); extra-timer paints (output above the refresh) are not. Add ConVars for the
+old rule and for a fixed lead override (the override is what measures a real deadline), and
+add the margin to `status: timer`.
+
+**Below 1.5 ms?** On the bench host (latch 500 us, passthrough draw 0.05 ms) yes: it should
+settle near a **0.65-0.75 ms** lead, about **0.8 ms** less delay than today and 0.9 ms less than
+vanilla's 1.67 ms (D). On a direct-scanout host with the deadline above, similar or slightly
+more. Composited under a loaded GPU, or torn or VRR: nothing to gain.
+
+## Target = refresh oversupply (2026-12-22)
+
+Bench: about 308 commits/s to 280 Hz, 209-241 shown, `unready` at 9.5 % (Low latency) and
+22 % (Smoothness) of refreshes, 0 with fixed 2x (M, `fgdiag`).
+
+**Can a held output image be redrawn?** Not by the code: `vulkan_select_free_output_image()`
+takes only images no host attach holds, `wl_buffer.release` ends the hold, four images, and the
+bench counted `no free image` 0. (R, M)
+
+**Most likely cause of `unready`:** the committed image gets a **new write fence from later
+submissions that never touch it**.
+
+1. Nested Wayland allocates output images without the WSI memory struct (the direct-scanout
+   crash fix, `rendervulkan.cpp:2588`), so RADV puts them on its global buffer list
+   (`radv_device_memory.c:230`, Mesa 26.3.2) and every submission of gamescope lists all of
+   them. Vanilla does not. (R)
+2. amdgpu adds each submission's fence to every listed buffer as `DMA_RESV_USAGE_WRITE`
+   (`amdgpu_cs.c:1355`, Linux 7.3). (R)
+3. `vulkan_wait()` covers the composite only. At 0.9 tick the next paint often starts before
+   the host's latch; the bench host `poll()`s the dmabuf at latch time (`host.c`
+   `buffer_ready()`), sees that paint's fence and drops the refresh. With one paint per vblank
+   nothing is submitted between commit and latch, hence 0. (R, D)
+
+So it is mostly **an effect of when the bench host looks**. Hyprland takes the fences when the
+commit arrives (above), before the next paint exists. A real host can still be delayed where
+it looks later: a composite (its GPU job waits for all other owners' fences) or a direct
+flip submitted after a pending one (the kernel takes the write fences then). The real
+direct-scanout runs showed 272-278 of 311 (M), so there the cost is small.
+
+The rest of the shortfall: of 1969 refreshes, 119 had no new commit (Low latency run) although
+commits are faster than the refresh. The timer is even, but the commit comes at the end of a
+draw that varies between about 0.5 and 1.4 ms. (M, D)
+
+**Why oversupply at all:** 0.9 tick is deliberate (`FrameGen/AtRefreshExtra.h`), so that a late
+paint does not lose an output. It costs about 31 generated frames a second that are never
+shown, plus uneven content steps; the 2026-11-04 recheck found no shown-frame gain from it
+over 0.95-1.00 (M, pacing doc). Delay: the host shows the newest commit, so it adds none on a
+latest-wins host; on a one-flip host it can keep the queue above (A).
+
+**Experiment that proves it** (bench only, no gamescope change): in `host.c`, at commit time
+export the fences (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`, read) and poll that file at latch,
+as Hyprland does; count both ways in one run. Predicted: the old count stays at 10-22 %, the
+new one is 0. Cross-check: a test build that keeps the WSI struct (safe on headless, no
+scanout) drops the old count to 0 too.
+
+**Proposed fix**, in order: (1) make the bench host look at commit time (and add its
+one-flip-in-flight mode); re-measure. (2) On a host that does not tear, run Target = refresh
+on the vblank timer, one paint per refresh, without needing Auto V-Sync or an async hint to
+learn it (presented flags show tearing for any commit); keep 0.9 only where the output really
+goes above the refresh. Check the late-paint case that motivated it (GPU-heavy game) before
+removing it. (3) Keep the allocation as it is: the WSI struct would bring the GPU page fault
+back. Explicit sync to the host is the clean cure but large, and KMS still needs an explicit
+in-fence from the host for it.
+
+### Fixed 2x, Low latency, Pause at refresh: nothing generated at 200 fps on 280 Hz
+
+A flaw, following from a documented choice. The status says generating, `presented` 1.00x, no
+synth ran (M). `o = max(i/2, T) = T`, `D = max(0, i - o) + margin` = about 1.5 ms. `D` has no
+wake-up lead term by design ([frame-generation-pacing.md](../features/frame-generation-pacing.md),
+"Low latency"). A vblank-timer paint is for `V` but knows only frames that arrived before
+`V - lead`; content time `V - D` with `D <= lead` is never older than the newest of them, so
+there is never a pair to interpolate (D). It hits every game with `i <= T + lead`: above about
+197 fps at a 1.5 ms lead. Target = refresh differs because the extra timer paints for
+`V` = now. Fix options: the library gets the lead (`D >= lead + margin` while it generates,
+costing that delay), or the host reports pass-through honestly and stops compositing. A
+shorter lead (above) narrows the range.
+
+### What only a real display can settle
+
+- Which case of the table applies and its real commit-to-shown: in a running game,
+  `gamescopectl ritz_status 5`, play 30 s, `gamescopectl ritz_status 0`, then
+  `journalctl --user -g 'status:'`. `latency mean` near the lead: the commit makes its
+  vblank; near lead + 3.6 ms: queued; near 0: torn or shown at once. Also read `torn`,
+  `zero-copy`, `host-vrr`, `lead`.
+- The same with frame generation on, Target = refresh, then a fixed multiplier: compare
+  `host sent / shown`.
+- The deadline itself needs the lead override above (fixed refresh, tearing off in the host).
