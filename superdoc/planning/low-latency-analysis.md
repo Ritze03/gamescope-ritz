@@ -22,7 +22,7 @@ are of that commit. `T` = one refresh (3.57 ms at 280 Hz, 6.94 ms at 144 Hz).
 | # | Step | Ours | Vanilla | Cost |
 |---|---|---|---|---|
 | 1 | Game present. Layer sends present mode and id, driver gets MAILBOX, at least 3 images | `layer/VkLayer_FROG_gamescope_wsi.cpp` (`getMinImageCount` 169, forced MAILBOX 1220-1240) | same | FIFO games queue inside gamescope (step 7), C |
-| 2 | Frame limiter | layer sleeps **after** present (`limiterpace`, layer 1581-1597) unless VRR off and the limit divides the refresh | compositor holds FIFO commits | ours better: input is read after the sleep, C |
+| 2 | Frame limiter | layer sleeps **after** present (`limiterpace`, layer 1581-1597) unless VRR off and the limit divides the refresh (since 2026-12-23, with Low-latency output on: unless VRR off and the limit is not below the refresh) | compositor holds FIFO commits | ours better: input is read after the sleep, C |
 | 3 | Commit reaches the wlserver thread, queued, compositor thread nudged | `wlserver.cpp` | same | one thread hop, U (tens of us assumed) |
 | 4 | Import, then wait for the acquire fence | `steamcompmgr.cpp:9872-9874`; `commit.cpp:80-92` (image waiter thread, then nudge) | `v:steamcompmgr.cpp:7830` | two more hops; fence wait is the game's GPU work |
 | 5 | Loop reads new commits, then takes the finished ones (fixed 2026-12-22; the order was the other way round, `4d25610` `steamcompmgr.cpp:11646` before `:11736`) | a fence already signalled calls `Signal()` without a nudge | still the old order (`v::9173`, `v::9254`) | before the fix such a commit waited for the next wake-up, up to `T`. Measured: [low-latency-measurements.md](low-latency-measurements.md) |

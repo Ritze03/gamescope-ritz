@@ -11814,7 +11814,7 @@ steamcompmgr_main(int argc, char **argv)
 				nTargetFPS = std::min<int>( nTargetFPS, nRealRefreshHz );
 
 				const bool bVRR = GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->IsVRRActive();
-				if ( limiterpace::LayerPaces( bVRR, fghost::Active(), nRealRefreshHz, nTargetFPS ) )
+				if ( limiterpace::LayerPaces( bVRR, fghost::Active(), cv_ritz_low_latency_output, nRealRefreshHz, nTargetFPS ) )
 				{
 					uPaceFps = uint32_t( g_nSteamCompMgrTargetFPS );
 					g_SteamCompMgrLimitedAppRefreshCycle = gamescope::mHzToRefreshCycle( gamescope::ConvertHztomHz( nTargetFPS ) );

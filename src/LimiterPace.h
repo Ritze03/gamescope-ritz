@@ -8,13 +8,16 @@
 namespace limiterpace
 {
 	// Does the WSI layer pace the game (true), or does the compositor hold its commits to
-	// the vblank grid? A limit that divides the refresh is exact on the grid and locked to
-	// the display, so it stays there while nothing else needs the game's frames at their
-	// own times. Everything else goes to the layer's timer: on the grid, 120 on 280 Hz is
-	// really 140, and a game freed at a paint lands its GPU burst on the next one.
-	inline bool LayerPaces( bool bVRR, bool bFrameGen, int nRefreshHz, int nTargetFps )
+	// the vblank grid? On the grid a limit is locked to the display, but the game renders
+	// ahead until its swapchain is full and those frames wait in line (+100 ms at 40 on
+	// 280 Hz). So with Low-latency output on, every limit below the refresh goes to the
+	// layer's timer, which holds the game before its next frame. With it off, only what
+	// the grid cannot do: on it, 120 on 280 Hz is really 140, and a game freed at a paint
+	// lands its GPU burst on the next one. A limit equal to the refresh needs the grid's
+	// phase lock (Auto V-Sync). nTargetFps is the limit already clamped to the refresh.
+	inline bool LayerPaces( bool bVRR, bool bFrameGen, bool bLowLatency, int nRefreshHz, int nTargetFps )
 	{
-		return bVRR || bFrameGen || nRefreshHz % nTargetFps != 0;
+		return bVRR || bFrameGen || ( bLowLatency && nTargetFps < nRefreshHz ) || nRefreshHz % nTargetFps != 0;
 	}
 
 	// The end of the next frame's slot. Absolute, so the rate is exact and a late frame

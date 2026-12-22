@@ -1,22 +1,46 @@
 // The Frame limiter's pacing rules (src/LimiterPace.h) and Auto V-Sync's limit (src/AutoVsync.h).
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
 #include "LimiterPace.h"
 #include "FpsLimitApply.h"
 #include "AutoVsync.h"
+#include "refresh_rate.h"
 
 using namespace limiterpace;
 
+// LayerPaces( vrr, frameGen, lowLatencyOutput, refreshHz, targetFps ); the caller passes the
+// target already clamped to the refresh.
 TEST_CASE( "limiter: who paces", "[limiter]" )
 {
-	CHECK_FALSE( LayerPaces( false, false, 280, 140 ) );   // divides the refresh: vblank grid
-	CHECK_FALSE( LayerPaces( false, false, 60, 60 ) );
-	CHECK( LayerPaces( false, false, 280, 120 ) );         // the grid would make it 140
-	CHECK( LayerPaces( true, false, 280, 140 ) );
-	CHECK( LayerPaces( false, true, 280, 140 ) );
+	struct { int nHz, nLimit; bool bOff, bOn; } const cases[] = {
+		{ 280, 40, false, true },    // divides the refresh: the grid only with the switch off
+		{ 280, 140, false, true },
+		{ 280, 120, true, true },    // the grid would make it 140
+		{ 60, 60, false, false },    // equal to the refresh: the grid's phase lock
+		{ 280, 480, false, false },  // above it, clamped to it
+	};
+	for ( const auto &c : cases )
+	{
+		const int nTarget = std::min( c.nLimit, c.nHz );
+		CAPTURE( c.nHz, c.nLimit );
+		CHECK( LayerPaces( false, false, false, c.nHz, nTarget ) == c.bOff );
+		CHECK( LayerPaces( false, false, true, c.nHz, nTarget ) == c.bOn );
+		// VRR and frame generation always pace in the layer, whatever the switch says.
+		for ( bool bLowLatency : { false, true } )
+		{
+			CHECK( LayerPaces( true, false, bLowLatency, c.nHz, nTarget ) );
+			CHECK( LayerPaces( false, true, bLowLatency, c.nHz, nTarget ) );
+			CHECK( LayerPaces( true, true, bLowLatency, c.nHz, nTarget ) );
+		}
+	}
+	// The caller's refresh is rounded: 60 on 59.94 Hz equals it and stays on the grid.
+	const int nHz = gamescope::ConvertmHzToHz( 59940 );
+	CHECK( nHz == 60 );
+	CHECK_FALSE( LayerPaces( false, false, true, nHz, 60 ) );
 }
 
 TEST_CASE( "limiter: the deadline schedule", "[limiter]" )
@@ -74,8 +98,9 @@ TEST_CASE( "auto v-sync: the effective limit", "[limiter]" )
 	CHECK( EffectiveLimit( true, true, true, false, false, false, false, 0, 120 ) == 0 );
 	CHECK( EffectiveLimit( true, true, false, true, false, false, false, 0, 120 ) == 0 );
 	CHECK( EffectiveLimit( true, true, false, false, false, false, false, 0, 0 ) == 0 );
-	// The auto limit is the refresh, so the existing limiter keeps it on the vblank grid (divisor 1).
-	CHECK_FALSE( limiterpace::LayerPaces( false, false, 280, EffectiveLimit( true, true, false, false, true, false, true, 0, 280 ) ) );
+	// The auto limit is the refresh, so the existing limiter keeps it on the vblank grid (divisor 1),
+	// with Low-latency output on as well.
+	CHECK_FALSE( limiterpace::LayerPaces( false, false, true, 280, EffectiveLimit( true, true, false, false, true, false, true, 0, 280 ) ) );
 }
 
 // Reason(): the first blocking condition, as the `status:` line names it.
@@ -115,7 +140,7 @@ TEST_CASE( "auto v-sync: compositing limits like a host that does not tear", "[l
 	CHECK( EffectiveLimit( true, false, false, false, true, true, false, 0, 280 ) == 0 );
 	CHECK( EffectiveLimit( false, true, false, false, true, true, false, 0, 280 ) == 0 );
 	// Divisor 1 on the vblank grid, as for the other causes.
-	CHECK_FALSE( limiterpace::LayerPaces( false, false, 280, EffectiveLimit( true, true, false, false, true, true, false, 0, 280 ) ) );
+	CHECK_FALSE( limiterpace::LayerPaces( false, false, true, 280, EffectiveLimit( true, true, false, false, true, true, false, 0, 280 ) ) );
 	// The cause: only HostVsync keeps the hint async under the limit.
 	CHECK( autovsync::LimitCause( false, false ) == Cause::NoTearing );
 	CHECK( autovsync::LimitCause( false, true ) == Cause::NoTearing );

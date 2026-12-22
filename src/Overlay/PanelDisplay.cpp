@@ -744,7 +744,8 @@ namespace gamescope
 				} ) )
 			.Key( "gamescope.low_latency_output" )
 			.Help( "Shows new game frames sooner, mainly with Allow tearing on while the HUD, crosshair, "
-			       "a filter or an effect is on. Turn it off if a game stutters." )
+			       "a filter or an effect is on, and keeps an FPS limit from adding delay. Turn it "
+			       "off if a game stutters." )
 			.Default( true )
 			.Keywords( "latency low-latency delay input lag stutter tearing hud frame output" );
 

@@ -55,7 +55,8 @@ reports FIFO to the compositor for every app (`layer/VkLayer_FROG_gamescope_wsi.
 limiter flip, unchanged. `Why:` tearing is moot when the user asked for a cap, and the report is
 only the compositor's pacing hint, not what the driver presents. Needs the layer's
 `GAMESCOPE_LIMITER_FILE` (set by `main.cpp`) as before. Since 2026-11-04 this applies only while the
-limiter is on the vblank grid; see the next section.
+limiter is on the vblank grid; see the next section (since 2026-12-23, with Low-latency output on,
+that is only a limit equal to or above the refresh).
 
 ## The limiter paces Vulkan games in the layer (2026-11-04)
 
@@ -69,10 +70,25 @@ compositor holds nothing. No per-frame traffic, no protocol: it reaches X11 bypa
 and native Wayland swapchains alike.
 
 - **Who paces** (`limiterpace::LayerPaces()`): the layer, unless VRR is off, none of frame
-  generation / motion blur / the lag spike buffer is on, and the limit divides the refresh. `Why`
-  that case stays on the vblank grid: it is exact there and locked to the display, where a timer
-  would beat against the refresh (60 on 59.94 Hz drops a frame every 16 s). A game without our
-  layer (GL, plain X11) never reads the word and is limited as before, frame callbacks included.
+  generation / motion blur / the lag spike buffer is on, and the limit is one the vblank grid
+  keeps: with [Low-latency output](display-general.md#low-latency-output-displaylow_latency_output)
+  on (the default), a limit equal to or above the refresh; with it off, a limit that divides the
+  refresh. A game without our layer (GL, plain X11) never reads the word and is limited as before,
+  on the grid, frame callbacks included.
+- **Below the refresh the layer paces (2026-12-23).** `Why:` a Vulkan game at a limit of 40 on
+  280 Hz with VRR and frame generation off showed +100 ms added delay in the
+  [delay profiler](delay-profiler.md), 0.66 ms with VRR on. From the code: 40 divides 280, so the
+  grid held the game; it renders ahead until its swapchain is full and about four finished frames
+  wait in line (4 x 25 ms). The layer sleeps before the game's next frame, so nothing queues. The
+  delay was read from the profiler in one game; the new path has not been measured.
+  - The trade: without VRR or tearing the layer's timer is not locked to the display, so a frame
+    can be shown up to one refresh late, and near the refresh it can beat. Small at high refresh
+    rates, visible at 30 on 60 Hz. Switching Low-latency output off brings the grid back.
+  - With Allow tearing on, such a limit can now tear: the layer reports MAILBOX, which the
+    compositor treats as async, as it already did for limits that do not divide the refresh.
+- `Why` a limit equal to the refresh stays on the vblank grid: it is exact there and locked to the
+  display, where a timer would beat against the refresh (60 on 59.94 Hz drops a frame every 16 s;
+  the refresh is compared in rounded Hz, so that counts as equal).
 - **Where it sleeps**: after the present, before the game's next frame, where Minecraft's own
   limiter sleeps, so input is read after the wait. Sleeping before the driver's present was tried:
   no better on output, and it delays a finished frame by the whole sleep.
@@ -127,7 +143,7 @@ auto limit engaged and lifted; a user limit of 60 stays 60.
 **Phase lock.** A limit equal to the refresh must sit on the host's refreshes, or two nearly equal
 clocks drift and a frame is skipped or repeated every few seconds. So Auto V-Sync acts only where
 `limiterpace::LayerPaces()` keeps it on the vblank grid (no VRR, no frame generation / motion blur,
-and the refresh divides itself): divisor 1, the compositor releases one held FIFO commit per vblank,
+and the limit is not below the refresh, whatever Low-latency output says): divisor 1, the compositor releases one held FIFO commit per vblank,
 and the vblank timer follows the host's `presented` times (`MarkVBlank()`). The layer's own
 sleep-to-deadline timer is never used for it. The game's frame times as the game sees them are
 bursty under this hold (vkcube at 120 Hz: about half 16.6 ms and half 0.2 ms, 120 a second) exactly
