@@ -108,7 +108,10 @@ indented under it.
 - [Log](features/log.md) — the OTHER > Log area: the captured gamescope and game log.
 - [About](features/about.md) — the OTHER > About area: version identity, compiled-in
   changelog and licences.
-- [System](features/system-general.md) — the SETTINGS > System area (clipboard-sync switch).
+- [System](features/system-general.md) — the SETTINGS > System area (clipboard-sync switch,
+  Caps Lock behavior).
+- [Caps Lock behavior](features/caps-lock.md) — Normal, Sync with system, Disable state
+  toggle: the no-lock keymap and following the host.
 - [Appearance](features/appearance.md) — the SETTINGS > Appearance area (global, not per profile).
 - [Compatibility](features/diagnostics.md) — the OTHER > Compatibility area (was Diagnostics): Hyprland direct
   scanout check, the two machine-wide host switches and the recommended settings.

@@ -267,7 +267,8 @@ static int release_key_if_needed(void *data)
 		wlr_seat_keyboard_notify_key(seat, 0, ime->held_keycode, WL_KEYBOARD_KEY_STATE_RELEASED);
 	ime->held_keycode = -1;
 
-	if (ime->held_modifier_mask)
+	// Or a synced Caps Lock, which typing above cleared in the client.
+	if (ime->held_modifier_mask || (ime->prev_mods.locked && wlserver_caps_lock_follows_host()))
 	{
 		if (ime->held_modifier_mask & WLR_MODIFIER_ALT)
 			wlr_seat_keyboard_notify_key(seat, 0, KEY_LEFTALT, WL_KEYBOARD_KEY_STATE_RELEASED);

@@ -14,6 +14,8 @@ All notable user-facing changes, newest first. Categories:
   now be selected.
 - **Sharpening when downscaling**: FSR and NIS now also shrink and sharpen a game that
   renders above your screen resolution (not for HDR games).
+- **Caps Lock behavior**: a new System setting can sync Caps Lock with your desktop, or
+  disable its state toggle so games still get the key but you never type in capitals.
 
 ### Fixed
 - **Double sharpening with V-Sync**: with FSR or NIS, games using V-Sync are no longer

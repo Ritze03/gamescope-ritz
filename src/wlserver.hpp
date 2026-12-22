@@ -14,6 +14,7 @@
 #include <optional>
 
 #include <xkbcommon/xkbcommon.h>
+#include "CapsLock.h"
 
 #include "WaylandServer/WaylandDecls.h"
 #include "WaylandServer/WaylandServerLegacy.h"
@@ -253,6 +254,11 @@ struct wlserver_t {
 
 	std::atomic<bool> bWaylandServerRunning = { false };
 
+    // The layout's keymap, and the same one with no way to lock Caps Lock
+    // (null if it would not compile). See CapsLock.h.
+    struct xkb_keymap *keymap_normal;
+    struct xkb_keymap *keymap_no_caps_lock;
+
     // Share one single keymap and state between all connected physical keyboards
     struct wlr_keyboard_group *keyboard_group;
     struct wl_listener keyboard_group_modifiers;
@@ -298,6 +304,14 @@ bool wlserver_init( void );
 void wlserver_run(void);
 
 void wlserver_lock(void);
+
+// "Caps Lock behavior". Callable from any thread, with or without the lock:
+// the wlserver thread applies it.
+void wlserver_set_caps_lock_mode( gamescope::CapsLockMode eMode );
+// The host desktop's Caps Lock, from a nested backend. Takes the lock.
+void wlserver_set_host_caps_lock( bool bOn );
+// True while Caps Lock follows the host (Sync, with a host).
+bool wlserver_caps_lock_follows_host( void );
 void wlserver_unlock(bool flush = true);
 bool wlserver_is_lock_held(void);
 

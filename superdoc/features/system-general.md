@@ -1,6 +1,7 @@
 # System — `system.general`
 
-The **System** area of the **Shell** in the SETTINGS rail group (`UI/Registry.cpp`): the clipboard-sync switch and its status.
+The **System** area of the **Shell** in the SETTINGS rail group (`UI/Registry.cpp`): the clipboard-sync switch and its status,
+and Caps Lock behavior ([caps-lock.md](caps-lock.md)).
 It does not affect the game's picture. Its routing is per profile, unlike [appearance.md](appearance.md), which is global; that is
 the main thing this page records. Both were one page until 2026-11-07 (text moved verbatim).
 
@@ -27,8 +28,9 @@ Code: `src/Overlay/PanelSystem.{h,cpp}`. The behaviour of clipboard sync itself 
   `GetNestedHints()` which protocol is really in use; a null result (embedded DRM mode, no
   host compositor) reads "inert: no host (embedded)". It is the same discriminator the
   broadcast path uses to decide whether a host exists.
-- Rows: *Clipboard sync* (group Clipboard) and a read-only *Clipboard status* facts row
-  (group Diagnostics).
+- Rows: *Clipboard sync* (group Clipboard), *Caps Lock behavior* (group Keyboard,
+  [caps-lock.md](caps-lock.md)) and a read-only *Clipboard status* facts row (group
+  Diagnostics).
 
 ## Related links
 

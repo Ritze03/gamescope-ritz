@@ -483,6 +483,7 @@ src = [
   'Audio/Volume.cpp',
   'Audio/Capture.cpp',
   'Audio/Dynamics.cpp',
+  'CapsLock.cpp',
   'Clipboard/ClipboardSync.cpp',
   'Script/Script.cpp',
   'BufferMemo.cpp',
