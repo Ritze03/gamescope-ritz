@@ -747,6 +747,16 @@ namespace gamescope::ui
 		Entry &Samples( std::function<SampleWindow()> fn );
 		SampleWindow SampleData() const { return m_Samples ? m_Samples() : SampleWindow{}; }
 
+		// A read-only row whose readouts ARE its page (2026-12-22, the delay
+		// profiler; the user: "all of the values sitting inside of the inspector
+		// rail"). Its CONFIGURE page -- the one the Inspector opens on -- draws
+		// the Samples() graph, if any, and then the .Live() facts, in place of the
+		// "nothing to set" sentence; DETAILS does not repeat them. In those facts
+		// an empty value is a heading, an empty label a note across the page, and
+		// both empty draws nothing. Data only: no draw callback.
+		Entry &ReadoutPage() { m_bReadoutPage = true; return *this; }
+		bool   IsReadoutPage() const { return m_bReadoutPage; }
+
 		const std::string &Id() const       { return m_sId; }
 		const std::string &Title() const    { return m_sTitle; }
 		const std::string &HelpText() const { return m_sHelp; }
@@ -868,6 +878,7 @@ namespace gamescope::ui
 		std::string m_sInspSwitchLabel;                          // InspectorSwitch()
 		std::function<bool()> m_InspSwitchGet;
 		std::function<void( bool )> m_InspSwitchSet;
+		bool        m_bReadoutPage        = false;   // ReadoutPage()
 		bool        m_bDropdownStyle      = false;   // Dropdown() -- Profiles v2, 2026-09-06
 		bool        m_bSegmentedStyle     = false;   // Segmented() -- 2026-11-07
 		std::string m_sChordAction;                  // Chord() -- keybinds, 2026-09-08; empty = not a chord row

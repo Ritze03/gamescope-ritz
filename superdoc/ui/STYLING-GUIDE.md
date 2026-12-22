@@ -273,6 +273,8 @@ flAnim = ui::Approach( flAnim, flTarget, ui::tok::kDurRegion, ImGui::GetIO().Del
   read of published state (it runs every frame on the paint thread).
 - A button that belongs only in the Inspector is `Entry::InspectorVerb()`, not a sheet row; a
   switch that does is `Entry::InspectorSwitch()`.
+- One read-only row with many values behind it: `Entry::ReadoutPage()` with `.Live()` facts (and
+  `.Samples()` for a graph), not a column of `Facts` rows.
 - Launch-flag lock tag ("LAUNCH OPTION"): drawn under `ScopedUndim` so the explanation does not fade
   with the dim row it explains.
 

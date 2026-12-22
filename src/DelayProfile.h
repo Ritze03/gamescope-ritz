@@ -3,6 +3,7 @@
 // What is measured and what is estimated: superdoc/features/delay-profiler.md.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
 
@@ -20,6 +21,7 @@ namespace delayprofile
 	constexpr uint64_t kOverlayHold = 500'000'000ull;   // after the menu closed: still not play
 	constexpr uint64_t kStale = 3'000'000'000ull;       // older than the last play paint by this: gone
 	constexpr uint64_t kGpuEvery = 100'000'000ull;      // GPU timestamps at most this often
+	constexpr size_t kFrames = 240;                     // new game frames the graph holds
 
 	// Mean of the last complete window of samples.
 	class Mean
@@ -85,6 +87,7 @@ namespace delayprofile
 		{
 			std::scoped_lock lock( m_Mutex );
 			m_ulFrozenUntil = ulNow + kOverlayHold;
+			m_bNewStretch = true;
 			for ( Mean *p : { &m_Wait, &m_Draw, &m_Host, &m_Arrival, &m_Gpu, &m_Search, &m_Effects, &m_Hold, &m_Blur } )
 				p->Drop();
 		}
@@ -101,6 +104,17 @@ namespace delayprofile
 			m_Wait.Add( Ms( p.ulStart - p.ulReady ), p.ulEnd );
 			m_Draw.Add( Ms( p.ulEnd - p.ulStart ), p.ulEnd );
 			m_Arrival.Add( p.bOnArrival ? 1.0 : 0.0, p.ulEnd );
+			// The graph: only the stretch of play since the menu was last open.
+			if ( m_bNewStretch )
+			{
+				m_bNewStretch = false;
+				m_uFrames = m_uNext = 0;
+			}
+			// The desktop's feedback comes on its own, so the latest one is added.
+			const double flHost = m_ulHostAt && m_ulHostAt + kStale >= p.ulEnd ? m_flLastHost : 0.0;
+			m_aflFrames[ m_uNext ] = float( Ms( p.ulEnd - p.ulReady ) + flHost );
+			m_uNext = ( m_uNext + 1 ) % kFrames;
+			if ( m_uFrames < kFrames ) m_uFrames++;
 			if ( p.flEffectsGpuMs >= 0 ) m_Effects.Add( p.flEffectsGpuMs, p.ulEnd );
 			if ( p.flHoldMs >= 0 ) m_Hold.Add( p.flHoldMs, p.ulEnd );
 			if ( p.flBlurMs >= 0 ) m_Blur.Add( p.flBlurMs, p.ulEnd );
@@ -112,7 +126,9 @@ namespace delayprofile
 			std::scoped_lock lock( m_Mutex );
 			if ( ulCommit < m_ulFrozenUntil || ulPresented < ulCommit || ulPresented - ulCommit > kWindow )
 				return;
-			m_Host.Add( Ms( ulPresented - ulCommit ), ulPresented );
+			m_flLastHost = Ms( ulPresented - ulCommit );
+			m_ulHostAt = ulPresented;
+			m_Host.Add( m_flLastHost, ulPresented );
 		}
 
 		// True at most every kGpuEvery during play: time this composite on the GPU.
@@ -133,6 +149,16 @@ namespace delayprofile
 				return;
 			m_Gpu.Add( flMs, ulNow );
 			if ( flSearchMs >= 0 ) m_Search.Add( flSearchMs, ulNow );
+		}
+
+		// The delay of the last new game frames in ms, oldest first; returns how many.
+		size_t Frames( float ( &aflOut )[ kFrames ] ) const
+		{
+			std::scoped_lock lock( m_Mutex );
+			const size_t uFirst = m_uFrames < kFrames ? 0 : m_uNext;
+			for ( size_t i = 0; i < m_uFrames; i++ )
+				aflOut[ i ] = m_aflFrames[ ( uFirst + i ) % kFrames ];
+			return m_uFrames;
 		}
 
 		Snapshot Read() const
@@ -167,7 +193,11 @@ namespace delayprofile
 		mutable std::mutex m_Mutex;
 		Mean m_Wait, m_Draw, m_Host, m_Arrival, m_Gpu, m_Search, m_Effects, m_Hold, m_Blur;
 		uint64_t m_ulFrozenUntil = 0, m_ulPlayedUntil = 0, m_ulGpuDue = 0;
-		bool m_bPlayed = false, m_bComposited = false;
+		bool m_bPlayed = false, m_bComposited = false, m_bNewStretch = false;
+		float m_aflFrames[ kFrames ] = {};
+		size_t m_uNext = 0, m_uFrames = 0;
+		double m_flLastHost = 0.0;
+		uint64_t m_ulHostAt = 0;
 		uint32_t m_uWhy = 0;
 	};
 

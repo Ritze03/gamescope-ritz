@@ -8,8 +8,7 @@ set, and has a **Recheck all** button. The warning can be silenced
 `src/Overlay/DiagnosticsLogic.h` (pure: parsing and state decisions,
 `tests/test_diagnostics.cpp`), `src/Overlay/PanelDiagnostics.cpp` (area). One check today.
 
-Its **Delay while playing** and **What adds delay** groups are the
-[delay profiler](delay-profiler.md).
+Its **Delay while playing** group is the one row of the [delay profiler](delay-profiler.md).
 
 ## The Compatibility area
 

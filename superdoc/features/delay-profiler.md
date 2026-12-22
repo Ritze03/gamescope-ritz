@@ -1,12 +1,32 @@
 # Delay profiler
 
-Two groups in **OTHER > Compatibility** (`system.diagnostics`), since 2026-12-22: **Delay while
-playing** and **What adds delay**. The user's request: *"a simple profiler in the diagnostics
-group, where the user can easily check which features/layers add how much delay."* Rows only: no
-graphs, history, export or setting. Code: `src/DelayProfile.h` (smoothing and splitting, pure,
-`tests/test_delay_profile.cpp`), `DelayProfile_Note()` in `steamcompmgr.cpp` (one sample per new
-game frame shown), rows in `src/Overlay/PanelDiagnostics.cpp`. Background:
+One row, **Delay profiler**, in **OTHER > Compatibility** (`system.diagnostics`, id
+`diagnostics.delay_profiler`), since 2026-12-22. Its value is the total added delay; selecting it
+shows everything else in the Inspector. The user's request: *"a simple profiler in the diagnostics
+group, where the user can easily check which features/layers add how much delay."* It began as 15
+rows in two groups; then the user asked: *"make the profiler a single entry in the main gui pane,
+with all of the values sitting inside of the inspector rail. If it makes sense, you can add a
+graph."* No history, export or setting. Code: `src/DelayProfile.h` (smoothing, splitting and the
+graph's ring, pure, `tests/test_delay_profile.cpp`), `DelayProfile_Note()` in `steamcompmgr.cpp`
+(one sample per new game frame shown), the row and its page in
+`src/Overlay/PanelDiagnostics.cpp`. The page is a readout page (`ui::Entry::ReadoutPage()`): the
+Inspector's CONFIGURE page draws the graph and the `.Live()` facts. Background:
 [low-latency analysis](../planning/low-latency-analysis.md#profiler-what-exists-and-what-is-missing).
+
+## The page
+
+Short explanation, the graph and its caption, **Delay while playing** (total, its three parts,
+Picture, New frames go out), then **What adds delay**, with three short notes on what is measured
+and what is estimated. Every value is also a search keyword of the one row.
+
+## Graph
+
+One bar per new game frame for the last 240 (`kFrames`), newest on the right, so spikes that the
+means hide are visible. A bar is that frame's waiting + drawing, **plus the latest desktop time**:
+the desktop's feedback comes on its own and cannot be matched frame by frame (none for 3 s: left
+out). The top of the graph is the highest bar, named in the caption. Frame generation's and blur's
+estimates are not in it. It freezes with the other values and restarts with the first frame after
+the menu closed; before any play there is a "play a moment" text instead.
 
 ## "While playing"
 
@@ -22,25 +42,25 @@ Values are means over the last complete second. A value that stopped being sampl
 
 Three consecutive spans per new game frame, so they add up:
 
-| Row | From, to | Kind |
+| Value | From, to | Kind |
 |---|---|---|
 | Waiting for refresh | the frame's fence signalled (`commit_t::present_time`), `paint_all()` begins | measured |
 | Drawing | `paint_all()` begins, the backend's `Present()` returns (includes the GPU wait) | measured |
 | Desktop showing it | the surface commit, the presentation feedback's presented time (`FeedbackCommit_t::ulCommitNs`) | measured, nested Wayland only |
-| Total added | the sum of the three | without the third: shown as `+ desktop` |
+| Total added (also the row's value) | the sum of the three | without the third: shown as `+ desktop` |
 
 "Desktop showing it" reads **not measured** where no feedback comes (DRM, SDL, OpenVR, headless,
 or a host without it); 0 would be a lie. The screen's own delay is never included. The desktop's
 part is averaged over all new host commits, not frame by frame, and its few microseconds of
 overlap with Drawing (commit to `Present()` return) are ignored.
 
-**Picture** says whether the frame was passed through or redrawn, and for which features.
+**Picture** says whether the frame was passed through or redrawn, and for which features (all of them).
 **New frames go out** says whether they were painted when they arrived or on the refresh tick
 (mixed between 20 % and 80 %).
 
 ## What adds delay
 
-| Row | Value | Kind |
+| Line | Value | Kind |
 |---|---|---|
 | Graphics card work | GPU time of the whole composite (plus frame generation's own submission) | measured, timestamps |
 | Shader effects | the effects pre-pass's timer (`vulkan_effects_gpu_us()`) | measured, part of the above |
@@ -59,7 +79,7 @@ pictured moment is), not time between the three stamps.
 ## Cost
 
 With the menu closed: per new game frame a few clock reads, the reason flags and a mutex; per
-host presented event one more; and GPU timestamps on at most ten composites a second
+host presented event one more; one float stored per frame for the graph; and GPU timestamps on at most ten composites a second
 (`kGpuEvery`), read back a paint later without waiting. With frame generation on, its paint
 split already timed every composite and now feeds this too (status-line statistics are kept
 apart). Nothing is added when a frame is passed through, and no readback blocks the paint thread.

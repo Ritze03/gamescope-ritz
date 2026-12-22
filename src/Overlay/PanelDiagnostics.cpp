@@ -2,7 +2,9 @@
 // see PanelDiagnostics.h and superdoc/features/diagnostics.md.
 #include "PanelDiagnostics.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <string>
 
 #include "DelayProfile.h"
@@ -96,116 +98,127 @@ namespace gamescope
 			return sz;
 		}
 
-		void RegisterDelayRows( ui::Area &a )
+		// ---- what the profiler's row and its readouts say ------------------
+		std::string Total()
+		{
+			const dp::Snapshot s = Delay();
+			if ( s.flTotal < 0 )
+				return "play a moment first";
+			return Ms( s.flTotal ) + ( s.flHost < 0 ? " + desktop" : "" );
+		}
+
+		std::string Picture()
+		{
+			const dp::Snapshot s = Delay();
+			if ( !s.bPlayed )
+				return "-";
+			return s.bComposited ? "redrawn: " + Reasons( s.uWhy, 32 ) : std::string( "passed straight through" );
+		}
+
+		std::string Arrival()
+		{
+			const double fl = Delay().flArrivalShare;
+			return fl < 0 ? "-" : fl > 0.8 ? "as soon as ready" : fl < 0.2 ? "on the refresh" : "mixed";
+		}
+
+		std::string GpuWork()
+		{
+			const dp::Snapshot s = Delay();
+			if ( !s.bPlayed )
+				return "-";
+			return s.bComposited ? Ms( s.flGpu ) : std::string( "none" );
+		}
+
+		// The graph's frames, copied out of the profiler; the Inspector borrows them.
+		ui::SampleWindow DelayFrames()
+		{
+			static float s_aflFrames[ dp::kFrames ];
+			ui::SampleWindow w;
+			w.pflSamples = s_aflFrames;
+			w.nCount = dp::Global().Frames( s_aflFrames );
+			for ( size_t i = 0; i < w.nCount; i++ )
+				w.flCeiling = std::max( w.flCeiling, s_aflFrames[ i ] );
+			// A fixed axis, so a short stretch of play does not look like a long one.
+			w.nAxisSlots = dp::kFrames;
+			return w;
+		}
+
+		std::string GraphNote()
+		{
+			const ui::SampleWindow w = DelayFrames();
+			if ( !w.nCount )
+				return "No graph yet. Close this menu, play a moment and reopen it.";
+			char sz[ 256 ];
+			snprintf( sz, sizeof( sz ), "Delay of each new game frame, newest on the right (%zu of %zu). "
+				"Top of the graph: %s. Each bar is waiting + drawing%s.", w.nCount, dp::kFrames,
+				Ms( w.flCeiling ).c_str(),
+				Delay().flHost < 0 ? "; the desktop's time is not measured"
+				                   : " + the desktop's latest time, which is not per frame" );
+			return sz;
+		}
+
+		void RegisterDelayRow( ui::Area &a )
 		{
 			a.Group( "Delay while playing" );
 			a.GroupColumn( 0 );
 
-			a.Facts( "diagnostics.delay_total", "Total added", []
+			ui::Entry &e = a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
+				.Help( "How much delay gamescope adds, from the game's frame being ready to the picture "
+				       "being shown. The values are from the last second of play before this menu opened, "
+				       "because the menu itself changes the delay. To measure again, close it, play a "
+				       "moment and reopen it." )
+				.Keywords( "delay latency input lag profiler total milliseconds performance while playing "
+				           "waiting refresh wake-up vblank drawing compositing paint desktop host compositor "
+				           "presentation feedback composite passthrough direct redrawn arrival tearing vrr "
+				           "gpu graphics card shared pass shader effects fsr nis upscaling sharpen hud fps "
+				           "crosshair zoom frame generation motion search motion blur graph spikes" )
+				.Samples( []{ return DelayFrames(); } )
+				.ReadoutPage();
+
+			// The page, top to bottom (ReadoutPage(): no value = heading, no label = note).
+			const auto Row = [ &e ]( const char *pszLeaf, const char *pszLabel, std::function<std::string()> fn )
 			{
-				const dp::Snapshot s = Delay();
-				if ( s.flTotal < 0 )
-					return std::string( "play a moment first" );
-				return Ms( s.flTotal ) + ( s.flHost < 0 ? " + desktop" : "" );
-			} )
-				.Help( "From the game's frame being ready to the picture being shown: the three rows "
-				       "below added up. Averaged over the last second of play before this menu opened, "
-				       "because the menu itself changes the delay. Close it, play a moment and reopen "
-				       "it to measure again. Frame generation and motion blur come on top." )
-				.Keywords( "delay latency input lag profiler total milliseconds performance while playing" );
-
-			a.Facts( "diagnostics.delay_wait", "Waiting for refresh", []{ return Ms( Delay().flWait, "-" ); } )
-				.Help( "Measured: from the game's frame being ready until gamescope starts on it, mostly "
-				       "waiting for the screen's next refresh." )
-				.Keywords( "delay waiting refresh wake-up vblank" );
-
-			a.Facts( "diagnostics.delay_draw", "Drawing", []{ return Ms( Delay().flDraw, "-" ); } )
-				.Help( "Measured: from gamescope starting on the frame until it is handed to the desktop, "
-				       "including the wait for the graphics card." )
-				.Keywords( "delay drawing compositing paint" );
-
-			a.Facts( "diagnostics.delay_desktop", "Desktop showing it",
-				[]{ const dp::Snapshot s = Delay(); return Ms( s.flHost, s.bPlayed ? "not measured" : "-" ); } )
-				.Help( "Measured: from handing the picture to the desktop until the desktop reports it "
-				       "shown. Only a Wayland desktop that sends this report can be measured. The "
-				       "screen's own delay is not included." )
-				.Keywords( "delay desktop host compositor presentation feedback" );
-
-			a.Facts( "diagnostics.delay_picture", "Picture", []
+				e.Live( pszLeaf, [ pszLabel, fn ]{ return ui::Fact{ pszLabel, fn() }; } );
+			};
+			const auto Head = [ & ]( const char *pszLeaf, const char *pszText )
 			{
-				const dp::Snapshot s = Delay();
-				if ( !s.bPlayed )
-					return std::string( "-" );
-				return s.bComposited ? "redrawn: " + Reasons( s.uWhy, 2 ) : std::string( "passed straight through" );
-			} )
-				.Help( "Whether gamescope hands the game's picture on untouched, or has to draw a new one, "
-				       "and which features ask for that." )
-				.Keywords( "composite passthrough direct redrawn why" )
-				.Live( "redrawn for", []
-				{
-					const dp::Snapshot s = Delay();
-					return ui::Fact{ "redrawn for", s.bComposited ? Reasons( s.uWhy, 32 ) : std::string( "nothing" ) };
-				} );
+				Row( pszLeaf, pszText, []{ return std::string(); } );
+			};
 
-			a.Facts( "diagnostics.delay_arrival", "New frames go out", []
-			{
-				const double fl = Delay().flArrivalShare;
-				return std::string( fl < 0 ? "-" : fl > 0.8 ? "as soon as ready" : fl < 0.2 ? "on the refresh" : "mixed" );
-			} )
-				.Help( "Whether a new game frame is sent at once, or waits for the screen's refresh." )
-				.Keywords( "delay arrival refresh tearing vrr immediately" );
+			Row( "graph", "", []{ return GraphNote(); } );
 
-			a.Group( "What adds delay" );
-			a.GroupColumn( 1 );
+			Head( "while", "DELAY WHILE PLAYING" );
+			Row( "total", "Total added", []{ return Total(); } );
+			Row( "wait", "Waiting for refresh", []{ return Ms( Delay().flWait, "-" ); } );
+			Row( "draw", "Drawing", []{ return Ms( Delay().flDraw, "-" ); } );
+			Row( "desktop", "Desktop showing it",
+				[]{ const dp::Snapshot s = Delay(); return Ms( s.flHost, s.bPlayed ? "not measured" : "-" ); } );
+			Row( "parts_note", "", []{ return std::string(
+				"Measured; the three parts add up to the total. The desktop's part needs a Wayland "
+				"desktop that reports it. The screen's own delay is not included." ); } );
+			Row( "picture", "Picture", []{ return Picture(); } );
+			Row( "arrival", "New frames go out", []{ return Arrival(); } );
 
-			a.Facts( "diagnostics.delay_gpu", "Graphics card work", []
-			{
-				const dp::Snapshot s = Delay();
-				if ( !s.bPlayed )
-					return std::string( "-" );
-				return s.bComposited ? Ms( s.flGpu ) : std::string( "none" );
-			} )
-				.Help( "Measured: the graphics card's time for one redrawn picture, all features together. "
-				       "It is part of Drawing. Features marked 'in the shared pass' are inside it and "
-				       "cannot be timed one by one." )
-				.Keywords( "delay gpu graphics card time shared pass" );
-
-			a.Facts( "diagnostics.delay_effects", "Shader effects",
-				[]{ return Value( dp::kEffects, Delay().flEffects, "%.2f ms", "not measured" ); } )
-				.Help( "Measured: the graphics card's time for the shader effects alone. It is part of "
-				       "Graphics card work, not on top of it." )
-				.Keywords( "delay shader effects cost" );
-
-			a.Facts( "diagnostics.delay_upscale", "FSR / NIS", []{ return Shared( dp::kFsr | dp::kNis ); } )
-				.Help( "FSR and NIS have no timer of their own; their time is inside Graphics card work." )
-				.Keywords( "delay fsr nis upscaling sharpen cost" );
-
-			a.Facts( "diagnostics.delay_hud", "HUD and crosshair", []{ return Shared( dp::kHud ); } )
-				.Help( "Putting them on the picture means redrawing it. No timer of their own; the time "
-				       "is inside Graphics card work." )
-				.Keywords( "delay hud fps crosshair cost" );
-
-			a.Facts( "diagnostics.delay_zoom", "Zoom", []{ return Shared( dp::kZoom ); } )
-				.Help( "Costs only while zoomed in, inside Graphics card work." )
-				.Keywords( "delay zoom cost" );
-
-			a.Facts( "diagnostics.delay_fg", "Frame generation",
-				[]{ return Value( dp::kFrameGen, Delay().flHold, "+%.1f ms (estimate)", "not generating" ); } )
-				.Help( "Estimate from frame pacing: how long pictures are held back so new ones fit in "
-				       "between. It comes on top of the total." )
-				.Keywords( "delay frame generation hold latency" );
-
-			a.Facts( "diagnostics.delay_search", "Motion search",
-				[]{ return Value( dp::kFrameGen, Delay().flMotionSearch, "%.2f ms", "not measured" ); } )
-				.Help( "Measured: the graphics card's time for frame generation to follow the movement, "
-				       "once per game frame. It is part of Graphics card work." )
-				.Keywords( "delay frame generation motion search gpu" );
-
-			a.Facts( "diagnostics.delay_blur", "Motion blur",
-				[]{ return Value( dp::kMotionBlur, Delay().flBlur, "+%.1f ms (estimate)", "not applied" ); } )
-				.Help( "Estimate: a blurred picture mixes in older moments, so it looks about half the "
-				       "blur time late. It comes on top of the total." )
-				.Keywords( "delay motion blur latency" );
+			Head( "adds", "WHAT ADDS DELAY" );
+			Row( "gpu", "Graphics card work", []{ return GpuWork(); } );
+			Row( "effects", "Shader effects",
+				[]{ return Value( dp::kEffects, Delay().flEffects, "%.2f ms", "not measured" ); } );
+			Row( "upscale", "FSR / NIS", []{ return Shared( dp::kFsr | dp::kNis ); } );
+			Row( "hud", "HUD and crosshair", []{ return Shared( dp::kHud ); } );
+			Row( "zoom", "Zoom", []{ return Shared( dp::kZoom ); } );
+			Row( "gpu_note", "", []{ return std::string(
+				"Graphics card work is measured, all features of one redrawn picture together, and "
+				"is part of Drawing. 'In the shared pass' means inside it, with no timer of its own." ); } );
+			Row( "framegen", "Frame generation",
+				[]{ return Value( dp::kFrameGen, Delay().flHold, "+%.1f ms (estimate)", "not generating" ); } );
+			Row( "search", "Motion search",
+				[]{ return Value( dp::kFrameGen, Delay().flMotionSearch, "%.2f ms", "not measured" ); } );
+			Row( "blur", "Motion blur",
+				[]{ return Value( dp::kMotionBlur, Delay().flBlur, "+%.1f ms (estimate)", "not applied" ); } );
+			Row( "estimate_note", "", []{ return std::string(
+				"Frame generation (pictures held back) and motion blur (older moments mixed in) are "
+				"estimates and come on top of the total. Shader effects and Motion search are "
+				"measured parts of Graphics card work." ); } );
 		}
 	}
 
@@ -373,6 +386,6 @@ namespace gamescope
 			.ShownWhen( []{ return !ReasonText().empty() && !ScanoutOff(); } )
 			.Help( "Why the Direct scanout check shows what it shows." );
 
-		RegisterDelayRows( a );
+		RegisterDelayRow( a );
 	}
 }

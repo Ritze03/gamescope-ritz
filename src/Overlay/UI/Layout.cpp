@@ -313,7 +313,7 @@ namespace gamescope::ui
 		if ( !entry.Options().empty() )       nGrid++;    // options
 		nGrid++;                                          // kind   -- always present
 		nGrid++;                                          // key    -- always present (the id)
-		c.nDetails = nGrid + (int)entry.LiveCount();
+		c.nDetails = nGrid + ( entry.IsReadoutPage() ? 0 : (int)entry.LiveCount() );
 		return c;
 	}
 

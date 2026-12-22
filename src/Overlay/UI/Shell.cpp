@@ -5173,6 +5173,51 @@ namespace gamescope::ui::shell
 			return y + Px( tok::kRowH );
 		}
 
+		// ---- a readout page (Entry::ReadoutPage) --------------------------
+		// The graph, then the facts. Label and value each wrap in their own half,
+		// so neither can be cut or run into the other at any Inspector width.
+		float DrawReadoutPage( const Rect &rcIn, float y, const Entry &entry )
+		{
+			const SampleWindow win = entry.SampleData();
+			if ( win.nCount )
+			{
+				const ImRect rcGraph( rcIn.x0, y, rcIn.x1, y + Px( 72.0f ) );
+				controls::GraphBody( rcGraph, win.pflSamples, win.nCount,
+				                     win.flCeiling, win.flOutlier, win.nAxisSlots );
+				y = rcGraph.Max.y + Px( tok::kS );
+			}
+
+			const float flSplit = rcIn.x0 + rcIn.Width() * 0.5f;
+			for ( size_t i = 0; i < entry.LiveCount(); ++i )
+			{
+				const Fact fact = entry.LiveAt( i ).second();
+				if ( fact.sLabel.empty() && fact.sValue.empty() )
+					continue;
+				if ( fact.sLabel.empty() )
+				{
+					y = DrawWrapped( rcIn, TypeRole::Meta, Col( Role::TextMeta ), fact.sValue.c_str(), y )
+						+ Px( tok::kS );
+				}
+				else if ( fact.sValue.empty() )
+				{
+					y += Px( tok::kXS );
+					HLine( rcIn.x0, rcIn.x1, y, Col( Role::Line ) );
+					y += Px( tok::kM );
+					y = DrawWrapped( rcIn, TypeRole::Section, Col( Role::TextMeta ), fact.sLabel.c_str(), y )
+						+ Px( tok::kS );
+				}
+				else
+				{
+					const float yLabel = DrawWrapped( { rcIn.x0, y, flSplit - Px( tok::kS ), rcIn.y1 },
+						TypeRole::Label, Col( Role::TextLabel ), fact.sLabel.c_str(), y );
+					const float yValue = DrawWrapped( { flSplit, y, rcIn.x1, rcIn.y1 },
+						TypeRole::Meta, Col( Role::AccentValue ), fact.sValue.c_str(), y );
+					y = std::max( yLabel, yValue ) + Px( tok::kXS );
+				}
+			}
+			return y;
+		}
+
 		// ---- CONFIGURE (SPEC §5.1, §5.3) ---------------------------------
 		// Returns the y of the content's bottom edge. Every Inspector body
 		// returns it, and DrawInspector turns the total into the child's
@@ -5303,6 +5348,9 @@ namespace gamescope::ui::shell
 				return sText.empty() ? y
 					: DrawWrapped( rcIn, TypeRole::Body, NoteColor( entry, false ), sText.c_str(), y );
 			}
+
+			if ( entry.IsReadoutPage() )
+				return DrawReadoutPage( rcIn, y, entry );
 
 			if ( entry.ReadOnly() && !entry.HasInspectorSwitch() )
 			{
@@ -5573,7 +5621,7 @@ namespace gamescope::ui::shell
 			// "only for the selected entry", which is exactly what this
 			// loop's placement guarantees; nothing calls it for a row that
 			// is not on screen in this mode.
-			if ( entry.LiveCount() )
+			if ( entry.LiveCount() && !entry.IsReadoutPage() )
 			{
 				y += Px( tok::kS );
 				HLine( rcIn.x0, rcIn.x1, y, Col( Role::Line ) );

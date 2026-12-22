@@ -197,6 +197,13 @@ empty right column.
 jump to a Param on a Hidden Inspector promotes the host to Drawer (`PaletteJump()`), because
 landing on a setting that is not visible is the one failure the palette exists to prevent.
 
+**Readout page** — `Entry::ReadoutPage()` (2026-12-22, the [delay profiler](delay-profiler.md)): a
+read-only row whose CONFIGURE page draws its `Samples()` graph (`controls::GraphBody`) and then its
+`.Live()` facts (`DrawReadoutPage()` in `Shell.cpp`), instead of the "nothing to set" sentence;
+DETAILS does not repeat them. In those facts an empty value is a heading, an empty label a note
+across the page, both empty nothing. `Why:` the Inspector opens on CONFIGURE, so values left in
+DETAILS would need a second click; still data only, no draw callback.
+
 **Inspector-only verb** — `Entry::InspectorVerb( label, verb, fn, fnShown )` (2026-11-05): one
 labelled verb chip drawn only in the Inspector, on the row's own Configure/Details page and in the
 area's Overview, so it is reachable without selecting the row first. Enter/Space fires it

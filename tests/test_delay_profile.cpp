@@ -103,3 +103,40 @@ TEST_CASE( "delay profile: GPU timing is sampled", "[delay_profile]" )
 	CHECK_FALSE( P.GpuDue( 10 * kS + 50 * kMs ) );
 	CHECK( P.GpuDue( 10 * kS + 100 * kMs ) );
 }
+
+TEST_CASE( "delay profile: the graph's frames are oldest first and wrap", "[delay_profile]" )
+{
+	Profiler P;
+	float afl[ kFrames ];
+	CHECK( P.Frames( afl ) == 0 );
+	// Frame i waits i us and draws 1 ms.
+	const auto Note = [ & ]( size_t i ) { P.Note( At( 10 * kS + i * 10 * kMs, i * 1000, kMs ) ); };
+	for ( size_t i = 0; i < 3; i++ )
+		Note( i );
+	REQUIRE( P.Frames( afl ) == 3 );
+	CHECK( afl[ 0 ] == Approx( 1.0 ) );
+	CHECK( afl[ 2 ] == Approx( 1.002 ) );
+	for ( size_t i = 3; i < kFrames + 5; i++ )
+		Note( i );
+	REQUIRE( P.Frames( afl ) == kFrames );
+	CHECK( afl[ 0 ] == Approx( 1.005 ) );
+	CHECK( afl[ kFrames - 1 ] == Approx( 1.0 + ( kFrames + 4 ) * 0.001 ) );
+}
+
+TEST_CASE( "delay profile: the graph adds the desktop's time, freezes, and restarts after the menu", "[delay_profile]" )
+{
+	Profiler P;
+	float afl[ kFrames ];
+	P.Host( 10 * kS, 10 * kS + 4 * kMs );
+	P.Note( At( 10 * kS + 10 * kMs, 2 * kMs, kMs ) );
+	REQUIRE( P.Frames( afl ) == 1 );
+	CHECK( afl[ 0 ] == Approx( 7.0 ) );
+	P.Overlay( 11 * kS );
+	P.Note( At( 11 * kS + kMs, 20 * kMs, 5 * kMs ) );
+	REQUIRE( P.Frames( afl ) == 1 );
+	CHECK( afl[ 0 ] == Approx( 7.0 ) );
+	// Play again, long after the last desktop report: only this stretch, without it.
+	P.Note( At( 60 * kS, 3 * kMs, kMs ) );
+	REQUIRE( P.Frames( afl ) == 1 );
+	CHECK( afl[ 0 ] == Approx( 4.0 ) );
+}
