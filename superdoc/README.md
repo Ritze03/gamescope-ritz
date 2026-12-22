@@ -221,6 +221,8 @@ About 8.6 MB of the total is 29 audit screenshots in
 casually. `planning/ui-design-guide.md` is partly behind the code: use
 [ui/STYLING-GUIDE.md](ui/STYLING-GUIDE.md) and the code tokens instead.
 
+- [Low-latency analysis](planning/low-latency-analysis.md) — input and display delay against
+  upstream gamescope, ways under it, shortlist and profiler input (2026-12-22).
 - [SPEC](planning/SPEC.md), [DECISIONS](planning/DECISIONS.md),
   [ISSUES](planning/ISSUES.md) — the original overlay master spec, decision record and issue
   breakdown (2026-08-21).
