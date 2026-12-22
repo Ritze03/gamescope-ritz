@@ -951,7 +951,8 @@ namespace gamescope
 			.Help( "How strongly the picture is smeared along the motion where the estimate is "
 			       "unsure. 0 does not smear: sharper, but a wrong spot then shows as a sharp ghost. "
 			       "V4.0 applies it only to spots that clearly failed, and also adds a short blur of "
-			       "its own where the motion is uncertain, which this setting does not turn off. "
+			       "its own where the motion is uncertain; this setting scales that blur too, and "
+			       "0 turns it off. "
 			       "Used by the V3 and V4.0 Motion versions." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.Default( 0.35f )

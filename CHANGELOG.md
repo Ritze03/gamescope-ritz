@@ -13,6 +13,10 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation V4.0**: two experimental Motion versions, V4.0 and V4.0 Hybrid, can
   now be selected.
 
+### Fixed
+- **V4.0 around the crosshair**: with Crosshair V2, V4.0 should no longer drag the
+  picture around the crosshair.
+
 ## 2026-12-15
 
 ### Added

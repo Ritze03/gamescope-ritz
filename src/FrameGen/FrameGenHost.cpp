@@ -1123,7 +1123,7 @@ namespace fghost
 					// V3.5's pipelines are created here the first time (about 275 ms with an empty shader cache): if that fails, retry as plain
 					// V3 / V3 Hybrid so frame generation never ends up on a refused request; the status shows `V3.5(off)`.
 					bool bSet = H.interp.setSettings( want );
-					// V4.0's 23 pipelines are created here the first time: if that fails, V3 with the same settings.
+					// V4.0's 24 pipelines are created here the first time: if that fails, V3 with the same settings.
 					if ( !bSet && want.motionVersion == framegen::MotionVersion::V4 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V4.0 (its pipelines or buffers); running Motion version 3" );
