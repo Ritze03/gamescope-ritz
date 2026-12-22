@@ -123,17 +123,30 @@ sphere turned by relative motion, static HUD and crosshair, 30 fps; target 120 f
 Crosshair V2), fed by `gamescopectl wlserver_debug_mouse_motion`. (`--backend headless` cannot
 test this: it never composites.)
 
-- Status went "learning, move the mouse" to "active" (strength 1.0, match 1.00, presented 120
-  fps); no crash or device error.
+First run (library `597966c`, default 2.5 % crosshair box):
+
 - GPU time, median: "turn" 0.033 ms, "hold" 0.051 ms.
-- Turned frames: HUD blocks in place, crosshair at the centre, middle of the picture intact.
-  Faint marks of the crosshair's arm ends appear beside it, about one turn away; with Mouse warp
-  off small remnants show there too, less regular.
+- **Faint marks** of the crosshair's arm ends beside it, about one turn away. Cause: the box was
+  18 px and the test crosshair 26 px, so its tips were not protected and turned with the picture.
+- The left and right sides were marked as held in Debug view Held areas, bending the picture there
+  in fast turns (fixed in the library, `03552d5`).
 - Validation layer with synchronisation validation requested: no hazard reported and no message
   type that the same run with Mouse warp off lacks. Both runs, and a run with frame generation
   off, do report errors (layouts, a null image view, a YCbCr sampler index, `rgba8` shaders on
   `BGRA` views).
 - A frozen game with Mouse warp on: paints fall to 0/s, and resume with the game.
+
+Repeat (library `03552d5`, 4 % box = 29 px, `ritz_mouse_log` running in the same run):
+
+- Status went "learning, move the mouse" to "active" (strength 1.00, match 1.00, about 120 fps
+  presented); 40 frames captured, none dropped; alive at the end, no device error.
+- Crosshair at its place in all 40 captured frames, no copy of any part of it.
+- Held areas: red only on the health bar, the minimap and a soft rim of about 130 px around them.
+  The left side above that rim and the right side below the minimap's rim are clear.
+- The sides still stretch in quick turns, and the picture kinks where a rim meets it.
+
+Not repeated with `03552d5`: the validation layer, the frozen game, GPU times, and the runs with
+Mouse warp or frame generation off.
 
 **Never played in a real game.** Not tried: a real mouse, other resolutions, HDR/10-bit/fp16,
 V4.0 Hybrid, motion blur, spectating, the DRM backend.
