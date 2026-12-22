@@ -11,8 +11,8 @@ are of that commit. `T` = one refresh (3.57 ms at 280 Hz, 6.94 ms at 144 Hz).
 - With frame generation off and nothing drawn over the game, ours should be **at or below** vanilla
   (D): same commit path, a shorter wake-up lead, and tearing exists on nested Wayland at all.
 - With anything composited (HUD, crosshair, effects) ours should still be below vanilla compositing
-  because of the measured lead (D), with one exception: a **changed HUD** can stall a paint and
-  then widen the lead for the next 60 paints (D from M parts).
+  because of the measured lead (D). The one exception named here at first, a changed HUD stalling
+  a paint and widening the lead for 60 paints, was removed on 2026-12-22 (row 11).
 - **Frame generation is the large addition**: up to about one game frame of content delay.
 - Three costs are common to both and larger than most of ours: the host compositing instead of
   direct scanout, the game's own GPU queue, and waiting for a refresh tick.
@@ -31,7 +31,7 @@ are of that commit. `T` = one refresh (3.57 ms at 280 Hz, 6.94 ms at 144 Hz).
 | 8 | Wake-up lead before the vblank | `max(last 60 draws, 0.75) + 0.75` ms, 1.5 ms .. `T` (`vblankmanager.hpp:204-218`); VRR: upstream's | rolling draw time + 1.65 ms red zone, floor 2.4 ms while compositing | 280 Hz composite: vanilla 3.57, ours 1.5-2.5 typical (M: 1.85-1.9); passthrough: vanilla about 1.8-2.0, ours 1.5, D |
 | 9 | `paint_all` | `steamcompmgr.cpp:2981` | | CPU, U |
 | 10 | Composite on the async compute queue, **CPU waits for the GPU** | `WaylandBackend.cpp:1478-1486` | `v:WaylandBackend.cpp:1126-1134` | the whole composite is inside the draw time and so inside the lead. Effects 0.1-0.2 ms (M), one paint with frame generation, blur and HUD 0.65 ms mean (M); FSR/NIS U |
-| 11 | Overlay textures (HUD, crosshair, toasts, settings) are drawn on the **general queue**, the game's; the composite waits for them | `FpsDisplay.cpp:1839, 2263-2268`; `rendervulkan.cpp:5837-5839`; `DrainPrevSubmission()` also blocks the CPU | mangoapp is its own client | unchanged HUD: nothing (hash, `FpsDisplay.cpp:1808`). Changed: wait up to 3-9 ms, about 1 % of paints (M, pacing doc) |
+| 11 | HUD and crosshair are drawn on the **general queue**, the game's, into two textures; the composite samples the last completed one (2026-12-22; before, it waited for the draw). Toasts and the settings overlay still make it wait | `FpsDisplay.cpp`, `OverlayRotation.h` | mangoapp is its own client | HUD: nothing; its picture can be a paint late. Before: up to 3-9 ms on about 1 % of paints (M, pacing doc) |
 | 12 | Commit and flush to the host, implicit sync, no `linux-drm-syncobj` toward the host | `WaylandBackend.cpp:1516-1520` | same | none added |
 | 13 | Host: direct scanout, or composite on the graphics queue behind the game | - | - | scanout: the next vblank. Composite: a tiny job waits p50 3.5-4.5 ms, p99 6-14 ms (M, host-scanout doc) |
 | 14 | Host tearing | hint sent, but Hyprland never binds it (backend-wayland, "Tearing") | no hint | so on this host neither tears |
@@ -108,7 +108,7 @@ costs above. "0" means nothing beyond them.
 |---|---|---|---|
 | Low-latency wake-up on | lead 1.5..3.57 ms (M 1.85-1.9) | 1.5..6.94 ms | C/M; **saves** 1.5-2 ms of lead against upstream |
 | Low-latency wake-up off | composite lead 3.57, passthrough about 1.9 | 4.05 / about 1.9 | C/D |
-| HUD / crosshair | composite; changed HUD: up to 3-9 ms on that paint, then lead up to `T` for 60 paints | same | C; stall M; lead widening D |
+| HUD / crosshair | composite (the changed-HUD stall of up to 3-9 ms was removed 2026-12-22) | same | C; stall M; lead widening D |
 | Zoom | composite while held | same | C, time U |
 | Shader effects | composite + 0.1-0.2 ms GPU | same | M (720p), larger sizes U |
 | FSR / NIS | composite (also at native) + filter time | same | C, time U |
@@ -175,13 +175,11 @@ compositor) and whether a given game enables it on Linux: **U**. Verify before w
 
 ## Shortlist, in build order
 
-1. **Overlay drawing off the critical path.** `FpsDisplay.cpp` (`RenderAndSubmit`,
-   `DrainPrevSubmission`, `FpsDisplay_WaitForRender`, texture ownership), then `Notifications.cpp`
-   and the settings overlay. Two (or three) textures: render into the free one, the composite keeps
-   sampling the last **completed** one; never add a semaphore dependency on an unfinished general-queue
-   draw, never CPU-wait on it. Cost: the digits may be one paint late. Tests: unit test for the
-   buffer-rotation state machine; live `paint split` wait max and the Wake-up lead row with a
-   changing HUD. No setting.
+1. **Overlay drawing off the critical path. Built 2026-12-22 for the HUD and crosshair**
+   ([fps-display](../features/fps-display.md#drawing-off-the-paints-path-2026-12-22)); two textures
+   are enough. `Notifications.cpp` and the settings overlay were left (brief and animated; see
+   there). `DrainPrevSubmission()` never blocked on an unchanged HUD; on a changed one it could
+   block the CPU when the previous draw was still queued, which can no longer happen.
 2. **Same-pass commit handling. Built 2026-12-22**: the import (`check_new_xwayland_res` /
    `check_new_xdg_res`) moved before `handle_done_commits_*`. Neither of the two ways first
    proposed here would have done it: a second handling call starts a fresh one-FIFO-commit set

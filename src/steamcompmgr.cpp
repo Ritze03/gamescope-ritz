@@ -8689,6 +8689,8 @@ static void StatusLine_Tick()
 		s_ulLast = ulNow;
 		const StatusCounters_t C = s_Status;
 		s_Status = {};
+		uint64_t ulHudDraws = 0, ulHudLate = 0;
+		gamescope::FpsDisplay_TakeDrawStats( ulHudDraws, ulHudLate );
 		const uint64_t c = Load( H.ulCommits ), s = Load( H.ulShown ), d = Load( H.ulDiscarded ), z = Load( H.ulZeroCopy ),
 			t = Load( H.ulTorn ), n = Load( H.ulNoFreeImage ), v = Load( H.ulVerdictSamples );
 		fgjudder::Stats J;
@@ -8727,6 +8729,7 @@ static void StatusLine_Tick()
 
 		fg_log.infof( "status: game %.1f fps fifo %.0f%% wants-async %.0f%% (now fifo %d async %d) | paints %.1f/s async %.1f/s composite %.0f%% gate %d no-free-image %.1f/s"
 			" | ready-at-import %.1f/s tick-pass %.1f taken-later %.1f"
+			" | overlay draws %.1f/s late %.1f"
 			" | host sent %.1f shown %.1f discarded %.1f zero-copy %.1f torn %.1f /s, feedback refresh %.3f Hz"
 			" | refresh timer %.1f/s nested %.3f output %.3f Hz | vrr adaptive_sync %d host-vrr %d active %d lead %s %.2f ms"
 			" | tearing enabled %d supported %d hint %s | verdict host-vsync %d samples %llu (total %llu) test %d fg_host_vsync %d fg-cap %d"
@@ -8734,6 +8737,7 @@ static void StatusLine_Tick()
 			double( C.ulGameFrames ) / flSec, Pct( C.ulFifoPaints ), Pct( C.ulWantsAsyncPaints ), int( bFifoNow ), int( bWantsAsyncNow ),
 			double( C.ulPaints ) / flSec, double( C.ulAsyncPaints ) / flSec, Pct( C.ulCompositePaints ), int( s_AutoVsyncGate.bOn ), double( dn ) / flSec,
 			double( C.ulReadyAtImport ) / flSec, double( C.ulReadyInTickPass ) / flSec, double( C.ulReadyTakenLater ) / flSec,
+			double( ulHudDraws ) / flSec, double( ulHudLate ) / flSec,
 			double( dc ) / flSec, double( ds ) / flSec, double( dd ) / flSec, double( dz ) / flSec, double( dt ) / flSec,
 			uFbRefreshNs ? 1e9 / double( uFbRefreshNs ) : 0.0,   // 0: no `presented` yet, or the host reported none (VRR)
 			double( C.ulTimerTicks ) / flSec, g_nNestedRefresh / 1000.0, g_nOutputRefresh / 1000.0,

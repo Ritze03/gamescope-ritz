@@ -33,8 +33,10 @@
 
 #include "FpsDisplay.h"
 #include "HudPixelFont.h"
+#include "OverlayRotation.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cfloat>
 #include <chrono>
@@ -163,6 +165,10 @@ namespace gamescope
 	// recomputes it.
 	static std::atomic<bool> s_bGliding{ false };
 
+	// The newest wanted HUD picture is not on screen yet (it is drawn off the paint's path,
+	// OverlayRotation.h): the timer thread asks for a paint if the game is not delivering one.
+	static std::atomic<bool> s_bPictureWaiting{ false };
+
 	// A True Sens recording was running at the last FpsDisplay_AddLayer() pass: keeps the timer's
 	// 500 ms repaints going, so the hint's end reaches the screen even on an idle client.
 	static std::atomic<bool> s_bTrueSensForTimer{ false };
@@ -209,9 +215,10 @@ namespace gamescope
 					ulLastCommitCount = ulCount;
 					ulLastCommitChangeNs = ulNow;
 				}
-				if ( !s_bHudEnabledForTimer.load( std::memory_order_relaxed ) && !s_bTrueSensForTimer.load( std::memory_order_relaxed ) )
+				const bool bWaiting = s_bPictureWaiting.load( std::memory_order_relaxed );
+				if ( !bWaiting && !s_bHudEnabledForTimer.load( std::memory_order_relaxed ) && !s_bTrueSensForTimer.load( std::memory_order_relaxed ) )
 					continue;
-				if ( fpsmath::TimerShouldRepaint( s_bGliding.load( std::memory_order_relaxed ), ulNow - ulLastCommitChangeNs, ulNow - ulLastKeepaliveNs ) )
+				if ( fpsmath::TimerShouldRepaint( bWaiting || s_bGliding.load( std::memory_order_relaxed ), ulNow - ulLastCommitChangeNs, ulNow - ulLastKeepaliveNs ) )
 				{
 					ulLastKeepaliveNs = ulNow;
 					force_repaint();
@@ -634,7 +641,8 @@ namespace gamescope
 	static ImGuiContext *s_pImguiContext = nullptr;
 	static bool s_bImguiInitialized = false;
 
-	static OwningRc<CVulkanTexture> s_pOverlayTexture;
+	static std::array<OwningRc<CVulkanTexture>, OverlayRotation<>::kSlots> s_pOverlayTextures;
+	static std::array<bool, OverlayRotation<>::kSlots> s_bTextureNeedsInitialBarrier{};
 	static uint32_t s_uTextureWidth = 0;
 	static uint32_t s_uTextureHeight = 0;
 	// The HUD texture's format, and the format ImGui's main pipeline was
@@ -646,7 +654,6 @@ namespace gamescope
 	static VkFormat s_eTextureFormat = VK_FORMAT_B8G8R8A8_UNORM;
 	static VkFormat s_ePipelineFormat = VK_FORMAT_B8G8R8A8_UNORM;
 	static ImGui_ImplVulkan_PipelineInfo s_PipelineInfo = {};
-	static bool s_bTextureNeedsInitialBarrier = true;
 
 	static std::unique_ptr<CVulkanCmdBuffer> s_pPrevCmdBuffer;
 	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pTimelineSemaphore;
@@ -654,8 +661,15 @@ namespace gamescope
 	static uint64_t s_ulPrevSignalPoint = 0;
 	static bool s_bHasPrevSubmission = false;
 
-	static bool s_bHasPendingWaitPoint = false;
-	static uint64_t s_ulPendingWaitPoint = 0;
+	// Drawing off the paint's path (OverlayRotation.h): two output-sized textures, drawn
+	// into in turn; the composite samples the newest complete one and never waits for the
+	// general queue while there is one.
+	static OverlayRotation<> s_Rotation;
+	static int s_nPushedSlot = -1;   // the slot this paint's layer samples
+	static int s_nReadingSlot = -1;  // the slot the composite being recorded samples
+	static uint64_t s_ulElements = 0; // which HUD elements the pictures hold
+	static uint64_t s_ulDrawnHash = 0;   // what the newest picture holds (HashDrawData()); 0 = needs a draw
+	static std::atomic<uint64_t> s_ulDraws{ 0 }, s_ulLatePaints{ 0 };   // `status:` line
 
 	// Issue #22 return half. Identical mechanism to SettingsOverlay.cpp's
 	// s_pReadDoneSemaphore -- see that file's comment for the full rationale.
@@ -665,7 +679,13 @@ namespace gamescope
 	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pReadDoneSemaphore;
 	static uint64_t s_ulReadDoneCounter = 0;
 	static uint64_t s_ulPendingReadDonePoint = 0;
-	static uint64_t s_ulRegisteredReadDonePoint = 0;
+
+	static uint64_t CompletedValue( const std::shared_ptr<VulkanTimelineSemaphore_t> &pSemaphore )
+	{
+		uint64_t ulValue = 0;
+		g_device.vk.GetSemaphoreCounterValue( g_device.device(), pSemaphore->pVkSemaphore, &ulValue );
+		return ulValue;
+	}
 
 	static uint64_t s_ulLastFrameTimeNanos = 0;
 
@@ -794,22 +814,19 @@ namespace gamescope
 
 	// Must run with the HUD's ImGui context current (the pipeline
 	// re-creation below reads the backend data off it).
-	static uint64_t s_ulDrawnHash = 0;   // what the texture holds (HashDrawData()); 0 = needs a draw
-
 	static bool EnsureTexture( uint32_t uWidth, uint32_t uHeight, VkFormat eFormat )
 	{
-		if ( s_pOverlayTexture && s_uTextureWidth == uWidth && s_uTextureHeight == uHeight && s_eTextureFormat == eFormat )
+		if ( s_pOverlayTextures[ 0 ] && s_uTextureWidth == uWidth && s_uTextureHeight == uHeight && s_eTextureFormat == eFormat )
 			return true;
 
 		s_ulDrawnHash = 0;
+		s_Rotation.Invalidate();
 
-		// Drain before dropping the old texture (see DrainPrevSubmission) -- the in-flight general-queue
+		// Drain before dropping the old textures (see DrainPrevSubmission) -- the in-flight general-queue
 		// submission holds no Rc<> on it (it only names a raw VkImageView in
 		// its VkRenderingAttachmentInfo). Same reasoning as the identical call
 		// in SettingsOverlay.cpp's EnsureTexture().
 		DrainPrevSubmission();
-
-		OwningRc<CVulkanTexture> pNewTexture = new CVulkanTexture();
 
 		CVulkanTexture::createFlags flags;
 		flags.bSampled = true;
@@ -823,10 +840,15 @@ namespace gamescope
 		// CVulkanTexture::createFlags::bGeneralQueueShared.
 		flags.bGeneralQueueShared = true;
 
-		if ( !pNewTexture->BInit( uWidth, uHeight, 1u, VulkanFormatToDRM( eFormat ), flags ) )
+		std::array<OwningRc<CVulkanTexture>, OverlayRotation<>::kSlots> pNewTextures;
+		for ( OwningRc<CVulkanTexture> &pNewTexture : pNewTextures )
 		{
-			s_FpsLog.errorf( "failed to (re)create the FPS display's offscreen texture at %ux%u (format %d)", uWidth, uHeight, (int)eFormat );
-			return false;
+			pNewTexture = new CVulkanTexture();
+			if ( !pNewTexture->BInit( uWidth, uHeight, 1u, VulkanFormatToDRM( eFormat ), flags ) )
+			{
+				s_FpsLog.errorf( "failed to (re)create the FPS display's offscreen texture at %ux%u (format %d)", uWidth, uHeight, (int)eFormat );
+				return false;
+			}
 		}
 
 		// ImGui's pipeline names its colour attachment format at creation
@@ -843,11 +865,11 @@ namespace gamescope
 			ImGui_ImplVulkan_CreateMainPipeline( &s_PipelineInfo );
 		}
 
-		s_pOverlayTexture = std::move( pNewTexture );
+		s_pOverlayTextures = std::move( pNewTextures );
 		s_uTextureWidth = uWidth;
 		s_uTextureHeight = uHeight;
 		s_eTextureFormat = eFormat;
-		s_bTextureNeedsInitialBarrier = true;
+		s_bTextureNeedsInitialBarrier.fill( true );
 		return true;
 	}
 
@@ -1826,9 +1848,13 @@ namespace gamescope
 		return ulHash | 1;
 	}
 
-	static bool RenderAndSubmit()
+	// Draws the current ImGui frame into slot nSlot (s_Rotation.Target(): no earlier draw is
+	// in flight). Never waits on the CPU.
+	static bool RenderAndSubmit( int nSlot )
 	{
-		DrainPrevSubmission();
+		DrainPrevSubmission();   // returns at once: it only frees the finished command buffer
+
+		CVulkanTexture *pTexture = s_pOverlayTextures[ nSlot ].get();
 
 		if ( !g_device.vk.CmdBeginRendering || !g_device.vk.CmdEndRendering )
 		{
@@ -1840,14 +1866,15 @@ namespace gamescope
 		if ( !cmdBuffer )
 			return false;
 
-		// Issue #22: block this frame's LOAD_OP_CLEAR on the GPU until the
-		// last submitted composite finished sampling the texture.
-		if ( s_ulRegisteredReadDonePoint )
-			cmdBuffer->AddDependency( s_pReadDoneSemaphore, s_ulRegisteredReadDonePoint );
+		// Issue #22: this frame's LOAD_OP_CLEAR must come after the composite that last
+		// sampled this texture. Normally long finished (Target() asks); the dependency is
+		// the memory barrier for it, and the wait when there was no other picture.
+		if ( s_Rotation.ReadPoint( nSlot ) )
+			cmdBuffer->AddDependency( s_pReadDoneSemaphore, s_Rotation.ReadPoint( nSlot ) );
 
 		VkCommandBuffer rawCmdBuffer = cmdBuffer->rawBuffer();
 
-		if ( s_bTextureNeedsInitialBarrier )
+		if ( s_bTextureNeedsInitialBarrier[ nSlot ] )
 		{
 			VkImageMemoryBarrier barrier = {
 				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
@@ -1857,7 +1884,7 @@ namespace gamescope
 				.newLayout = VK_IMAGE_LAYOUT_GENERAL,
 				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
 				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.image = s_pOverlayTexture->vkImage(),
+				.image = pTexture->vkImage(),
 				.subresourceRange = {
 					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 					.levelCount = 1,
@@ -1867,7 +1894,7 @@ namespace gamescope
 			g_device.vk.CmdPipelineBarrier( rawCmdBuffer,
 				VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 				0, 0, nullptr, 0, nullptr, 1, &barrier );
-			s_bTextureNeedsInitialBarrier = false;
+			s_bTextureNeedsInitialBarrier[ nSlot ] = false;
 		}
 
 		// Apply Scaling's stretched crosshair raster: cleared-and-copied
@@ -1881,11 +1908,11 @@ namespace gamescope
 		// crosshair::ResampleToOutput() -- everything ImGui draws goes
 		// through its SRC_ALPHA blend, which is what crushed the stretched
 		// crosshair's soft edges.
-		const bool bCrosshairInTexture = Crosshair_RecordUpload( cmdBuffer.get(), s_pOverlayTexture.get() );
+		const bool bCrosshairInTexture = Crosshair_RecordUpload( cmdBuffer.get(), pTexture );
 
 		VkRenderingAttachmentInfo colorAttachment = {
 			.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-			.imageView = s_pOverlayTexture->srgbView(),
+			.imageView = pTexture->srgbView(),
 			.imageLayout = VK_IMAGE_LAYOUT_GENERAL,
 			.loadOp = bCrosshairInTexture ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR,
 			.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
@@ -1913,8 +1940,8 @@ namespace gamescope
 		s_ulPrevSignalPoint = ulSignalPoint;
 		s_bHasPrevSubmission = true;
 
-		s_ulPendingWaitPoint = ulSignalPoint;
-		s_bHasPendingWaitPoint = true;
+		s_Rotation.Drawn( nSlot, ulSignalPoint );
+		s_ulDraws.fetch_add( 1, std::memory_order_relaxed );
 
 		return true;
 	}
@@ -1984,8 +2011,13 @@ namespace gamescope
 		// stops submitting the layer at all, so the hint cannot linger.
 		const bool bTrueSens = gamescope::TrueSens_RecordingActive();
 		s_bTrueSensForTimer.store( bTrueSens, std::memory_order_relaxed );
+		s_nPushedSlot = -1;
 		if ( !bReadout && !bCrosshair && !bFgStats && !bTrueSens )
+		{
+			s_ulElements = 0;   // switched on again, the old pictures are not shown
+			s_bPictureWaiting.store( false, std::memory_order_relaxed );
 			return;
+		}
 
 		// Idle-client keepalive lives entirely in the background repaint-
 		// timer thread now (EnsureConfigLoaded -> EnsureRepaintTimerThread)
@@ -2097,13 +2129,52 @@ namespace gamescope
 
 		const uint64_t ulHash = HashDrawData( ImGui::GetDrawData(),
 			Crosshair_RasterGeneration() ^ ( gamescope::TrueSens_ReferenceGeneration() * 0x9E3779B97F4A7C15ull ) );
-		const bool bSubmitted = ulHash == s_ulDrawnHash || RenderAndSubmit();
-		if ( bSubmitted )
-			s_ulDrawnHash = ulHash;
+
+		// A picture with other elements in it (the crosshair just switched off, say) is
+		// wrong rather than late: drop it and wait for the new one.
+		const uint64_t ulElements = 1u | uint32_t( bReadout ) << 1 | uint32_t( bCrosshair ) << 2 | uint32_t( bFgStats ) << 3
+			| uint32_t( bTrueSens ) << 4 | uint32_t( bInvertedMode ) << 5;
+		if ( ulElements != s_ulElements )
+		{
+			s_ulElements = ulElements;
+			s_Rotation.Invalidate();
+			s_ulDrawnHash = 0;
+		}
+		// A game that delivers no frames has none to hold up: its repaints (a changed
+		// setting, a screenshot) wait and show what was just drawn.
+		static uint64_t s_ulSeenCommits = 0, s_ulSeenCommitNs = 0;
+		const uint64_t ulCommits = g_ulAppCommitCount.load( std::memory_order_relaxed );
+		if ( ulCommits != s_ulSeenCommits )
+		{
+			s_ulSeenCommits = ulCommits;
+			s_ulSeenCommitNs = ulNowNanos;
+		}
+		const bool bIdle = ulNowNanos - s_ulSeenCommitNs >= fpsmath::kGameRunningNs;
+
+		// Waiting happens only then, and with no picture at all (first frame, resize,
+		// elements changed): on the CPU for a draw still in flight, on the GPU for the new one.
+		if ( s_Rotation.Empty() || bIdle )
+			DrainPrevSubmission();
+
+		uint64_t ulDrawDone = CompletedValue( s_pTimelineSemaphore );
+		if ( ulHash != s_ulDrawnHash )
+		{
+			const int nTarget = s_Rotation.Target( ulDrawDone, CompletedValue( s_pReadDoneSemaphore ) );
+			if ( nTarget >= 0 && RenderAndSubmit( nTarget ) )
+			{
+				s_ulDrawnHash = ulHash;
+				ulDrawDone = CompletedValue( s_pTimelineSemaphore );
+			}
+		}
 
 		RestoreContext();
 
-		if ( !bSubmitted )
+		const int nShown = s_Rotation.Shown( bIdle ? UINT64_MAX : ulDrawDone );
+		const bool bLate = ulHash != s_ulDrawnHash || ( nShown >= 0 && s_Rotation.InFlight( ulDrawDone ) && s_Rotation.DrawPoint( nShown ) <= ulDrawDone );
+		s_bPictureWaiting.store( bLate, std::memory_order_relaxed );
+		if ( bLate )
+			s_ulLatePaints.fetch_add( 1, std::memory_order_relaxed );
+		if ( nShown < 0 )
 			return;
 
 		// While the right-click hide animation is moving, every frame needs
@@ -2138,7 +2209,8 @@ namespace gamescope
 		// visibility flag from the settings overlay, so the live readout
 		// keeps rendering (just underneath the panel) whether or not the
 		// settings panel is open -- deliberate, see that file's own comment.
-		layer->tex = s_pOverlayTexture;
+		s_nPushedSlot = nShown;
+		layer->tex = s_pOverlayTextures[ nShown ];
 		layer->zpos = g_zposFpsDisplay;
 		layer->offset = { 0.0f, 0.0f };
 		layer->scale = { 1.0f, 1.0f };
@@ -2250,10 +2322,13 @@ namespace gamescope
 		ImGui::Render();
 		// ImGui_ImplVulkan_RenderDrawData() in here performs the atlas
 		// upload (ImGui_ImplVulkan_UpdateTexture -> vkQueueWaitIdle) that
-		// this function exists to pre-pay. It also registers the pending
-		// wait point the compute composite will depend on, which is
-		// correct: that submission does write the texture.
-		RenderAndSubmit();
+		// this function exists to pre-pay. The picture itself is not one to
+		// show, so it is invalidated at once.
+		const int nTarget = s_Rotation.Target( CompletedValue( s_pTimelineSemaphore ), CompletedValue( s_pReadDoneSemaphore ) );
+		if ( nTarget >= 0 )
+			RenderAndSubmit( nTarget );
+		s_Rotation.Invalidate();
+		s_ulDrawnHash = 0;
 
 		// Deliberately no layers.push() -- see the function comment.
 
@@ -2262,28 +2337,36 @@ namespace gamescope
 
 	void FpsDisplay_WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer )
 	{
-		if ( !s_bHasPendingWaitPoint )
+		if ( s_nPushedSlot < 0 )
 			return;
 
-		pComputeCmdBuffer->AddDependency( s_pTimelineSemaphore, s_ulPendingWaitPoint );
+		// The sampled picture's draw is complete (except on the very first one), so this
+		// stalls nothing; it is what makes the general queue's writes visible here.
+		pComputeCmdBuffer->AddDependency( s_pTimelineSemaphore, s_Rotation.DrawPoint( s_nPushedSlot ) );
 
 		// Issue #22 return half -- see s_pReadDoneSemaphore.
+		s_nReadingSlot = s_nPushedSlot;
 		s_ulPendingReadDonePoint = ++s_ulReadDoneCounter;
 		pComputeCmdBuffer->AddSignal( s_pReadDoneSemaphore, s_ulPendingReadDonePoint );
 	}
 
 	// Called by vulkan_composite() once the compute submission is actually on
-	// the queue, promoting the pending read-done point to one it is safe for a
-	// later general-queue submission to wait on. See SettingsOverlay.cpp's
-	// SettingsOverlay_CommitReads() for why the promotion must happen here and
-	// not at record time.
+	// the queue: only now may the slot be waited for. See SettingsOverlay.cpp's
+	// SettingsOverlay_CommitReads() for why this must happen here and not at
+	// record time.
 	void FpsDisplay_CommitReads()
 	{
 		if ( !s_ulPendingReadDonePoint )
 			return;
 
-		s_ulRegisteredReadDonePoint = s_ulPendingReadDonePoint;
+		s_Rotation.Read( s_nReadingSlot, s_ulPendingReadDonePoint );
 		s_ulPendingReadDonePoint = 0;
+	}
+
+	void FpsDisplay_TakeDrawStats( uint64_t &ulDraws, uint64_t &ulLatePaints )
+	{
+		ulDraws = s_ulDraws.exchange( 0, std::memory_order_relaxed );
+		ulLatePaints = s_ulLatePaints.exchange( 0, std::memory_order_relaxed );
 	}
 
 	// -------------------------------------------------------------------

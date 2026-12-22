@@ -8,15 +8,48 @@ One integer, drawn well, over the game. `src/Overlay/FpsDisplay.cpp` /
 This is the **HUD** (see `superdoc/meta/TERMINOLOGY.md`) — distinct from the
 **Shell**/**Click-UI** settings surface that hosts its settings tab, and from
 the unrelated **Launcher**. It has its own visibility flag and its own
-render pipeline (own ImGui context, offscreen texture, timeline semaphore),
+render pipeline (own ImGui context, two offscreen textures, timeline semaphore),
 entirely independent of the settings panel, so it keeps drawing over the
 game while the panel is closed.
 
 **The layer's texture is redrawn only when it changed** (2026-11-04). `FpsDisplay_AddLayer()` still
 runs ImGui every paint but hashes the draw data and skips the general-queue draw when it matches
-what the texture holds. `Why:` the composite waits for that draw, and the general queue is the one
+what the newest picture holds. `Why:` the general queue is the one
 the game renders on, so a draw per paint put every paint behind the game's frame. See
 [frame-generation](frame-generation-pacing.md#paints-behind-the-games-gpu-burst-2026-11-04).
+
+## Drawing off the paint's path (2026-12-22)
+
+The HUD (readout, crosshair, frame generation stats, True Sens hint: one layer) is drawn on
+the **general queue**, behind whatever the game has in flight there. A paint never waits for
+that: there are **two textures**, at most one draw is in flight, and the composite samples the
+newest **completed** one. `src/Overlay/OverlayRotation.h` is the pure choice of which texture
+to draw into (never the shown one, never one an unfinished composite still reads), tested in
+`tests/test_overlay_rotation.cpp`. `Why:` with one texture, a paint on which the digits changed
+waited behind the game's frame, 3-9 ms on about 1 % of paints in a heavy game
+([pacing](frame-generation-pacing.md#paints-behind-the-games-gpu-burst-2026-11-04)).
+
+- A changed picture appears when its draw has finished: normally the next paint.
+- While the game delivers no frame, the [repaint timer thread](#the-repaint-timer-thread-2026-12-15-109)
+  asks for the paint that shows it; while the game runs, its own next frame does (an extra
+  paint would be an extra scanout under VRR).
+- While the game delivers no frame (no commit for 100 ms), a paint waits for what it has just
+  drawn, as before the change: there is no game frame to hold up, and a changed setting or a
+  screenshot of a still game is then current. `Why:` the pixel regression caught a screenshot
+  with the outline that had just been switched off.
+- A paint also waits when there is **no picture to show**: the first one, after a resize,
+  and when the set of elements changes (HUD, crosshair, stats, hint, inverted colour), because
+  a picture with a switched-off crosshair in it is wrong, not late.
+- **VRAM:** one more output-sized texture while the layer is used: about 8 MB at 1080p, 15 MB
+  at 1440p, 33 MB at 4K; double with Inverted colour and the crosshair together (16-bit).
+  `Why not a smaller region:` the one layer spans a corner readout and the centre crosshair.
+- ImGui's glyph upload still waits for the general queue the first time a glyph or size is used
+  (the warm-up covers the digits).
+- `status:` line: `overlay draws N/s late M`, the pictures drawn and the paints that showed an
+  older one than wanted (the paints that would have waited before).
+- Toasts and the settings overlay still use one texture each and make the composite wait. `Why:`
+  they are on screen only briefly or while the user is in the menu, they animate on every paint,
+  and there a paint of extra lag costs more than the wait.
 
 ## History: two phases, both 2026-09-03
 

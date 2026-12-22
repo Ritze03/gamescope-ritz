@@ -46,6 +46,9 @@ host-vsync 0 samples 0 (total 0) test -1 fg_host_vsync 1 fg-cap 0 | limiter user
   second; `tick-pass` = those imported in a pass the vblank timer woke; `taken-later` = non-FIFO
   ones that became done only in a later pass. `taken-later` should stay 0: the main loop imports
   before it takes the done commits (a `desired_present_time` in the future is the one other way).
+- `overlay draws` / `late` (2026-12-22): HUD pictures drawn per second, and the paints (count over
+  the interval) that showed an older picture because the new one's draw had not finished
+  ([fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22)).
 - `host`: the `fghostshown` counters (`src/FrameGen/HostShown.h`, nested Wayland only), with their
   own baseline so frame generation's line keeps its interval. `feedback refresh` = the refresh the
   last `presented` reported; 0 = none yet, or the host reports none, which gamescope reads as "host is

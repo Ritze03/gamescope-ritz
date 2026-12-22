@@ -415,6 +415,10 @@ namespace gamescope
 	// the compute submission is on the queue. No-op when nothing is pending.
 	void FpsDisplay_CommitReads();
 
+	// `status:` line: the HUD pictures drawn, and the paints that showed an older one than
+	// wanted (the draw had not finished), since the last call.
+	void FpsDisplay_TakeDrawStats( uint64_t &ulDraws, uint64_t &ulLatePaints );
+
 	// Declares this feature's settings as the E2 `system.hud` area: the
 	// master switch, placement (anchor + margins), font size, update mode,
 	// hide-above-X, text colour and outline size -- see

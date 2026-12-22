@@ -324,6 +324,12 @@ HUD still costs a wait when its digits change, on that one paint. `Why` not two 
 composite never waits at all: the misses were already 0-2 of 60, so it would buy nothing measured.
 The settings overlay and the toasts still draw per paint while they are on screen.
 
+**Since 2026-12-22** the HUD has two textures after all, and the composite takes the last
+completed one instead of waiting: see
+[fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22). The `Why not two` above held
+for the missed outputs counted here; the wait on changed digits still cost that paint its
+latency.
+
 Measured (Minecraft, 280 Hz, VRR on, Target = refresh, Smoothness, motion blur 2 samples, Learned
 e2v5 half, HUD and Crosshair on, fixed view, worktree build, the same session and two 25 s runs
 each, switched live; output 311 is the extra timer's deliberate 0.9-tick oversupply; the second

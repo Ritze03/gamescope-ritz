@@ -118,7 +118,8 @@ steamcompmgr loop described below.
   settings tab `src/Overlay/PanelSteamOverlay.cpp` (area `setup.steam_overlay`). See
   [steam-overlay](../features/steam-overlay.md).
 - **HUD (FPS display)** — `src/Overlay/FpsDisplay.{h,cpp}` (`DrawReadout`,
-  `FpsDisplay_AddLayer`), area `system.hud`. See
+  `FpsDisplay_AddLayer`; `OverlayRotation.h` picks which of its two textures is drawn and
+  which is shown), area `system.hud`. See
   [fps-display](../features/fps-display.md).
 - **Zoom** — `src/Overlay/Zoom.{h,cpp}` (`Zoom_FillRequest`, called per frame from
   `paint_all`), recorded inside `vulkan_composite()` with `src/shaders/cs_zoom.comp`. See
