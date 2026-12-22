@@ -8,9 +8,35 @@ list (added 2026-12-22, library pin `45d672f`). The default stays V1 and no stor
 - **V4.0 Hybrid**: V4.0 plus V3 Hybrid's learned blend (`framegen.v3_hybrid_variant`: Fluidity or
   Consistency). The nets were trained on V3.5's motion.
 
-**State: never run on a GPU**, neither by the library nor by this host. No quality figure, no measured cost
-(about 0.6 ms per real frame pair at 1080p, 2x, is only an estimate from the driver compiler's report). Only
-the build and the CPU tests have run.
+**State (2026-12-22): runs on a GPU, still experimental.** Its cost is measured ([Cost](#cost)) and it has been
+used in play. Picture quality was judged only by eye, by one person, in play; there is no quality figure.
+In real use, about 1,800 status-log lines of V4.0 Hybrid (1280x960, 8-bit, about 2.5 hours) show no fallback to
+V3 and no GPU error logged.
+
+## Cost
+
+Measured 2026-12-22: library `45d672f`, its `fgtest --bench 60`, RX 7900 XTX (RADV), 8-bit, library default
+settings, one real pair of consecutive frames from a game recording, scaled to each size. GPU time per real
+frame pair in ms (one estimate plus the generated frames), median of 3 alternating rounds; spread between
+rounds at most about 4 %. "Perf" is Performance quality (flow scale 4), the other columns are Quality.
+
+| Motion version | 1280x960 2x | 1080p 2x | 1440p 2x | 1080p 4x | 1080p 2x Perf |
+|---|---|---|---|---|---|
+| V1 | 0.26 | 0.36 | 0.52 | 0.52 | - |
+| V2 | 0.23 | 0.34 | 0.53 | 0.59 | - |
+| V3 | 0.75 | 1.13 | 1.90 | 1.66 | 0.60 |
+| V3 Hybrid | 0.80 | 1.20 | 2.04 | 1.88 | 0.67 |
+| V3.5 | 0.97 | 1.48 | 2.32 | 2.02 | 0.82 |
+| V3.5 Hybrid | 1.02 | 1.56 | 2.44 | 2.24 | 0.89 |
+| V4.0 | 0.65 | 1.00 | 1.58 | 1.61 | 0.64 |
+| V4.0 Hybrid | 0.70 | 1.08 | 1.69 | 1.82 | 0.73 |
+
+So on Quality V4.0 costs about a third less than V3.5 at 2x (about 20 % less at 4x) and about 12-17 % less
+than V3 at 2x; on Performance it is slightly dearer than V3. The earlier estimate from the driver compiler's
+report (about 0.6 ms at 1080p, 2x) was too low: it is 1.00 ms.
+
+Limits: the bench repeats the same pair, so V4's memory of the last pair is not exercised; 10-bit and Motion
+blur were not measured.
 
 ## Config and mapping
 
@@ -36,7 +62,7 @@ Settings V4 reads: the blend, `v3Smear`, `v3OcclSoft`, `v3Unsure`, `v3SceneCut`,
 Artifact safety's Off (`globalFallback`), flow scale (Quality 2, Performance 4), UI protection and Motion
 blur. It ignores Motion guard, Colour-weighted matching and Detail from one frame.
 
-The four values, as read from the library at `45d672f` (not run):
+The four values, as read from the library at `45d672f` (from the source; their effect has not been tested by running):
 
 - `v3SceneCut` and `v3Smear`, `v3OcclSoft`, `v3Unsure` all travel in `V3PC` (`framegen.cpp:2638-2639`).
 - Scene cut: `recordV4Estimate()` runs V3's `v3_hist` and `v3_decide` with it; the cut is `v3_decide.comp:78`.
@@ -57,6 +83,8 @@ When Motion blur has its own V3, those rows act and show. The **Hybrid variant**
 From the command line: `gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4.0) / `8` (V4.0 Hybrid).
 
 ## The failure path
+
+This fallback has never been triggered on a GPU.
 
 V3 (or V3 Hybrid, same blend, same settings) runs where V4 cannot:
 
@@ -107,6 +135,7 @@ down.
 `tests/test_framegen_v3.cpp` (mapping, bit 57, distinct words, `V4Label()`,
 `DropV4Ignored()`), `tests/test_config.cpp` (round
 trip, Motion blur rejects), `tests/test_framegen_capture.cpp` (header, settings dump),
-`tests/test_fps_counter.cpp` (stats line). Nothing that needs a GPU is tested.
+`tests/test_fps_counter.cpp` (stats line). No automated test needs a GPU, so none covers V4 running or the
+fallback to V3.
 
 Row visibility is not tested: `PanelFrameGen.cpp` is not in the test binary.
