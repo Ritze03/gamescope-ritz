@@ -44,6 +44,11 @@ crosshair would turn with the picture. The stored value is not changed and is ba
 is off; the box size applies (and its row is usable). A stored Whole screen V2 keeps its
 whole-frame box (it is Crosshair V2's method on the whole picture and works with the turn).
 
+**The crosshair box must cover the whole crosshair.** Only pixels inside the box are protected, so
+what sticks out turns with the picture and shows as faint displaced copies of the crosshair's tips.
+The row's help says so, and selecting **Crosshair box size** shows the box. The default 2.5 % is
+18 px at 720p: a crosshair longer than that needs a larger box.
+
 ## Host side
 
 - **Events** (`src/FrameGen/MouseEvents.h`): `wlserver_mousemotion()` pushes exactly the counts the
@@ -101,6 +106,7 @@ For testing: Debug view **Held areas** marks in red what stays still instead of 
 - Thin lines through the middle, such as a sniper scope's, turn with the picture outside the
   crosshair box; a larger Crosshair box size keeps them in place (the library's box goes up to
   512 x 512 px; the row's own maximum is a share of the game's height).
+- A crosshair larger than the crosshair box leaves faint copies of its tips beside it.
 - A see-through crosshair is not found by Crosshair V2 and turns with the picture.
 - A gun sight in the middle (aiming down sights) turns until its cells count as held.
 

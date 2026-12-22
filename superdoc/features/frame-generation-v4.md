@@ -1,7 +1,7 @@
 # Frame generation: V4.0 and V4.0 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22; library pin `597966c` since the same day (Mouse warp), before it `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `03552d5` since the same day (Mouse warp fix), before it `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4.0**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
