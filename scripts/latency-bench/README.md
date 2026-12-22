@@ -9,9 +9,10 @@ audio, its own config and runtime directories. Recorded results and what they ar
 
 - `host.c`: a small host compositor on wlroots' headless backend. It keeps an exact refresh grid,
   latches the newest picture shortly before each grid point, reports presentation feedback,
-  injects relative pointer motion at random phases and reads the client's marker back.
+  injects relative pointer motion at random phases and reads the client's marker back. Other host
+  kinds: see "Host kinds" below.
 - `client.c`: the "game" (SDL2 + OpenGL, hidden locked pointer, next to free on the GPU unless
-  `--gpu-load` asks for more). It shows the number of motion events received as a row of black and
+  `--gpu-load` asks for more; `client_vk.h` is its Vulkan side, `--client vk`). It shows the number of motion events received as a row of black and
   white cells (`marker.h`).
 - `bench.py`: builds the two, runs the cases, prints a table and writes `results.jsonl`.
 
@@ -25,7 +26,8 @@ motion blur).
 ## Needs
 
 Linux with a GPU render node; a C compiler; development files of wlroots 0.20 (or 0.19), wayland,
-xkbcommon, libdrm, SDL2 and OpenGL; Python 3; built gamescope binaries (their `gamescopectl`
+xkbcommon, libdrm, SDL2, OpenGL and Vulkan; for `--client vk|zink` also each build's built WSI
+layer (`BUILD/layer/`); Python 3; built gamescope binaries (their `gamescopectl`
 beside them).
 
 ## Use
@@ -59,6 +61,37 @@ python3 scripts/latency-bench/bench.py --report --out latency-bench-out   # tabl
   `--settle`, `--env KEY=VALUE`, `--convar 'NAME VALUE'` (sent through `gamescopectl` once
   running; `--convar 'vblank_debug 1'` makes an upstream build log its wake-up lead).
 
+## Host kinds (`--host`)
+
+| kind | what the host does |
+|---|---|
+| `hint` (default) | fixed refresh; a surface with the async tearing hint is shown as soon as the GPU work it had at commit is done, feedback without the VSYNC flag |
+| `tear` | the same for every commit, hint or not (a window rule that forces tearing) |
+| `notear` | never tears (a host that does not bind the hint) |
+| `vrr` | a picture is shown at `max(commit, last flip + 1/Hz)`, feedback refresh 0, which is what makes gamescope see VRR (add `+vrr` to the case so that gamescope asks for it) |
+| `vrr-tear` | VRR host that also forces tearing |
+| `queue` | fixed refresh, one flip in flight: a commit after the latch is taken right after the flip and shown one refresh later (Hyprland and wlroots when late) |
+
+`--fences commit` makes the fixed-refresh latch judge "GPU finished" by the fences the buffers had
+when they were committed (as Hyprland does) instead of by the fences they have at latch time. Both
+are counted in every run (`unready` = latch-time, `unready_commit`).
+
+A torn picture counts as shown the moment the GPU is done: there is no scanout position, so real
+numbers lie higher by the time the beam takes to reach the marker.
+
+## Configurations and clients
+
+- A configuration can take additions with `+`: `hud+tear` (`--immediate-flips`: Allow tearing; a
+  no-op in upstream gamescope nested), `default+vrr` (`--adaptive-sync`).
+- `--client gl` (default): OpenGL. It never asks for async flips, so gamescope never tears for it.
+- `--client vk`: the same picture through a Vulkan swapchain without vsync (IMMEDIATE, else
+  MAILBOX: gamescope's Wayland side has no tearing protocol, so MAILBOX is what is offered, and
+  gamescope counts both as asking for async). It goes through the WSI layer **of the build under
+  test**: only a private copy of that build's layer manifest is searched
+  (`VK_IMPLICIT_LAYER_PATH`), the client logs the layer it has mapped (`layers` in
+  `results.jsonl`), and a run with another one is invalid. No `--gpu-load`.
+- `--client zink`: the OpenGL client over zink, so through the layer too, with `--gpu-load`.
+
 ## Behaviour
 
 - Before each run it waits until no compiler or build tool is running, and repeats a run that
@@ -68,11 +101,13 @@ python3 scripts/latency-bench/bench.py --report --out latency-bench-out   # tabl
   `draw_max_med_ms`, `draw_max_ms`, `ready` = commits already finished at import per second: all,
   in a timer pass, taken as done only later, and `overlay` = overlay draws per second and paints
   that showed an older overlay picture), and the host's `refreshes`, `commits`, `latches` and `unready`
-  (refreshes at which the newest picture's GPU work was not finished).
+  (refreshes at which the newest picture's GPU work was not finished). `gs_gpu_pct` is
+  gamescope's own GPU time while sampling (amdgpu fdinfo, percent per engine).
 - `--latch-us` decides a lot: a build that commits later than that waits a whole refresh. Compare
   at more than one value.
 - A run whose motion events do not all arrive is marked invalid and left out of the table.
-- All implicit Vulkan layers are disabled for the measured processes
+- All implicit Vulkan layers are disabled for the measured processes (the layer under test in a
+  `--client vk|zink` game excepted)
   (`VK_LOADER_LAYERS_DISABLE=~implicit~`), so no third-party layer loads itself.
 - Audio is off (no PipeWire, dummy SDL audio, gamescope-ritz audio capture off).
 - It stops only what it started: each run's processes are found by their private
