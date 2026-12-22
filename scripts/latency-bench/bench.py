@@ -28,6 +28,8 @@ CONFIGS = {
     'hud': ([], HUD),
     'hud-changing': ([], {'fps_display': {'enabled': True, 'update_mode': 'immediate'}}),
     'crosshair': ([], {'crosshair': {'enabled': True}}),
+    'hud-crosshair': ([], {'crosshair': {'enabled': True}, **HUD}),
+    'hud-changing-crosshair': ([], {'crosshair': {'enabled': True}, 'fps_display': {'enabled': True, 'update_mode': 'immediate'}}),
     'shader': ([], {'reshade': {'vibrancy': {'enabled': True, 'strength': 1.0}}}),
     'autovsync': ([], {'gamescope': {'auto_vsync': True}}),
     'tearing': ([], {'gamescope': {'tearing_enabled': True}}),
@@ -154,7 +156,8 @@ def run_one(a, tools, builds, case, outdir):
         procs.append(host)
         sock = host.stdout.readline().split()[1]
         henv = dict(env, WAYLAND_DISPLAY=sock)
-        client = [client_bin, '0' if fps == 'fifo' else str(fps), '1' if fps == 'fifo' else '0', f'{outdir}/client.log']
+        client = [client_bin, '0' if fps == 'fifo' else str(fps), '1' if fps == 'fifo' else '0', f'{outdir}/client.log',
+                  str(a.gpu_load)]
         log = open(f'{outdir}/gs.log', 'w')
         if config == 'floor':
             spawn(client, log, dict(henv, SDL_VIDEODRIVER='wayland'))
@@ -227,7 +230,7 @@ def analyse(outdir):
             tear = True
         elif p[0] == 'D':
             host_counts = dict(zip(('refreshes', 'commits', 'latches', 'unready'), map(int, p[1:])))
-    got, sent, cfps = {}, [], []
+    got, sent, cfps, loads = {}, [], [], []
     for line in open(f'{outdir}/client.log'):
         p = line.split()
         if p and p[0] == 'E':
@@ -236,6 +239,8 @@ def analyse(outdir):
             sent.append((int(p[1]), int(p[2])))
         elif p and p[0] == 'FPS':
             cfps.append(float(p[1]))
+        elif p and p[0] == 'LOAD':
+            loads.append(float(p[2]))
     if not inj or not frames:
         return {'error': 'no samples'}
     sn = [s[0] for s in sent]
@@ -264,6 +269,7 @@ def analyse(outdir):
     shown = sum(1 for f in frames if t_first <= f[0] <= t_last)
     r = {'n': len(rows), 'injected': len(inj), 'client_events': max(got, default=0),
          'client_fps': statistics.median(cfps[1:] or cfps or [0]),
+         'client_load_ms': statistics.median(loads[1:] or loads or [0]),
          'presented_fps': shown / max((t_last - t_first) / 1e9, 1e-9), 'tearing_hint': tear, **host_counts}
     # A lost or extra motion event shifts every later match: such a run is not usable.
     r['valid'] = len(rows) >= 0.95 * len(inj) and max(got, default=0) == len(inj)
@@ -289,6 +295,18 @@ def gs_log(outdir):
     m = re.findall(r'lastOffset: [\d.]+ms - drawTime: ([\d.]+)ms offset: ([\d.]+)ms', text)   # --convar 'vblank_debug 1'
     if m:
         r['draw_ms'], r['lead_ms'] = (statistics.median(float(x[i]) for x in m) for i in (0, 1))
+    # Over all status intervals but the first: the lead and longest draw, and the commit / overlay counters.
+    m = re.findall(r'lead (?:measured|default|vrr) ([\d.]+) ms ring-max [\d.]+ max-draw ([\d.]+)', text)[1:]
+    if m:
+        r['lead_med_ms'] = statistics.median(float(x[0]) for x in m)
+        r['lead_max_ms'] = max(float(x[0]) for x in m)
+        r['draw_max_med_ms'] = statistics.median(float(x[1]) for x in m)
+        r['draw_max_ms'] = max(float(x[1]) for x in m)
+    for key, rx in (('ready', r'ready-at-import ([\d.]+)/s tick-pass ([\d.]+) taken-later ([\d.]+)'),
+                    ('overlay', r'overlay draws ([\d.]+)/s late ([\d.]+)')):
+        m = re.findall(rx, text)
+        if m:
+            r[key] = [round(statistics.mean(float(x[i]) for x in m), 2) for i in range(len(m[0]))]
     m = re.search(r'status: .*?\| (fg (?!off).*?)$', text, re.M)
     if m:
         r['fg_status'] = m.group(1)[:200]
@@ -319,6 +337,8 @@ def main():
     ap.add_argument('--samples', type=int, default=120)
     ap.add_argument('--settle', type=float, default=5.0, help='seconds after the first frame before sampling')
     ap.add_argument('--size', default='1920x1080')
+    ap.add_argument('--gpu-load', type=float, default=0, metavar='MS',
+                    help="GPU time the client's frames cost (0 = next to nothing)")
     ap.add_argument('--latch-us', type=int, default=500, help='how long before a refresh the host takes the picture')
     ap.add_argument('--env', action='append', default=[], metavar='KEY=VALUE')
     ap.add_argument('--convar', action='append', default=[], metavar="'NAME VALUE'", help='set through gamescopectl once running')
@@ -363,7 +383,8 @@ def main():
                     break
                 print(f'{b}:{c} overlapped a build, repeating', flush=True)
                 r['valid'] = False
-            r.update(info, after=load(), build=b, config=c, refresh=hz, fps=fps, dir=os.path.basename(d))
+            r.update(info, after=load(), build=b, config=c, refresh=hz, fps=fps, dir=os.path.basename(d),
+                     gpu_load=a.gpu_load)
             results.append(r)
             with open(path, 'a') as f:
                 f.write(json.dumps(r) + '\n')

@@ -1,7 +1,9 @@
 // Latency-bench "game": hidden locked pointer, a scrolling striped background (GL scissored
 // clears, next to free on the GPU) and the marker (marker.h). Logs "E n t1" when motion event n
 // arrives and "S n t2" at the first frame presented that shows n. Times: ns, CLOCK_MONOTONIC.
-// Usage: client FPS(0 = uncapped) VSYNC(0|1) LOG
+// With GPU_MS, every frame first draws full-screen shader passes, their number steered by a GL
+// timer query until they cost that much GPU time, and then paints over them.
+// Usage: client FPS(0 = uncapped) VSYNC(0|1) LOG [GPU_MS]
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 #include <math.h>
@@ -40,6 +42,76 @@ static void rect(double x0, double y0, double x1, double y1, float r, float g, f
 	glClear(GL_COLOR_BUFFER_BIT);
 }
 
+// ---- GPU load ----
+#define GL(type, name) static type name##_
+GL(PFNGLCREATESHADERPROC, glCreateShader); GL(PFNGLSHADERSOURCEPROC, glShaderSource);
+GL(PFNGLCOMPILESHADERPROC, glCompileShader); GL(PFNGLCREATEPROGRAMPROC, glCreateProgram);
+GL(PFNGLATTACHSHADERPROC, glAttachShader); GL(PFNGLLINKPROGRAMPROC, glLinkProgram);
+GL(PFNGLGETPROGRAMIVPROC, glGetProgramiv); GL(PFNGLUSEPROGRAMPROC, glUseProgram);
+GL(PFNGLGENQUERIESPROC, glGenQueries); GL(PFNGLBEGINQUERYPROC, glBeginQuery);
+GL(PFNGLENDQUERYPROC, glEndQuery); GL(PFNGLGETQUERYOBJECTIVPROC, glGetQueryObjectiv);
+GL(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v);
+#define LOAD(name) name##_ = (__typeof__(name##_))SDL_GL_GetProcAddress(#name)
+#define QUERIES 8
+
+static double load_target_ms, load_passes = 8, load_ms;
+
+static int load_init(void)
+{
+	LOAD(glCreateShader); LOAD(glShaderSource); LOAD(glCompileShader); LOAD(glCreateProgram);
+	LOAD(glAttachShader); LOAD(glLinkProgram); LOAD(glGetProgramiv); LOAD(glUseProgram);
+	LOAD(glGenQueries); LOAD(glBeginQuery); LOAD(glEndQuery); LOAD(glGetQueryObjectiv);
+	LOAD(glGetQueryObjectui64v);
+	const char *src = "void main() { vec2 p = gl_FragCoord.xy * 0.001; "
+	                  "for (int i = 0; i < 64; i++) p = fract(p * 1.3 + p.yx * 0.7 + 0.1); "
+	                  "gl_FragColor = vec4(p, 0.0, 1.0); }";
+	const GLuint s = glCreateShader_(GL_FRAGMENT_SHADER), p = glCreateProgram_();
+	glShaderSource_(s, 1, &src, NULL);
+	glCompileShader_(s);
+	glAttachShader_(p, s);
+	glLinkProgram_(p);
+	GLint ok = 0;
+	glGetProgramiv_(p, GL_LINK_STATUS, &ok);
+	if (ok)
+		glUseProgram_(p);
+	return ok;
+}
+
+static void load_draw(void)
+{
+	static GLuint q[QUERIES];
+	static double passes_of[QUERIES];
+	static unsigned head, tail;
+	if (!q[0])
+		glGenQueries_(QUERIES, q);
+	while (tail != head) {
+		GLint done = 0;
+		glGetQueryObjectiv_(q[tail % QUERIES], GL_QUERY_RESULT_AVAILABLE, &done);
+		if (!done)
+			break;
+		GLuint64 ns = 0;
+		glGetQueryObjectui64v_(q[tail % QUERIES], GL_QUERY_RESULT, &ns);
+		load_ms = ns * 1e-6;
+		// A tenth of the way per result: steady enough against another client's time slices.
+		if (load_ms > 0.01)
+			load_passes += 0.1 * (passes_of[tail % QUERIES] * load_target_ms / load_ms - load_passes);
+		load_passes = load_passes < 1 ? 1 : load_passes > 2000 ? 2000 : load_passes;
+		tail++;
+	}
+	const int timed = head - tail < QUERIES;
+	glScissor(0, 0, w, h);
+	if (timed) {
+		passes_of[head % QUERIES] = (int)load_passes;
+		glBeginQuery_(GL_TIME_ELAPSED, q[head % QUERIES]);
+	}
+	for (int i = 0; i < (int)load_passes; i++)
+		glRectf(-1, -1, 1, 1);
+	if (timed) {
+		glEndQuery_(GL_TIME_ELAPSED);
+		head++;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	const int fps = argc > 1 ? atoi(argv[1]) : 200, vsync = argc > 2 ? atoi(argv[2]) : 0;
@@ -58,6 +130,11 @@ int main(int argc, char **argv)
 	SDL_SetRelativeMouseMode(SDL_TRUE);
 	SDL_ShowCursor(SDL_DISABLE);
 	fprintf(out, "GPU %s / %s\n", (const char *)glGetString(GL_RENDERER), SDL_GetCurrentVideoDriver());
+	load_target_ms = argc > 4 ? atof(argv[4]) : 0;
+	if (load_target_ms > 0 && !load_init()) {
+		fprintf(stderr, "client: the load shader did not link\n");
+		return 1;
+	}
 	glEnable(GL_SCISSOR_TEST);
 	const uint64_t start = now_ns();
 	uint64_t next = start, mark = start;
@@ -66,6 +143,8 @@ int main(int argc, char **argv)
 		pump();
 		SDL_GL_GetDrawableSize(win, &w, &h);
 		glViewport(0, 0, w, h);
+		if (load_target_ms > 0)
+			load_draw();	// painted over below (glClear ignores the bound program)
 		const double off = fmod((now_ns() - start) * 0.25e-9, 0.125);
 		rect(0, 0, 1, 1, 0.20f, 0.25f, 0.35f);
 		for (int i = -1; i < 8; i++) {
@@ -89,6 +168,8 @@ int main(int argc, char **argv)
 		const uint64_t now = now_ns();
 		if (now - mark >= 1000000000ull) {
 			fprintf(out, "FPS %.1f %dx%d relative %d\n", frames * 1e9 / (now - mark), w, h, SDL_GetRelativeMouseMode());
+			if (load_target_ms > 0)
+				fprintf(out, "LOAD %d %.2f\n", (int)load_passes, load_ms);
 			frames = 0;
 			mark = now;
 		}

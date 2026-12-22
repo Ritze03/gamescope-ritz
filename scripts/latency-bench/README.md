@@ -10,8 +10,9 @@ audio, its own config and runtime directories. Recorded results and what they ar
 - `host.c`: a small host compositor on wlroots' headless backend. It keeps an exact refresh grid,
   latches the newest picture shortly before each grid point, reports presentation feedback,
   injects relative pointer motion at random phases and reads the client's marker back.
-- `client.c`: the "game" (SDL2 + OpenGL, hidden locked pointer, next to free on the GPU). It shows
-  the number of motion events received as a row of black and white cells (`marker.h`).
+- `client.c`: the "game" (SDL2 + OpenGL, hidden locked pointer, next to free on the GPU unless
+  `--gpu-load` asks for more). It shows the number of motion events received as a row of black and
+  white cells (`marker.h`).
 - `bench.py`: builds the two, runs the cases, prints a table and writes `results.jsonl`.
 
 Times per motion event, one clock (`CLOCK_MONOTONIC`): t0 injected by the host, t1 received by the
@@ -46,6 +47,10 @@ python3 scripts/latency-bench/bench.py --report --out latency-bench-out   # tabl
   at the top of `bench.py`.
 - Comparing two builds of gamescope-ritz: give them two labels and use `--run`, e.g.
   `--build ours=A --build new=B --run ours:default --run new:default`.
+- `--gpu-load MS`: every client frame costs that much GPU time (full-screen shader passes, their
+  number steered by a timer query, then painted over). E.g. 4 at 200 fps keeps the GPU about 80 %
+  busy, which is what makes gamescope's own general-queue work wait behind the game.
+  `results.jsonl` has the cost reached (`client_load_ms`).
 - `--samples`, `--size`, `--latch-us` (how long before a refresh the host takes the picture),
   `--settle`, `--env KEY=VALUE`, `--convar 'NAME VALUE'` (sent through `gamescopectl` once
   running; `--convar 'vblank_debug 1'` makes an upstream build log its wake-up lead).
@@ -55,7 +60,10 @@ python3 scripts/latency-bench/bench.py --report --out latency-bench-out   # tabl
 - Before each run it waits until no compiler or build tool is running, and repeats a run that
   overlapped one. Load average and GPU load are stored with every result.
 - `results.jsonl` holds more than the table: `composite_pct`, `lead_ms`, `draw_ms` (from the
-  build's own log, where it says), and the host's `refreshes`, `commits`, `latches` and `unready`
+  build's own log, where it says; over all `status:` intervals also `lead_med_ms`, `lead_max_ms`,
+  `draw_max_med_ms`, `draw_max_ms`, `ready` = commits already finished at import per second: all,
+  in a timer pass, taken as done only later, and `overlay` = overlay draws per second and paints
+  that showed an older overlay picture), and the host's `refreshes`, `commits`, `latches` and `unready`
   (refreshes at which the newest picture's GPU work was not finished).
 - `--latch-us` decides a lot: a build that commits later than that waits a whole refresh. Compare
   at more than one value.
