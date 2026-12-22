@@ -989,6 +989,7 @@ namespace gamescope
 					if ( event.key.repeat )
 						break;
 
+					wlserver_set_host_caps_lock( SDL_GetModState() & KMOD_CAPS );
 					wlserver_lock();
 					wlserver_key( key, event.type == SDL_KEYDOWN, fake_timestamp );
 					wlserver_unlock();
@@ -1050,6 +1051,7 @@ namespace gamescope
 						case SDL_WINDOWEVENT_FOCUS_GAINED:
 							g_nNestedRefresh = g_nOldNestedRefresh;
 							g_bWindowFocused = true;
+							wlserver_set_host_caps_lock( SDL_GetModState() & KMOD_CAPS );
 							break;
 						case SDL_WINDOWEVENT_EXPOSED:
 							force_repaint();

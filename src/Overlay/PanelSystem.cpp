@@ -1,7 +1,7 @@
 // The "System" tab -- see PanelSystem.h for what this is and why it exists.
 //
 // This file owns `system.general`: the clipboard sync switch and its status
-// readout.
+// readout, and "Caps Lock behavior" (applied by wlserver.cpp).
 //
 // The runtime flag the clipboard switch flips,
 // gamescope::g_bClipboardSyncEnabled, lives in Clipboard/ClipboardSync.h --
@@ -21,14 +21,17 @@
 // same atomic.
 #include "PanelSystem.h"
 
+#include <algorithm>
 #include <cstdint>
-
+#include <iterator>
 #include <string>
 #include <utility>
 
 #include "backend.h"
+#include "CapsLock.h"
 #include "Clipboard/ClipboardSync.h"
 #include "Config/ConfigManager.h"
+#include "wlserver.hpp"
 
 namespace gamescope
 {
@@ -72,6 +75,18 @@ namespace gamescope
 			s_ulLoadedGeneration = ulGeneration;
 			s_bConfigLoaded = true;
 			g_bClipboardSyncEnabled.store( s_Settings.system.clipboard_sync, std::memory_order_relaxed );
+			wlserver_set_caps_lock_mode( ParseCapsLockMode( s_Settings.system.caps_lock ) );
+		}
+
+		// In CapsLockMode's order.
+		constexpr const char *kCapsLockKeys[] = { "normal", "sync", "disabled" };
+		const ui::Option kCapsLockOptions[] = {
+			{ 0, "Normal" }, { 1, "Sync with system" }, { 2, "Disable state toggle" } };
+
+		int CapsLockIndex()
+		{
+			EnsureConfigLoaded();
+			return int( ParseCapsLockMode( s_Settings.system.caps_lock ) );
 		}
 	}
 
@@ -91,7 +106,7 @@ namespace gamescope
 		EnsureConfigLoaded();
 
 		ui::Area &a = reg.Add( "system.general", "System", ui::Section::System );
-		a.Keywords( "system clipboard copy paste sync host" );
+		a.Keywords( "system clipboard copy paste sync host keyboard caps lock capslock" );
 		a.Summary( []
 			{
 				if ( !g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) )
@@ -122,6 +137,25 @@ namespace gamescope
 			       "between games still works." )
 			.Default( config::SystemSettings{}.clipboard_sync )
 			.Keywords( "clipboard copy paste sync host" );
+
+		a.Group( "Keyboard" );
+
+		a.Choice( "system.caps_lock", "Caps Lock behavior",
+			ui::AnyBind::Of<int>(
+				[]{ return CapsLockIndex(); },
+				[]( int n )
+				{
+					EnsureConfigLoaded();
+					s_Settings.system.caps_lock = kCapsLockKeys[ std::clamp( n, 0, 2 ) ];
+					wlserver_set_caps_lock_mode( ParseCapsLockMode( s_Settings.system.caps_lock ) );
+					config::EnqueueRoutedWrite( s_Settings );
+				} ),
+			kCapsLockOptions, std::size( kCapsLockOptions ) )
+			.Help( "Sync with system: always matches your desktop's Caps Lock. Disable state toggle: "
+			       "games still see the key, so you can bind it, but it never turns on capital letters." )
+			.Dropdown()
+			.Default( 0 )
+			.Keywords( "caps lock capslock capital uppercase keyboard sync" );
 
 		a.Group( "Diagnostics" );
 

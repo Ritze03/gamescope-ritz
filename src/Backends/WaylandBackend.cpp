@@ -4336,6 +4336,8 @@ namespace gamescope
     void CWaylandInputThread::Wayland_Keyboard_Modifiers( wl_keyboard *pKeyboard, uint32_t uSerial, uint32_t uModsDepressed, uint32_t uModsLatched, uint32_t uModsLocked, uint32_t uGroup )
     {
         m_uKeyModifiers = uModsDepressed | uModsLatched | uModsLocked;
+        // "Caps Lock behavior: Sync with system". Sent after enter too.
+        wlserver_set_host_caps_lock( uModsLocked & m_uModMask[ GAMESCOPE_WAYLAND_MOD_CAPS ] );
     }
     void CWaylandInputThread::Wayland_Keyboard_RepeatInfo( wl_keyboard *pKeyboard, int32_t nRate, int32_t nDelay )
     {

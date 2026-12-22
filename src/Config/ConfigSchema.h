@@ -1460,6 +1460,11 @@ namespace gamescope::config
         // restart. Default true: sync is opt-out, matching the feature's
         // behaviour before the switch existed.
         bool clipboard_sync = true;
+
+        // "Caps Lock behavior": "normal", "sync" (follow the host desktop's
+        // Caps Lock) or "disabled" (the key reaches games, never locks).
+        // See CapsLock.h and superdoc/features/caps-lock.md.
+        std::string caps_lock = "normal";
     };
 
     // The per-layer settings shape: what a profile file carries

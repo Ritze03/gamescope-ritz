@@ -3177,6 +3177,102 @@ static void wlserver_handle_request_set_selection( struct wl_listener *listener,
 }
 
 
+// ---- "Caps Lock behavior" (CapsLock.h) --------------------------------------
+
+static std::atomic<gamescope::CapsLockMode> s_eCapsLockMode{ gamescope::CapsLockMode::Normal };
+static std::atomic<int> s_nHostCapsLock{ -1 }; // -1: nothing has reported one
+static int s_nCapsLockEventFd = -1;
+
+static std::optional<bool> wlserver_host_caps_lock()
+{
+	const int nHost = s_nHostCapsLock.load();
+	return nHost < 0 ? std::nullopt : std::optional<bool>{ nHost != 0 };
+}
+
+static struct xkb_keymap *wlserver_wanted_keymap()
+{
+	if ( gamescope::CapsLockNeedsNoLockKeymap( s_eCapsLockMode.load(), wlserver_host_caps_lock() ) && wlserver.keymap_no_caps_lock )
+		return wlserver.keymap_no_caps_lock;
+	return wlserver.keymap_normal;
+}
+
+// Brings the keyboards and the focused client in line with the mode.
+static void wlserver_apply_caps_lock()
+{
+	assert( wlserver_is_lock_held() );
+
+	// Before wlserver_init() or after teardown.
+	if ( !wlserver.display || !wlserver.wlr.seat || !wlserver.keymap_normal )
+		return;
+
+	struct wlr_keyboard *pVirtual = wlserver.wlr.virtual_keyboard_device;
+	struct wlr_keyboard *pGroup = &wlserver.keyboard_group->keyboard;
+	// Whose state is the live one: real keyboards feed the group, everything
+	// else goes through wlserver_key() and the virtual device.
+	struct wlr_keyboard *pSource = GetBackend()->IsSessionBased() ? pGroup : pVirtual;
+
+	const xkb_mod_mask_t uCaps = 1u << xkb_keymap_mod_get_index( wlserver.keymap_normal, XKB_MOD_NAME_CAPS );
+	const uint32_t uOldLocked = pSource->modifiers.locked;
+	const uint32_t uLayout = pSource->modifiers.group;
+	const bool bCaps = gamescope::CapsLockLocked( s_eCapsLockMode.load(), wlserver_host_caps_lock(), uOldLocked & uCaps );
+	const uint32_t uLocked = ( uOldLocked & ~uCaps ) | ( bCaps ? uCaps : 0 );
+
+	// A new keymap starts a new xkb_state: wlroots presses the held keys into
+	// it again, but Num Lock and the layout have to be put back below. The
+	// group follows the virtual device (it is a member), this is the fallback.
+	struct xkb_keymap *pKeymap = wlserver_wanted_keymap();
+	if ( pVirtual->keymap != pKeymap )
+		wlr_keyboard_set_keymap( pVirtual, pKeymap );
+	if ( pGroup->keymap != pKeymap )
+		wlr_keyboard_set_keymap( pGroup, pKeymap );
+
+	// Through the virtual device, so that the group copies it to every member.
+	wlr_keyboard_notify_modifiers( pVirtual, pSource->modifiers.depressed, pSource->modifiers.latched, uLocked, uLayout );
+	if ( pSource == pGroup )
+		wlr_keyboard_notify_modifiers( pGroup, pGroup->modifiers.depressed, pGroup->modifiers.latched, uLocked, uLayout );
+
+	// Nothing above is certain to have reached the client, and Xwayland keeps
+	// the locked modifiers it had until it is told otherwise.
+	wlr_seat_set_keyboard( wlserver.wlr.seat, pSource );
+	struct wlr_keyboard_modifiers mods = pSource->modifiers;
+	// Keys held for the overlay never reached the client.
+	if ( gamescope::SettingsOverlay_IsCapturingKeyboard() )
+		mods.depressed = 0;
+	wlr_seat_keyboard_notify_modifiers( wlserver.wlr.seat, &mods );
+}
+
+void wlserver_set_caps_lock_mode( gamescope::CapsLockMode eMode )
+{
+	if ( s_eCapsLockMode.exchange( eMode ) == eMode )
+		return;
+	if ( s_nCapsLockEventFd >= 0 )
+		eventfd_write( s_nCapsLockEventFd, 1 );
+}
+
+void wlserver_set_host_caps_lock( bool bOn )
+{
+	if ( s_nHostCapsLock.exchange( bOn ) == int( bOn ) )
+		return;
+	if ( s_eCapsLockMode.load() != gamescope::CapsLockMode::Sync )
+		return;
+	wlserver_lock();
+	wlserver_apply_caps_lock();
+	wlserver_unlock();
+}
+
+bool wlserver_caps_lock_follows_host( void )
+{
+	return s_eCapsLockMode.load() == gamescope::CapsLockMode::Sync && s_nHostCapsLock.load() >= 0;
+}
+
+static int wlserver_handle_caps_lock_event( int fd, uint32_t mask, void *data )
+{
+	eventfd_t ulCount;
+	eventfd_read( fd, &ulCount );
+	wlserver_apply_caps_lock();
+	return 0;
+}
+
 bool wlserver_init( void ) {
 	assert( wlserver.display != nullptr );
 
@@ -3217,6 +3313,11 @@ bool wlserver_init( void ) {
 	rules.variant = getenv("XKB_DEFAULT_VARIANT");
 	rules.options = getenv("XKB_DEFAULT_OPTIONS");
 	struct xkb_keymap *keymap = xkb_keymap_new_from_names(context, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	wlserver.keymap_normal = keymap;
+	wlserver.keymap_no_caps_lock = gamescope::CreateNoCapsLockKeymap( context, keymap );
+	if ( !wlserver.keymap_no_caps_lock )
+		wl_log.errorf( "Couldn't build the keymap without Caps Lock, keeping the normal one" );
+	keymap = wlserver_wanted_keymap();
 	wlserver.keyboard_group = wlr_keyboard_group_create();
 	struct wlr_keyboard *keyboard = &wlserver.keyboard_group->keyboard;
 	wlr_keyboard_set_repeat_info(keyboard, 25, 600);
@@ -3349,6 +3450,14 @@ bool wlserver_init( void ) {
 	}
 
 	wl_signal_emit( &wlserver.wlr.multi_backend->events.new_input, kbd );
+
+	s_nCapsLockEventFd = eventfd( 0, EFD_CLOEXEC | EFD_NONBLOCK );
+	if ( s_nCapsLockEventFd >= 0 )
+		wl_event_loop_add_fd( wlserver.event_loop, s_nCapsLockEventFd, WL_EVENT_READABLE, wlserver_handle_caps_lock_event, nullptr );
+	// A host report that arrived before the keyboards existed is still to be
+	// applied; in Normal there is nothing to do.
+	if ( s_eCapsLockMode.load() != gamescope::CapsLockMode::Normal && s_nCapsLockEventFd >= 0 )
+		eventfd_write( s_nCapsLockEventFd, 1 );
 
 #if HAVE_LIBEIS
 	{

@@ -4017,6 +4017,29 @@ TEST_CASE( "system.clipboard_sync and the crosshair ride in a profile like every
     REQUIRE( LoadProfile( "Aim" )->crosshair.line_length == 12 );
 }
 
+TEST_CASE( "system.caps_lock round-trips, defaults to normal and ignores unknown values", "[config]" )
+{
+    TempConfigHome home;
+
+    Settings s{};
+    REQUIRE( s.system.caps_lock == "normal" );
+    for ( const char *pszValue : { "sync", "disabled", "normal" } )
+    {
+        s.system.caps_lock = pszValue;
+        REQUIRE( SaveSections( s ) );
+        REQUIRE( LoadSections().system.caps_lock == pszValue );
+    }
+    s.system.caps_lock = "nonsense";
+    REQUIRE( SaveSections( s ) );
+    REQUIRE( LoadSections().system.caps_lock == "normal" );
+
+    // And through an inheriting game profile.
+    s.system.caps_lock = "disabled";
+    REQUIRE( SaveProfile( General( "Comp" ), s ) );
+    REQUIRE( SaveProfile( Game( "Aim", "1", "Comp" ), s ) );
+    REQUIRE( LoadProfile( "Aim" )->system.caps_lock == "disabled" );
+}
+
 TEST_CASE( "gamescope.nested_width/height/refresh_hz round-trip and default to as-launched", "[config]" )
 {
     TempConfigHome home;

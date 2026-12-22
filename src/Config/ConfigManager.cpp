@@ -760,7 +760,12 @@ namespace gamescope::config
             // System tab (item 5, Phase B) -- see ConfigSchema.h's
             // SystemSettings. Absent on older files: default (sync on).
             if ( const nlohmann::json *pSystem = JGetObject( j, "system" ) )
+            {
                 s.system.clipboard_sync = JGetBool( *pSystem, "clipboard_sync", s.system.clipboard_sync );
+                const std::string sCapsLock = JGetString( *pSystem, "caps_lock", s.system.caps_lock );
+                if ( sCapsLock == "normal" || sCapsLock == "sync" || sCapsLock == "disabled" )
+                    s.system.caps_lock = sCapsLock;
+            }
 
             // No audio / last_applied_profile / active_profile /
             // auto_save_profile: schema 3 dropped them (ConfigSchema.h's
@@ -1038,6 +1043,7 @@ namespace gamescope::config
 
             nlohmann::json jSystem = nlohmann::json::object();
             jSystem[ "clipboard_sync" ] = s.system.clipboard_sync;
+            jSystem[ "caps_lock" ] = s.system.caps_lock;
 
             nlohmann::json jAudio = nlohmann::json::object();
             jAudio[ "capture" ] = s.audio.capture;

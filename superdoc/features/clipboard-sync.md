@@ -202,7 +202,7 @@ the host session when nested.
 
 The System tab (`system.general`, `Overlay/PanelSystem.cpp` — the first area in
 the SYSTEM rail section) has a "Clipboard sync" switch and a read-only status
-row underneath it. See `superdoc/planning/requests-2026-09-05.md` item 5.
+row further down. See `superdoc/planning/requests-2026-09-05.md` item 5.
 
 **The switch** (`system.clipboard_sync`, default on). Off stops the *inbound*
 half of sync: a host clipboard change never reaches a client inside gamescope.
