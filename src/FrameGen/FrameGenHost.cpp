@@ -2426,7 +2426,7 @@ namespace fghost
 				env.nView = DebugViewActive();   // what the library really draws (0 when refused)
 				env.bMouseWarp = cfg.mouseWarp;
 				env.bMouseActive = MouseTurnActive();
-				env.nCatchUp = cfg.mouseCatchUp;
+				env.nCatchUp = cfg.mouseDynamic == MouseDynamic::Off ? cfg.mouseCatchUp : 100;   // the maximum in force
 				env.nDynamic = int( cfg.mouseDynamic );
 				env.nFov = cfg.mouseFov;
 				capture::Start( env, ulNowNs, ulCaptureKey );

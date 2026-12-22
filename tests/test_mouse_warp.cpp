@@ -407,15 +407,19 @@ TEST_CASE( "mouse warp dynamic: the game's rate", "[mouse_warp]" )
 
 TEST_CASE( "mouse warp dynamic: what each mode hands the pacer", "[mouse_warp]" )
 {
-	const MouseStrengths off = ApplyMouseDynamic( MouseDynamic::Off, 80, 0.25f );
-	REQUIRE( off.flAmount == 1.0f );
-	REQUIRE_THAT( off.flCatchUp, WithinAbs( 0.8, 1e-6 ) );
-	const MouseStrengths catchUp = ApplyMouseDynamic( MouseDynamic::CatchUp, 80, 0.25f );
-	REQUIRE( catchUp.flAmount == 1.0f );
-	REQUIRE_THAT( catchUp.flCatchUp, WithinAbs( 0.2, 1e-6 ) );
-	const MouseStrengths whole = ApplyMouseDynamic( MouseDynamic::Whole, 80, 0.25f );
-	REQUIRE( whole.flAmount == 0.25f );
-	REQUIRE_THAT( whole.flCatchUp, WithinAbs( 0.8, 1e-6 ) );
+	// The slider counts with Dynamic off only; in the other two modes Catch-up is 100 % before fading.
+	for ( int nSlider : { 0, 50 } )
+	{
+		const MouseStrengths off = ApplyMouseDynamic( MouseDynamic::Off, nSlider, 0.25f );
+		REQUIRE( off.flAmount == 1.0f );
+		REQUIRE_THAT( off.flCatchUp, WithinAbs( nSlider / 100.0, 1e-6 ) );
+		const MouseStrengths catchUp = ApplyMouseDynamic( MouseDynamic::CatchUp, nSlider, 0.25f );
+		REQUIRE( catchUp.flAmount == 1.0f );
+		REQUIRE( catchUp.flCatchUp == 0.25f );
+		const MouseStrengths whole = ApplyMouseDynamic( MouseDynamic::Whole, nSlider, 0.25f );
+		REQUIRE( whole.flAmount == 0.25f );
+		REQUIRE( whole.flCatchUp == 1.0f );
+	}
 }
 
 TEST_CASE( "mouse warp dynamic: status texts", "[mouse_warp]" )
@@ -433,7 +437,7 @@ TEST_CASE( "mouse warp dynamic: status texts", "[mouse_warp]" )
 	REQUIRE( MouseWarpText( s ) == "active, dynamic 57 %" );
 	s.flStrength = 0.0f;
 	s.flFade = 0.0f;
-	REQUIRE( MouseWarpText( s ) == "paused: the game runs at 60 FPS or less (Dynamic)" );
+	REQUIRE( MouseWarpText( s ) == "paused: the game runs at 60 FPS or less (Dynamic Catch-up)" );
 	// The pacer's own refusal and the learning state keep their words.
 	s.bReady = false;
 	REQUIRE( MouseWarpText( s ) == "paused: the picture does not follow the mouse, dynamic 0 %" );

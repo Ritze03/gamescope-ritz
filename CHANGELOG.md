@@ -10,8 +10,8 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-23
 
 ### Added
-- **Mouse warp Dynamic**: a new setting can fade out Catch-up, or all of Mouse warp,
-  when the game runs below 95 FPS (nothing left at 60).
+- **Mouse warp Dynamic Catch-up**: a new setting can fade out Catch-up, or all of Mouse
+  warp, when the game runs below 95 FPS (nothing left at 60).
 
 ### Fixed
 - **Mouse warp next to walls**: it should now stay on while you walk close to a wall.

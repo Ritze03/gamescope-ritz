@@ -106,7 +106,7 @@ namespace gamescope
 		constexpr ui::Option kHudOptions[]     = { { 0, "Off" }, { 1, "Normal" }, { 2, "Strong" } };
 		// Motion guard (Motion version 3; 2026-11-20): the ids are fghost::Config::v3Guard's values, the index into kGuardKeys.
 		constexpr ui::Option kGuardOptions[]   = { { 0, "Off" }, { 1, "Guard" }, { 2, "V2 motion" } };
-		// Mouse warp's Dynamic (2026-12-23): the ids are fghost::MouseDynamic's values, the index into kMouseDynamicKeys.
+		// Mouse warp's Dynamic Catch-up (2026-12-23): the ids are fghost::MouseDynamic's values, the index into kMouseDynamicKeys.
 		constexpr ui::Option kMouseDynamicOptions[] = { { 0, "Off" }, { 1, "Catch-up only" }, { 2, "Whole effect" } };
 		// The ids are the fghost::UiProt values (= framegen::UiProtection's); the order
 		// here is the GUI's: V2 sits next to V1 so the two can be compared at a glance.
@@ -457,6 +457,13 @@ namespace gamescope
 		{
 			EnsureConfigLoaded();
 			return s_Settings.framegen.mouse_warp;
+		}
+
+		// The Catch-up slider is in force, and shown, only with Dynamic Catch-up off (ApplyMouseDynamic()).
+		bool MouseDynamicOff()
+		{
+			EnsureConfigLoaded();
+			return IndexOf( s_Settings.framegen.mouse_dynamic, kMouseDynamicKeys, 3, 0 ) == 0;
 		}
 
 		bool MouseWarpRowUsable()
@@ -1135,7 +1142,8 @@ namespace gamescope
 			.DisabledUnless( PenaltyRowsUsable, "frame generation and motion blur are off (or Motion version is V3 with Motion guard off)" );
 
 		// Mouse warp (experimental, 2026-12-22; superdoc/features/frame-generation-mouse-warp.md).
-		// Its own group, with every row always shown (greyed while unusable). `Why:` the user: "it's just sitting in the
+		// Its own group, with every row shown (greyed while unusable); only Catch-up is hidden, while Dynamic Catch-up
+		// replaces its value. `Why:` the user: "it's just sitting in the
 		// middle of nowhere and then it shows more options when it's enabled and that's kind of hard to understand as a
 		// new user".
 		a.Group( "Mouse warp (EXPERIMENTAL)" );
@@ -1158,31 +1166,32 @@ namespace gamescope
 			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
 			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
 
+		a.Choice( "framegen.mouse_dynamic", "Dynamic Catch-up",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.mouse_dynamic, kMouseDynamicKeys, 3, 0 ); },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_dynamic = kMouseDynamicKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
+			kMouseDynamicOptions, std::size( kMouseDynamicOptions ) )
+			.Help( "Lets the game's own frame rate set how much Mouse warp does: full from 95 FPS, nothing "
+			       "at 60 and below, even steps in between. Off: no fading, you set Catch-up yourself. "
+			       "Catch-up only: only Catch-up fades. Whole effect: the whole turn fades. In both, "
+			       "Catch-up counts as 100 % from 95 FPS up." )
+			.Segmented()
+			.Default( 0 )
+			.Keywords( "frame generation mouse warp dynamic fade fps frame rate catch up strength" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
+			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+
 		a.Slider( "framegen.mouse_catch_up", "Catch-up",
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_catch_up; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_catch_up = std::clamp( n, 0, 100 ); PersistAndPush(); } ) )
 			.Help( "How far the view runs ahead of the game's own picture. 100 %: follows the mouse at "
 			       "once. 0 %: only removes the delay frame generation adds. Lower it if moving enemies "
-			       "seem to lag behind the crosshair." )
+			       "seem to lag behind the crosshair. Shown while Dynamic Catch-up is Off." )
 			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
 			.Default( fghost::kMouseCatchUpDefault )
 			.Keywords( "frame generation mouse warp catch up latency delay ahead enemies" )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
-			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
-
-		a.Choice( "framegen.mouse_dynamic", "Dynamic",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.mouse_dynamic, kMouseDynamicKeys, 3, 0 ); },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_dynamic = kMouseDynamicKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
-			kMouseDynamicOptions, std::size( kMouseDynamicOptions ) )
-			.Help( "Weakens Mouse warp while the game is slow. It follows the game's own frame rate: full "
-			       "from 95 FPS, nothing at 60 and below, even steps in between. Off: always full. "
-			       "Catch-up only: only Catch-up fades, up to the slider's value; does nothing when "
-			       "Catch-up is 0 %. Whole effect: the whole turn fades." )
-			.Segmented()
-			.Default( 0 )
-			.Keywords( "frame generation mouse warp dynamic fade fps frame rate catch up strength" )
+			.ShownWhen( MouseDynamicOff )
 			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
 			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
 

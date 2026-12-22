@@ -59,7 +59,8 @@ namespace fghost
 		return f < 0.02f ? 0.0f : f;
 	}
 
-	// What the pacer gets: Inputs::mouseAmount and Inputs::mouseCatchUp. The Catch-up slider is the maximum in every mode.
+	// What the pacer gets: Inputs::mouseAmount and Inputs::mouseCatchUp. The Catch-up slider counts only with Dynamic off;
+	// otherwise Catch-up is 100 % before fading.
 	struct MouseStrengths
 	{
 		float flAmount = 1.0f, flCatchUp = 0.0f;
@@ -69,9 +70,9 @@ namespace fghost
 	{
 		MouseStrengths s{ 1.0f, float( nCatchUpPercent ) / 100.0f };
 		if ( e == MouseDynamic::CatchUp )
-			s.flCatchUp *= flFade;
+			s.flCatchUp = flFade;
 		else if ( e == MouseDynamic::Whole )
-			s.flAmount = flFade;
+			s = { flFade, 1.0f };
 		return s;
 	}
 
@@ -284,7 +285,7 @@ namespace fghost
 	// The state words. "" while the setting is off. The settings overlay is itself open when this is read there,
 	// so the paused text also says whether the calibration is already done. No numbers in here: the log writes a new
 	// line whenever these words change.
-	inline constexpr const char *kMousePausedSlow = "paused: the game runs at 60 FPS or less (Dynamic)";
+	inline constexpr const char *kMousePausedSlow = "paused: the game runs at 60 FPS or less (Dynamic Catch-up)";
 
 	inline std::string MouseWarpStateText( const MouseWarpState &s )
 	{
