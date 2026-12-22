@@ -3106,7 +3106,10 @@ paint_all( global_focus_t *pFocus, bool async )
 					// vulkan_composite() area-averages the picture down first
 					// (UpscaleFilterGate.h has the one exception).
 					const FrameInfo_t::Layer_t &base = frameInfo.layers.get( 0 );
-					bool bFilterPassApplies = FilterPassApplies( base.scale.x, base.scale.y, base.colorspace, base.isYcbcr() );
+					// A pre-emptively scaled texture (bBaseLayerEffectsApplied) is
+					// filtered already: a second pass would sharpen it twice.
+					bool bFilterPassApplies = !frameInfo.bBaseLayerEffectsApplied &&
+						FilterPassApplies( base.scale.x, base.scale.y, base.colorspace, base.isYcbcr() );
 					frameInfo.useFSRLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::FSR && bFilterPassApplies;
 					frameInfo.useNISLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::NIS && bFilterPassApplies;
 				}
@@ -9704,6 +9707,7 @@ void update_wayland_res(CommitDoneList_t *doneCommits, steamcompmgr_win_t *w, Re
 				g_nOutputHeight,
 				pTempImage->pTexture,
 				upscaledFrameInfo.outputEncodingEOTF == EOTF_Gamma22 ? VK_COLOR_SPACE_SRGB_NONLINEAR_KHR : VK_COLOR_SPACE_HDR10_ST2084_EXT,
+				g_upscaleFilterSharpness,
 			};
 
 			// Manifest a new acquire timeline point with this inline work.

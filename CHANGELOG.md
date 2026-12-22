@@ -16,6 +16,8 @@ All notable user-facing changes, newest first. Categories:
   renders above your screen resolution (not for HDR games).
 
 ### Fixed
+- **Double sharpening with V-Sync**: with FSR or NIS, games using V-Sync are no longer
+  sharpened twice (they may look slightly softer than before).
 - **V4.0 around the crosshair**: with Crosshair V2, V4.0 should no longer drag the
   picture around the crosshair.
 
