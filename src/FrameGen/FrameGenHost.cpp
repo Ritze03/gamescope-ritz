@@ -1194,7 +1194,7 @@ namespace fghost
 					bool bSet = TryWithoutTurnFirst( want, Drop, [&]( const framegen::Settings &x ) { return H.interp.setSettings( x ); } );
 					if ( bSet && bTurnAsked && !want.mouseTurn )
 						fg_log.errorf( "frame generation: the library could not create Mouse warp; running without it" );
-					// V4.0's 24 pipelines are created here the first time: if that fails, V3 with the same settings.
+					// V4.0's 24 pipelines (Mouse warp adds 4, above) are created here the first time: if that fails, V3 with the same settings.
 					if ( !bSet && want.motionVersion == framegen::MotionVersion::V4 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V4.0 (its pipelines or buffers); running Motion version 3" );
@@ -2683,6 +2683,8 @@ namespace fghost
 					pCb->prepareSrcImage( pPrev );
 					pCb->prepareSrcImage( pCurr );
 					pCb->insertBarrier();
+					// The serial only advances for an estimate recorded while the turn is active.
+					const uint32_t uSerialBefore = H.interp.lastEstimateSerial();
 					bOk = H.interp.recordEstimate( pCb->rawBuffer(), pPrev->srgbView(), pCurr->srgbView() );
 					nEstimateRet = bOk ? 1 : 0;
 					if ( bOk )
@@ -2695,7 +2697,7 @@ namespace fghost
 						H.ulEstCurrStamp = H.ulSlotWrite[ nCurrSlot ];
 						H.nPairSynths = 0;
 						if ( H.interp.settings().mouseTurn )
-							g_Fits.NoteEstimate( H.interp.lastEstimateSerial(), req.prevId, req.currId );
+							g_Fits.NoteEstimate( uSerialBefore, H.interp.lastEstimateSerial(), req.prevId, req.currId );
 						if ( H.bProfiling )
 						{
 							H.bProfileOpen = true;

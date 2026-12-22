@@ -111,11 +111,12 @@ namespace fghost
 			m_nHead = m_nCount = 0;
 		}
 
-		// recordEstimate() of the pair succeeded and lastEstimateSerial() is uSerial.
-		void NoteEstimate( uint32_t uSerial, uint64_t ulPrevId, uint64_t ulCurrId )
+		// recordEstimate() of the pair succeeded; lastEstimateSerial() was uBefore before it and is uSerial after it.
+		void NoteEstimate( uint32_t uBefore, uint32_t uSerial, uint64_t ulPrevId, uint64_t ulCurrId )
 		{
-			if ( uSerial == 0 || uSerial == m_uNewest )
-				return;   // none, or the previous one again: nothing new was recorded
+			// Unchanged = this estimate records no fit (the turn is inactive): the serial is an older pair's, even right after a Reset().
+			if ( uSerial == 0 || uSerial == uBefore || uSerial == m_uNewest )
+				return;
 			if ( uSerial < m_uNewest )
 				Reset();   // the numbering started over: a stale m_uLast would block every later fit
 			m_uNewest = uSerial;
@@ -217,7 +218,7 @@ namespace fghost
 		if ( !s.bCaptured )
 			return s.bReady ? "paused: a menu or the overlay is open (learned)" : "paused: a menu or the overlay is open";
 		if ( !s.bGenerating )
-			return "paused: not generating frames";
+			return s.bReady ? "ready, no generated pictures right now" : "paused: not generating frames";
 		if ( s.flStrength > 0.0f )
 			return "active";
 		return s.bReady ? "paused: the picture does not follow the mouse" : "learning, move the mouse";

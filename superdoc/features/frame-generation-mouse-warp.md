@@ -2,7 +2,7 @@
 
 *2026-12-22. Experimental, off by default, Motion versions V4.0 and V4.0 Hybrid only. Part of
 [Frame generation](frame-generation.md). The library calls it "mouse turn". **It has not run on a
-GPU or in a game yet**: host side built against stand-ins of the library's interface.*
+GPU or in a game yet**: built against the library's renderer half; its pacer half is still a stand-in.*
 
 ## What it does
 
@@ -70,8 +70,10 @@ box is replaced by the crosshair box for that time.
 ## Status
 
 The "Mouse warp status" line, the Stats overlay and the status log line: `learning, move the mouse`,
-`active`, `paused: a menu or the overlay is open` (with `(learned)` once calibrated, since the panel
-is only read with the overlay open), `paused: not generating frames`, `paused: the picture does not
+`active` (the pacer's strength, 0..1, is above 0: the picture is being turned now),
+`paused: a menu or the overlay is open` (with `(learned)` once calibrated, since the panel
+is only read with the overlay open), `ready, no generated pictures right now` (calibrated, but
+nothing is being generated), `paused: not generating frames`, `paused: the picture does not
 follow the mouse`, `Not active: ...`. Stats overlay and log add strength, gain (px per count), lag,
 match, turn (px) and fits. The log's state word changes the line at once, the numbers every 5 s.
 
@@ -82,6 +84,7 @@ For testing: Debug view **Held areas** marks in red what stays still instead of 
 
 ## Limits (from the library's spec)
 
+- While the game is as fast as the display nothing is generated, so nothing is turned.
 - The sides stretch in quick turns.
 - Very quick flicks are only partly caught up (at most about 38 px at the centre at 1280x960).
 - Enemies are as old as today while the view is new: they sit a little behind the crosshair when

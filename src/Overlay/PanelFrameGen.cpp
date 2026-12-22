@@ -732,6 +732,7 @@ namespace gamescope
 			.Help( "Experimental. Turns the finished picture by what your mouse has done since, so the "
 			       "view reacts sooner. Only with Motion version V4.0 or V4.0 Hybrid, and only while the "
 			       "game has captured the mouse. It first learns how the game turns: move the mouse around. "
+			       "Nothing is turned while the game is as fast as your display. "
 			       "While it is on, UI protection is Crosshair V2." )
 			.Default( false )
 			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )

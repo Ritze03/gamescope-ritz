@@ -204,7 +204,7 @@ namespace
 
 	void Estimate( CameraFits &q, Ring &ring, uint32_t u, uint64_t ulSeq )
 	{
-		q.NoteEstimate( u, u * 10, u * 10 + 1 );
+		q.NoteEstimate( u - 1, u, u * 10, u * 10 + 1 );
 		q.Submitted( ulSeq );
 		ring.Add( u );
 	}
@@ -219,7 +219,7 @@ TEST_CASE( "mouse warp fits: each serial once, in order", "[mouse_warp]" )
 	q.Drain<Fit>( ring.Read(), 101 );
 	q.Drain<Fit>( ring.Read(), 101 );
 	Estimate( q, ring, 3, 102 );
-	q.NoteEstimate( 3, 999, 999 );   // the same serial again: nothing new was recorded
+	q.NoteEstimate( 3, 3, 999, 999 );   // the same serial again: nothing new was recorded
 	q.Drain<Fit>( ring.Read(), 102 );
 	REQUIRE( TakeAll( q ) == std::vector<uint32_t>{ 1, 2, 3 } );
 }
@@ -230,7 +230,7 @@ TEST_CASE( "mouse warp fits: none from a command buffer still in flight", "[mous
 	Ring ring;
 	Estimate( q, ring, 1, 100 );
 	Estimate( q, ring, 2, 101 );
-	q.NoteEstimate( 3, 30, 31 );   // recorded, not yet submitted
+	q.NoteEstimate( 2, 3, 30, 31 );   // recorded, not yet submitted
 	ring.Add( 3 );
 	q.Drain<Fit>( ring.Read(), 99 );
 	REQUIRE( TakeAll( q ).empty() );
@@ -261,6 +261,26 @@ TEST_CASE( "mouse warp fits: forgotten on reset, and a restarted numbering is no
 	REQUIRE( TakeAll( q ) == std::vector<uint32_t>{ 1 } );
 }
 
+TEST_CASE( "mouse warp fits: old fits never come back under another pair's ids", "[mouse_warp]" )
+{
+	CameraFits q;
+	Ring ring;
+	for ( uint32_t u = 1; u <= 3; u++ )
+		Estimate( q, ring, u, 100 + u );
+	q.Drain<Fit>( ring.Read(), 103 );
+	TakeAll( q );
+	q.Reset();
+	// The turn inactive: the estimate leaves the serial at 3, which belongs to the old pair.
+	q.NoteEstimate( 3, 3, 500, 501 );
+	q.Submitted( 200 );
+	q.Drain<Fit>( ring.Read(), 200 );
+	REQUIRE( TakeAll( q ).empty() );
+	// Active again: only the new serial is delivered, though the library still returns 1..3.
+	Estimate( q, ring, 4, 201 );
+	q.Drain<Fit>( ring.Read(), 201 );
+	REQUIRE( TakeAll( q ) == std::vector<uint32_t>{ 4 } );
+}
+
 TEST_CASE( "mouse warp fits: a full queue drops the oldest", "[mouse_warp]" )
 {
 	CameraFits q;
@@ -287,7 +307,10 @@ TEST_CASE( "mouse warp: status texts", "[mouse_warp]" )
 	s.bReady = true;
 	REQUIRE( MouseWarpText( s ) == "paused: a menu or the overlay is open (learned)" );
 	s.bCaptured = true;
+	REQUIRE( MouseWarpText( s ) == "ready, no generated pictures right now" );
+	s.bReady = false;
 	REQUIRE( MouseWarpText( s ) == "paused: not generating frames" );
+	s.bReady = true;
 	s.bGenerating = true;
 	REQUIRE( MouseWarpText( s ) == "paused: the picture does not follow the mouse" );
 	s.bReady = false;

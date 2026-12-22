@@ -151,8 +151,11 @@ This repo lists the library's shaders itself (`src/meson.build`):
 - Mandatory (included without a probe): `v4_pyr`, `v4_code`, `v4_check`, `v4_coarse`, `v4_search`, `v4_tree`,
   `v4_cam`, `v4_edge`, `v4_keep`, `v4_ui`; `v3_occl_4`, `v3_fill_4`, `v3_project_4`, `v3_synth_4` (`-DV4=1`);
   `v3_synth_4b` (`-DV4=1 -DV3B=1`).
+- Mandatory for [Mouse warp](frame-generation-mouse-warp.md): `v4_hold`, `v4_turnfit`, `v4_sure`, `v4_turn`
+  (14 `v4_*` passes in all; `v4_turn.glsl` is only included).
 - Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
-  builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit.
+  builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit. Likewise
+  `v4_turn_rgb10` and `v4_turn_f16`: without one Mouse warp is inactive in that format.
 - NV12 / P010 are not built, as for every other version.
 
 ## Memory

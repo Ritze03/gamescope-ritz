@@ -19,4 +19,6 @@
 // Learned at init().
 // MotionVersion::V4 (2026-12-22): its ten v4_* passes, v3_occl/fill/project/synth_4 and v3_synth_4b are plain, unconditional includes;
 // v3_synth_4_rgb10, v3_synth_4_f16 and v3_synth_4b_rgb10 are probed.
+// The mouse turn (Settings::mouseTurn, Mouse warp): v4_hold, v4_turnfit, v4_sure and v4_turn are plain, unconditional includes (14 v4_*
+// passes in all); v4_turn_rgb10 and v4_turn_f16 are probed, and without one the turn is inactive in that format.
 #include "../../subprojects/FrameGen/gpu/framegen.cpp"
