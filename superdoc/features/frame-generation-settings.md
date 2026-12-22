@@ -38,7 +38,7 @@ keybind, config section `framegen` (schema stays 5; additive).
 | `framegen.v3_colour_window` | bool (default false; absent or wrong type: false) | the row "Colour-weighted matching" (switch), V3 only. Runtime, applies from the next real pair. Experiment: motion search weighted by colour similarity. Additive (2026-11-19) |
 | `framegen.v3_guard` | string `"off"` / `"guard"` / `"v2_motion"` (default `"off"` again since 2026-11-23, it was `"guard"` for one day; absent, wrong type or unknown: `"off"`; the stored value always acts, also with Expert settings off) | the row "Motion guard" (segmented Choice Off / Guard / V2 motion, group "Artifact protection", directly above Artifact safety; shown while V3 is the version in force, V4.0 excluded, no Expert row since 2026-11-23), V3 only. Runtime, applies from the next real pair. Experiment: V2's motion search corrects (Guard) or replaces (V2 motion) V3's motion. While it is not Off the search rows act on it. Additive (2026-11-20). See [motion-v3](frame-generation-motion-v3.md#motion-guard) |
 | `framegen.v3_hybrid_variant` | string `"fluidity"` (default) / `"consistency"`; absent, wrong type or unknown: `"fluidity"`; a stored `"a_c"` loads `"fluidity"` and `"ar4_c"` `"consistency"` (the fifteen strings `"a"` .. `"ar4_c"` of 2026-11-23/24, all others load the default; the next save writes the new string) | the row "Hybrid variant" (segmented Choice Fluidity / Consistency, directly under Motion version), shown while V3 Hybrid is selected, also with Expert settings off (not one of the 14 tuning values, never reset by `FrameGenEffective()`). Runtime, applies at the next synthesis. Additive (2026-11-23), two values since 2026-11-24. See [V3 Hybrid](frame-generation-v3-hybrid.md) |
-| `framegen.mouse_warp` / `mouse_catch_up` / `mouse_fov` | bool `false` / 0..100 `100` / 30..150 `90` | [Mouse warp](frame-generation-mouse-warp.md) (2026-12-22, experimental, V4.0 only): the group "Mouse warp" (all its rows always shown, greyed while unusable); while in force UI protection is Crosshair V2 |
+| `framegen.mouse_warp` / `mouse_catch_up` / `mouse_fov` | bool `false` / 0..100 `100` / 30..150 `90` | [Mouse warp](frame-generation-mouse-warp.md) (2026-12-22, experimental, V4.0 only): the group "Mouse warp (EXPERIMENTAL)" (all its rows always shown, greyed while unusable); while in force UI protection is Crosshair V2 |
 | `framegen.expert` | bool (default false; wrong type: false; absent: false, also for an old profile with changed tuning values, see "Expert settings") | the row "Expert settings" (switch, last row of group "Frame generation"): shows the 15 tuning rows of the selected Motion version and puts their stored values in force; off hides them and the defaults act. Additive (2026-11-20), schema stays 5 |
 | `framegen.debug` | bool (default false; absent or wrong type: false) | the row "Debug options" (switch, group "Frame generation", beside Expert settings): shows the group "Debug"; while off its children read false. Additive (2026-11-23). See [debug](frame-generation-debug.md) |
 | `framegen.debug_only_generated` | bool (default false) | the row "Only generated frames" (group "Debug", shown while Debug options is on). Additive (2026-11-23) |
@@ -167,9 +167,10 @@ changes only the keys it carries, so the destination keeps its own `expert` (off
 profile): the values arrive but stay out of force until Expert settings is turned on.
 
 **Order and name.** The groups were reordered the same day to what the user approved on a mockup:
-column 0 "Frame generation", "Mouse warp" (since 2026-12-22), "Artifact protection"; column 1 "Pausing and limits", "Status",
+column 0 "Frame generation", "Artifact protection"; column 1 "Pausing and limits", "Status",
 "Learned motion", "Motion version 3 and 4", "Motion search" (until then "Expert: motion search", renamed
-because the switch now says "expert"). Declaration order only decides placement, the palette's tie
+because the switch now says "expert"), then "Mouse warp (EXPERIMENTAL)" (since 2026-12-22; always
+shown) and "Debug". Declaration order only decides placement, the palette's tie
 order and keyboard order; nothing else depends on it.
 
 **Migration** (on load; save writes `enabled`, `mode`, `multiplier`, `target_fps` and never
@@ -203,14 +204,14 @@ No migration.
 
 **Layout** (2026-11-07): two columns (`a.Columns( 2 )`, every group pinned with `GroupColumn()`).
 Column 0: group "Frame generation" (Frame generation, Multiplier, Target fps, Priority, Motion
-version, Quality, Expert settings, Debug options), then "Mouse warp" (Mouse warp, Catch-up, Field of view,
-Mouse warp status), then "Artifact protection" (Motion guard, shown only while V3 is selected, 2026-11-23; Artifact safety, Static HUD
+version, Quality, Expert settings, Debug options), then "Artifact protection" (Motion guard, shown only while V3 is selected, 2026-11-23; Artifact safety, Static HUD
 protection, UI protection, Crosshair box size). Column 1 (reordered 2026-11-20, see "Expert
 settings" below): "Pausing and limits" (Pause at refresh rate, Pause while cursor visible, Limit to
 GPU speed), "Status", then the three groups that only show with Expert settings on: "Learned
 motion" (Learned precision, Zero-motion test, Static guard), "Motion version 3 and 4" (six rows, four under V4.0; the Motion guard moved out 2026-11-23) and
 "Motion search" (Search radius, Search radius (coarsest level), Pyramid smallest level, Search
-penalty; 2026-11-19). Priority and Quality are `.Segmented()` buttons (as is Motion blur's Measured
+penalty; 2026-11-19), then "Mouse warp (EXPERIMENTAL)" (Mouse warp, Catch-up, Field of view, Mouse warp
+status), then "Debug". Priority and Quality are `.Segmented()` buttons (as is Motion blur's Measured
 against and Quality), because the user wanted them "like Motion version"; a row that cannot fit
 falls back to a dropdown. `Why:` the user arranged this on a visual workbench.
 
@@ -222,7 +223,6 @@ frames. Adds delay, so it is not suited to twitch shooters.*), **Multiplier** (2
 shown as "Display refresh", disabled unless Multiplier is Target fps; a drag into 1..29 snaps to 0
 or 30), **Priority** (Low latency / Smoothness), **Motion version** (V1 / V2 / V3 / Learned; displayed in that order, the option values stay the
 enum and `kMotionKeys` indices 0 / 1 / 3 / 2, so `overlay_e2_set` still means 2 = Learned, 3 = V3), **Quality**.
-**Mouse warp** group: [its four rows](frame-generation-mouse-warp.md#settings).
 **Artifact protection** group: **Motion guard** (while V3 / V3 Hybrid is selected; Off / Guard / V2 motion, default Off), **Artifact safety** (Off / Very low / Low / Default / High),
 **Static HUD protection**, **UI protection** (Off / Crosshair / Crosshair V2 / Whole screen),
 **Crosshair box size** (a slider, `2.5% · 24 px`, disabled while UI protection is Off). Column 1,
@@ -230,7 +230,8 @@ enum and `kMotionKeys` indices 0 / 1 / 3 / 2, so `overlay_e2_set` still means 2 
 refresh rate or the Target fps, whichever is lower), **Pause while cursor visible**, **Limit to GPU
 speed**. **Status** group: the status line. Then **Learned motion** (**Learned
 precision**, **Zero-motion test**, **Static guard**), **Motion version 3** and **Motion search**,
-which only show under Expert settings. Multiplier and the rows after it are disabled while the
+which only show under Expert settings. Then
+**Mouse warp (EXPERIMENTAL)**: [its four rows](frame-generation-mouse-warp.md#settings). Multiplier and the rows after it are disabled while the
 switch is off. The rail summary reads "off", "N×" or "target N". Priority help: *Low latency adds the least
 delay, but motion can stutter when the game's frame times jitter. Smoothness spaces the
 frames perfectly evenly and adds about one game frame of delay.*
