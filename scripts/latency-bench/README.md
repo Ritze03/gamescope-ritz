@@ -51,6 +51,10 @@ python3 scripts/latency-bench/bench.py --report --out latency-bench-out   # tabl
   number steered by a timer query, then painted over). E.g. 4 at 200 fps keeps the GPU about 80 %
   busy, which is what makes gamescope's own general-queue work wait behind the game.
   `results.jsonl` has the cost reached (`client_load_ms`).
+- `--gpu-hog MS`: the load comes from a second, offscreen process instead, `MS` of GPU time every
+  5 ms, while the game stays light. `Why:` with `--gpu-load` in the game itself the composite
+  already waits behind the game (seen with an implicit-sync OpenGL client), which hides what
+  gamescope's own general-queue work (the HUD draw) adds. `hog.log` shows the cost reached.
 - `--samples`, `--size`, `--latch-us` (how long before a refresh the host takes the picture),
   `--settle`, `--env KEY=VALUE`, `--convar 'NAME VALUE'` (sent through `gamescopectl` once
   running; `--convar 'vblank_debug 1'` makes an upstream build log its wake-up lead).

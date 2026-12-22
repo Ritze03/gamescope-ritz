@@ -166,6 +166,9 @@ def run_one(a, tools, builds, case, outdir):
             if '-w' not in gs_args:
                 gs += ['-w', str(w), '-h', str(h)]
             spawn(gs + gs_args + ['--', 'env', 'SDL_VIDEODRIVER=x11', *client], log, henv)
+        if a.gpu_hog:   # another program keeping the GPU's graphics queue busy, shown nowhere
+            spawn([client_bin, '200', '0', f'{outdir}/hog.log', str(a.gpu_hog)], open(f'{outdir}/hog.err', 'w'),
+                  dict(env, SDL_VIDEODRIVER='offscreen'))
         asked, tick = False, 0
         while host.poll() is None:
             time.sleep(0.2)
@@ -339,6 +342,8 @@ def main():
     ap.add_argument('--size', default='1920x1080')
     ap.add_argument('--gpu-load', type=float, default=0, metavar='MS',
                     help="GPU time the client's frames cost (0 = next to nothing)")
+    ap.add_argument('--gpu-hog', type=float, default=0, metavar='MS',
+                    help='a second, hidden program spending MS of GPU time every 5 ms beside the game')
     ap.add_argument('--latch-us', type=int, default=500, help='how long before a refresh the host takes the picture')
     ap.add_argument('--env', action='append', default=[], metavar='KEY=VALUE')
     ap.add_argument('--convar', action='append', default=[], metavar="'NAME VALUE'", help='set through gamescopectl once running')
@@ -384,7 +389,7 @@ def main():
                 print(f'{b}:{c} overlapped a build, repeating', flush=True)
                 r['valid'] = False
             r.update(info, after=load(), build=b, config=c, refresh=hz, fps=fps, dir=os.path.basename(d),
-                     gpu_load=a.gpu_load)
+                     gpu_load=a.gpu_load, gpu_hog=a.gpu_hog)
             results.append(r)
             with open(path, 'a') as f:
                 f.write(json.dumps(r) + '\n')
