@@ -29,8 +29,8 @@ picture alike, and the factor comes from a camera fit of its own.
 | `mouse_fov` | Field of view | 30..150, default 90; horizontal at 4:3, the Source convention |
 
 The four rows (Mouse warp, Catch-up, Field of view, Mouse warp status) are a group of their own,
-**Mouse warp**, in column 0 between "Frame generation" and "Artifact protection", and all four are
-always shown. Catch-up, Field of view and the status line are greyed with "Mouse warp is off" while
+**Mouse warp (EXPERIMENTAL)**, in column 1 after "Motion search" and directly above "Debug", and all
+four are always shown. Catch-up, Field of view and the status line are greyed with "Mouse warp is off" while
 the switch is off (the status then reads `Off`); while frame generation is off or the Motion version
 does not fit, the reason is the Motion version one instead (`Entry::AlsoDisabledUnless()`).
 `Why:` the user: *"it's just sitting in the middle of nowhere and then it shows more options when
