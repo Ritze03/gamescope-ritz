@@ -1,7 +1,7 @@
 # Frame generation: V4.0 and V4.0 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22, library pin `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `b7232b0` since the same day, before it `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4.0**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
@@ -13,9 +13,12 @@ used in play. Picture quality was judged only by eye, by one person, in play; th
 In real use, about 1,800 status-log lines of V4.0 Hybrid (1280x960, 8-bit, about 2.5 hours) show no fallback to
 V3 and no GPU error logged.
 
+All of the above was run on `45d672f`. **`b7232b0`, the crosshair fix ([below](#crosshair-v2)) and the Smear
+change, has not run on a GPU**: it was built here and nothing more.
+
 ## Cost
 
-Measured 2026-12-22: library `45d672f`, its `fgtest --bench 60`, RX 7900 XTX (RADV), 8-bit, library default
+Measured 2026-12-22 on library `45d672f` (**`b7232b0` is unmeasured**), with its `fgtest --bench 60`, RX 7900 XTX (RADV), 8-bit, library default
 settings, one real pair of consecutive frames from a game recording, scaled to each size. GPU time per real
 frame pair in ms (one estimate plus the generated frames), median of 3 alternating rounds; spread between
 rounds at most about 4 %. "Perf" is Performance quality (flow scale 4), the other columns are Quality.
@@ -62,13 +65,15 @@ Settings V4 reads: the blend, `v3Smear`, `v3OcclSoft`, `v3Unsure`, `v3SceneCut`,
 Artifact safety's Off (`globalFallback`), flow scale (Quality 2, Performance 4), UI protection and Motion
 blur. It ignores Motion guard, Colour-weighted matching and Detail from one frame.
 
-The four values, as read from the library at `45d672f` (from the source; their effect has not been tested by running):
+The four values, as read from the library at `b7232b0` (from the source; their effect has not been tested by running):
 
-- `v3SceneCut` and `v3Smear`, `v3OcclSoft`, `v3Unsure` all travel in `V3PC` (`framegen.cpp:2638-2639`).
+- `v3SceneCut` and `v3Smear`, `v3OcclSoft`, `v3Unsure` all travel in `V3PC` (`framegen.cpp:2642`).
 - Scene cut: `recordV4Estimate()` runs V3's `v3_hist` and `v3_decide` with it; the cut is `v3_decide.comp:78`.
 - Occlusion softness and Unsure sensitivity: `v3_project.comp:69-70` (also 88, 103), in the `-DV4=1` build.
-- Smear: `v3_synth.comp:535-541`. It means **less** than under V3: it acts only on clear failures (ramp from
-  `V4_SM0` = 0.6), and V4's own blur along the position error (`v3_project.comp:153-169`) runs with Smear 0.
+- Smear: `v3_synth.comp:559-571`. On the failed spots it means **less** than under V3: it acts only on clear
+  failures (ramp from `V4_SM0` = 0.6). It also scales the length of V4's own blur along the position error
+  (`v3_project.comp:153-169`): 0.35, the default, is the blur as designed, 0 is no blur, higher is longer (8 px at
+  most).
 
 With Expert settings off the four take their defaults, as under V3. Each is in the V3 word, so a change
 applies live.
@@ -81,6 +86,28 @@ Scene cut threshold. **Motion guard**, **Colour-weighted matching** and **Detail
 (`V4InForce()`), with Expert on or off, and so are the Motion search rows (no guard, so nothing reads them).
 When Motion blur has its own V3, those rows act and show. The **Hybrid variant** row shows for `v4_hybrid`.
 From the command line: `gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4.0) / `8` (V4.0 Hybrid).
+
+## Crosshair V2
+
+Since `b7232b0`, with [Crosshair V2](frame-generation-ui-protection.md) and a box, V4.0 and V4.0 Hybrid hide
+the pasted crosshair from their motion search by themselves (the library's pass `v4_ui`), whatever
+`uiEstimateFill` says (the host leaves it off). The pixels of the crosshair and right beside it are filled from
+their surroundings for the estimate only; the real crosshair is still pasted back as before.
+
+`Why:` V4.0's motion search used to see the crosshair. On a smooth wall the crosshair is the only structure
+there, so the wall around it could be taken as standing still, and V4.0's own blur could pick up the
+crosshair's colours. Both were found by reading the code and never reproduced, and **the fix is untested on a
+GPU**.
+
+- Not in Whole screen V2, nor for any box whose work rectangle is higher than half the frame (while the camera
+  stands still most of the picture would count as UI). Crosshair box sizes end at 20 %, so they always qualify.
+- A crosshair stays unprotected until Crosshair V2 has confirmed it: its first 8 real frames, 2 when it comes
+  back.
+- The middle of a large solid piece of UI can stay in the estimate (the library fills from at most 4 flow pixels
+  away).
+- V1 to V3.5 are unchanged: their shaders are byte-identical to those of `45d672f` (the library's statement).
+- With a box, V4.0's output is therefore no longer bit-identical to UI protection Off outside the box and the
+  motion reach.
 
 ## The failure path
 
@@ -118,7 +145,7 @@ library's settings in effect (`fghost::V4Active()`). `fallback_v1` is 1 only whe
 This repo lists the library's shaders itself (`src/meson.build`):
 
 - Mandatory (included without a probe): `v4_pyr`, `v4_code`, `v4_check`, `v4_coarse`, `v4_search`, `v4_tree`,
-  `v4_cam`, `v4_edge`, `v4_keep`; `v3_occl_4`, `v3_fill_4`, `v3_project_4`, `v3_synth_4` (`-DV4=1`);
+  `v4_cam`, `v4_edge`, `v4_keep`, `v4_ui`; `v3_occl_4`, `v3_fill_4`, `v3_project_4`, `v3_synth_4` (`-DV4=1`);
   `v3_synth_4b` (`-DV4=1 -DV3B=1`).
 - Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
   builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit.

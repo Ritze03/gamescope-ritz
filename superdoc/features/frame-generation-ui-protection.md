@@ -214,7 +214,7 @@ protected only if it stays still **and** stands out from what is behind it
 frames and re-enters after `uiReentryFrames` (2), and a protected pixel is pasted back only if it did
 not change in the pair being synthesised -- it never pastes over moving content. Outside the pasted
 pixels its output is bit-identical to Off. `uiEstimateFill` (hide the UI from the motion estimate)
-stays **false**: it measured as a wash. The host does nothing different for it: `recordObserve` /
+stays **false**: it measured as a wash. [V4.0](frame-generation-v4.md#crosshair-v2) is the exception to both: with a box it takes the pasted pixels out of its estimate by itself. The host does nothing different for it: `recordObserve` /
 `recordTrack` are called exactly as for V1 (V2's track is a full detect pass, 0.02 ms). Switching
 between V2 and another mode forgets the observed frames, so one pair goes unprotected; harmless.
 `Why` the numbers (library README, footage of 12 segments / 1173 frames): artifact pixels per frame
