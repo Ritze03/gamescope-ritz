@@ -41,6 +41,23 @@ CONFIGS = {
     'fg-ll-warp': ([], fg(mouse_warp=True)),
     'mix': ([], dict(fg(), crosshair={'enabled': True}, **HUD)),
 }
+# Added to a configuration with "+": "hud+tear", "default+vrr".
+MODS = {
+    'tear': (['--immediate-flips'], {}),   # Allow tearing (a no-op in upstream nested on Wayland)
+    'vrr': (['--adaptive-sync'], {}),
+}
+# What the host does (host.c). "hint" tears for surfaces that ask to.
+HOSTS = {'hint': [], 'tear': ['--force-tear'], 'notear': ['--no-tear'], 'vrr': ['--vrr'],
+         'vrr-tear': ['--vrr', '--force-tear'], 'queue': ['--flip-queue']}
+
+def configure(name):
+    args, profile = [], {}
+    base, *mods = name.split('+')
+    for a, p in [CONFIGS[base], *(MODS[m] for m in mods)]:
+        args += a
+        for section, keys in p.items():
+            profile[section] = {**profile.get(section, {}), **keys}
+    return args, profile
 
 # (build label, config, refresh Hz, client fps; 0 = uncapped, 'fifo' = vsync)
 def matrix(name):
@@ -71,7 +88,7 @@ def build_tools(work):
     wlroots = next(p for p in ('wlroots-0.20', 'wlroots-0.19') if not subprocess.call(['pkg-config', '--exists', p]))
     host, client = os.path.join(work, 'host'), os.path.join(work, 'client')
     cc('host.c', [wlroots, 'wayland-server', 'xkbcommon', 'libdrm'], host)
-    cc('client.c', ['sdl2', 'gl'], client)
+    cc('client.c', ['sdl2', 'gl', 'vulkan'], client)
     return host, client
 
 def sweep(runtime):
@@ -122,10 +139,44 @@ def wait_quiet():
         time.sleep(2)
         quiet = 0 if compiling() else quiet + 2
 
+def layer_dir(binary, outdir):
+    """A private implicit-layer directory holding only this build's own gamescope WSI layer."""
+    build = os.path.dirname(os.path.dirname(binary))   # BUILD/src/gamescope
+    found = glob.glob(f'{build}/layer/*.json')
+    if len(found) != 1:
+        sys.exit(f'{binary}: no built WSI layer in {build}/layer (needed by --client {{vk,zink}})')
+    m = json.load(open(found[0]))
+    lib = os.path.join(build, 'layer', os.path.basename(m['layer']['library_path']))
+    if not os.path.exists(lib):
+        sys.exit(f'{lib}: not built')
+    m['layer']['library_path'] = lib
+    d = f'{outdir}/layer'
+    os.makedirs(d, exist_ok=True)
+    with open(f'{d}/layer.json', 'w') as f:
+        json.dump(m, f)
+    return d, lib
+
+def gpu_ns(pid):
+    """GPU engine time a process has used (amdgpu fdinfo), ns by engine."""
+    used = {}
+    for p in glob.glob(f'/proc/{pid}/fdinfo/*'):
+        try:
+            text = open(p).read()
+        except OSError:
+            continue
+        m = re.search(r'drm-client-id:\s*(\d+)', text)
+        if m:
+            used[m.group(1)] = {k: int(v) for k, v in re.findall(r'drm-engine-(\w+):\s*(\d+) ns', text)}
+    total = {}
+    for c in used.values():
+        for k, v in c.items():
+            total[k] = total.get(k, 0) + v
+    return total
+
 def run_one(a, tools, builds, case, outdir):
     build, config, refresh, fps = case
     host_bin, client_bin = tools
-    gs_args, profile = CONFIGS[config]
+    gs_args, profile = configure(config)
     for d in ('config/gamescope-ritz/profiles', 'cache', 'data', 'home'):
         os.makedirs(f'{outdir}/{d}', exist_ok=True)
     base = {'schema_version': 5, 'name': 'Default', 'kind': 'general', 'audio': {'capture': False},
@@ -150,29 +201,44 @@ def run_one(a, tools, builds, case, outdir):
     try:
         host = subprocess.Popen([host_bin, '--width', str(w), '--height', str(h), '--refresh', str(refresh),
                                  '--samples', str(a.samples), '--settle', str(a.settle), '--latch-us', str(a.latch_us),
-                                 '--timeout', str(a.settle + a.samples * 0.075 + 30), '--log', f'{outdir}/host.log'],
+                                 '--timeout', str(a.settle + a.samples * 0.075 + 30), '--log', f'{outdir}/host.log',
+                                 '--fences', a.fences, *HOSTS[a.host]],
                                 stdout=subprocess.PIPE, stderr=open(f'{outdir}/host.err', 'w'), env=env,
                                 start_new_session=True, text=True)
         procs.append(host)
         sock = host.stdout.readline().split()[1]
         henv = dict(env, WAYLAND_DISPLAY=sock)
         client = [client_bin, '0' if fps == 'fifo' else str(fps), '1' if fps == 'fifo' else '0', f'{outdir}/client.log',
-                  str(a.gpu_load)]
+                  str(a.gpu_load), *(['vk'] if a.client == 'vk' else [])]
+        client_env = ['SDL_VIDEODRIVER=x11']
+        if config != 'floor' and a.client != 'gl':
+            d, lib = layer_dir(builds[build], outdir)
+            info['layer_wanted'] = lib
+            # Only this directory's manifest is searched, so no installed layer can load instead.
+            client_env += [f'VK_IMPLICIT_LAYER_PATH={d}', 'ENABLE_GAMESCOPE_WSI=1', 'ENABLE_GAMESCOPE_RITZ_WSI=1']
+            client_env = ['-u', 'VK_LOADER_LAYERS_DISABLE', *client_env]
+        if a.client == 'zink':   # the OpenGL client over Vulkan: passes the layer, can load the GPU
+            client_env += ['MESA_LOADER_DRIVER_OVERRIDE=zink']
         log = open(f'{outdir}/gs.log', 'w')
         if config == 'floor':
-            spawn(client, log, dict(henv, SDL_VIDEODRIVER='wayland'))
+            spawn(client, log, dict(henv, SDL_VIDEODRIVER='wayland',
+                                    **({'MESA_LOADER_DRIVER_OVERRIDE': 'zink'} if a.client == 'zink' else {})))
         else:
             gs = [builds[build], '--backend', 'wayland', '-W', str(w), '-H', str(h), '-r', str(refresh)]
             if '-w' not in gs_args:
                 gs += ['-w', str(w), '-h', str(h)]
-            spawn(gs + gs_args + ['--', 'env', 'SDL_VIDEODRIVER=x11', *client], log, henv)
+            gsp = spawn(gs + gs_args + ['--', 'env', *client_env, *client], log, henv)
         if a.gpu_hog:   # another program keeping the GPU's graphics queue busy, shown nowhere
             spawn([client_bin, '200', '0', f'{outdir}/hog.log', str(a.gpu_hog)], open(f'{outdir}/hog.err', 'w'),
                   dict(env, SDL_VIDEODRIVER='offscreen'))
-        asked, tick = False, 0
+        asked, tick, gpu0, gpu1 = False, 0, None, None
         while host.poll() is None:
             time.sleep(0.2)
             tick += 1
+            if asked and config != 'floor':
+                now = (time.monotonic_ns(), gpu_ns(gsp.pid))
+                if now[1]:
+                    gpu0, gpu1 = gpu0 or now, now
             if tick % 5 == 0 and compiling():
                 info['disturbed'] = True
             if not asked and os.path.exists(f'{outdir}/host.log') and '\nI 1 ' in '\n' + open(f'{outdir}/host.log').read():
@@ -186,6 +252,9 @@ def run_one(a, tools, builds, case, outdir):
                     for c in cmds:
                         subprocess.run([ctl, *c], env=cenv, capture_output=True, timeout=5)
         info['host_exit'] = host.returncode
+        if gpu1 and gpu1[0] > gpu0[0]:   # gamescope's own GPU time while sampling, percent of one engine
+            info['gs_gpu_pct'] = {k: round(100 * (v - gpu0[1].get(k, 0)) / (gpu1[0] - gpu0[0]), 2)
+                                  for k, v in gpu1[1].items() if v > gpu0[1].get(k, 0)}
     finally:
         for p in reversed(procs):
             try:
@@ -232,8 +301,8 @@ def analyse(outdir):
         elif p[0] == 'T':
             tear = True
         elif p[0] == 'D':
-            host_counts = dict(zip(('refreshes', 'commits', 'latches', 'unready'), map(int, p[1:])))
-    got, sent, cfps, loads = {}, [], [], []
+            host_counts = dict(zip(('refreshes', 'commits', 'latches', 'unready', 'unready_commit'), map(int, p[1:])))
+    got, sent, cfps, loads, layers, present = {}, [], [], [], [], None
     for line in open(f'{outdir}/client.log'):
         p = line.split()
         if p and p[0] == 'E':
@@ -244,6 +313,10 @@ def analyse(outdir):
             cfps.append(float(p[1]))
         elif p and p[0] == 'LOAD':
             loads.append(float(p[2]))
+        elif p and p[0] == 'LAYER':
+            layers.append(line[6:].strip())
+        elif p and p[0] == 'PRESENT':
+            present = p[1]
     if not inj or not frames:
         return {'error': 'no samples'}
     sn = [s[0] for s in sent]
@@ -273,7 +346,8 @@ def analyse(outdir):
     r = {'n': len(rows), 'injected': len(inj), 'client_events': max(got, default=0),
          'client_fps': statistics.median(cfps[1:] or cfps or [0]),
          'client_load_ms': statistics.median(loads[1:] or loads or [0]),
-         'presented_fps': shown / max((t_last - t_first) / 1e9, 1e-9), 'tearing_hint': tear, **host_counts}
+         'presented_fps': shown / max((t_last - t_first) / 1e9, 1e-9), 'tearing_hint': tear,
+         'layers': layers, 'present_mode': present, **host_counts}
     # A lost or extra motion event shifts every later match: such a run is not usable.
     r['valid'] = len(rows) >= 0.95 * len(inj) and max(got, default=0) == len(inj)
     for key in ('total', 'input', 'game', 'display', 'gamescope', 'host', 'first'):
@@ -319,16 +393,18 @@ def table(results):
     groups = {}
     for r in results:
         if r.get('valid'):
-            groups.setdefault((r['refresh'], str(r['fps']), r['build'], r['config']), []).append(r)
-    out = ['| Hz | client fps | build | config | runs | n | total med (run min-max) | p95 | p99 | input | game | display '
-           '| commit | host | first blend | shown fps |', '|' + '---|' * 16]
-    for (hz, fps, b, c), rs in groups.items():
+            groups.setdefault((r['refresh'], str(r['fps']), r.get('host_mode', 'hint'), r['build'], r['config']), []).append(r)
+    out = ['| Hz | client fps | host kind | build | config | runs | n | total med (run min-max) | p95 | p99 | input | game | display '
+           '| commit | host | first blend | shown fps | game fps | gs GPU % |', '|' + '---|' * 19]
+    for (hz, fps, kind, b, c), rs in groups.items():
         m = lambda k, s='med': statistics.median(r[k][s] for r in rs)
         meds = [r['total']['med'] for r in rs]
         fps = {'0': 'uncapped'}.get(fps, fps)
-        out.append(f'| {hz} | {fps} | {b} | {c} | {len(rs)} | {sum(r["n"] for r in rs)} | {m("total"):.2f} ({min(meds):.2f}-{max(meds):.2f}) '
+        gpu = statistics.median(sum(r.get('gs_gpu_pct', {}).values()) for r in rs)
+        out.append(f'| {hz} | {fps} | {kind} | {b} | {c} | {len(rs)} | {sum(r["n"] for r in rs)} | {m("total"):.2f} ({min(meds):.2f}-{max(meds):.2f}) '
                    f'| {m("total", "p95"):.2f} | {m("total", "p99"):.2f} | {m("input"):.2f} | {m("game"):.2f} | {m("display"):.2f} '
-                   f'| {m("gamescope"):.2f} | {m("host"):.2f} | {m("first"):.2f} | {statistics.median(r["presented_fps"] for r in rs):.0f} |')
+                   f'| {m("gamescope"):.2f} | {m("host"):.2f} | {m("first"):.2f} | {statistics.median(r["presented_fps"] for r in rs):.0f} '
+                   f'| {statistics.median(r["client_fps"] for r in rs):.0f} | {gpu:.1f} |')
     return '\n'.join(out)
 
 def main():
@@ -344,6 +420,11 @@ def main():
                     help="GPU time the client's frames cost (0 = next to nothing)")
     ap.add_argument('--gpu-hog', type=float, default=0, metavar='MS',
                     help='a second, hidden program spending MS of GPU time every 5 ms beside the game')
+    ap.add_argument('--host', default='hint', choices=HOSTS, help='what kind of host (README)')
+    ap.add_argument('--client', default='gl', choices=('gl', 'vk', 'zink'),
+                    help="gl: OpenGL (never asks for async flips); vk / zink: through the build's own WSI layer")
+    ap.add_argument('--fences', default='latch', choices=('latch', 'commit'),
+                    help='which fences the host judges "GPU finished" by')
     ap.add_argument('--latch-us', type=int, default=500, help='how long before a refresh the host takes the picture')
     ap.add_argument('--env', action='append', default=[], metavar='KEY=VALUE')
     ap.add_argument('--convar', action='append', default=[], metavar="'NAME VALUE'", help='set through gamescopectl once running')
@@ -388,8 +469,10 @@ def main():
                     break
                 print(f'{b}:{c} overlapped a build, repeating', flush=True)
                 r['valid'] = False
+            if 'layer_wanted' in info and r.get('valid'):   # the client must have mapped this build's layer
+                r['valid'] = [l for l in r.get('layers', []) if 'gamescope' in l] == [info['layer_wanted']]
             r.update(info, after=load(), build=b, config=c, refresh=hz, fps=fps, dir=os.path.basename(d),
-                     gpu_load=a.gpu_load, gpu_hog=a.gpu_hog)
+                     gpu_load=a.gpu_load, gpu_hog=a.gpu_hog, host_mode=a.host, client=a.client)
             results.append(r)
             with open(path, 'a') as f:
                 f.write(json.dumps(r) + '\n')

@@ -3,13 +3,16 @@
 // arrives and "S n t2" at the first frame presented that shows n. Times: ns, CLOCK_MONOTONIC.
 // With GPU_MS, every frame first draws full-screen shader passes, their number steered by a GL
 // timer query until they cost that much GPU time, and then paints over them.
-// Usage: client FPS(0 = uncapped) VSYNC(0|1) LOG [GPU_MS]
+// Usage: client FPS(0 = uncapped) VSYNC(0|1) LOG [GPU_MS [vk]]
+// "vk": the same picture through a Vulkan swapchain (IMMEDIATE present unless VSYNC), so that it
+// passes the gamescope WSI layer and asks for async flips (client_vk.h). No GPU_MS then.
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "marker.h"
 
@@ -21,7 +24,7 @@ static uint64_t now_ns(void)
 }
 
 static FILE *out;
-static int count, w, h;
+static int count, w, h, use_vk;
 
 static void pump(void)
 {
@@ -34,9 +37,15 @@ static void pump(void)
 	}
 }
 
+#include "client_vk.h"
+
 // x0..x1, y0..y1 as fractions from the top left.
 static void rect(double x0, double y0, double x1, double y1, float r, float g, float b)
 {
+	if (use_vk) {
+		vk_rect(x0, y0, x1, y1, r, g, b);
+		return;
+	}
 	glScissor((int)(x0 * w), (int)((1 - y1) * h), (int)ceil((x1 - x0) * w), (int)ceil((y1 - y0) * h));
 	glClearColor(r, g, b, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -121,28 +130,40 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	setvbuf(out, NULL, _IOLBF, 0);
-	SDL_Window *win = SDL_CreateWindow("latency-bench", 0, 0, 1280, 720, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP);
-	if (!win || !SDL_GL_CreateContext(win)) {
+	use_vk = argc > 5 && !strcmp(argv[5], "vk");
+	SDL_Window *win = SDL_CreateWindow("latency-bench", 0, 0, 1280, 720,
+		(use_vk ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) | SDL_WINDOW_FULLSCREEN_DESKTOP);
+	if (!win || (!use_vk && !SDL_GL_CreateContext(win))) {
 		fprintf(stderr, "client: %s\n", SDL_GetError());
 		return 1;
 	}
-	SDL_GL_SetSwapInterval(vsync);
 	SDL_SetRelativeMouseMode(SDL_TRUE);
 	SDL_ShowCursor(SDL_DISABLE);
-	fprintf(out, "GPU %s / %s\n", (const char *)glGetString(GL_RENDERER), SDL_GetCurrentVideoDriver());
-	load_target_ms = argc > 4 ? atof(argv[4]) : 0;
+	if (use_vk) {
+		pump();
+		vk_init(win, vsync);
+	} else {
+		SDL_GL_SetSwapInterval(vsync);
+		fprintf(out, "GPU %s / %s\n", (const char *)glGetString(GL_RENDERER), SDL_GetCurrentVideoDriver());
+	}
+	load_target_ms = !use_vk && argc > 4 ? atof(argv[4]) : 0;
 	if (load_target_ms > 0 && !load_init()) {
 		fprintf(stderr, "client: the load shader did not link\n");
 		return 1;
 	}
-	glEnable(GL_SCISSOR_TEST);
+	if (!use_vk)
+		glEnable(GL_SCISSOR_TEST);
 	const uint64_t start = now_ns();
 	uint64_t next = start, mark = start;
 	int shown = -1, frames = 0;
 	for (;;) {
 		pump();
-		SDL_GL_GetDrawableSize(win, &w, &h);
-		glViewport(0, 0, w, h);
+		if (use_vk)
+			vk_begin(win);
+		else {
+			SDL_GL_GetDrawableSize(win, &w, &h);
+			glViewport(0, 0, w, h);
+		}
 		if (load_target_ms > 0)
 			load_draw();	// painted over below (glClear ignores the bound program)
 		const double off = fmod((now_ns() - start) * 0.25e-9, 0.125);
@@ -163,7 +184,10 @@ int main(int argc, char **argv)
 			shown = count;
 			fprintf(out, "S %d %llu\n", shown, (unsigned long long)now_ns());
 		}
-		SDL_GL_SwapWindow(win);
+		if (use_vk)
+			vk_end(win);
+		else
+			SDL_GL_SwapWindow(win);
 		frames++;
 		const uint64_t now = now_ns();
 		if (now - mark >= 1000000000ull) {

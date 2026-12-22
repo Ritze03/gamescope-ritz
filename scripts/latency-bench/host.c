@@ -4,14 +4,25 @@
 // milliseconds, so it is not used), latches the newest committed buffers --latch-us before each
 // grid point, reports wp_presentation "presented" and frame callbacks at the grid point, injects
 // relative pointer motion at random phases and reads the client's marker out of what it latched.
-// A surface with the wp_tearing_control "async" hint is shown the moment it is committed.
+// A surface with the wp_tearing_control "async" hint is shown as soon as the GPU work it had at
+// commit time is done (--force-tear: every commit, as a window rule that forces tearing does;
+// --no-tear: none, as a host that never binds the hint). Other host kinds:
+//   --vrr         a picture is shown at max(commit, last flip + one period), feedback refresh 0;
+//   --flip-queue  one flip in flight: what is committed after the latch is taken right after the
+//                 flip and shown one refresh later, as Hyprland and wlroots do when late;
+//   --fences commit  the GPU-finished test uses the fences the buffers had at commit time
+//                 (default: the buffers' fences at latch time). Both are counted.
 //
 // Log lines: "I n t0" (motion injected), "F t3 t4 l0..l13" (picture presented: t3 = commit,
 // t4 = shown, then the 14 marker levels 0-255), "T" (tearing hint seen), "D refreshes commits
-// latches unready" (while sampling; unready = the GPU was not done at latch time), "END n".
+// latches unready unready_commit" (while sampling; unready = GPU not done at latch time by the
+// fences the buffer has then, unready_commit = by the fences it had at commit time), "END n".
 // Times are ns, CLOCK_MONOTONIC.
 #include <drm_fourcc.h>
 #include <getopt.h>
+#include <linux/dma-buf.h>
+#include <linux/sync_file.h>
+#include <sys/ioctl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +69,11 @@ static struct wlr_surface *root; // the one toplevel
 static FILE *logf_;
 
 static int width = 1920, height = 1080, samples = 120, allow_tear = 1;
+static int force_tear, vrr, flip_queue, commit_fences;
+static int fence_fd = -1, vrr_fd;              // the newest commit's merged GPU fences; VRR flip timer
+static struct wl_event_source *fence_source;   // while a shown-at-once commit waits for them
+static uint64_t last_flip;
+static unsigned n_unready_commit;
 static double hz = 280.0, settle = 6.0, gap_lo = 40, gap_hi = 70, timeout_s = 90;
 static uint64_t period, latch_lead = 500000, grid0, vblank_n;
 static int vblank_fd, inject_fd, dirty, at_vblank;
@@ -112,6 +128,40 @@ static int buffer_ready(struct wlr_buffer *b)
 	return 1;
 }
 
+// The GPU work pending on the tree's buffers right now, as one sync file (-1: none).
+static int export_fences(const struct tree *t)
+{
+	int merged = -1;
+	for (int i = 0; i < t->n; i++) {
+		struct wlr_client_buffer *cb = t->v[i].s->buffer;
+		struct wlr_dmabuf_attributes a;
+		if (!cb || !cb->source || !wlr_buffer_get_dmabuf(cb->source, &a))
+			continue;
+		for (int p = 0; p < a.n_planes; p++) {
+			struct dma_buf_export_sync_file e = { .flags = DMA_BUF_SYNC_READ, .fd = -1 };
+			if (ioctl(a.fd[p], DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &e))
+				continue;
+			if (merged < 0) {
+				merged = e.fd;
+				continue;
+			}
+			struct sync_merge_data m = { .name = "bench", .fd2 = e.fd };
+			if (!ioctl(merged, SYNC_IOC_MERGE, &m)) {
+				close(merged);
+				merged = m.fence;
+			}
+			close(e.fd);
+		}
+	}
+	return merged;
+}
+
+static int fence_done(int fd)
+{
+	struct pollfd p = { .fd = fd, .events = POLLIN };
+	return fd < 0 || poll(&p, 1, 0) != 0;
+}
+
 // Marker levels from the topmost surface that shows the marker row.
 static int read_marker(const struct tree *t, int *levels)
 {
@@ -151,19 +201,23 @@ static int read_marker(const struct tree *t, int *levels)
 	return 0;
 }
 
-// Take the current state of the tree as the picture to show next.
-static void latch(void)
+// Take the current state of the tree as the picture to show next. by_commit: judge "GPU done" by
+// the commit-time fences.
+static void latch(int by_commit)
 {
 	if (!dirty || !root)
 		return;
 	struct tree t = { .n = 0 };
 	wlr_surface_for_each_surface(root, collect, &t);
+	int ready_now = 1;
 	for (int i = 0; i < t.n; i++)
 		if (t.v[i].s->buffer && !buffer_ready(&t.v[i].s->buffer->base))
-		{
-			n_unready += injected > 0;
-			return; // GPU not done: this refresh is missed
-		}
+			ready_now = 0;
+	const int ready_commit = fence_done(fence_fd);
+	n_unready += injected > 0 && !ready_now;
+	n_unready_commit += injected > 0 && !ready_commit;
+	if (!(by_commit ? ready_commit : ready_now))
+		return; // GPU not done: this refresh is missed
 	for (int i = 0; i < nheld; i++)
 		wlr_buffer_unlock(held[i]);
 	nheld = 0;
@@ -201,7 +255,7 @@ static void present(uint64_t t4, int vsync)
 {
 	struct wlr_presentation_event ev = {
 		.output = output, .tv_sec = t4 / 1000000000ull, .tv_nsec = t4 % 1000000000ull,
-		.refresh = period, .seq = vblank_n,
+		.refresh = vrr ? 0 : period, .seq = vblank_n,
 		.flags = 4u | (vsync ? 1u | 2u : 0u), // wp_presentation: hw_completion | vsync | hw_clock
 	};
 	for (int i = 0; i < nfb; i++) {
@@ -241,13 +295,19 @@ static int on_vblank(int fd, uint32_t mask, void *data)
 		return 0;
 	const uint64_t v = grid0 + vblank_n * period;
 	if (!at_vblank) {
-		latch();
+		// Not while a shown-at-once commit waits for its fences, nor with a flip pending.
+		if (!vrr && !fence_source && !(flip_queue && have_frame))
+			latch(commit_fences);
 		at_vblank = 1;
 		arm(fd, v);
 		return 0;
 	}
 	n_refresh += injected > 0;
-	present(v, 1);
+	if (!vrr) {
+		present(v, 1);
+		if (flip_queue && !fence_source)
+			latch(commit_fences); // committed too late for this flip: queued for the next
+	}
 	if (root) {
 		struct timespec ts = { v / 1000000000ull, v % 1000000000ull };
 		wlr_surface_for_each_surface(root, frame_done, &ts);
@@ -272,7 +332,7 @@ static int on_inject(int fd, uint32_t mask, void *data)
 		return 0;
 	if (injected >= samples) {
 		if (++cooldown > 1) {
-			fprintf(logf_, "D %u %u %u %u\n", n_refresh, n_commit, n_latch, n_unready);
+			fprintf(logf_, "D %u %u %u %u %u\n", n_refresh, n_commit, n_latch, n_unready, n_unready_commit);
 			fprintf(logf_, "END %d\n", injected);
 			wl_display_terminate(display);
 		} else
@@ -286,6 +346,61 @@ static int on_inject(int fd, uint32_t mask, void *data)
 	wl_display_flush_clients(display);
 	fprintf(logf_, "I %d %llu\n", ++injected, (unsigned long long)t0);
 	arm(fd, t0 + (uint64_t)((gap_lo + (gap_hi - gap_lo) * drand48()) * 1e6));
+	return 0;
+}
+
+// ---- shown at once (tearing) and VRR ----
+
+static void vrr_flip(void)
+{
+	latch(1);
+	if (!have_frame)
+		return;
+	last_flip = now_ns();
+	n_refresh += injected > 0;
+	present(last_flip, 1);
+}
+
+// The newest commit's GPU work is done.
+static void show_now(int tear)
+{
+	if (tear) {
+		latch(1);
+		if (!dirty) {
+			last_flip = now_ns();
+			present(last_flip, 0);
+		}
+	} else if (now_ns() >= last_flip + period)
+		vrr_flip();
+	else
+		arm(vrr_fd, last_flip + period);
+}
+
+static int on_fence(int tear)
+{
+	wl_event_source_remove(fence_source);
+	fence_source = NULL;
+	show_now(tear);
+	wl_display_flush_clients(display);
+	return 0;
+}
+
+static int on_fence_tear(int fd, uint32_t mask, void *data)
+{
+	return on_fence(1);
+}
+
+static int on_fence_vrr(int fd, uint32_t mask, void *data)
+{
+	return on_fence(0);
+}
+
+static int on_vrr(int fd, uint32_t mask, void *data)
+{
+	uint64_t exp;
+	if (read(fd, &exp, 8) != 8 || fence_source)
+		return 0; // the newer commit's fences will flip it
+	vrr_flip();
 	return 0;
 }
 
@@ -304,13 +419,29 @@ static void on_commit(struct wl_listener *l, void *data)
 	commit_ns = now_ns();
 	dirty = 1;
 	n_commit += c->s == root && injected > 0;
-	if (allow_tear && wlr_tearing_control_manager_v1_surface_hint_from_surface(tearing, c->s) == WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC) {
-		if (!saw_tear++)
-			fprintf(logf_, "T\n");
-		latch();
-		if (!dirty)
-			present(now_ns(), 0);
+	const int hint = wlr_tearing_control_manager_v1_surface_hint_from_surface(tearing, c->s) == WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC;
+	if (hint && !saw_tear++)
+		fprintf(logf_, "T\n");
+	const int tear = allow_tear && (hint || force_tear);
+	// gamescope commits the subsurfaces first and the toplevel (which carries the hint) last.
+	if (c->s != root)
+		return;
+	if (fence_source) {
+		wl_event_source_remove(fence_source); // superseded: the newest commit wins
+		fence_source = NULL;
 	}
+	if (fence_fd >= 0)
+		close(fence_fd);
+	struct tree t = { .n = 0 };
+	wlr_surface_for_each_surface(root, collect, &t);
+	fence_fd = export_fences(&t);
+	if (!tear && !vrr)
+		return;
+	if (fence_done(fence_fd))
+		show_now(tear);
+	else
+		fence_source = wl_event_loop_add_fd(wl_display_get_event_loop(display), fence_fd, WL_EVENT_READABLE,
+			tear ? on_fence_tear : on_fence_vrr, NULL);
 }
 
 static void on_surface_destroy(struct wl_listener *l, void *data)
@@ -403,7 +534,8 @@ int main(int argc, char **argv)
 	static const struct option opts[] = {
 		{ "width", 1, 0, 'w' }, { "height", 1, 0, 'h' }, { "refresh", 1, 0, 'r' }, { "latch-us", 1, 0, 'l' },
 		{ "samples", 1, 0, 'n' }, { "settle", 1, 0, 's' }, { "timeout", 1, 0, 't' }, { "log", 1, 0, 'o' },
-		{ "no-tear", 0, 0, 'T' }, { 0 },
+		{ "no-tear", 0, 0, 'T' }, { "force-tear", 0, 0, 'F' }, { "vrr", 0, 0, 'V' }, { "flip-queue", 0, 0, 'Q' },
+		{ "fences", 1, 0, 'f' }, { 0 },
 	};
 	for (int c; (c = getopt_long(argc, argv, "", opts, NULL)) != -1;) {
 		if (c == 'w') width = atoi(optarg);
@@ -415,6 +547,10 @@ int main(int argc, char **argv)
 		else if (c == 't') timeout_s = atof(optarg);
 		else if (c == 'o') logpath = optarg;
 		else if (c == 'T') allow_tear = 0;
+		else if (c == 'F') force_tear = 1;
+		else if (c == 'V') vrr = 1;
+		else if (c == 'Q') flip_queue = 1;
+		else if (c == 'f') commit_fences = !strcmp(optarg, "commit");
 		else return 2;
 	}
 	period = (uint64_t)(1e9 / hz + 0.5);
@@ -474,6 +610,8 @@ int main(int argc, char **argv)
 	inject_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC);
 	wl_event_loop_add_fd(loop, vblank_fd, WL_EVENT_READABLE, on_vblank, NULL);
 	wl_event_loop_add_fd(loop, inject_fd, WL_EVENT_READABLE, on_inject, NULL);
+	vrr_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC);
+	wl_event_loop_add_fd(loop, vrr_fd, WL_EVENT_READABLE, on_vrr, NULL);
 	start_ns = now_ns();
 	grid0 = start_ns + period;
 	arm(vblank_fd, grid0 - latch_lead);
