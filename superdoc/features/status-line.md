@@ -41,6 +41,11 @@ host-vsync 0 samples 0 (total 0) test -1 fg_host_vsync 1 fg-cap 0 | limiter user
   (`autovsync::CompositeGate`, which also counts paints with an overlay window up; added
   2026-11-22, when this turned out to be the deciding input); `no-free-image` = paints dropped
   because the host held every output image.
+- `ready-at-import` (2026-12-22): the focused game's commits whose acquire point had already
+  signalled when they were imported (explicit sync only; no nudge follows such a commit), per
+  second; `tick-pass` = those imported in a pass the vblank timer woke; `taken-later` = non-FIFO
+  ones that became done only in a later pass. `taken-later` should stay 0: the main loop imports
+  before it takes the done commits (a `desired_present_time` in the future is the one other way).
 - `host`: the `fghostshown` counters (`src/FrameGen/HostShown.h`, nested Wayland only), with their
   own baseline so frame generation's line keeps its interval. `feedback refresh` = the refresh the
   last `presented` reported; 0 = none yet, or the host reports none, which gamescope reads as "host is

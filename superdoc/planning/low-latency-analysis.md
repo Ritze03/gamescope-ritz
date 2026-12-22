@@ -25,7 +25,7 @@ are of that commit. `T` = one refresh (3.57 ms at 280 Hz, 6.94 ms at 144 Hz).
 | 2 | Frame limiter | layer sleeps **after** present (`limiterpace`, layer 1581-1597) unless VRR off and the limit divides the refresh | compositor holds FIFO commits | ours better: input is read after the sleep, C |
 | 3 | Commit reaches the wlserver thread, queued, compositor thread nudged | `wlserver.cpp` | same | one thread hop, U (tens of us assumed) |
 | 4 | Import, then wait for the acquire fence | `steamcompmgr.cpp:9872-9874`; `commit.cpp:80-92` (image waiter thread, then nudge) | `v:steamcompmgr.cpp:7830` | two more hops; fence wait is the game's GPU work |
-| 5 | Loop takes finished commits **before** it reads new ones | `steamcompmgr.cpp:11646` before `:11736`; a fence already signalled calls `Signal()` without a nudge (`:9872`) | same order (`v::9173`, `v::9254`) | such a commit waits for the next wake-up, up to `T`, D. How often: U (`commit_t::bReadyAtCommit`) |
+| 5 | Loop reads new commits, then takes the finished ones (fixed 2026-12-22; the order was the other way round, `4d25610` `steamcompmgr.cpp:11646` before `:11736`) | a fence already signalled calls `Signal()` without a nudge | still the old order (`v::9173`, `v::9254`) | before the fix such a commit waited for the next wake-up, up to `T`. Measured: [low-latency-measurements.md](low-latency-measurements.md) |
 | 6 | Flip type | `steamcompmgr.cpp:11900-11931`: VRR = paint on arrival; tearing + async game + no overlay + **last paint not composited** = paint on arrival; else paint on the next timer tick | `v::9395-9418`, but `SupportsTearing()` is **false** on nested Wayland (`v:WaylandBackend.cpp:2292`) | tick path: mean `T/2 + lead` from fence to the targeted vblank, D |
 | 7 | FIFO commits released one per tick | `handle_done_commits_xwayland` (`steamcompmgr.cpp:9223`) | same | 0..`T` plus the game's queued frames, C |
 | 8 | Wake-up lead before the vblank | `max(last 60 draws, 0.75) + 0.75` ms, 1.5 ms .. `T` (`vblankmanager.hpp:204-218`); VRR: upstream's | rolling draw time + 1.65 ms red zone, floor 2.4 ms while compositing | 280 Hz composite: vanilla 3.57, ours 1.5-2.5 typical (M: 1.85-1.9); passthrough: vanilla about 1.8-2.0, ours 1.5, D |
@@ -182,10 +182,11 @@ compositor) and whether a given game enables it on Linux: **U**. Verify before w
    draw, never CPU-wait on it. Cost: the digits may be one paint late. Tests: unit test for the
    buffer-rotation state machine; live `paint split` wait max and the Wake-up lead row with a
    changing HUD. No setting.
-2. **Same-pass commit handling.** `steamcompmgr_main()` loop: run `handle_done_commits_*` again
-   after `check_new_xwayland_res` / `check_new_xdg_res` (mind `vblank` and the one-FIFO-commit-per-tick
-   set), or nudge when `bKnownReady` signals. First add a counter of ready-at-commit frames to the
-   `status:` line. Test: headless with an already-signalled acquire point. No setting.
+2. **Same-pass commit handling. Built 2026-12-22**: the import (`check_new_xwayland_res` /
+   `check_new_xdg_res`) moved before `handle_done_commits_*`. Neither of the two ways first
+   proposed here would have done it: a second handling call starts a fresh one-FIFO-commit set
+   and could release two FIFO commits in one tick, and a nudge makes a pass that is not a tick,
+   so a tick-paced paint still waits a refresh. Counter: `ready-at-import` on the `status:` line.
 3. **Robust wake-up lead.** `vblankmanager.{hpp,cpp}` (`UpdateLastDrawTime`, `MeasuredLead`),
    `WaylandBackend.cpp` presented feedback. Drop the single largest of the 60 draws (or p95), widen
    at once when a frame misses (two misses in a short window), and let the margin shrink from 0.75

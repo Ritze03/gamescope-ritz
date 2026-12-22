@@ -243,7 +243,10 @@ Further threads, independent of the two above:
 
 A client commits a buffer → `commit_t` (`src/commit.cpp`) makes it a sampleable Vulkan
 texture (memoized per `wlr_buffer` via `CBufferMemo`/`CBufferMemoizer`, `src/BufferMemo.h`,
-so a still frame is not re-imported every vblank) → steamcompmgr marks the window's commit
+so a still frame is not re-imported every vblank) → each pass of `steamcompmgr_main`'s loop
+first imports the new commits and then takes the finished ones (that order, so that a commit
+already finished at import, which wakes nothing, is painted by the same pass; `Why:` see row 5
+of [low-latency-analysis](../planning/low-latency-analysis.md)) → steamcompmgr marks the window's commit
 ready and, on its next vblank pass through `steamcompmgr_main`'s loop, re-derives focus if
 dirty ([steamcompmgr-focus](../features/steamcompmgr-focus.md)) → `FrameGen_PrePaint`
 decides what this vblank shows ([frame-generation](../features/frame-generation.md)) →

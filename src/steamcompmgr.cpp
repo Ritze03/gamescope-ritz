@@ -1017,8 +1017,15 @@ struct StatusCounters_t
 	uint64_t ulPaintsTick = 0, ulPaintsExtra = 0, ulPaintsOther = 0;
 	uint64_t ulGameCommitsNew = 0, ulGameCommitsSameBuf = 0, ulGameCommitsRecommit = 0, ulGameCommitsDropped = 0;
 	uint64_t ulArrivalsNew = 0, ulArrivalsRecommit = 0, ulArrivalsSameBuf = 0;
+	// The focused game's commits whose acquire point was already signalled when imported
+	// (no nudge follows), how many of those were imported in a timer-tick pass, and how
+	// many non-FIFO ones were only taken as done by a later main-loop pass.
+	uint64_t ulReadyAtImport = 0, ulReadyInTickPass = 0, ulReadyTakenLater = 0;
 };
 static StatusCounters_t s_Status;
+// Main loop pass number and whether the vblank timer woke this one (StatusCounters_t).
+static uint64_t s_ulLoopPass = 0;
+static bool s_bTickPass = false;
 static uint64_t s_ulStatusLastBaseCommitId = 0;
 // What started the paint paint_all() is doing (set right before it, main loop).
 enum class PaintCause_t { Other, Tick, Extra };
@@ -8719,12 +8726,14 @@ static void StatusLine_Tick()
 		auto Pct = [&]( uint64_t x ) { return C.ulPaints ? 100.0 * double( x ) / double( C.ulPaints ) : 0.0; };
 
 		fg_log.infof( "status: game %.1f fps fifo %.0f%% wants-async %.0f%% (now fifo %d async %d) | paints %.1f/s async %.1f/s composite %.0f%% gate %d no-free-image %.1f/s"
+			" | ready-at-import %.1f/s tick-pass %.1f taken-later %.1f"
 			" | host sent %.1f shown %.1f discarded %.1f zero-copy %.1f torn %.1f /s, feedback refresh %.3f Hz"
 			" | refresh timer %.1f/s nested %.3f output %.3f Hz | vrr adaptive_sync %d host-vrr %d active %d lead %s %.2f ms"
 			" | tearing enabled %d supported %d hint %s | verdict host-vsync %d samples %llu (total %llu) test %d fg_host_vsync %d fg-cap %d"
 			" | limiter user %d target %d file %d,%u %s | auto-vsync %s %s | fg %s%s blur %s",
 			double( C.ulGameFrames ) / flSec, Pct( C.ulFifoPaints ), Pct( C.ulWantsAsyncPaints ), int( bFifoNow ), int( bWantsAsyncNow ),
 			double( C.ulPaints ) / flSec, double( C.ulAsyncPaints ) / flSec, Pct( C.ulCompositePaints ), int( s_AutoVsyncGate.bOn ), double( dn ) / flSec,
+			double( C.ulReadyAtImport ) / flSec, double( C.ulReadyInTickPass ) / flSec, double( C.ulReadyTakenLater ) / flSec,
 			double( dc ) / flSec, double( ds ) / flSec, double( dd ) / flSec, double( dz ) / flSec, double( dt ) / flSec,
 			uFbRefreshNs ? 1e9 / double( uFbRefreshNs ) : 0.0,   // 0: no `presented` yet, or the host reported none (VRR)
 			double( C.ulTimerTicks ) / flSec, g_nNestedRefresh / 1000.0, g_nOutputRefresh / 1000.0,
@@ -9113,6 +9122,9 @@ bool handle_done_commit( steamcompmgr_win_t *w, xwayland_ctx_t *ctx, uint64_t co
 			gpuvis_trace_printf( "commit %lu done", w->commit_queue[ j ]->commitID );
 			w->commit_queue[ j ]->done = true;
 			w->commit_queue[ j ]->ulDoneNs = get_time_in_nanos();   // this fork: FrameGen_CommitFacts()
+			// FIFO commits wait for their tick by design, so only the others count.
+			if ( w->commit_queue[ j ]->ulReadyPass && !w->commit_queue[ j ]->fifo && w->commit_queue[ j ]->ulReadyPass != s_ulLoopPass )
+				s_Status.ulReadyTakenLater++;
 			w->commit_queue[ j ]->earliest_present_time = earliestPresentTime;
 			w->commit_queue[ j ]->present_margin = earliestPresentTime - earliestLatchTime;
 			bFoundWindow = true;
@@ -9864,6 +9876,13 @@ void update_wayland_res(CommitDoneList_t *doneCommits, steamcompmgr_win_t *w, Re
 	}
 
 	newCommit->bReadyAtCommit = newCommit->bExplicitSync && bKnownReady;
+	if ( bKnownReady && bStatusGameWin )
+	{
+		s_Status.ulReadyAtImport++;
+		if ( s_bTickPass )
+			s_Status.ulReadyInTickPass++;
+		newCommit->ulReadyPass = s_ulLoopPass;
+	}
 
 	gpuvis_trace_printf( "pushing wait for commit %lu win %lx", newCommit->commitID, w->type == steamcompmgr_win_type_t::XWAYLAND ? w->xwayland().id : 0 );
 	{
@@ -10774,6 +10793,7 @@ void steamcompmgr_check_xdg(bool vblank, uint64_t vblank_idx)
 		MakeFocusDirty();
 	}
 
+	check_new_xdg_res();   // before the handling: see the Xwayland import in the main loop
 	handle_done_commits_xdg( vblank, vblank_idx );
 
 	// When we have observed both a complete commit and a VBlank, we should request a new frame.
@@ -10788,8 +10808,6 @@ void steamcompmgr_check_xdg(bool vblank, uint64_t vblank_idx)
 		handle_presented_xdg();
 		wlserver_unlock();
 	}
-
-	check_new_xdg_res();
 }
 
 void update_edid_prop()
@@ -11367,6 +11385,8 @@ steamcompmgr_main(int argc, char **argv)
 		// Consider this to also be "is this vblank, the fastest refresh cycle after our last commit?"
 		// as a question.
 		const bool bIsVBlankFromTimer = vblank;
+		s_ulLoopPass++;
+		s_bTickPass = bIsVBlankFromTimer;
 
 		// We can always vblank if VRR.
 		const bool bVRR = GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->IsVRRActive();
@@ -11639,6 +11659,17 @@ steamcompmgr_main(int argc, char **argv)
 			}
 		}
 
+		// Import the new commits BEFORE the done ones are taken. A commit whose fence had
+		// already signalled is put on the done list here, with no nudge to wake the loop
+		// again: imported after the handling below it would miss this pass' paint and wait
+		// for the next wake-up, up to a refresh. One handling call per pass keeps the
+		// one-FIFO-commit-per-tick rule.
+		{
+			gamescope_xwayland_server_t *server = NULL;
+			for (size_t i = 0; (server = wlserver_get_xwayland_server(i)); i++)
+				check_new_xwayland_res(server->ctx.get());
+		}
+
 		{
 			gamescope_xwayland_server_t *server = NULL;
 			for (size_t i = 0; (server = wlserver_get_xwayland_server(i)); i++)
@@ -11729,13 +11760,6 @@ steamcompmgr_main(int argc, char **argv)
 		}
 
 		//
-
-		{
-			gamescope_xwayland_server_t *server = NULL;
-			for (size_t i = 0; (server = wlserver_get_xwayland_server(i)); i++)
-				check_new_xwayland_res(server->ctx.get());
-		}
-
 
 		{
 			GamescopeAppTextureColorspace current_app_colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
