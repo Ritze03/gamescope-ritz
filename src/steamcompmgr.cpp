@@ -8085,6 +8085,7 @@ namespace
 		// is not a genuine (UI) repaint request.
 		bool bArrivalRepaint = false;
 		uint8_t uLastReason = 0;   // the last pacing status's pass reason (a framegen::pacing::Reason), for ritz_fg_capture's decision ring
+		fghost::GameRate gameRate;   // the game's smoothed frame rate, for Mouse warp's Dynamic
 	};
 	FrameGenPacing_t s_FrameGen;
 
@@ -8359,7 +8360,7 @@ namespace
 		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : fghost::V4Active() ? 1 : 2;
 		// Mouse warp's state (0 and no text while it is off): the words change the line at once, the numbers with the period.
 		const fghost::MouseWarpState mouse = fghost::MouseState( cfg, status, fghost::MouseTurnActive() );
-		const std::string sMouseState = fghost::MouseWarpText( mouse );
+		const std::string sMouseState = fghost::MouseWarpStateText( mouse );   // without Dynamic's percentage
 		const int nMouse = sMouseState.empty() ? 0 : int( std::hash<std::string>{}( sMouseState ) & 0x7FFFFFFF ) | 1;
 		const int nBlurKey = blur.samples | ( blur.amountPercent << 4 ) | ( int( blur.relative ) << 11 ) | ( int( blur.weights ) << 12 );
 		const fghost::LagBufferConfig lag = fghost::GetLagBufferConfig();
@@ -8503,7 +8504,7 @@ namespace
 				(unsigned long long)s_FrameGenSpan.ulPairs, (unsigned long long)s_FrameGenSpan.ulPaints );
 	}
 
-	fghost::PacingStatus FrameGen_ToStatus( const fgpacing::Pacer::Report &r, bool bPointerCaptured )
+	fghost::PacingStatus FrameGen_ToStatus( const fgpacing::Pacer::Report &r, bool bPointerCaptured, float flMouseFade )
 	{
 		fghost::PacingStatus status;
 		status.valid = true;
@@ -8535,6 +8536,7 @@ namespace
 		status.mouseMatch = r.mouseMatch;
 		status.mouseTurnPx = r.mouseTurnPx;
 		status.mouseFits = r.mouseFits;
+		status.mouseFade = flMouseFade;
 		return status;
 	}
 
@@ -8789,6 +8791,7 @@ static void FrameGen_OnArrival( steamcompmgr_win_t *w, commit_t *pCommit )
 		layer.format = pCommit->vulkanTex->drmFormat();
 	}
 	s_FrameGen.pacer.OnArrival( pCommit->commitID, pCommit->present_time, w->seq, layer );
+	s_FrameGen.gameRate.Arrive( pCommit->present_time, w->seq );
 	s_FrameGenSpan.ulArrivalId = pCommit->commitID;   // the pair span guard's record (NotePaint() at the paint)
 	s_FrameGenSpan.ulArrivalNs = pCommit->present_time;
 	fghost::capture::Arrivals().Note( pCommit->commitID, pCommit->present_time );   // ritz_fg_capture's table: one small write
@@ -8842,6 +8845,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 			s_FrameGen.bRepaintNext = false;
 			s_FrameGen.bExtraWantNext = false;
 			s_FrameGen.pacer.Reset();
+			s_FrameGen.gameRate.Reset();
 			fgmouse::Get().SetWanted( false );   // Mouse warp: stop storing mouse events
 			fghost::SetFrame( fghost::FrameRequest{} );
 
@@ -8956,12 +8960,15 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	in.mouseTurn = !bBlurOwn && fghost::MouseWarpInForce( cfg ) && fghost::MouseTurnActive();
 	fgmouse::Get().SetWanted( in.mouseTurn );
 	bool bPointerCaptured = false;
+	const float flMouseFade = fghost::MouseFade( s_FrameGen.gameRate.Fps() );   // Dynamic
 	if ( in.mouseTurn )
 	{
 		bPointerCaptured = fghost::PointerCaptured( wlserver.bCursorHasImage,
 			wlserver.bMouseConstraintLocked.load( std::memory_order_relaxed ), gamescope::SettingsOverlay_IsCapturingInput() );
 		in.pointerCaptured = bPointerCaptured;
-		in.mouseCatchUp = float( cfg.mouseCatchUp ) / 100.0f;
+		const fghost::MouseStrengths strengths = fghost::ApplyMouseDynamic( cfg.mouseDynamic, cfg.mouseCatchUp, flMouseFade );
+		in.mouseCatchUp = strengths.flCatchUp;
+		in.mouseAmount = strengths.flAmount;
 
 		// Camera fits of finished estimates, oldest first, BEFORE OnPaint.
 		fghost::CameraFitMsg fit;
@@ -9066,7 +9073,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 
 	if ( s_FrameGen.pacer.StatusDue( in.now ) )
 	{
-		const fghost::PacingStatus status = FrameGen_ToStatus( s_FrameGen.pacer.TakeStatus( in, in.now ), bPointerCaptured );
+		const fghost::PacingStatus status = FrameGen_ToStatus( s_FrameGen.pacer.TakeStatus( in, in.now ), bPointerCaptured, flMouseFade );
 		s_FrameGen.uLastReason = uint8_t( status.reason );
 		fghost::PublishPacingStatus( status );
 		FrameGen_LogStatus( status, renderStatus.reason, in.now );

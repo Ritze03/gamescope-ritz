@@ -2427,6 +2427,7 @@ namespace fghost
 				env.bMouseWarp = cfg.mouseWarp;
 				env.bMouseActive = MouseTurnActive();
 				env.nCatchUp = cfg.mouseCatchUp;
+				env.nDynamic = int( cfg.mouseDynamic );
 				env.nFov = cfg.mouseFov;
 				capture::Start( env, ulNowNs, ulCaptureKey );
 			}

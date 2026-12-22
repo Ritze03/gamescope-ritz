@@ -302,7 +302,10 @@ namespace fghost::capture
 		// " mouse_warp=on catch_up=100 fov=90" ("=off": asked for, the library cannot turn), "" while the setting is off.
 		std::string MouseToken( const HeaderInfo &h )
 		{
-			return h.bMouseWarp ? Fmt( " mouse_warp=%s catch_up=%d fov=%d", h.bMouseActive ? "on" : "off", h.nCatchUp, h.nFov ) : std::string();
+			if ( !h.bMouseWarp )
+				return std::string();
+			return Fmt( " mouse_warp=%s catch_up=%d fov=%d", h.bMouseActive ? "on" : "off", h.nCatchUp, h.nFov )
+				+ ( h.nDynamic == 1 ? " dynamic=catch_up" : h.nDynamic == 2 ? " dynamic=whole" : "" );
 		}
 
 		std::string ViewToken( int nView )

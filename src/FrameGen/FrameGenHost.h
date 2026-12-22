@@ -247,6 +247,9 @@ namespace fghost
 	void           SetLagBufferConfig( const LagBufferConfig &cfg );
 	LagBufferConfig GetLagBufferConfig();
 
+	// Mouse warp's Dynamic setting: what fades out as the game's frame rate falls.
+	enum class MouseDynamic : uint8_t { Off, CatchUp, Whole };
+
 	struct Config
 	{
 		// The master switch. false: nothing runs (mode / multiplier are kept).
@@ -333,6 +336,8 @@ namespace fghost
 		bool mouseWarp = false;
 		int mouseCatchUp = kMouseCatchUpDefault;
 		int mouseFov = kMouseFovDefault;
+		// Dynamic (2026-12-23): what fades with the game's frame rate (MouseWarp.h MouseFade()). The pacer's alone.
+		MouseDynamic mouseDynamic = MouseDynamic::Off;
 	};
 
 	// Replace the whole config. Thread-safe, cheap, callable at any time
@@ -613,6 +618,7 @@ namespace fghost
 		bool     mouseReady = false;
 		float    mouseStrength = 0.0f, mouseGain = 0.0f, mouseLagMs = 0.0f, mouseMatch = 0.0f, mouseTurnPx = 0.0f;
 		uint32_t mouseFits = 0;
+		float    mouseFade = 1.0f;   // Dynamic's fade at that paint, 0..1; 1 = full
 	};
 
 	// Mutex-protected snapshot, one writer (pacing), any reader (the panel).

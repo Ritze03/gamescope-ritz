@@ -106,6 +106,8 @@ namespace gamescope
 		constexpr ui::Option kHudOptions[]     = { { 0, "Off" }, { 1, "Normal" }, { 2, "Strong" } };
 		// Motion guard (Motion version 3; 2026-11-20): the ids are fghost::Config::v3Guard's values, the index into kGuardKeys.
 		constexpr ui::Option kGuardOptions[]   = { { 0, "Off" }, { 1, "Guard" }, { 2, "V2 motion" } };
+		// Mouse warp's Dynamic (2026-12-23): the ids are fghost::MouseDynamic's values, the index into kMouseDynamicKeys.
+		constexpr ui::Option kMouseDynamicOptions[] = { { 0, "Off" }, { 1, "Catch-up only" }, { 2, "Whole effect" } };
 		// The ids are the fghost::UiProt values (= framegen::UiProtection's); the order
 		// here is the GUI's: V2 sits next to V1 so the two can be compared at a glance.
 		// Id 4 = Whole screen V2 (2026-11-23): not a library value; the host runs Crosshair V2 with a full-frame box (ToHostConfig()).
@@ -137,6 +139,7 @@ namespace gamescope
 		constexpr const char *kSafetyKeys[]  = { "low", "default", "high", "off", "very_low" };
 		constexpr const char *kHudKeys[]     = { "off", "normal", "strong" };
 		constexpr const char *kGuardKeys[]   = { "off", "guard", "v2_motion" };
+		constexpr const char *kMouseDynamicKeys[] = { "off", "catch_up", "whole" };
 		// Indexed by fghost::UiProt, so the index IS the option id above; the fifth, "whole_screen_v2", has no UiProt value of its own.
 		constexpr const char *kUiKeys[]      = { "off", "crosshair", "whole_screen", "crosshair_v2", "whole_screen_v2" };
 		constexpr int kUiWholeScreenV2 = 4;
@@ -248,6 +251,7 @@ namespace gamescope
 			c.mouseWarp = f.mouse_warp;
 			c.mouseCatchUp = f.mouse_catch_up;
 			c.mouseFov = f.mouse_fov;
+			c.mouseDynamic = (fghost::MouseDynamic)IndexOf( f.mouse_dynamic, kMouseDynamicKeys, 3, 0 );
 			c.learnedHalf = f.learned_half;
 			c.learnedZeroTest = f.learned_zero_test;
 			c.learnedStaticGuard = f.learned_static_guard;
@@ -1164,6 +1168,21 @@ namespace gamescope
 			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
 			.Default( fghost::kMouseCatchUpDefault )
 			.Keywords( "frame generation mouse warp catch up latency delay ahead enemies" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
+			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+
+		a.Choice( "framegen.mouse_dynamic", "Dynamic",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.mouse_dynamic, kMouseDynamicKeys, 3, 0 ); },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_dynamic = kMouseDynamicKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
+			kMouseDynamicOptions, std::size( kMouseDynamicOptions ) )
+			.Help( "Weakens Mouse warp while the game is slow. It follows the game's own frame rate: full "
+			       "from 95 FPS, nothing at 60 and below, even steps in between. Off: always full. "
+			       "Catch-up only: only Catch-up fades, up to the slider's value; does nothing when "
+			       "Catch-up is 0 %. Whole effect: the whole turn fades." )
+			.Segmented()
+			.Default( 0 )
+			.Keywords( "frame generation mouse warp dynamic fade fps frame rate catch up strength" )
 			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
 			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
 

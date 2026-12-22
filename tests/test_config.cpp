@@ -5271,8 +5271,25 @@ TEST_CASE( "framegen: Mouse warp's three keys default off / 100 / 90, round-trip
     REQUIRE( l.framegen.mouse_fov == 106 );
     // Not Expert values: they act with Expert settings off.
     REQUIRE( FrameGenEffective( l.framegen ).mouse_catch_up == 35 );
-    for ( const char *psz : { "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov" } )
+    for ( const char *psz : { "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov", "framegen.mouse_dynamic" } )
         REQUIRE( IsSettingsKey( psz ) );
+}
+
+TEST_CASE( "framegen: mouse_dynamic defaults to off, round-trips and rejects unknown values", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    REQUIRE( FrameGenSettings{}.mouse_dynamic == "off" );
+    // Before any SaveSections(): the hand-written profile is the one loaded only then.
+    REQUIRE( LoadFrameGenFrom( R"({ "mouse_dynamic": "both" })" ).mouse_dynamic == "off" );
+    REQUIRE( LoadFrameGenFrom( R"({ "mouse_dynamic": 2 })" ).mouse_dynamic == "off" );
+    for ( const char *psz : { "off", "catch_up", "whole" } )
+    {
+        Settings s{};
+        s.framegen.mouse_dynamic = psz;
+        REQUIRE( SaveSections( s ) );
+        REQUIRE( LoadSections().framegen.mouse_dynamic == psz );
+    }
 }
 
 // Debug view (2026-11-23): the four stored strings, an unknown one loads "off", and the master switch gates it.
