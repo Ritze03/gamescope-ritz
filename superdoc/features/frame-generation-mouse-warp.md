@@ -28,8 +28,16 @@ picture alike, and the factor comes from a camera fit of its own.
 | `mouse_catch_up` | Catch-up | 0..100 %, default **100** |
 | `mouse_fov` | Field of view | 30..150, default 90; horizontal at 4:3, the Source convention |
 
-Catch-up, Field of view and the status line show only while Mouse warp is on. All three are saved,
-inherited, exported with the Frame generation group and are not Expert values.
+The four rows (Mouse warp, Catch-up, Field of view, Mouse warp status) are a group of their own,
+**Mouse warp**, in column 0 between "Frame generation" and "Artifact protection", and all four are
+always shown. Catch-up, Field of view and the status line are greyed with "Mouse warp is off" while
+the switch is off (the status then reads `Off`); while frame generation is off or the Motion version
+does not fit, the reason is the Motion version one instead (`Entry::AlsoDisabledUnless()`).
+`Why:` the user: *"it's just sitting in the middle of nowhere and then it shows more options when
+it's enabled and that's kind of hard to understand as a new user."*
+
+The three settings are saved, inherited, exported with the Frame generation group and are not Expert
+values.
 
 `Why Catch-up defaults to 100 %:` when the game already runs fast, frame generation adds only a few
 ms, so at 0 % switching Mouse warp on would change nothing you can feel. 100 % means the view

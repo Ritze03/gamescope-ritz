@@ -724,60 +724,6 @@ namespace gamescope
 			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode" )
 			.DisabledUnless( On, "frame generation is off" );
 
-		// Mouse warp (experimental, 2026-12-22; superdoc/features/frame-generation-mouse-warp.md).
-		const char *pszNeedsV4 = "needs Motion version V4.0 or V4.0 Hybrid, with frame generation on";
-		a.Switch( "framegen.mouse_warp", "Mouse warp",
-			ui::AnyBind::Of<bool>(
-				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
-				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
-			.Help( "Experimental. Turns the finished picture by your mouse movement since, so the view "
-			       "reacts sooner. Needs Motion version V4.0 or V4.0 Hybrid and a game that has captured "
-			       "the mouse. Move the mouse first so it learns how the game turns. Nothing turns while "
-			       "the game is as fast as your display. UI protection is then Crosshair V2 (or Whole "
-			       "screen V2, if chosen). The Crosshair box must cover the whole crosshair, or its tips "
-			       "turn with the picture: select Crosshair box size to see the box. Thin lines outside "
-			       "it, such as a sniper scope's, turn too; a larger box keeps them in place." )
-			.Default( false )
-			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
-
-		a.Slider( "framegen.mouse_catch_up", "Catch-up",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_catch_up; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_catch_up = std::clamp( n, 0, 100 ); PersistAndPush(); } ) )
-			.Help( "How far the view runs ahead of the game's own picture. 100 %: follows the mouse at "
-			       "once. 0 %: only removes the delay frame generation adds. Lower it if moving enemies "
-			       "seem to lag behind the crosshair." )
-			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
-			.Default( fghost::kMouseCatchUpDefault )
-			.Keywords( "frame generation mouse warp catch up latency delay ahead enemies" )
-			.ShownWhen( MouseWarpOn )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
-
-		a.Slider( "framegen.mouse_fov", "Field of view",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_fov; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_fov = std::clamp( n, fghost::kMouseFovMin, fghost::kMouseFovMax ); PersistAndPush(); } ) )
-			.Help( "The game's field of view, as the game's own setting shows it (most games: 90). "
-			       "A wrong value makes the sides of the picture move slightly wrong in quick turns." )
-			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f )
-			.Default( fghost::kMouseFovDefault )
-			.Keywords( "frame generation mouse warp field of view fov" )
-			.ShownWhen( MouseWarpOn )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
-
-		a.Facts( "framegen.mouse_warp_status", "Mouse warp status", []
-		{
-			EnsureConfigLoaded();
-			fghost::MouseWarpState s = fghost::MouseState( ToHostConfig( s_Settings.framegen ), fghost::GetPacingStatus(), fghost::MouseTurnActive() );
-			s.bV4 = V4InForce();
-			return s_Settings.framegen.enabled ? fghost::MouseWarpText( s ) : std::string( "Off" );
-		} )
-			.Help( "Whether Mouse warp is turning the picture. While this overlay is open it is paused; "
-			       "\"learned\" means it already knows how the game turns." )
-			.Keywords( "frame generation mouse warp status learning active paused" )
-			.ShownWhen( MouseWarpOn );
-
 		a.Switch( "framegen.expert", "Expert settings",
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.expert; },
@@ -797,6 +743,68 @@ namespace gamescope
 			       "choices there are kept and apply again when you turn it back on." )
 			.Default( false )
 			.Keywords( "frame generation debug options test views readouts stats only generated hidden show" );
+
+		// Mouse warp (experimental, 2026-12-22; superdoc/features/frame-generation-mouse-warp.md).
+		// Its own group, with every row always shown (greyed while unusable). `Why:` the user: "it's just sitting in the
+		// middle of nowhere and then it shows more options when it's enabled and that's kind of hard to understand as a
+		// new user".
+		a.Group( "Mouse warp" );
+		a.GroupColumn( 0 );
+
+		const char *pszNeedsV4 = "needs Motion version V4.0 or V4.0 Hybrid, with frame generation on";
+		const char *pszWarpOff = "Mouse warp is off";
+		a.Switch( "framegen.mouse_warp", "Mouse warp",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
+				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
+			.Help( "Experimental. Makes the view react to your mouse sooner: each shown picture is turned "
+			       "by the movement you made since the game drew it. Needs Motion version V4.0 or V4.0 Hybrid "
+			       "and a game that has captured the mouse. Move the mouse first so it learns how the game turns. Nothing turns while "
+			       "the game is as fast as your display. UI protection is then Crosshair V2 (or Whole "
+			       "screen V2, if chosen). The Crosshair box must cover the whole crosshair, or its tips "
+			       "turn with the picture: select Crosshair box size to see the box. Thin lines outside "
+			       "it, such as a sniper scope's, turn too; a larger box keeps them in place." )
+			.Default( false )
+			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
+
+		a.Slider( "framegen.mouse_catch_up", "Catch-up",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_catch_up; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_catch_up = std::clamp( n, 0, 100 ); PersistAndPush(); } ) )
+			.Help( "How far the view runs ahead of the game's own picture. 100 %: follows the mouse at "
+			       "once. 0 %: only removes the delay frame generation adds. Lower it if moving enemies "
+			       "seem to lag behind the crosshair." )
+			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
+			.Default( fghost::kMouseCatchUpDefault )
+			.Keywords( "frame generation mouse warp catch up latency delay ahead enemies" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
+			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+
+		a.Slider( "framegen.mouse_fov", "Field of view",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_fov; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_fov = std::clamp( n, fghost::kMouseFovMin, fghost::kMouseFovMax ); PersistAndPush(); } ) )
+			.Help( "The game's field of view, as the game's own setting shows it (most games: 90). "
+			       "A wrong value makes the sides of the picture move slightly wrong in quick turns." )
+			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f )
+			.Default( fghost::kMouseFovDefault )
+			.Keywords( "frame generation mouse warp field of view fov" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
+			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+
+		a.Facts( "framegen.mouse_warp_status", "Mouse warp status", []
+		{
+			EnsureConfigLoaded();
+			fghost::MouseWarpState s = fghost::MouseState( ToHostConfig( s_Settings.framegen ), fghost::GetPacingStatus(), fghost::MouseTurnActive() );
+			s.bV4 = V4InForce();
+			return s.bOn ? fghost::MouseWarpText( s ) : std::string( "Off" );
+		} )
+			.Help( "Whether Mouse warp is turning the picture. While this overlay is open it is paused; "
+			       "\"learned\" means it already knows how the game turns." )
+			.Keywords( "frame generation mouse warp status learning active paused" )
+			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
+			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
 
 		a.Group( "Artifact protection" );
 		a.GroupColumn( 0 );
