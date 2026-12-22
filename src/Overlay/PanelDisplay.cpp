@@ -807,7 +807,7 @@ namespace gamescope
 				[]( int n ) { SetFilter( (GamescopeUpscaleFilter)n ); } ),
 			kFilterOptions, std::size( kFilterOptions ) )
 			.Key( "gamescope.filter" )
-			.Help( "Chooses how the game's picture is stretched to fill your screen. FSR and NIS "
+			.Help( "Chooses how the game's picture is resized to fit your screen. FSR and NIS "
 			       "also sharpen it afterward; Pixel stays blocky except at exact resolution "
 			       "multiples." )
 			.Default( (int)GamescopeUpscaleFilter::LINEAR )

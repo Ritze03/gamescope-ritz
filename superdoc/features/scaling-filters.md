@@ -100,27 +100,14 @@ FreeSync and NIST upscaling works even at the native resolution, so it behaves m
 like a filter instead of an actual upscaler."* ("FreeSync and NIST" is
 speech-to-text for FSR and NIS.)
 
-The gate is `FilterPassApplies( flScaleX, flScaleY )` in `src/UpscaleFilterGate.h`
-(a header of its own so the unit tests can reach it), called from `steamcompmgr.cpp`'s
-per-frame paint in the "just draw focused window as normal" branch. It returns
-`flScaleX <= 1.0f + kEpsilon && flScaleY <= 1.0f + kEpsilon` with `kEpsilon = 0.001f`:
-
-```cpp
-bool bFilterPassApplies = FilterPassApplies( frameInfo.layers.get( 0 ).scale.x, frameInfo.layers.get( 0 ).scale.y );
-frameInfo.useFSRLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::FSR && bFilterPassApplies;
-frameInfo.useNISLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::NIS && bFilterPassApplies;
-```
-
-`Layer_t::scale` is texture size / destination size — `< 1` is an upscale, `== 1`
-is native, `> 1` is a downscale (`rendervulkan.hpp`'s `Layer_t`). Before this
-change the condition required `scale < 0.999f` strictly, so at `1:1` neither pass
-ran and the plain BLIT path (no sharpening at all) silently took over instead.
-
-**Downscaling (`scale > 1`) stays excluded**, deliberately: EASU's documented range
-is 1x–4x *up*sampling only (`src/shaders/ffx_fsr1.h`), and NIS's own
-`NVScalerUpdateConfig()` rejects `kScaleX`/`kScaleY > 1`
-(`src/shaders/NVIDIAImageScaling/NIS/NIS_Config.h`) — neither filter is designed to
-run backwards, so a downscaled layer keeps falling through to the plain BLIT path.
+The gate is `FilterPassApplies()` in `src/UpscaleFilterGate.h` (a header of its
+own so the unit tests can reach it), called from `steamcompmgr.cpp`'s per-frame
+paint in the "just draw focused window as normal" branch and from the pre-emptive
+upscale path. `Layer_t::scale` is texture size / destination size — `< 1` is an
+upscale, `== 1` is native, `> 1` is a downscale (`rendervulkan.hpp`'s `Layer_t`).
+Upscaling and native always pass; a downscale passes for SDR RGB layers only (next
+section). "Native" allows `0.001` either side of `1.0`, so rounding never starts a
+downscale.
 
 **What happens at exactly `1:1`:** `Layer_t::integerWidth()`/`integerHeight()`
 equal the input texture size, so EASU dispatches input→input — a near-identity
@@ -147,13 +134,45 @@ by the same RCAS/NIS strength the Sharpness slider drives when actually upscalin
   `GAMESCOPE_FSR_ACTIVE` root-window property, both read from `frameInfo.useFSRLayer0`
   each frame) now correctly reports FSR as active at native resolution too, which is
   the accurate answer now that the pass genuinely runs.
-- The pre-emptive FIFO upscale path (`steamcompmgr.cpp`, `bPreemptiveUpscale`) already
-  set `useFSRLayer0`/`useNISLayer0` from the selected filter alone, with no scale
-  gate at all — this change brings the main per-frame path in line with that existing
-  precedent rather than introducing a new shape.
+- The pre-emptive FIFO upscale path (`steamcompmgr.cpp`, `bPreemptiveUpscale`)
+  sets `useFSRLayer0`/`useNISLayer0` through the same `FilterPassApplies()` (since
+  2026-12-22; it also fires for a downscale, and used to feed that to EASU/NIS).
 - The overlay's own blur-behind pass (`SettingsOverlay.cpp`) and the `g_BlurMode`
   path (`steamcompmgr.cpp`) both already clear both flags unconditionally whenever
   they need the base layer for their own effect instead — unaffected by this change.
+
+### FSR/NIS when downscaling
+
+**Since 2026-12-22 a game rendering above the output size is filtered too.** `Why:`
+the user asked to use FSR/NIS for downscaling as well, so the sharpness filter still
+applies. Neither scaler is designed to run backwards (EASU's documented range is
+1x–4x *up*sampling, `src/shaders/ffx_fsr1.h`; NIS's `NVScalerUpdateConfig()`
+rejects `kScaleX`/`kScaleY > 1`), so the picture is shrunk first and sharpened at
+output resolution.
+
+- **The shrink pass** (`src/shaders/cs_downscale.comp`, `SHADER_TYPE_DOWNSCALE`, run
+  from `vulkan_composite()`): an exact area average of the source texels behind each
+  destination pixel, in linear light, written back sRGB-encoded. The weights are
+  integers from `src/shaders/downscale_footprint.h`, which the unit tests compile
+  too. It writes `g_output.downscaleOutput` (ARGB8888), allocated only once a
+  downscale happens; if that fails the frame takes the plain blit.
+- **Only the downscaled axes shrink.** With one axis down and the other up
+  (stretched resolutions) the other axis keeps its size and the normal upscale
+  follows.
+- **Then:** FSR hands the shrunk image straight to RCAS (no EASU), or runs EASU
+  first if an axis is still upscaled (`FilterNeedsEasu()`); NIS always runs its
+  pass, at 1:1 or upscaling.
+- **Cost bound:** at most 8 texels per axis, 64 fetches per output pixel. Exact up
+  to 7:1; beyond that 8 evenly spaced texels per axis approximate the average. At
+  2:1 it is 4 fetches per output pixel.
+- **SDR RGB only.** A downscaled scRGB, HDR10 PQ, passthrough or YCbCr layer keeps
+  the plain blit, unsharpened, as before. `Why:` the FSR/NIS scratch images are
+  8-bit, so scRGB would clip and PQ would band, where the blit keeps both intact.
+- A 10-bit SDR game is reduced to 8 bits on this path, as FSR/NIS upscaling already
+  does.
+- The layer effects (ReShade, Shaders, frame generation) and the zoom projection run
+  before it, on the source-resolution picture.
+- Not yet seen on a GPU (2026-12-22): built and unit-tested only.
 
 ## Using it
 

@@ -3101,21 +3101,12 @@ paint_all( global_focus_t *pFocus, bool async )
 					// Just draw focused window as normal, be it Steam or the game
 					paint_window(w, w, &frameInfo, pFocus->cursor, PaintWindowFlag::BasePlane | PaintWindowFlag::DrawBorders, 1.0f, override);
 
-					// FSR/NIS run whenever they're selected and NOT downscaling --
-					// including at exact native resolution (scale == 1), where EASU's
-					// input->input dispatch is a near-identity and RCAS (or NIS's own
-					// USM pass) still sharpens. The user, 2026-09-22: "make sure that
-					// FreeSync and NIST upscaling works even at the native resolution,
-					// so it behaves more like a filter instead of an actual upscaler."
-					// Before this, the gate required scale strictly < 1 on both axes,
-					// so at 1:1 neither pass ran at all and the plain blit path (no
-					// sharpening) silently took over.
-					//
-					// Downscaling (scale > 1) stays excluded: EASU's documented range
-					// is 1x-4x UPsampling only (ffx_fsr1.h), and NIS's own
-					// NVScalerUpdateConfig() rejects kScaleX/kScaleY > 1
-					// (NIS_Config.h) -- neither filter is designed to run backwards.
-					bool bFilterPassApplies = FilterPassApplies( frameInfo.layers.get( 0 ).scale.x, frameInfo.layers.get( 0 ).scale.y );
+					// FSR/NIS run whenever they're selected: upscaling, at native
+					// resolution as a sharpen filter, and downscaling, where
+					// vulkan_composite() area-averages the picture down first
+					// (UpscaleFilterGate.h has the one exception).
+					const FrameInfo_t::Layer_t &base = frameInfo.layers.get( 0 );
+					bool bFilterPassApplies = FilterPassApplies( base.scale.x, base.scale.y, base.colorspace, base.isYcbcr() );
 					frameInfo.useFSRLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::FSR && bFilterPassApplies;
 					frameInfo.useNISLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::NIS && bFilterPassApplies;
 				}
@@ -9669,8 +9660,11 @@ void update_wayland_res(CommitDoneList_t *doneCommits, steamcompmgr_win_t *w, Re
 		zoomScaleRatio = 1.0f;
 		globalScaleRatio = 1.0f;
 		paint_window_commit( newCommit, w, w, &upscaledFrameInfo, nullptr );
-		upscaledFrameInfo.useFSRLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::FSR;
-		upscaledFrameInfo.useNISLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::NIS;
+		const bool bFilterPassApplies = upscaledFrameInfo.layers.count() > 0 &&
+			FilterPassApplies( upscaledFrameInfo.layers.get( 0 ).scale.x, upscaledFrameInfo.layers.get( 0 ).scale.y,
+				upscaledFrameInfo.layers.get( 0 ).colorspace, upscaledFrameInfo.layers.get( 0 ).isYcbcr() );
+		upscaledFrameInfo.useFSRLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::FSR && bFilterPassApplies;
+		upscaledFrameInfo.useNISLayer0 = g_upscaleFilter == GamescopeUpscaleFilter::NIS && bFilterPassApplies;
 		globalScaleRatio = flOldGlobalScale;
 		zoomScaleRatio = flOldZoomScale;
 		overscanScaleRatio = flOldOverscanScale;
