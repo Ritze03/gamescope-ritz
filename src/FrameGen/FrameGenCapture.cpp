@@ -20,7 +20,7 @@
 // dump does not know. If this fires after a library bump: add the new field to FormatSettingLines()
 // below (and to the doc page and the test), then update the size.
 #if defined( __x86_64__ ) || defined( __aarch64__ )
-static_assert( sizeof( framegen::Settings ) == 164, "framegen::Settings changed: FormatSettingLines() must dump the new field" );
+static_assert( sizeof( framegen::Settings ) == 172, "framegen::Settings changed: FormatSettingLines() must dump the new field" );
 #endif
 
 namespace fghost::capture
@@ -299,10 +299,16 @@ namespace fghost::capture
 
 		// " view=motion" while a library Debug view marks the generated frames (1 ui_highlight, 2 ui_removed, 3 motion; the Debug
 		// view row's index), "" otherwise. `Why:` a capture taken with a view on must not be mistaken for the normal picture.
+		// " mouse_warp=on catch_up=100 fov=90" ("=off": asked for, the library cannot turn), "" while the setting is off.
+		std::string MouseToken( const HeaderInfo &h )
+		{
+			return h.bMouseWarp ? Fmt( " mouse_warp=%s catch_up=%d fov=%d", h.bMouseActive ? "on" : "off", h.nCatchUp, h.nFov ) : std::string();
+		}
+
 		std::string ViewToken( int nView )
 		{
-			static const char *const kName[] = { "ui_highlight", "ui_removed", "motion" };
-			return nView >= 1 && nView <= 3 ? std::string( " view=" ) + kName[ nView - 1 ] : std::string();
+			static const char *const kName[] = { "ui_highlight", "ui_removed", "motion", "held" };
+			return nView >= 1 && nView <= 4 ? std::string( " view=" ) + kName[ nView - 1 ] : std::string();
 		}
 
 		const char *LearnedNetText( uint32_t u )
@@ -320,7 +326,7 @@ namespace fghost::capture
 			kVersion, Token( h.sWallStart ).c_str(), (unsigned long long)h.ulStartNs, h.uWidth, h.uHeight, h.nVkFormat,
 			VkFormatName( h.nVkFormat ), h.uBytesPerPixel, Token( h.sLibraryCommit ).c_str(), Token( h.sRitzVersion ).c_str(),
 			Token( h.sRitzCommit ).c_str(), h.bRitzDirty ? 1 : 0, Token( h.sMotionWanted ).c_str(), Token( h.sMotionEffective ).c_str(),
-			h.sMotionWanted != h.sMotionEffective && h.sMotionEffective == "V1" ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ViewToken( h.nView ).c_str(), h.uFlowScale, h.nFrames, double( h.flPrepareMs ), h.bPreparedEarly ? 1 : 0 );
+			h.sMotionWanted != h.sMotionEffective && h.sMotionEffective == "V1" ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ( MouseToken( h ) + ViewToken( h.nView ) ).c_str(), h.uFlowScale, h.nFrames, double( h.flPrepareMs ), h.bPreparedEarly ? 1 : 0 );
 	}
 
 	uint64_t MaxDecisionGapNs( const std::vector<DecisionRec> &v, uint64_t *pulAfterCounter )
@@ -412,6 +418,8 @@ namespace fghost::capture
 		B( "v3DetailSplit", s.v3DetailSplit );
 		U( "v3Blend", uint32_t( s.v3Blend ) );
 		U( "v3Motion", uint32_t( s.v3Motion ) );
+		B( "mouseTurn", s.mouseTurn );
+		F( "mouseFocal", s.mouseFocal );
 		{
 			const uint32_t u = uint32_t( s.v3Guard );
 			E( "v3Guard", u, u == 0 ? "Off" : u == 1 ? "Guard" : u == 2 ? "V2Motion" : "Unknown" );
@@ -428,6 +436,12 @@ namespace fghost::capture
 		return v;
 	}
 
+	// Mouse warp's tail; absent without a turn, so the lines are unchanged with the option off.
+	static std::string TurnTail( float flX, float flY )
+	{
+		return flX == 0.0f && flY == 0.0f ? std::string() : Fmt( " turnX=%.9g turnY=%.9g", double( flX ), double( flY ) );
+	}
+
 	std::string FormatDecisionLine( const DecisionRec &r )
 	{
 		return Fmt( "decision n=%llu ns=%llu newestId=%llu prevId=%llu currId=%llu outId=%llu showId=%llu t=%.9g t0=%.9g t1=%.9g "
@@ -435,7 +449,8 @@ namespace fghost::capture
 			(unsigned long long)r.counter, (unsigned long long)r.ns, (unsigned long long)r.newestId, (unsigned long long)r.prevId,
 			(unsigned long long)r.currId, (unsigned long long)r.outId, (unsigned long long)r.showId, double( r.t ), double( r.t0 ),
 			double( r.t1 ), r.inert ? 1 : 0, r.skip ? 1 : 0, r.reset ? 1 : 0, r.repaintNext ? 1 : 0, r.newOutput ? 1 : 0,
-			r.discontinuity ? 1 : 0, DecisionGenerates( r ) ? 1 : 0, unsigned( r.reason ), ReasonName( r.reason ) );
+			r.discontinuity ? 1 : 0, DecisionGenerates( r ) ? 1 : 0, unsigned( r.reason ), ReasonName( r.reason ) )
+			+ TurnTail( r.turnX, r.turnY );
 	}
 
 	std::string FormatFrameLine( const FrameInfo &f )
@@ -448,7 +463,8 @@ namespace fghost::capture
 			(long long)f.nArrivalCurrNs, (unsigned long long)f.ulNowNs, f.uWidth, f.uHeight,
 			f.bEstimateRecorded ? "recorded" : "reused", f.bEstimateRecorded && f.nEstimateRet >= 0 ? ( f.nEstimateRet ? "1" : "0" ) : "na",
 			f.nSynthRet, f.bCached ? 1 : 0, f.bNear ? 1 : 0, f.nOutSlot, f.nPrevSlot, f.nCurrSlot, Token( f.sOutFile ).c_str(), Token( f.sPrevFile ).c_str(),
-			Token( f.sCurrFile ).c_str() );
+			Token( f.sCurrFile ).c_str() )
+			+ TurnTail( f.flTurnX, f.flTurnY );
 	}
 
 	std::string FormatEndLine( int nFrames, int nReals, int nDropped, const char *pszReason )
@@ -655,7 +671,7 @@ namespace fghost::capture
 			kVersion, Token( h.sWallStart ).c_str(), (unsigned long long)h.ulStartNs, h.uWidth, h.uHeight, h.nVkFormat,
 			VkFormatName( h.nVkFormat ), h.uBytesPerPixel, Token( h.sLibraryCommit ).c_str(), Token( h.sRitzVersion ).c_str(),
 			Token( h.sRitzCommit ).c_str(), h.bRitzDirty ? 1 : 0, Token( h.sMotionWanted ).c_str(), Token( h.sMotionEffective ).c_str(),
-			h.sMotionWanted != h.sMotionEffective && h.sMotionEffective == "V1" ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ViewToken( h.nView ).c_str(), h.uFlowScale, nSeconds, double( flSensitivity ), double( kMetricBase ),
+			h.sMotionWanted != h.sMotionEffective && h.sMotionEffective == "V1" ? 1 : 0, BlendToken( h.nBlend, h.bBlendOff ).c_str(), V35Token( h.nV35, h.bV35Off ).c_str(), ( MouseToken( h ) + ViewToken( h.nView ) ).c_str(), h.uFlowScale, nSeconds, double( flSensitivity ), double( kMetricBase ),
 			double( kMetricPairGain ), kMetricBlock, kMetricStep, kWatchMaxDumps, kFrames, kWatchAfterTrigger );
 	}
 

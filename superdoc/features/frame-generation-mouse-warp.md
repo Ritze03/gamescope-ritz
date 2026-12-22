@@ -1,0 +1,96 @@
+# Mouse warp
+
+*2026-12-22. Experimental, off by default, Motion versions V4.0 and V4.0 Hybrid only. Part of
+[Frame generation](frame-generation.md). The library calls it "mouse turn". **It has not run on a
+GPU or in a game yet**: host side built against stand-ins of the library's interface.*
+
+## What it does
+
+The library makes V4.0's normal in-between picture, then turns the whole finished picture, as one
+camera rotation, by what the mouse has done since. No picture is drawn ahead of the newest real
+frame. A weight takes the turn back around what stands still (HUD, the player's own weapon).
+
+`Why this way` (the reasons the first attempt was replaced; the library's measurements):
+
+- it extended the motion field per pixel past the newest frame, which tore the middle of the screen;
+- unchanged real frames between warped ones stepped the view back;
+- the mouse-to-camera factor, taken from an affine fit, was wrong by -32 % to +56 %;
+- extrapolating a field multiplies its errors.
+
+One rotation of a finished picture has none of these: it cannot tear, it applies to every shown
+picture alike, and the factor comes from a camera fit of its own.
+
+## Settings
+
+| key (`framegen.`) | row | values |
+|---|---|---|
+| `mouse_warp` | Mouse warp | Off (default) / On. Greyed unless V4.0 / V4.0 Hybrid is in force |
+| `mouse_catch_up` | Catch-up | 0..100 %, default **100** |
+| `mouse_fov` | Field of view | 30..150, default 90; horizontal at 4:3, the Source convention |
+
+Catch-up, Field of view and the status line show only while Mouse warp is on. All three are saved,
+inherited, exported with the Frame generation group and are not Expert values.
+
+`Why Catch-up defaults to 100 %:` when the game already runs fast, frame generation adds only a few
+ms, so at 0 % switching Mouse warp on would change nothing you can feel. 100 % means the view
+follows the hand directly; lower values are for people who mind that moving enemies then sit
+slightly behind the crosshair. 0 % only removes the delay frame generation adds.
+
+`Why 30..150:` the library takes `mouseFocal` in [0.1, 10]; `mouseFocal = 0.5 / (0.75 tan(fov/2))`
+(90 gives 2/3) is 2.49 at 30 and 0.18 at 150, while 170 would already fall below 0.1.
+
+**UI protection is Crosshair V2 while Mouse warp is in force**, whatever the row says, else the
+crosshair would turn with the picture. The stored value is not changed and is back when Mouse warp
+is off; the box size applies (and its row is usable). With Whole screen V2 stored, its whole-picture
+box is replaced by the crosshair box for that time.
+
+## Host side
+
+- **Events** (`src/FrameGen/MouseEvents.h`): `wlserver_mousemotion()` pushes exactly the counts the
+  game is sent (after `--mouse-sensitivity`, True Sens, Zoom and the whole-count carry; nothing while
+  the overlay takes the mouse), stamped with `get_time_in_nanos()` **at receipt**, the pacer's clock.
+  `FrameGen_PrePaint()` drains them once per paint into `Pacer::Inputs::mouse`.
+- **Captured** (`Inputs::pointerCaptured`): the game hides its cursor (no cursor image, or a pointer
+  lock of its own) and the overlay (shell or launcher) is closed. The host's pointer lock is NOT
+  asked: with that condition the first attempt almost always read "waiting for mouse capture".
+- **Turn:** `Decision::turnX/Y` go through `FrameRequest` to `recordSynthBlur()`. The output cache
+  treats another turn as another picture. The 24-synths-per-pair cap is lifted while turning: a
+  late game frame goes on being turned, and an old output would be an old view.
+- **Calibration:** after `recordEstimate` the host notes `lastEstimateSerial()` with the pair's frame
+  ids; once that command buffer has finished (the device's completed sequence number) it reads the
+  camera fits (`readCameraFit(fit, after)`), queues them (8, oldest dropped) and the pacer's thread
+  passes each, once and in order, to `Pacer::OnCameraFit()`. A serial that goes backwards, a
+  restarted renderer, a size or format change or a gap forgets everything. The pacer learns the
+  pixels per count and the game's lag from these.
+- **Refusal:** if the library refuses the settings with the turn, the same request is retried without
+  it first, so V4.0 keeps running (logged once per change).
+- **Off:** the library settings, pacer inputs, requests, commands and UI mode are those of before;
+  the mouse path costs one relaxed atomic load.
+
+## Status
+
+The "Mouse warp status" line, the Stats overlay and the status log line: `learning, move the mouse`,
+`active`, `paused: a menu or the overlay is open` (with `(learned)` once calibrated, since the panel
+is only read with the overlay open), `paused: not generating frames`, `paused: the picture does not
+follow the mouse`, `Not active: ...`. Stats overlay and log add strength, gain (px per count), lag,
+match, turn (px) and fits. The log's state word changes the line at once, the numbers every 5 s.
+
+For testing: Debug view **Held areas** marks in red what stays still instead of turning;
+[`ritz_mouse_log`](mouse-motion-log.md) records the raw mouse and frame times;
+`ritz_fg_capture` records the settings and each turn
+([capture](frame-generation-capture.md)).
+
+## Limits (from the library's spec)
+
+- The sides stretch in quick turns.
+- Very quick flicks are only partly caught up (at most about 38 px at the centre at 1280x960).
+- Enemies are as old as today while the view is new: they sit a little behind the crosshair when
+  tracking.
+- A see-through crosshair is not found by Crosshair V2 and turns with the picture.
+- A gun sight in the middle (aiming down sights) turns until its cells count as held.
+
+## Tests
+
+`tests/test_mouse_warp.cpp` (`[mouse_warp]`): event store, in-force rule, off leaves the library key
+alone, packed word, fov to focal, captured, forced UI, retry order, camera-fit hand-over, status
+texts. No GPU or game test yet.

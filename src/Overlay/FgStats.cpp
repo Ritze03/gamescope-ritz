@@ -16,6 +16,7 @@
 #include "Fonts.h"
 #include "FrameGen/FrameGenDebug.h"
 #include "FrameGen/FrameGenHost.h"
+#include "FrameGen/MouseWarp.h"
 #include "FrameGen/FrameGenV3.h"
 #include "FrameGen/HostShown.h"
 
@@ -124,7 +125,14 @@ namespace fgstats
 			in.flSynthMs = rs.lastSynthMs;
 			in.flPairMs = rs.lastPairGpuMs;
 			in.flUiMs = rs.lastUiMs;
-			in.sUiProtection = fghost::UiModeName( cfg.ui, cfg.uiWholeFrame );
+			const bool bTurn = fghost::MouseTurnActive();
+			in.sUiProtection = fghost::UiModeName( fghost::EffectiveUi( cfg.ui, bTurn ), cfg.uiWholeFrame && !bTurn );
+			const fghost::MouseWarpState mouse = fghost::MouseState( cfg, st, bTurn );
+			if ( mouse.bOn )
+			{
+				in.sMouse = fghost::MouseWarpText( mouse );
+				in.sMouseNumbers = fghost::MouseWarpNumbers( mouse );
+			}
 			{
 				// What the user wants (the effective Debug view), and "(not available)" when the library refused it.
 				const int nView = fghost::GetDebugConfig().view;

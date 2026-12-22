@@ -4352,7 +4352,7 @@ namespace gamescope
 			return;
 
         wlserver_lock();
-        wlserver_mousemotion( wl_fixed_to_double( fDxUnaccel ), wl_fixed_to_double( fDyUnaccel ), ++m_uFakeTimestamp );
+        wlserver_mousemotion( wl_fixed_to_double( fDxUnaccel ), wl_fixed_to_double( fDyUnaccel ), ++m_uFakeTimestamp, ( uint64_t( uTimeHi ) << 32 ) | uTimeLo );
         wlserver_unlock();
     }
 

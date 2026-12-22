@@ -843,6 +843,10 @@ namespace fghost::capture
 		h.nV35 = env.nV35;
 		h.bV35Off = !env.bV35Active;
 		h.nView = env.nView;
+		h.bMouseWarp = env.bMouseWarp;
+		h.bMouseActive = env.bMouseActive;
+		h.nCatchUp = env.nCatchUp;
+		h.nFov = env.nFov;
 		h.uFlowScale = env.pSettings->flowScale;
 		h.nFrames = kFrames;
 		h.flPrepareMs = s.flPrepareMs;
@@ -919,6 +923,8 @@ namespace fghost::capture
 			r.nOutSlot = int8_t( in.nOutSlot );
 			r.nPrevSlot = int8_t( in.nPrevSlot );
 			r.nCurrSlot = int8_t( in.nCurrSlot );
+			r.flTurnX = in.flTurnX;
+			r.flTurnY = in.flTurnY;
 			FlagInput fl;
 			fl.ulOutId = in.ulOutId;
 			fl.ulPrevId = in.ulPrevId;
@@ -1095,6 +1101,8 @@ namespace fghost::capture
 				f.nOutSlot = r.nOutSlot;
 				f.nPrevSlot = r.nPrevSlot;
 				f.nCurrSlot = r.nCurrSlot;
+				f.flTurnX = r.flTurnX;
+				f.flTurnY = r.flTurnY;
 				f.sOutFile = OutFileName( int( k ) );
 				f.sPrevFile = RealFileName( r.ulPrevId );
 				f.sCurrFile = RealFileName( r.ulCurrId );
@@ -1212,6 +1220,8 @@ namespace fghost::capture
 		f.nOutSlot = in.nOutSlot;
 		f.nPrevSlot = in.nPrevSlot;
 		f.nCurrSlot = in.nCurrSlot;
+		f.flTurnX = in.flTurnX;
+		f.flTurnY = in.flTurnY;
 		f.sOutFile = j.out.sName;
 		f.sPrevFile = RealFileName( in.ulPrevId );
 		f.sCurrFile = RealFileName( in.ulCurrId );

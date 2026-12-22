@@ -115,13 +115,14 @@ TEST_CASE( "framegen debug: a stored debug_view string maps to the library's Deb
     REQUIRE( LibraryDebugView( DebugViewFromKey( "motion" ) ) == 1 );         // DebugView::Motion
     REQUIRE( LibraryDebugView( DebugViewFromKey( "ui_highlight" ) ) == 2 );   // DebugView::UiMask
     REQUIRE( LibraryDebugView( DebugViewFromKey( "ui_removed" ) ) == 3 );     // DebugView::UiClean
-    REQUIRE( LibraryDebugView( 4 ) == 0 );
+    REQUIRE( LibraryDebugView( DebugViewFromKey( "held" ) ) == 4 );          // DebugView::Held
+    REQUIRE( LibraryDebugView( 5 ) == 0 );
     REQUIRE( LibraryDebugView( -1 ) == 0 );
     REQUIRE( std::string( DebugViewName( 3 ) ) == "Motion map" );
     REQUIRE( std::string( DebugViewName( 1 ) ) == "UI highlighted" );
 }
 
-TEST_CASE( "framegen debug: the view survives the DebugConfig word for all four values and clamps", "[framegen_debug]" )
+TEST_CASE( "framegen debug: the view survives the DebugConfig word for all five values and clamps", "[framegen_debug]" )
 {
     for ( int n = 0; n < kDebugViewCount; ++n )
     {

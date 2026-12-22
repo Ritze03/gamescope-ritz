@@ -561,6 +561,7 @@ src = [
   'FrameGen/FrameGenHost.cpp',
   'FrameGen/FrameGenCapture.cpp',
   'FrameGen/FrameGenCaptureSession.cpp',
+  'MouseLog.cpp',
   'FrameGen/FrameGenLib.cpp',
 ]
 

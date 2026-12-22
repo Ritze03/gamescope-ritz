@@ -68,6 +68,7 @@ namespace fghost::capture
 		// The reason of the pacer's LAST pacing status (published about every 250 ms), not
 		// of this decision: the Decision struct carries none. A framegen::pacing::Reason value.
 		uint8_t reason = 0;
+		float turnX = 0.0f, turnY = 0.0f;   // Mouse warp's turn (Decision); printed only when not zero
 	};
 
 	// Generate or pass, from the decision's own fields: a pair is named, the output is
@@ -219,6 +220,7 @@ namespace fghost::capture
 		int8_t nOutSlot = -1, nPrevSlot = -1, nCurrSlot = -1;
 		uint32_t uFlags = 0;
 		float flCoarse = -1.0f, flPair = -1.0f;   // < 0: not measured (`na`)
+		float flTurnX = 0.0f, flTurnY = 0.0f;
 	};
 	std::string FormatWatchLine( const WatchRec &r );
 
@@ -328,7 +330,10 @@ namespace fghost::capture
 		bool bBlendOff = false;      // the variant is selected but the library runs V3's rule: the token reads `blend=Fluidity(off)`
 		int nV35 = 0;                // V3.5 requested (1), 0 = no `v3motion=` token
 		bool bV35Off = false;        // requested but not running: the token reads `v3motion=V3.5(off)`
-		int nView = 0;               // the Debug view the library draws (the row's index: 1 UI highlighted, 2 UI removed, 3 Motion map), 0 = none: no `view=` token
+		int nView = 0;               // the Debug view the library draws (the row's index: 1 UI highlighted, 2 UI removed, 3 Motion map, 4 Held areas), 0 = none: no `view=` token
+		bool bMouseWarp = false;     // the setting; false = no `mouse_warp=` token
+		bool bMouseActive = false;   // the library can turn (else `mouse_warp=off`)
+		int nCatchUp = 0, nFov = 0;  // ... and its two values
 		uint32_t uFlowScale = 0;
 		int nFrames = kFrames;
 		float flPrepareMs = 0.0f;      // how long the space check + staging allocation + directory took
@@ -360,6 +365,7 @@ namespace fghost::capture
 		bool bCached = false;             // the output was a cached slot (a repaint), no synth this composite
 		bool bNear = false;               // an over-the-cap repaint of the nearest output (`near=1`)
 		int nOutSlot = -1, nPrevSlot = -1, nCurrSlot = -1;
+		float flTurnX = 0.0f, flTurnY = 0.0f;   // Mouse warp: the output's turn; printed only when not zero
 		std::string sOutFile, sPrevFile, sCurrFile;
 	};
 	std::string FormatFrameLine( const FrameInfo &f );
@@ -396,6 +402,8 @@ namespace fghost::capture
 		int nV35 = 0;                              // V3.5 requested (HeaderInfo::nV35)
 		bool bV35Active = true;                    // Interpolator::v3MotionActive() at the start
 		int nView = 0;                             // the Debug view in effect (HeaderInfo::nView)
+		bool bMouseWarp = false, bMouseActive = false;   // Mouse warp (HeaderInfo)
+		int nCatchUp = 0, nFov = 0;
 	};
 
 	// Paint thread, once per RecordBaseLayer() call, first. Times out an armed capture that could not
@@ -423,6 +431,7 @@ namespace fghost::capture
 		bool bStaleHost = false;     // watch flags, see FlagInput
 		bool bMismatchHost = false;
 		int nOutSlot = -1, nPrevSlot = -1, nCurrSlot = -1;
+		float flTurnX = 0.0f, flTurnY = 0.0f;   // Mouse warp: the output's turn; printed only when not zero
 	};
 	// Records the staging copies of one generated frame into `pCmd` (the composite's own command buffer,
 	// AFTER the synth or the cached output's repaint), or counts the frame as dropped. The record is

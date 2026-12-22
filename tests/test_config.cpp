@@ -5249,13 +5249,39 @@ TEST_CASE( "motion_blur: motion_version v4 and v4_hybrid are rejected like any u
     }
 }
 
+TEST_CASE( "framegen: Mouse warp's three keys default off / 100 / 90, round-trip and clamp", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    REQUIRE( !FrameGenSettings{}.mouse_warp );
+    REQUIRE( FrameGenSettings{}.mouse_catch_up == 100 );
+    REQUIRE( FrameGenSettings{}.mouse_fov == 90 );
+    REQUIRE( LoadFrameGenFrom( R"({ })" ).mouse_catch_up == 100 );
+    REQUIRE( LoadFrameGenFrom( R"({ "mouse_catch_up": "x", "mouse_warp": 1 })" ).mouse_catch_up == 100 );
+    REQUIRE( LoadFrameGenFrom( R"({ "mouse_catch_up": -5, "mouse_fov": 1 })" ).mouse_catch_up == 0 );
+    REQUIRE( LoadFrameGenFrom( R"({ "mouse_catch_up": 500, "mouse_fov": 500 })" ).mouse_fov == 150 );
+    Settings s{};
+    s.framegen.mouse_warp = true;
+    s.framegen.mouse_catch_up = 35;
+    s.framegen.mouse_fov = 106;
+    REQUIRE( SaveSections( s ) );
+    const Settings l = LoadSections();
+    REQUIRE( l.framegen.mouse_warp );
+    REQUIRE( l.framegen.mouse_catch_up == 35 );
+    REQUIRE( l.framegen.mouse_fov == 106 );
+    // Not Expert values: they act with Expert settings off.
+    REQUIRE( FrameGenEffective( l.framegen ).mouse_catch_up == 35 );
+    for ( const char *psz : { "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov" } )
+        REQUIRE( IsSettingsKey( psz ) );
+}
+
 // Debug view (2026-11-23): the four stored strings, an unknown one loads "off", and the master switch gates it.
 TEST_CASE( "framegen: debug_view defaults to off and round-trips its four values", "[config]" )
 {
     TempConfigHome home;
     std::filesystem::create_directories( ConfigRoot() + "/profiles" );
     REQUIRE( FrameGenSettings{}.debug_view == "off" );
-    for ( const char *psz : { "off", "ui_highlight", "ui_removed", "motion" } )
+    for ( const char *psz : { "off", "ui_highlight", "ui_removed", "motion", "held" } )
     {
         Settings s{};
         s.framegen.debug_view = psz;

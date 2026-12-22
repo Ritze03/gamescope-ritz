@@ -12,6 +12,8 @@ All notable user-facing changes, newest first. Categories:
 ### Added
 - **Frame generation V4.0**: two experimental Motion versions, V4.0 and V4.0 Hybrid, can
   now be selected.
+- **Mouse warp**: experimental and off by default, V4.0 only; turns the picture by your
+  mouse movement so the view reacts sooner.
 - **Sharpening when downscaling**: FSR and NIS now also shrink and sharpen a game that
   renders above your screen resolution (not for HDR games).
 - **Caps Lock behavior**: a new System setting can sync Caps Lock with your desktop, or

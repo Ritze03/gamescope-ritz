@@ -99,6 +99,8 @@
 #endif
 
 #include "gpuvis_trace_utils.h"
+#include "FrameGen/MouseEvents.h"
+#include "MouseLog.h"
 
 #include <algorithm>
 #include <list>
@@ -1317,7 +1319,7 @@ static void wlserver_handle_pointer_motion(struct wl_listener *listener, void *d
 {
 	struct wlr_pointer_motion_event *event = (struct wlr_pointer_motion_event *) data;
 
-	wlserver_mousemotion(event->unaccel_dx, event->unaccel_dy, event->time_msec);
+	wlserver_mousemotion(event->unaccel_dx, event->unaccel_dy, event->time_msec, uint64_t( event->time_msec ) * 1000);
 }
 
 void wlserver_open_steam_menu( bool qam )
@@ -4313,9 +4315,13 @@ static void wlserver_send_absolute_motion( uint32_t time )
 	wlr_seat_pointer_notify_frame( wlserver.wlr.seat );
 }
 
-void wlserver_mousemotion( double dx, double dy, uint32_t time )
+void wlserver_mousemotion( double dx, double dy, uint32_t time, uint64_t ulHwTimeUs )
 {
 	assert( wlserver_is_lock_held() );
+
+	// ritz_mouse_log (superdoc/features/mouse-motion-log.md): the values as passed in, and the time of receipt.
+	const double flInDx = dx, flInDy = dy;
+	const uint64_t ulLogNs = mouselog::On() ? get_time_in_nanos() : 0;
 
 	dx *= g_mouseSensitivity;
 	dy *= g_mouseSensitivity;
@@ -4398,6 +4404,12 @@ void wlserver_mousemotion( double dx, double dy, uint32_t time )
 	// xrel=5. The 08-28 "2.0x" measurement added the sprite's travel to the
 	// raw deltas of the same movement; nothing was delivered twice.
 	// See superdoc/features/cursor-pipeline.md, "The device SDL3 remembers".
+	if ( mouselog::On() )
+		mouselog::LogMotion( ulLogNs, flInDx, flInDy, dx, dy, wlserver_pointer_is_locked(), wlserver.bCursorHasImage, ulHwTimeUs );
+	// Mouse warp (FrameGen/MouseEvents.h): exactly the counts the game is sent, stamped on receipt here, on the
+	// pacer's clock (CLOCK_MONOTONIC). Off: one relaxed load.
+	if ( fgmouse::Get().Wanted() )
+		fgmouse::Get().Push( get_time_in_nanos(), float( dx ), float( dy ) );
 	wlserver_perform_rel_pointer_motion( dx, dy );
 
 	if ( !wlserver_apply_constraint( &dx, &dy ) )

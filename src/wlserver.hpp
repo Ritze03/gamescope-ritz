@@ -335,7 +335,8 @@ void wlserver_clear_pressed_hotkeys();
 void wlserver_mousefocus( struct wlr_surface *wlrsurface, int x = 0, int y = 0 );
 void wlserver_clear_dropdowns();
 void wlserver_notify_dropdown( struct wlr_surface *wlrsurface, int nX, int nY );
-void wlserver_mousemotion( double x, double y, uint32_t time );
+// ulHwTimeUs: the event's own time in microseconds where the source has one (only the mouse log reads it).
+void wlserver_mousemotion( double x, double y, uint32_t time, uint64_t ulHwTimeUs = 0 );
 void wlserver_mousehide();
 void wlserver_mousewarp( double x, double y, uint32_t time, bool bSynthetic );
 void wlserver_mousebutton( int button, bool press, uint32_t time );

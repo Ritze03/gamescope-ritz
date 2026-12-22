@@ -109,6 +109,10 @@ GPU**.
 - With a box, V4.0's output is therefore no longer bit-identical to UI protection Off outside the box and the
   motion reach.
 
+## Mouse warp
+
+V4.0 and V4.0 Hybrid are the only versions [Mouse warp](frame-generation-mouse-warp.md) acts on.
+
 ## The failure path
 
 This fallback has never been triggered on a GPU.

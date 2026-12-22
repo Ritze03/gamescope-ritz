@@ -5,7 +5,7 @@
 // DebugConfig word (g_uDebug, its own atomic: the packed Config word is full):
 //   bit 0      onlyGenerated
 //   bit 1      stats
-//   bits 2-5   view: the Debug view row's index, 0 Off, 1 UI highlighted, 2 UI removed, 3 Motion map (kDebugViewKeys order)
+//   bits 2-5   view: the Debug view row's index, 0 Off, 1 UI highlighted, 2 UI removed, 3 Motion map, 4 Held areas (kDebugViewKeys order)
 //   bits 6-31  unused, written as 0 and ignored on unpack
 // UI-box word (g_uUiBox): bits 0-7 the crosshair box in tenths of a percent, bit 8 Whole screen V2 (the box then is the whole
 // frame, whatever the tenths say; the tenths stay stored so the slider keeps its value).
@@ -41,9 +41,9 @@ namespace fghost
 
 	// The Debug view row (framegen.debug_view): stored strings, in the ROW's order (also DebugConfig::view). Note the order differs
 	// from the library's framegen::DebugView (Off 0, Motion 1, UiMask 2, UiClean 3): LibraryDebugView() maps one to the other.
-	constexpr const char *kDebugViewKeys[] = { "off", "ui_highlight", "ui_removed", "motion" };
-	constexpr int kDebugViewCount = 4;
-	constexpr const char *kDebugViewNames[] = { "Off", "UI highlighted", "UI removed", "Motion map" };
+	constexpr const char *kDebugViewKeys[] = { "off", "ui_highlight", "ui_removed", "motion", "held" };
+	constexpr int kDebugViewCount = 5;
+	constexpr const char *kDebugViewNames[] = { "Off", "UI highlighted", "UI removed", "Motion map", "Held areas" };
 
 	// A stored string -> the row's index; unknown (or empty) = 0 (off).
 	inline int DebugViewFromKey( const std::string &s )
@@ -62,6 +62,7 @@ namespace fghost
 			case 1: return 2;   // UI highlighted = DebugView::UiMask
 			case 2: return 3;   // UI removed     = DebugView::UiClean
 			case 3: return 1;   // Motion map     = DebugView::Motion
+			case 4: return 4;   // Held areas     = DebugView::Held (drawn only while Mouse warp turns the picture)
 			default: return 0;  // Off, and anything out of range
 		}
 	}

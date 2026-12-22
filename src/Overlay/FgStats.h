@@ -36,6 +36,7 @@ namespace fgstats
 		std::string sView;                 // the Debug view's name ("Motion map"), "" = none (Off)
 		bool        bViewRefused = false;  // the wanted view could not be drawn (the library lacks it)
 		std::string sReason;               // why it is not generating ("" = none)
+		std::string sMouse, sMouseNumbers; // Mouse warp's state and numbers, "" = off
 	};
 
 	inline std::string Num( float fl, const char *pszFmt )
@@ -47,7 +48,7 @@ namespace fgstats
 		return sz;
 	}
 
-	// 1 to 7 short plain-ASCII lines.
+	// 1 to 9 short plain-ASCII lines.
 	inline std::vector<std::string> FormatLines( const Input &in )
 	{
 		std::vector<std::string> v;
@@ -83,6 +84,11 @@ namespace fgstats
 			v.push_back( "view: " + in.sView + ( in.bViewRefused ? " (not available)" : "" ) );
 		if ( !in.bGenerating && !in.sReason.empty() )
 			v.push_back( "not generating: " + in.sReason );
+		if ( !in.sMouse.empty() )
+		{
+			v.push_back( "mouse warp: " + in.sMouse );
+			v.push_back( in.sMouseNumbers );
+		}
 		return v;
 	}
 
