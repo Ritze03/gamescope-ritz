@@ -1,7 +1,7 @@
 # Frame generation: V4.0 and V4.0 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22; library pin `44eed4c` since 2026-12-23 (Mouse warp: calibration kept, thin HUD text), before it `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4.0**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
