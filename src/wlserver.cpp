@@ -3864,6 +3864,7 @@ void wlserver_key( uint32_t key, bool press, uint32_t time )
 	// (both read back by wlserver_keyboardfocus()'s notify_enter so a
 	// newly-focused surface doesn't see stuck modifiers) -- without its
 	// events.key/events.modifiers emission.
+	const struct wlr_keyboard_modifiers oldModifiers = keyboard->modifiers;
 	xkb_keycode_t xkbKeycode = key + 8;
 	if ( keyboard->xkb_state != nullptr )
 	{
@@ -3900,6 +3901,19 @@ void wlserver_key( uint32_t key, bool press, uint32_t time )
 	if ( !wlserver_process_hotkeys( keyboard, key, press ) )
 	{
 		wlserver_dispatch_key( keyboard, key, press, time );
+	}
+
+	// The client has to be told about Shift & co., after the key like
+	// wlr_keyboard_notify_key() does: Xwayland 26.1 no longer works them out
+	// from the keys itself, so without this Shift does nothing in a game.
+	if ( memcmp( &oldModifiers, &keyboard->modifiers, sizeof( oldModifiers ) ) != 0 )
+	{
+		struct wlr_keyboard_modifiers mods = keyboard->modifiers;
+		// Keys held for the overlay never reached the client.
+		if ( gamescope::SettingsOverlay_IsCapturingKeyboard() )
+			mods.depressed = 0;
+		wlr_seat_set_keyboard( wlserver.wlr.seat, keyboard );
+		wlr_seat_keyboard_notify_modifiers( wlserver.wlr.seat, &mods );
 	}
 
 	bump_input_counter();

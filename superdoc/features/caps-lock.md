@@ -28,8 +28,13 @@ Code: `src/CapsLock.{h,cpp}` (no compositor in it; `tests/test_caps_lock.cpp`), 
   `LockMods`/`LatchMods`/`SetMods` action in the keymap's text, both the `interpret` blocks
   and per-key `actions[...]`. The `modifier_map` stays. *Why not `caps:none`:* it replaces
   the keysym with `VoidSymbol`. *Why the keymap and not the modifier mask:* Xwayland runs
-  its own XKB on the keymap it is given, and nested key presses send it no modifiers event.
+  its own XKB on the keymap it is given (up to 24.1; see the next item for 26.1).
   If the second keymap does not compile, the error is logged and the normal one is used.
+- **Modifiers event after a key.** `wlserver_key()` sends the client a modifiers event
+  whenever a key changed them (depressed = 0 while the overlay has the keyboard). `Why:`
+  Xwayland 26.1 no longer derives modifiers from the keys; with only key events, Shift, AltGr
+  and Caps Lock did nothing in any nested game (2026-12-23). Older versions accept it too:
+  it is what `wlr_keyboard_notify_key()` does on DRM.
 - **Why Sync uses it too.** One Caps Lock press reaches us twice, as a key (which would
   toggle Xwayland's state) and as a host report. With the no-lock keymap the key toggles
   nothing, so there is no double toggle and no flicker.
