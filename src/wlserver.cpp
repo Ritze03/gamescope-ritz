@@ -4107,7 +4107,10 @@ static void wlserver_update_cursor_constraint()
 			wlr_seat_pointer_warp( wlserver.wlr.seat, wlserver.mouse_surface_cursorx, wlserver.mouse_surface_cursory );
 	}
 
-	if (pConstraint->type == WLR_POINTER_CONSTRAINT_V1_CONFINED)
+	// The region comes from the X window's own surface, which stays 0x0 when the game
+	// only draws through our WSI layer's swapchain: no area is no limit, and
+	// wlserver_clampcursor() keeps the pointer inside the swapchain's size.
+	if ( pConstraint->type == WLR_POINTER_CONSTRAINT_V1_CONFINED && gamescope::RegionHasArea( pRegion ) )
 		pixman_region32_copy(&wlserver.confine, pRegion);
 	else
 		pixman_region32_clear(&wlserver.confine);

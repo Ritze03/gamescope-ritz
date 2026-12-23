@@ -73,3 +73,23 @@ TEST_CASE( "A pointer stuck outside the region moves again", "[confine_clamp]" )
 	REQUIRE( y == 6.0 );
 	REQUIRE( region.Contains( x, y ) );
 }
+
+TEST_CASE( "A zero-size box is no limit", "[confine_clamp]" )
+{
+	// The input region of a surface without a buffer: one 0x0 box, not pixman's empty region.
+	Region region;
+	region.r.extents = { 0, 0, 0, 0 };
+	region.r.data = nullptr;
+	REQUIRE_FALSE( pixman_region32_empty( &region.r ) );
+	REQUIRE_FALSE( gamescope::RegionHasArea( &region.r ) );
+
+	double x = 465.0, y = 704.0;
+	REQUIRE_FALSE( MoveIntoRegion( &region.r, &x, &y ) );
+	REQUIRE( x == 465.0 );
+	REQUIRE( y == 704.0 );
+
+	Region real;
+	REQUIRE_FALSE( gamescope::RegionHasArea( &real.r ) );
+	real.Add( 0, 0, 1, 1 );
+	REQUIRE( gamescope::RegionHasArea( &real.r ) );
+}
