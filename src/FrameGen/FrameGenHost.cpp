@@ -2698,7 +2698,8 @@ namespace fghost
 					pCb->insertBarrier();
 					// The serial only advances for an estimate recorded while the turn is active.
 					const uint32_t uSerialBefore = H.interp.lastEstimateSerial();
-					bOk = H.interp.recordEstimate( pCb->rawBuffer(), pPrev->srgbView(), pCurr->srgbView() );
+					bOk = H.interp.recordEstimate( pCb->rawBuffer(), pPrev->srgbView(), pCurr->srgbView(),
+						framegen::Turn{ req.pairTurnX, req.pairTurnY } );
 					nEstimateRet = bOk ? 1 : 0;
 					if ( bOk )
 					{

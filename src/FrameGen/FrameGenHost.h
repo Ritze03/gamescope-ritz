@@ -409,6 +409,9 @@ namespace fghost
 		// Mouse warp: the pacer's Decision::turnX / turnY, passed on as framegen::Turn. (0, 0) = no turn. The same outId
 		// with another turn is another picture.
 		float turnX = 0.0f, turnY = 0.0f;
+		// Mouse warp: the pacer's Decision::pairTurnX / pairTurnY, how far the mouse turned prevId -> currId, passed to
+		// recordEstimate() of that pair: the library learns from it what stands on the screen. (0, 0) = unknown.
+		float pairTurnX = 0.0f, pairTurnY = 0.0f;
 	};
 
 	// Called by pacing from the steamcompmgr thread before each composite.
