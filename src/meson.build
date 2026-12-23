@@ -212,7 +212,7 @@ foreach h : [['-DV3J=1', 'v3_search', 'v3_search_j'], ['-DV3J=1', 'v3_search_top
              ['-DV35=1', 'v3_dense', 'v3_dense_35'],   # V3.5's dense pass (Settings::v3Motion = 1)
              ['-DV35=1', 'v3_search', 'v3_search_35'],   # V3.5's block search (reads the parent level's regularised slot)
              # Motion version 4 (library gpu/meson.build v4_gen / v4b_gen): V3's occlusion, fill, projection and synthesis with -DV4=1,
-             # and the synthesis with V4.0 Hybrid's nets (-DV4=1 -DV3B=1). All mandatory: framegen.cpp includes them without a probe.
+             # and the synthesis with V4 Hybrid's nets (-DV4=1 -DV3B=1). All mandatory: framegen.cpp includes them without a probe.
              ['-DV4=1', 'v3_occl', 'v3_occl_4'], ['-DV4=1', 'v3_fill', 'v3_fill_4'], ['-DV4=1', 'v3_project', 'v3_project_4'],
              ['-DV4=1', 'v3_synth', 'v3_synth_4'], [['-DV4=1', '-DV3B=1'], 'v3_synth', 'v3_synth_4b']]
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', h[0], '--vn', h[2] + '_spv',
@@ -371,8 +371,8 @@ else
   )
 endif
 
-# Motion version 4's synthesis per format (-DV4=1), and V4.0 Hybrid's in rgb10. framegen.cpp probes each with __has_include inside V3's probe of
-# the same format, so a missing one builds fine and V4 is then refused in that format (or V4.0 Hybrid runs the rule in 10-bit).
+# Motion version 4's synthesis per format (-DV4=1), and V4 Hybrid's in rgb10. framegen.cpp probes each with __has_include inside V3's probe of
+# the same format, so a missing one builds fine and V4 is then refused in that format (or V4 Hybrid runs the rule in 10-bit).
 foreach v : [['v3_synth_4_rgb10', ['-DFG_FORMAT_RGB10=1', '-DV4=1']], ['v3_synth_4_f16', ['-DFG_FORMAT_F16=1', '-DV4=1']],
              ['v3_synth_4b_rgb10', ['-DFG_FORMAT_RGB10=1', '-DV4=1', '-DV3B=1']]]
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', v[1], '--vn', v[0] + '_spv',

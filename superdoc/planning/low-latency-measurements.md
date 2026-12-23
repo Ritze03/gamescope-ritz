@@ -12,7 +12,7 @@ should come from: [low-latency-analysis.md](low-latency-analysis.md).
 - Vanilla has **no faster setting** nested on Wayland: `--immediate-flips` and
   `-f --adaptive-sync --rt` (without `CAP_SYS_NICE`, host without VRR) measure as its default.
 - HUD, crosshair, FSR, NIS, one shader effect: no measurable median cost at this load.
-- **Frame generation is the cost**: V4.0, target = refresh, 200 fps game: Low latency +1.2 ms
+- **Frame generation is the cost**: V4, target = refresh, 200 fps game: Low latency +1.2 ms
   (p95 +2.6), Smoothness +5.2 ms (p95 +12).
 - **Auto V-Sync** with a game faster than the refresh: +5.7 ms (400 fps game on 280 Hz).
 - **The result hangs on how late the host takes the picture.** Every build commits 1.2 to 1.6 ms
@@ -91,7 +91,7 @@ One feature at a time, ours unless said; 3 runs, separate series (compare within
 | vanilla, same | 360 | 6.31 (6.26-6.60) | 9.05 | 9.56 | 2.11 | 1.54 | ? |
 | motion blur | 360 | 6.44 (6.44-6.62) | 9.15 | 9.82 | 2.85 | 0.92 | yes |
 
-Frame generation V4.0 (series B; "shown" = different pictures the host got to show per second):
+Frame generation V4 (series B; "shown" = different pictures the host got to show per second):
 
 | case | total | p95 | p99 | first blend | commit | shown |
 |---|---|---|---|---|---|---|
@@ -183,7 +183,7 @@ Does not, or only with care:
 - GPU contention: the client costs next to nothing, so everything that waits for the game's GPU
   work (composites, overlay draws, frame generation queueing) is measured at its best.
 - Vulkan games through the WSI layer, keyboard input, other resolutions than 1080p, Motion
-  versions other than V4.0: not measured.
+  versions other than V4: not measured.
 - **Mouse warp's effect is not measured**: the marker is static, so a turned picture cannot show,
   and the warp stayed in "learning" (no camera). Its row only says it costs about nothing.
 
@@ -224,7 +224,7 @@ long that wait was is not measured: the paint split only runs under frame genera
 9 ms stalls in [frame-generation-pacing](../features/frame-generation-pacing.md) were seen with a
 real game; whether this removes them there is unchecked.
 
-**Frame generation under a loaded game collapses in both builds** (`--gpu-load 4`, V4.0, Low
+**Frame generation under a loaded game collapses in both builds** (`--gpu-load 4`, V4, Low
 latency, target = refresh): 26 to 28 pictures a second shown from a 200 fps game, draw time
 14 to 18 ms, total median 37 to 40 ms, p99 120 to 220 ms. Not investigated.
 

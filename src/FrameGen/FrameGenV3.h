@@ -13,7 +13,7 @@
 //   bits 52-55  v3Blend        0 off (V3's own rule), 1..2 = V3 Hybrid variants (HybridVariants.h; only
 //                              1..kHybridBlendMax are written, today 1..2; four bits, the range is small today)
 //   bit  56     v3Motion       1 = V3.5
-//   bit  57     v4             1 = V4.0 (Motion::V3 plus this bit; v3Motion is 0 then)
+//   bit  57     v4             1 = V4 (Motion::V3 plus this bit; v3Motion is 0 then)
 //   bits 58-63  unused, written as 0 and ignored on unpack
 // The whole word is the applied key's comparison in EnsureReady(), so a change to either switch is noticed.
 // `Why a sixth word:` the five existing words (config, UI box, Learned, reach, blur) and the 64-bit applied key in
@@ -85,7 +85,7 @@ namespace fghost
 		c->v4 = ( ( u >> 57 ) & 1u ) != 0;
 	}
 
-	// The settings V4.0 ignores, set to Off for a V4.0 request: their rows are hidden then, and the host's V3 fallback must not run
+	// The settings V4 ignores, set to Off for a V4 request: their rows are hidden then, and the host's V3 fallback must not run
 	// on stored values nobody can see (the guard costs time and memory, Detail from one frame also switches the Hybrid's blend off).
 	inline Config DropV4Ignored( Config c )
 	{
@@ -152,10 +152,10 @@ namespace fghost
 		return nV3Motion != 1 ? std::string() : bActive ? "V3.5" : "V3.5(off)";
 	}
 
-	// V4.0 (2026-12-22), for a selection with Config::v4: "V4.0" while the library runs MotionVersion::V4, "V4.0(off)" when it was asked for but
+	// V4 (2026-12-22), for a selection with Config::v4: "V4" while the library runs MotionVersion::V4, "V4(off)" when it was asked for but
 	// something else runs (the host fell back to V3, or the renderer is not live).
 	inline std::string V4Label( bool bActive )
 	{
-		return bActive ? "V4.0" : "V4.0(off)";
+		return bActive ? "V4" : "V4(off)";
 	}
 }

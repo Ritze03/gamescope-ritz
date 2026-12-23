@@ -1,6 +1,6 @@
 # Mouse warp
 
-*2026-12-22. Experimental, off by default, Motion versions V4.0 and V4.0 Hybrid only. Part of
+*2026-12-22. Experimental, off by default, Motion versions V4 and V4 Hybrid only. Part of
 [Frame generation](frame-generation.md). The library calls it "mouse turn". What was and was not
 run is under [Tests](#tests). Dynamic added 2026-12-23; the handling of HUD and weapon replaced the same day (library `4d906cb`); since library `44eed4c` thin HUD text is
 found at coarse flow too and the calibration survives frame generation off and on; since `af3a318` ground beside a held
@@ -8,7 +8,7 @@ weapon turns with the scenery.*
 
 ## What it does
 
-The library makes V4.0's normal in-between picture, then turns the whole finished picture, as one
+The library makes V4's normal in-between picture, then turns the whole finished picture, as one
 camera rotation, by what the mouse has done since. No picture is drawn ahead of the newest real
 frame. The scenery turns at one speed everywhere; what stands on the screen (HUD, the player's own
 weapon or figure) stays. See [What stands](#what-stands).
@@ -47,7 +47,7 @@ so whole bands of scenery near them turned slower.
 
 | key (`framegen.`) | row | values |
 |---|---|---|
-| `mouse_warp` | Mouse warp | Off (default) / On. Greyed unless V4.0 / V4.0 Hybrid is in force |
+| `mouse_warp` | Mouse warp | Off (default) / On. Greyed unless V4 / V4 Hybrid is in force |
 | `mouse_dynamic` | Dynamic Catch-up | `off` (default) / `catch_up` / `whole`: Off, Catch-up only, Whole effect |
 | `mouse_catch_up` | Catch-up | 0..100 %, default **100**. Shown only while Dynamic Catch-up is Off |
 | `mouse_fov` | Field of view | 30..150, default 90; horizontal at 4:3, the Source convention |
@@ -158,7 +158,7 @@ The row's help says so, and selecting **Crosshair box size** shows the box. The 
   stored in between. Nothing is saved across a restart. A sensitivity changed meanwhile is noticed
   like one changed during play.
 - **Refusal:** if the library refuses the settings with the turn, the same request is retried without
-  it first, so V4.0 keeps running (logged once per change).
+  it first, so V4 keeps running (logged once per change).
 - **Off:** the library settings, pacer inputs, requests, commands and UI mode are those of before;
   the mouse path costs one relaxed atomic load.
 
@@ -249,7 +249,7 @@ submitting them.
 handling of HUD and weapon: what it says about held areas, rims and stretching no longer applies, and
 libraries `44eed4c` and `af3a318` have not run on a GPU. A private headless
 Wayland compositor hosted this build with a throwaway test game (hidden locked cursor, textured
-sphere turned by relative motion, static HUD and crosshair, 30 fps; target 120 fps, V4.0,
+sphere turned by relative motion, static HUD and crosshair, 30 fps; target 120 fps, V4,
 Crosshair V2), fed by `gamescopectl wlserver_debug_mouse_motion`. (`--backend headless` cannot
 test this: it never composites.)
 
@@ -279,4 +279,4 @@ Not repeated with `03552d5`: the validation layer, the frozen game, GPU times, a
 Mouse warp or frame generation off.
 
 Not tried in these runs: a real mouse, other resolutions, HDR/10-bit/fp16,
-V4.0 Hybrid, motion blur, spectating, the DRM backend.
+V4 Hybrid, motion blur, spectating, the DRM backend.

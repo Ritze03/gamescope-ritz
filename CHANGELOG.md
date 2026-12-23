@@ -27,6 +27,10 @@ All notable user-facing changes, newest first. Categories:
 - **Shift in games**: Shift, AltGr and Caps Lock work again when typing in games after a
   recent system update.
 
+### Info
+- **Frame generation V4**: V4.0 and V4.0 Hybrid are now called V4 and V4 Hybrid; your
+  settings stay as they are.
+
 ## 2026-12-22
 
 ### Added

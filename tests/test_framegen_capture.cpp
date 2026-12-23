@@ -180,7 +180,7 @@ TEST_CASE( "capture: the header line is key=value tokens in one line", "[framege
 	REQUIRE( s.find( "library_commit=275fef0" ) != std::string::npos );
 	REQUIRE( s.find( "motion_wanted=V3 motion_effective=V1 fallback_v1=1 flowScale=2 n=40" ) != std::string::npos );
 
-	// A V4.0 request that runs Motion version 3 is not a fall back to V1.
+	// A V4 request that runs Motion version 3 is not a fall back to V1.
 	HeaderInfo v4 = h;
 	v4.sMotionWanted = "V4";
 	v4.sMotionEffective = "V3";

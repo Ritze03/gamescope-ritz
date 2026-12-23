@@ -45,7 +45,7 @@ rule is subtle; `blend=Fluidity` in the status shows the blend really runs.
 
 | Key | Values | Meaning |
 |---|---|---|
-| `framegen.motion_version` | `v1` / `v2` / `learned` / `v3` / **`v3_hybrid`** / `v3_5` / `v3_5_hybrid` / `v4` / `v4_hybrid` | `v3_hybrid` is the fifth value, after `v3`; the two V3.5 values (2026-11-25) are on [their own page](frame-generation-v3-5.md), the two V4.0 values (2026-12-22) on [theirs](frame-generation-v4.md); all use this variant key too |
+| `framegen.motion_version` | `v1` / `v2` / `learned` / `v3` / **`v3_hybrid`** / `v3_5` / `v3_5_hybrid` / `v4` / `v4_hybrid` | `v3_hybrid` is the fifth value, after `v3`; the two V3.5 values (2026-11-25) are on [their own page](frame-generation-v3-5.md), the two V4 values (2026-12-22) on [theirs](frame-generation-v4.md); all use this variant key too |
 | `framegen.v3_hybrid_variant` | `"fluidity"` (default) / `"consistency"`; absent, wrong type or unknown loads `"fluidity"` (old strings: see above) | which variant (order as the table = index 0..1), read only while `motion_version` is `v3_hybrid`, `v3_5_hybrid` or `v4_hybrid` |
 
 An old file without the key and with `"v3"` loads as before (V3 stays V3, no blend).
@@ -64,7 +64,7 @@ Config to host (`fghost::MotionFromKeys()` in `FrameGenV3.h`, pinned by `tests/t
 (bits 28-29) and two of the blur word, so a fifth value does not fit. Instead V3 Hybrid is
 `Motion::V3` plus a small separate value `Config::v3Blend` (0 = off, 1 / 2 = the variants), packed
 into bits 52-55 of the V3 word (`PackV3()`; four bits, so the layout did not change when the range
-shrank; bits 56 and 57 are V3.5 and V4.0; the host writes 0 for anything outside 1..2). Every existing
+shrank; bits 56 and 57 are V3.5 and V4; the host writes 0 for anything outside 1..2). Every existing
 `Motion::V3` check (rows shown, fallbacks, scene-cut default, HUD protection, cost) therefore applies
 to V3 Hybrid without touching it. The config-string checks in the overlay panel
 (`EffectiveMotionIsV3()`, which feeds the Expert rule, `V3GuardOn()` and the V3 rows) count

@@ -15,7 +15,7 @@
 
 namespace fghost
 {
-	// Mouse warp acts only on Frame generation's own V4.0 / V4.0 Hybrid. `c` is the effective config (Motion blur's own
+	// Mouse warp acts only on Frame generation's own V4 / V4 Hybrid. `c` is the effective config (Motion blur's own
 	// settings clear c.v4).
 	inline bool MouseWarpInForce( const Config &c )
 	{
@@ -143,7 +143,7 @@ namespace fghost
 	}
 
 	// Fallback order: a refused request is first retried WITHOUT the turn (`drop` also gives the user's UI protection
-	// back), so V4.0 is kept. On failure `want` is left without the turn: the further fallbacks (V3, ...) cannot turn
+	// back), so V4 is kept. On failure `want` is left without the turn: the further fallbacks (V3, ...) cannot turn
 	// anyway. `apply` is settingsError / setSettings / reconfigure as a bool.
 	template <class Settings, class Drop, class Apply>
 	bool TryWithoutTurnFirst( Settings &want, Drop drop, Apply apply )
@@ -271,7 +271,7 @@ namespace fghost
 	struct MouseWarpState
 	{
 		bool bOn = false;            // the setting
-		bool bV4 = false;            // V4.0 / V4.0 Hybrid is what Frame generation runs
+		bool bV4 = false;            // V4 / V4 Hybrid is what Frame generation runs
 		bool bActive = false;        // the library can turn (mouseTurnActive())
 		bool bCaptured = false;      // PointerCaptured()
 		bool bGenerating = false;
@@ -292,7 +292,7 @@ namespace fghost
 		if ( !s.bOn )
 			return "";
 		if ( !s.bV4 )
-			return "Not active: needs V4.0 or V4.0 Hybrid";
+			return "Not active: needs V4 or V4 Hybrid";
 		if ( !s.bActive )
 			return "Not active: cannot turn the picture right now";
 		// The pacer keeps the learned factor (gain, negative) while it is not in use (bReady false: spectating, a picture

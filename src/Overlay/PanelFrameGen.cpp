@@ -85,7 +85,7 @@ namespace gamescope
 		constexpr ui::Option kQualityOptions[] = { { 0, "Quality" }, { 1, "Performance" } };
 		// Display order V1, V2, V3, V3 Hybrid, V3.5, V3.5 Hybrid, Learned; the values stay the kMotionKeys indices (a Choice maps a click to
 		// Option::nValue, not to the array position).
-		constexpr ui::Option kMotionOptions[]  = { { 0, "V1" }, { 1, "V2" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" }, { 7, "V4.0" }, { 8, "V4.0 Hybrid" }, { 2, "Learned" } };
+		constexpr ui::Option kMotionOptions[]  = { { 0, "V1" }, { 1, "V2" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" }, { 7, "V4" }, { 8, "V4 Hybrid" }, { 2, "Learned" } };
 		// V3 Hybrid's variant (2026-11-23): the ids are blend - 1.
 		// Built from the variant table (fghost/HybridVariants.h); the labels are string literals.
 		const std::array<ui::Option, fghost::kHybridBlendMax> &VariantOptions()
@@ -341,12 +341,12 @@ namespace gamescope
 			const config::Settings &st = s_Settings;
 			const bool bBlurOwn = st.motion_blur.enabled && !st.motion_blur.same_as_framegen;
 			const std::string &s = bBlurOwn ? st.motion_blur.motion_version : st.framegen.motion_version;
-			// V3 Hybrid, V3.5 and V4.0 are V3 for every row rule, except: the rows V4.0 ignores are hidden (V4InForce()), and V3.5 greys
+			// V3 Hybrid, V3.5 and V4 are V3 for every row rule, except: the rows V4 ignores are hidden (V4InForce()), and V3.5 greys
 			// Colour-weighted matching (V35InForce()).
 			return s == "v3" || s == "v3_hybrid" || s == "v3_5" || s == "v3_5_hybrid" || s == "v4" || s == "v4_hybrid";
 		}
 
-		// V4.0 runs (Frame generation's own row, unless Motion blur has its own plain V3): it ignores the Motion guard,
+		// V4 runs (Frame generation's own row, unless Motion blur has its own plain V3): it ignores the Motion guard,
 		// Colour-weighted matching and Detail from one frame.
 		bool V4InForce()
 		{
@@ -559,7 +559,7 @@ namespace gamescope
 					s += " · ";
 					s += rs.formatTag;
 				}
-				// V4.0 was asked for but Motion version 3 runs.
+				// V4 was asked for but Motion version 3 runs.
 				if ( ( f.motion_version == "v4" || f.motion_version == "v4_hybrid" ) && !fghost::V4Active()
 					&& !( s_Settings.motion_blur.enabled && !s_Settings.motion_blur.same_as_framegen ) )
 					s += " · " + fghost::V4Label( false );
@@ -685,9 +685,9 @@ namespace gamescope
 			       "fewer wrong vectors on flat surfaces, camera turns and zooms; about 0.5 ms more per "
 			       "frame pair at 1080p. V3.5 Hybrid: V3.5 with the learned blend. The first switch to either "
 			       "may stall for a moment. "
-			       "V4.0 (experimental): a new way of finding the motion, with V3's picture generation on "
-			       "top; about a third less GPU time than V3.5 at 2x on Quality. V4.0 Hybrid: "
-			       "V4.0 with the learned blend. The first switch to either may stall for a moment. Where V4.0 "
+			       "V4 (experimental): a new way of finding the motion, with V3's picture generation on "
+			       "top; about a third less GPU time than V3.5 at 2x on Quality. V4 Hybrid: "
+			       "V4 with the learned blend. The first switch to either may stall for a moment. Where V4 "
 			       "cannot run, V3 runs instead and the Status line says so. "
 			       "Learned is an experimental, opt-in estimator: a small neural network finds the "
 			       "motion instead of V1's search, then V1 makes the picture. It costs several "
@@ -728,7 +728,7 @@ namespace gamescope
 			       "and keeps the side of the picture that is still visible at edges, Performance "
 			       "is a simpler warp, a little less clean around moving edges (1080p 2x, RX 7900 "
 			       "XTX: V1 0.30, V2 Quality 0.24, V2 Performance 0.14 ms per game frame); "
-			       "switching does not interrupt the picture. Motion versions V3 and V4.0: Performance "
+			       "switching does not interrupt the picture. Motion versions V3 and V4: Performance "
 			       "estimates motion at a quarter resolution instead of half." )
 			.Segmented()
 			.Default( 0 )
@@ -792,7 +792,7 @@ namespace gamescope
 			       "more where the motion is wrong). All four also show the real "
 			       "frame when more than 15% of the picture is untrusted or on a scene cut. Off "
 			       "never falls back: smoothest, but expect smearing on fast flicks and blended "
-			       "scene cuts. The V3 and V4.0 Motion versions have no mismatch ranges (they have "
+			       "scene cuts. The V3 and V4 Motion versions have no mismatch ranges (they have "
 			       "their own Smear and Unsure settings): for them only Off matters, which stops "
 			       "their failed-estimate fallback." )
 			.Default( 1 )
@@ -811,7 +811,7 @@ namespace gamescope
 			       "steadies fixed overlays (text, lists, panels) against fast scene motion and "
 			       "does not affect slow movement. Strong holds overlays harder but can cost a "
 			       "little picture quality in busy scenes; it does not fix a radar or minimap "
-			       "whose map itself moves. V4.0 uses this setting too, in its own way; its effect "
+			       "whose map itself moves. V4 uses this setting too, in its own way; its effect "
 			       "there is untested." )
 			.Default( 2 )
 			.Keywords( "frame generation static hud protection ui wobble see-through" )
@@ -985,15 +985,15 @@ namespace gamescope
 				} ) )
 			.Help( "How strongly the picture is smeared along the motion where the estimate is "
 			       "unsure. 0 does not smear: sharper, but a wrong spot then shows as a sharp ghost. "
-			       "V4.0 applies it only to spots that clearly failed, and also adds a short blur of "
+			       "V4 applies it only to spots that clearly failed, and also adds a short blur of "
 			       "its own where the motion is uncertain; this setting scales that blur too, and "
 			       "0 turns it off. "
-			       "Used by the V3 and V4.0 Motion versions." )
+			       "Used by the V3 and V4 Motion versions." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.Default( 0.35f )
 			.Keywords( "frame generation v3 v4 v4.0 smear blur unsure motion ghost sharp" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
 
 		a.Slider( "framegen.v3_occl_soft", "Occlusion softness",
 			ui::AnyBind::Of<float>(
@@ -1006,12 +1006,12 @@ namespace gamescope
 				} ) )
 			.Help( "How soft the decision is about areas that one of the two real frames hides "
 			       "(behind a moving object). Higher is a softer, more one-sided transition at the "
-			       "edge of such an area. Used by the V3 and V4.0 Motion versions." )
+			       "edge of such an area. Used by the V3 and V4 Motion versions." )
 			.Range( 0.25f, 4.0f ).Step( 0.05f )
 			.Default( 1.0f )
 			.Keywords( "frame generation v3 v4 v4.0 occlusion softness hidden edge disocclusion" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
 
 		a.Slider( "framegen.v3_unsure", "Unsure sensitivity",
 			ui::AnyBind::Of<float>(
@@ -1023,12 +1023,12 @@ namespace gamescope
 					PersistAndPush();
 				} ) )
 			.Help( "How readily a spot counts as unsure. Higher trusts worse matches: less "
-			       "smearing, more risk of wrong spots. Used by the V3 and V4.0 Motion versions." )
+			       "smearing, more risk of wrong spots. Used by the V3 and V4 Motion versions." )
 			.Range( 0.25f, 4.0f ).Step( 0.05f )
 			.Default( 1.0f )
 			.Keywords( "frame generation v3 v4 v4.0 unsure sensitivity trust match smear" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
 
 		a.Slider( "framegen.v3_scene_cut", "Scene cut threshold",
 			ui::AnyBind::Of<float>(
@@ -1041,13 +1041,13 @@ namespace gamescope
 				} ) )
 			.Help( "0 = Never (default). Above 0, a real frame is shown instead of generated ones "
 			       "when two frames differ this much; on fast motion that looks like lag. Used by "
-			       "the V3 and V4.0 Motion versions." )
+			       "the V3 and V4 Motion versions." )
 			.Range( 0.0f, 4.0f ).Step( 0.05f )
 			.Default( 0.0f )
 			.ZeroMeans( "Never" )
 			.Keywords( "frame generation v3 v4 v4.0 scene cut threshold histogram cut transition" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4.0 (or nothing that uses it is on)" );
+			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
 
 		a.Switch( "framegen.v3_colour_window", "Colour-weighted matching",
 			ui::AnyBind::Of<bool>(
@@ -1149,14 +1149,14 @@ namespace gamescope
 		a.Group( "Mouse warp (EXPERIMENTAL)" );
 		a.GroupColumn( 1 );
 
-		const char *pszNeedsV4 = "needs Motion version V4.0 or V4.0 Hybrid, with frame generation on";
+		const char *pszNeedsV4 = "needs Motion version V4 or V4 Hybrid, with frame generation on";
 		const char *pszWarpOff = "Mouse warp is off";
 		a.Switch( "framegen.mouse_warp", "Mouse warp",
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
 			.Help( "Makes the view react to your mouse sooner: each shown picture is turned "
-			       "by the movement you made since the game drew it. Needs Motion version V4.0 or V4.0 Hybrid "
+			       "by the movement you made since the game drew it. Needs Motion version V4 or V4 Hybrid "
 			       "and a game that has captured the mouse. Move the mouse first so it learns how the game turns. Nothing turns while "
 			       "the game is as fast as your display. UI protection is then Crosshair V2 (or Whole "
 			       "screen V2, if chosen). The Crosshair box must cover the whole crosshair, or its tips "

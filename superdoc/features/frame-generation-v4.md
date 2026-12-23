@@ -1,16 +1,16 @@
-# Frame generation: V4.0 and V4.0 Hybrid
+# Frame generation: V4 and V4 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
 list (added 2026-12-22; library pin `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
-- **V4.0**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
+- **V4**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
-- **V4.0 Hybrid**: V4.0 plus V3 Hybrid's learned blend (`framegen.v3_hybrid_variant`: Fluidity or
+- **V4 Hybrid**: V4 plus V3 Hybrid's learned blend (`framegen.v3_hybrid_variant`: Fluidity or
   Consistency). The nets were trained on V3.5's motion.
 
 **State (2026-12-22): runs on a GPU, still experimental.** Its cost is measured ([Cost](#cost)) and it has been
 used in play. Picture quality was judged only by eye, by one person, in play; there is no quality figure.
-In real use, about 1,800 status-log lines of V4.0 Hybrid (1280x960, 8-bit, about 2.5 hours) show no fallback to
+In real use, about 1,800 status-log lines of V4 Hybrid (1280x960, 8-bit, about 2.5 hours) show no fallback to
 V3 and no GPU error logged.
 
 All of the above was run on `45d672f`. **`b7232b0`, the crosshair fix ([below](#crosshair-v2)) and the Smear
@@ -31,10 +31,10 @@ rounds at most about 4 %. "Perf" is Performance quality (flow scale 4), the othe
 | V3 Hybrid | 0.80 | 1.20 | 2.04 | 1.88 | 0.67 |
 | V3.5 | 0.97 | 1.48 | 2.32 | 2.02 | 0.82 |
 | V3.5 Hybrid | 1.02 | 1.56 | 2.44 | 2.24 | 0.89 |
-| V4.0 | 0.65 | 1.00 | 1.58 | 1.61 | 0.64 |
-| V4.0 Hybrid | 0.70 | 1.08 | 1.69 | 1.82 | 0.73 |
+| V4 | 0.65 | 1.00 | 1.58 | 1.61 | 0.64 |
+| V4 Hybrid | 0.70 | 1.08 | 1.69 | 1.82 | 0.73 |
 
-So on Quality V4.0 costs about a third less than V3.5 at 2x (about 20 % less at 4x) and about 12-17 % less
+So on Quality V4 costs about a third less than V3.5 at 2x (about 20 % less at 4x) and about 12-17 % less
 than V3 at 2x; on Performance it is slightly dearer than V3. The earlier estimate from the driver compiler's
 report (about 0.6 ms at 1080p, 2x) was too low: it is 1.00 ms.
 
@@ -58,7 +58,7 @@ blur were not measured.
 word has no free bit (bits 30 and 31 are taken). V4 reads V3's settings and follows V3's host rules (flow
 scale from the Quality row, the V3 rows), so it is `Motion::V3` plus `Config::v4`, as V3 Hybrid and
 [V3.5](frame-generation-v3-5.md) are `Motion::V3` plus a value. `v4` is bit 57 of the V3 word (`PackV3()`),
-which is part of the applied key, so a switch among V3, V3.5, V4.0 and their Hybrids is always noticed.
+which is part of the applied key, so a switch among V3, V3.5, V4 and their Hybrids is always noticed.
 Motion blur's own V3 (own settings on) clears it, like the blend.
 
 Settings V4 reads: the blend, `v3Smear`, `v3OcclSoft`, `v3Unsure`, `v3SceneCut`, Static HUD protection,
@@ -80,22 +80,22 @@ applies live.
 
 ## Overlay
 
-**V4.0** and **V4.0 Hybrid** follow V3.5 Hybrid in the list (`kMotionKeys` indices 7 and 8). With Expert
+**V4** and **V4 Hybrid** follow V3.5 Hybrid in the list (`kMotionKeys` indices 7 and 8). With Expert
 settings on, the group **Motion version 3 and 4** shows Smear, Occlusion softness, Unsure sensitivity and
 Scene cut threshold. **Motion guard**, **Colour-weighted matching** and **Detail from one frame** are hidden
 (`V4InForce()`), with Expert on or off, and so are the Motion search rows (no guard, so nothing reads them).
 When Motion blur has its own V3, those rows act and show. The **Hybrid variant** row shows for `v4_hybrid`.
-From the command line: `gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4.0) / `8` (V4.0 Hybrid).
+From the command line: `gamescopectl overlay_e2_set "framegen.motion_version 7"` (V4) / `8` (V4 Hybrid).
 
 ## Crosshair V2
 
-Since `b7232b0`, with [Crosshair V2](frame-generation-ui-protection.md) and a box, V4.0 and V4.0 Hybrid hide
+Since `b7232b0`, with [Crosshair V2](frame-generation-ui-protection.md) and a box, V4 and V4 Hybrid hide
 the pasted crosshair from their motion search by themselves (the library's pass `v4_ui`), whatever
 `uiEstimateFill` says (the host leaves it off). The pixels of the crosshair and right beside it are filled from
 their surroundings for the estimate only; the real crosshair is still pasted back as before.
 
-`Why:` V4.0's motion search used to see the crosshair. On a smooth wall the crosshair is the only structure
-there, so the wall around it could be taken as standing still, and V4.0's own blur could pick up the
+`Why:` V4's motion search used to see the crosshair. On a smooth wall the crosshair is the only structure
+there, so the wall around it could be taken as standing still, and V4's own blur could pick up the
 crosshair's colours. Both were found by reading the code and never reproduced, and **the fix is untested on a
 GPU**.
 
@@ -106,12 +106,12 @@ GPU**.
 - The middle of a large solid piece of UI can stay in the estimate (the library fills from at most 4 flow pixels
   away).
 - V1 to V3.5 are unchanged: their shaders are byte-identical to those of `45d672f` (the library's statement).
-- With a box, V4.0's output is therefore no longer bit-identical to UI protection Off outside the box and the
+- With a box, V4's output is therefore no longer bit-identical to UI protection Off outside the box and the
   motion reach.
 
 ## Mouse warp
 
-V4.0 and V4.0 Hybrid are the only versions [Mouse warp](frame-generation-mouse-warp.md) acts on.
+V4 and V4 Hybrid are the only versions [Mouse warp](frame-generation-mouse-warp.md) acts on.
 
 ## The failure path
 
@@ -120,14 +120,14 @@ This fallback has never been triggered on a GPU.
 V3 (or V3 Hybrid, same blend, same settings) runs where V4 cannot:
 
 - `ResolveMotion()`: `settingsError()` refuses V4 (the format's V4 shaders are not built, or the size limit)
-  and the request becomes V3, which then gets V3's own checks. One warning (`V4.0 refused, running Motion
+  and the request becomes V3, which then gets V3's own checks. One warning (`V4 refused, running Motion
   version 3: <reason>`).
 - `EnsureReady()`: `setSettings()` or `reconfigure()` fails on V4 (its pipelines, created on first use, or
   its buffers), and it is retried once as V3, with one error line.
 
 `ToLibrarySettings()` sets the Motion guard, Colour-weighted matching and Detail from one frame to Off for a
-V4.0 request (`fghost::DropV4Ignored()`); the stored config is not changed. `Why:` their rows are hidden
-under V4.0, and the V3 fallback must not run on values nobody can see (the guard costs time and memory,
+V4 request (`fghost::DropV4Ignored()`); the stored config is not changed. `Why:` their rows are hidden
+under V4, and the V3 fallback must not run on values nobody can see (the guard costs time and memory,
 Detail from one frame also switches the Hybrid's blend off).
 
 Nothing retries per frame; the next settings change asks for V4 again (and may hitch again if it fails again).
@@ -136,12 +136,12 @@ Nothing retries per frame; the next settings change asks for V4 again (and may h
 
 | State | Status log line | Stats overlay line 1 | Capture header |
 |---|---|---|---|
-| V4.0 running | `motion=V4.0` | `V4.0 ...` | `motion_wanted=V4 motion_effective=V4` |
-| asked, V3 running | `motion=V4.0(off)` | `V4.0(off) ...` | `motion_wanted=V4 motion_effective=V3 fallback_v1=0` |
+| V4 running | `motion=V4` | `V4 ...` | `motion_wanted=V4 motion_effective=V4` |
+| asked, V3 running | `motion=V4(off)` | `V4(off) ...` | `motion_wanted=V4 motion_effective=V3 fallback_v1=0` |
 
-With the Hybrid the blend is named too (`blend=Fluidity`, `V4.0 Hybrid Fluidity`; `(off)` when the nets do not
-run: they exist for 8-bit and 10-bit only). The row's Status line adds `· V4.0(off)` while generating. The
-host log also has `Motion version V4.0` / `V4.0 requested but not active`. `g_bV4Active` is read from the
+With the Hybrid the blend is named too (`blend=Fluidity`, `V4 Hybrid Fluidity`; `(off)` when the nets do not
+run: they exist for 8-bit and 10-bit only). The row's Status line adds `· V4(off)` while generating. The
+host log also has `Motion version V4` / `V4 requested but not active`. `g_bV4Active` is read from the
 library's settings in effect (`fghost::V4Active()`). `fallback_v1` is 1 only when V1 runs.
 
 ## Build
@@ -154,7 +154,7 @@ This repo lists the library's shaders itself (`src/meson.build`):
 - Mandatory for [Mouse warp](frame-generation-mouse-warp.md): `v4_hold`, `v4_turnfit`, `v4_sure`, `v4_turn`
   (14 `v4_*` passes in all; `v4_turn.glsl` is only included).
 - Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
-  builds: V4 is then refused in that format, or V4.0 Hybrid silently runs the rule blend in 10-bit. Likewise
+  builds: V4 is then refused in that format, or V4 Hybrid silently runs the rule blend in 10-bit. Likewise
   `v4_turn_rgb10` and `v4_turn_f16`: without one Mouse warp is inactive in that format.
 - NV12 / P010 are not built, as for every other version.
 

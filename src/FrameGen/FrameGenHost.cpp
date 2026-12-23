@@ -471,7 +471,7 @@ namespace fghost
 			uint32_t uAppliedMouse = 0;   // MouseLibraryKey() last applied; 0 while Mouse warp is not in force
 			int nMouseLogged = 0;         // Mouse warp's state last logged (0 off, 1 running, 2 asked but not running)
 			int nV35Logged = 0;     // V3.5's state last logged, see PublishBlend()
-			int nV4Logged = 0;      // V4.0's state last logged, see PublishBlend()
+			int nV4Logged = 0;      // V4's state last logged, see PublishBlend()
 			int nBlendLogged = 0;   // the blend state last logged (variant * 4 + state), see PublishBlend()
 			// The Debug view index (FrameGenDebug.h) last handled by ApplyDebugView(): accepted OR refused, so a refused view
 			// is not retried every frame (the next change of the row retries). 0 = Off, which init() starts with.
@@ -651,7 +651,7 @@ namespace fghost
 		// check must judge the value that will actually be applied).
 		framegen::Settings ResolveMotion( const Host_t &H, framegen::Settings s, const Config &c )
 		{
-			// Mouse warp refused: the same request without the turn, tried FIRST, so that V4.0 is kept. This only runs on a
+			// Mouse warp refused: the same request without the turn, tried FIRST, so that V4 is kept. This only runs on a
 			// settings change, so it logs once per change.
 			if ( s.mouseTurn )
 			{
@@ -667,7 +667,7 @@ namespace fghost
 				if ( bOk && !s.mouseTurn )
 					fg_log.warnf( "frame generation: Mouse warp refused, running without it: %s", pszTurn );
 			}
-			// V4.0 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings
+			// V4 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings
 			// (the same blend), checked below like any V3 request. Logged here; this only runs on a settings change.
 			if ( s.motionVersion == framegen::MotionVersion::V4 )
 			{
@@ -677,7 +677,7 @@ namespace fghost
 					g_pszMotionNote.store( "", std::memory_order_relaxed );
 					return s;
 				}
-				fg_log.warnf( "frame generation: V4.0 refused, running Motion version 3: %s", pszV4 );
+				fg_log.warnf( "frame generation: V4 refused, running Motion version 3: %s", pszV4 );
 				s.motionVersion = framegen::MotionVersion::V3;
 			}
 			const bool bLearned = s.motionVersion == framegen::MotionVersion::Learned;
@@ -934,7 +934,7 @@ namespace fghost
 				H.nV35Logged = nV35;
 				fg_log.infof( "frame generation: Motion version 3 motion detection %s", nV35 == 1 ? "V3.5" : nV35 == 2 ? "V3.5 requested but not active (V3's own runs)" : "V3 (own)" );
 			}
-			// V4.0: the same three states (0 not asked, 1 running, 2 asked but not running).
+			// V4: the same three states (0 not asked, 1 running, 2 asked but not running).
 			const bool bV4Asked = c.motion == Motion::V3 && c.v4;
 			const bool bV4 = bV4Asked && H.interp.settings().motionVersion == framegen::MotionVersion::V4;
 			g_bV4Active.store( bV4, std::memory_order_relaxed );
@@ -942,7 +942,7 @@ namespace fghost
 			if ( nV4 != H.nV4Logged )
 			{
 				H.nV4Logged = nV4;
-				fg_log.infof( "frame generation: Motion version %s", nV4 == 1 ? "V4.0" : nV4 == 2 ? "V4.0 requested but not active" : "V4.0 off" );
+				fg_log.infof( "frame generation: Motion version %s", nV4 == 1 ? "V4" : nV4 == 2 ? "V4 requested but not active" : "V4 off" );
 			}
 			// Mouse warp: the same three states. Off logs nothing.
 			const bool bTurn = MouseWarpInForce( c ) && H.interp.settings().mouseTurn && H.interp.mouseTurnActive();
@@ -1060,7 +1060,7 @@ namespace fghost
 				info.settings = want;
 				info.settings.motionVersion = framegen::MotionVersion::V1;
 				if ( info.settings.mouseTurn )
-					DropTurn( info.settings, c );   // V4.0 only; the change block below applies it
+					DropTurn( info.settings, c );   // V4 only; the change block below applies it
 
 				H.plan = plan;
 				H.uWidth = w;
@@ -1083,7 +1083,7 @@ namespace fghost
 				H.uAppliedConfig = bWantV2 ? ~uLibraryConfig : uLibraryConfig;
 				H.uAppliedReach = uReach;   // init() took want's reach values (info.settings = want)
 				H.ulAppliedV3 = ulV3;       // ... and its V3 values
-				H.uAppliedMouse = uMouse;   // a turn is only asked for with V4.0, which the change block applies
+				H.uAppliedMouse = uMouse;   // a turn is only asked for with V4, which the change block applies
 				H.bProfiling = g_device.supportsTimestamps() && H.interp.setProfiling( true );
 				fg_log.infof( "frame generation ready: %ux%u, flowScale %u, GPU timing %s, format %s%s",
 					w, h, want.flowScale, H.bProfiling ? "on" : "n/a",
@@ -1169,7 +1169,7 @@ namespace fghost
 					// lands together with V4 never ends frame generation.
 					if ( !bDone && want.motionVersion == framegen::MotionVersion::V4 )
 					{
-						fg_log.errorf( "frame generation: the library could not create V4.0; running Motion version 3" );
+						fg_log.errorf( "frame generation: the library could not create V4; running Motion version 3" );
 						want.motionVersion = framegen::MotionVersion::V3;
 						want = ResolveMotion( H, want, c );   // the V3 request gets V3's own checks (the guard, down to V1)
 						bDone = H.interp.reconfigure( want );
@@ -1194,15 +1194,15 @@ namespace fghost
 					// logged once and not retried every frame (the next change retries).
 					// V3.5's pipelines are created here the first time (about 275 ms with an empty shader cache): if that fails, retry as plain
 					// V3 / V3 Hybrid so frame generation never ends up on a refused request; the status shows `V3.5(off)`.
-					// Mouse warp's pipelines and images are created here the first time: without it first, so V4.0 is kept.
+					// Mouse warp's pipelines and images are created here the first time: without it first, so V4 is kept.
 					const bool bTurnAsked = want.mouseTurn;
 					bool bSet = TryWithoutTurnFirst( want, Drop, [&]( const framegen::Settings &x ) { return H.interp.setSettings( x ); } );
 					if ( bSet && bTurnAsked && !want.mouseTurn )
 						fg_log.errorf( "frame generation: the library could not create Mouse warp; running without it" );
-					// V4.0's 24 pipelines (Mouse warp adds 4, above) are created here the first time: if that fails, V3 with the same settings.
+					// V4's 24 pipelines (Mouse warp adds 4, above) are created here the first time: if that fails, V3 with the same settings.
 					if ( !bSet && want.motionVersion == framegen::MotionVersion::V4 )
 					{
-						fg_log.errorf( "frame generation: the library could not create V4.0 (its pipelines or buffers); running Motion version 3" );
+						fg_log.errorf( "frame generation: the library could not create V4 (its pipelines or buffers); running Motion version 3" );
 						want.motionVersion = framegen::MotionVersion::V3;
 						want = ResolveMotion( H, want, c );   // the V3 request gets V3's own checks (the guard, down to V1)
 						bSet = H.interp.setSettings( want );

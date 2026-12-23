@@ -428,11 +428,11 @@ TEST_CASE( "framegen v3: v4 takes bit 57, so every V3-family version packs diffe
 	c.v4 = true;
 	REQUIRE( PackV3( c ) == ( uOff | ( 1ull << 57 ) ) );
 	REQUIRE_FALSE( Config{}.v4 );
-	REQUIRE( V4Label( true ) == "V4.0" );
-	REQUIRE( V4Label( false ) == "V4.0(off)" );
+	REQUIRE( V4Label( true ) == "V4" );
+	REQUIRE( V4Label( false ) == "V4(off)" );
 }
 
-TEST_CASE( "framegen v3: a V4.0 request drops the settings V4.0 ignores, and only those", "[framegen_v3]" )
+TEST_CASE( "framegen v3: a V4 request drops the settings V4 ignores, and only those", "[framegen_v3]" )
 {
 	Config c;
 	c.motion = Motion::V3;

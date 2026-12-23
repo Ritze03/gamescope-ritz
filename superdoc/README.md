@@ -85,7 +85,7 @@ indented under it.
   - [Motion version 3](features/frame-generation-motion-v3.md)
   - [V3 Hybrid](features/frame-generation-v3-hybrid.md)
   - [V3.5 and V3.5 Hybrid](features/frame-generation-v3-5.md)
-  - [V4.0 and V4.0 Hybrid](features/frame-generation-v4.md)
+  - [V4 and V4 Hybrid](features/frame-generation-v4.md)
   - [Mouse warp](features/frame-generation-mouse-warp.md)
   - [Mouse motion log](features/mouse-motion-log.md)
   - [Debug options (only generated frames, stats overlay)](features/frame-generation-debug.md)

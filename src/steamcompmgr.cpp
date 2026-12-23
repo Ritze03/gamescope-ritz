@@ -8213,7 +8213,7 @@ namespace
 		int nBlend = 0;            // V3 Hybrid's variant selected (0 = none)
 		bool bBlendActive = false; // ... and the learned blend really runs (else the token reads `A(off)`)
 		int nV35 = 0;              // V3.5 requested (0 = no, 1 = running, 2 = requested but not running)
-		int nV4 = 0;               // V4.0 requested, the same three states
+		int nV4 = 0;               // V4 requested, the same three states
 		int nMouse = 0;            // Mouse warp's state key (0 = off)
 	};
 	FrameGenLog_t s_FrameGenLog;
@@ -9048,7 +9048,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	in.blurRelative = fgpacing::BlurRelative( uint8_t( blurCfg.relative ) );
 
 	// Mouse warp (superdoc/features/frame-generation-mouse-warp.md): on only while the setting is on, Frame generation's
-	// V4.0 is in force and the library can turn. Off: every new Inputs field keeps its default and nothing is stored;
+	// V4 is in force and the library can turn. Off: every new Inputs field keeps its default and nothing is stored;
 	// the one thing paid is SetWanted( false ), a compare of a relaxed flag.
 	const bool bBlurOwn = blurCfg.enabled && blurCfg.useOwnInterp;
 	in.mouseTurn = !bBlurOwn && fghost::MouseWarpInForce( cfg ) && fghost::MouseTurnActive();

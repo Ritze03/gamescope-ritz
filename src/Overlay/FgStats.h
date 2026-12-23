@@ -15,7 +15,7 @@ namespace fgstats
 	// never as a 0 pretending to be a measurement.
 	struct Input
 	{
-		std::string sMotion;               // "V1", "V2", "Learned", "V3", V4Label() ("V4.0", "V4.0(off)")
+		std::string sMotion;               // "V1", "V2", "Learned", "V3", V4Label() ("V4", "V4(off)")
 		std::string sBlend;                // V3 Hybrid's BlendLabel() ("Fluidity", "Fluidity(off)"), "" = none
 		std::string sV35;                  // V3.5's V35Label() ("V3.5", "V3.5(off)"), "" = not requested
 		std::string sQuality;              // "Quality" / "Performance"

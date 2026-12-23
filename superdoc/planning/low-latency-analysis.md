@@ -143,7 +143,7 @@ off with a fixed `N`: `o = i/N`, so 200 and 400 fps keep generating with `D` abo
 
 On top of `D`, while generating: every paint is composited and tick paced (also under VRR and
 tearing), and the estimate + one synth sit in the draw and so in the lead. GPU time per pair, 2x
-(M, V4.0 doc): V4.0 1.00 ms at 1080p, 1.58 at 1440p; V3 1.13 / 1.90; V1 0.36 / 0.52. Priority,
+(M, V4 doc): V4 1.00 ms at 1080p, 1.58 at 1440p; V3 1.13 / 1.90; V1 0.36 / 0.52. Priority,
 multiplier and Target change `o`; the Motion version changes only the GPU part.
 
 ## Ways to go lower

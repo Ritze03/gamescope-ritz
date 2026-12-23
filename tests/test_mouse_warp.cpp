@@ -312,7 +312,7 @@ TEST_CASE( "mouse warp: status texts", "[mouse_warp]" )
 	REQUIRE( MouseWarpText( s ).empty() );
 	REQUIRE( MouseWarpLogText( s ).empty() );
 	s.bOn = true;
-	REQUIRE( MouseWarpText( s ) == "Not active: needs V4.0 or V4.0 Hybrid" );
+	REQUIRE( MouseWarpText( s ) == "Not active: needs V4 or V4 Hybrid" );
 	s.bV4 = true;
 	REQUIRE( MouseWarpText( s ) == "Not active: cannot turn the picture right now" );
 	s.bActive = true;

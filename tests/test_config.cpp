@@ -5247,7 +5247,7 @@ TEST_CASE( "framegen: an unknown motion_version string next to V3.5 keeps the de
     REQUIRE( LoadSections().framegen.motion_version == "v1" );
 }
 
-// V4.0 (2026-12-22): "v4" and "v4_hybrid", two more framegen.motion_version strings (the variant is v3_hybrid_variant).
+// V4 (2026-12-22): "v4" and "v4_hybrid", two more framegen.motion_version strings (the variant is v3_hybrid_variant).
 TEST_CASE( "framegen: v4 and v4_hybrid round-trip with the variant", "[config]" )
 {
     TempConfigHome home;
