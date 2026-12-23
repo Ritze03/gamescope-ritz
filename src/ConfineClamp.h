@@ -13,12 +13,21 @@
 
 namespace gamescope
 {
+	// Whether the region has any room at all. pixman_region32_empty() is not enough:
+	// a 0x0 surface's input region is one zero-size box, which it calls non-empty.
+	inline bool RegionHasArea( const pixman_region32_t *pRegion )
+	{
+		int nBoxes = 0;
+		const pixman_box32_t *pBoxes = pixman_region32_rectangles( pRegion, &nBoxes );
+		return std::any_of( pBoxes, pBoxes + nBoxes, []( const pixman_box32_t &b ) { return b.x2 > b.x1 && b.y2 > b.y1; } );
+	}
+
 	// Moves (*px, *py) to the nearest point of the nearest box. A point already
-	// inside, and any point with an empty region, is left alone. Returns whether
-	// it moved.
+	// inside, and any point with a region without area, is left alone. Returns
+	// whether it moved.
 	inline bool MoveIntoRegion( const pixman_region32_t *pRegion, double *px, double *py )
 	{
-		if ( pixman_region32_contains_point( pRegion, (int)std::floor( *px ), (int)std::floor( *py ), nullptr ) )
+		if ( !RegionHasArea( pRegion ) || pixman_region32_contains_point( pRegion, (int)std::floor( *px ), (int)std::floor( *py ), nullptr ) )
 			return false;
 
 		int nBoxes = 0;
@@ -28,6 +37,8 @@ namespace gamescope
 		double flBest = HUGE_VAL;
 		for ( int i = 0; i < nBoxes; i++ )
 		{
+			if ( pBoxes[i].x2 <= pBoxes[i].x1 || pBoxes[i].y2 <= pBoxes[i].y1 )
+				continue;
 			const double x = std::clamp<double>( flX, pBoxes[i].x1, pBoxes[i].x2 - 1 );
 			const double y = std::clamp<double>( flY, pBoxes[i].y1, pBoxes[i].y2 - 1 );
 			const double flDist = ( x - flX ) * ( x - flX ) + ( y - flY ) * ( y - flY );
@@ -39,6 +50,6 @@ namespace gamescope
 			}
 		}
 
-		return nBoxes > 0;
+		return true;
 	}
 }

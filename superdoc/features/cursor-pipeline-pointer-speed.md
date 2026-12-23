@@ -64,6 +64,13 @@ active**, which is the exact complement of that early return:
 | CONFINED constraint | no | yes, clipped to the confine region (see below the table) |
 | no constraint | no | yes |
 
+**A region without area is no limit** (`RegionHasArea()`). wlroots takes a regionless
+constraint's region from the X window's own surface. A game that draws only through our WSI
+layer's swapchain never gives that surface a buffer, so it stays 0x0 and the region is one
+zero-size box, which `pixman_region32_empty()` calls non-empty. `Why:` it held the pointer at
+(0,0) in a Proton game's fullscreen menus (force grab on, 2026-12-23), and clamping into it
+aborts. `wlserver_clampcursor()` still limits the pointer, to the swapchain's size.
+
 **A CONFINED pointer that is outside its region** is first moved to the nearest point of the
 region, and the movement continues from there (`MoveIntoRegion()`, `src/ConfineClamp.h`, 2026-12-23;
 x2/y2 of a box are outside it). The same helper places the pointer when the constraint is applied.
