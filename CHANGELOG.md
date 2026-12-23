@@ -16,6 +16,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Mouse warp near the HUD**: the top and bottom of the picture should now turn at the same
   speed as the middle.
+- **Mouse warp around your weapon**: ground right beside a held weapon should now turn
+  with the view instead of standing still.
 - **Mouse warp next to walls**: it should now stay on while you walk close to a wall.
 - **FPS limit delay**: an FPS limit no longer adds much delay when VRR is off.
 - **Stats overlay**: it no longer shows while frame generation is off.

@@ -3,7 +3,8 @@
 *2026-12-22. Experimental, off by default, Motion versions V4.0 and V4.0 Hybrid only. Part of
 [Frame generation](frame-generation.md). The library calls it "mouse turn". What was and was not
 run is under [Tests](#tests). Dynamic added 2026-12-23; the handling of HUD and weapon replaced the same day (library `4d906cb`); since library `44eed4c` thin HUD text is
-found at coarse flow too and the calibration survives frame generation off and on.*
+found at coarse flow too and the calibration survives frame generation off and on; since `af3a318` ground beside a held
+weapon turns with the scenery.*
 
 ## What it does
 
@@ -29,7 +30,13 @@ mouse turns the camera. For that the host passes each pair's own turn to the est
 learned to stand is kept in place; scenery is stretched only right beside such a part, on the side
 where it comes out from under it. Standing is also checked on the two real frames pixel by pixel,
 because a coarse flow (flow scale 4) gives thin or see-through HUD text the motion of what is behind
-it. The library's rules: `subprojects/FrameGen/gpu/V4.md` section 11.
+it.
+
+The same coarse flow also gives the scenery right beside a standing part that part's motion (none), so a
+strip around it would stand too. Where the two real frames show that such a cell's pixels moved with the
+turn, it goes along, whatever the flow says (library `af3a318`). `Why:` in CS2 a strip of ground around
+the hands and knife stood still with the weapon and was cut off hard. The library's rules:
+`subprojects/FrameGen/gpu/V4.md` section 11.
 
 `Why:` the user, from playing CS2: *"Top and bottom parts of the screen shift in a different speed,
 than the middle (major eye sore). This is because of static elements, like a radar, guns on the
@@ -223,6 +230,10 @@ library since:
   Library `4d906cb` turns the scenery at one speed, `44eed4c` also finds thin HUD text (see
   [What stands](#what-stands)). **Not yet run
   on a GPU or in a game.**
+- **A strip of ground around the hands and knife stood still** and was cut off hard. Library `af3a318`
+  turns it where the two real frames show it moved. **Not yet run on a GPU or in a game**; the library
+  tried it only as a prototype on an old third-person recording, where it also took see-through HUD
+  letters for scenery in some cells.
 - **It paused while walking close to a wall.** Library `8e68498` learns and judges from changes of
   speed for this; so far only simulated, not confirmed in the game.
 
@@ -236,7 +247,7 @@ submitting them.
 
 **GPU smoke test (2026-12-22, AMD RADV, 1280x720, hidden nested run).** Made with the earlier
 handling of HUD and weapon: what it says about held areas, rims and stretching no longer applies, and
-library `44eed4c` has not run on a GPU. A private headless
+libraries `44eed4c` and `af3a318` have not run on a GPU. A private headless
 Wayland compositor hosted this build with a throwaway test game (hidden locked cursor, textured
 sphere turned by relative motion, static HUD and crosshair, 30 fps; target 120 fps, V4.0,
 Crosshair V2), fed by `gamescopectl wlserver_debug_mouse_motion`. (`--backend headless` cannot
