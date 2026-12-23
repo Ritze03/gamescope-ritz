@@ -61,8 +61,15 @@ active**, which is the exact complement of that early return:
 | client state | relative | absolute |
 | --- | --- | --- |
 | LOCKED constraint | yes | no (`wlserver_apply_constraint` returns false) |
-| CONFINED constraint | no | yes, clipped to the confine region |
+| CONFINED constraint | no | yes, clipped to the confine region (see below the table) |
 | no constraint | no | yes |
+
+**A CONFINED pointer that is outside its region** is first moved to the nearest point of the
+region, and the movement continues from there (`MoveIntoRegion()`, `src/ConfineClamp.h`, 2026-12-23;
+x2/y2 of a box are outside it). The same helper places the pointer when the constraint is applied.
+`Why:` `wlr_region_confine()` refuses every movement whose start is outside the region, so a
+position left there (a pointer-focus change or a warp after the region was applied, which do not
+look at the region) never moved again: no pointer in Arc Raiders' fullscreen menus.
 
 Exactly one channel carries each movement, in every state.
 

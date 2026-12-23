@@ -54,6 +54,7 @@
 #include <mutex>
 
 #include "Clipboard/ClipboardSync.h"
+#include "ConfineClamp.h"
 
 #include "gamescope-xwayland-protocol.h"
 #include "gamescope-pipewire-protocol.h"
@@ -4102,18 +4103,8 @@ static void wlserver_update_cursor_constraint()
 
 		wlserver_warp_to_constraint_hint();
 
-		if (!pixman_region32_contains_point(pRegion, floor(wlserver.mouse_surface_cursorx), floor(wlserver.mouse_surface_cursory), NULL))
-		{
-			int nboxes;
-			pixman_box32_t *boxes = pixman_region32_rectangles(pRegion, &nboxes);
-			if ( nboxes )
-			{
-				wlserver.mouse_surface_cursorx = std::clamp<double>( wlserver.mouse_surface_cursorx, boxes[0].x1, boxes[0].x2);
-				wlserver.mouse_surface_cursory = std::clamp<double>( wlserver.mouse_surface_cursory, boxes[0].y1, boxes[0].y2);
-
-				wlr_seat_pointer_warp( wlserver.wlr.seat, wlserver.mouse_surface_cursorx, wlserver.mouse_surface_cursory );
-			}
-		}
+		if ( gamescope::MoveIntoRegion( pRegion, &wlserver.mouse_surface_cursorx, &wlserver.mouse_surface_cursory ) )
+			wlr_seat_pointer_warp( wlserver.wlr.seat, wlserver.mouse_surface_cursorx, wlserver.mouse_surface_cursory );
 	}
 
 	if (pConstraint->type == WLR_POINTER_CONSTRAINT_V1_CONFINED)
@@ -4251,12 +4242,18 @@ static bool wlserver_apply_constraint( double *dx, double *dy )
 		double sx = wlserver.mouse_surface_cursorx;
 		double sy = wlserver.mouse_surface_cursory;
 
+		// A position outside the region (a focus change or warp after the region was
+		// applied) is brought back first: wlr_region_confine() would refuse every
+		// movement from there. superdoc/features/cursor-pipeline-pointer-speed.md.
+		gamescope::MoveIntoRegion( &wlserver.confine, &sx, &sy );
+
 		double sx_confined, sy_confined;
 		if ( !wlr_region_confine( &wlserver.confine, sx, sy, sx + *dx, sy + *dy, &sx_confined, &sy_confined ) )
 			return false;
 
-		*dx = sx_confined - sx;
-		*dy = sy_confined - sy;
+		// From the real position, which the caller adds these to.
+		*dx = sx_confined - wlserver.mouse_surface_cursorx;
+		*dy = sy_confined - wlserver.mouse_surface_cursory;
 
 		if ( *dx == 0.0 && *dy == 0.0 )
 			return false;

@@ -22,6 +22,8 @@ All notable user-facing changes, newest first. Categories:
 - **FPS limit delay**: an FPS limit no longer adds much delay when VRR is off.
 - **Stats overlay**: it no longer shows while frame generation is off.
 - **Debug view**: it stays on when you change other frame generation settings.
+- **Missing mouse pointer**: the pointer no longer goes missing in some games' menus in
+  fullscreen.
 
 ## 2026-12-22
 
