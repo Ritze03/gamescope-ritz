@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-23
+
+### Fixed
+- **Shift in games**: Shift, AltGr and Caps Lock work again when typing in games after a
+  recent system update.
+
 ## 2026-12-15
 
 ### Added
