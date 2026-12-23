@@ -24,6 +24,8 @@ All notable user-facing changes, newest first. Categories:
 - **Debug view**: it stays on when you change other frame generation settings.
 - **Missing mouse pointer**: the pointer no longer goes missing in some games' menus in
   fullscreen.
+- **Shift in games**: Shift, AltGr and Caps Lock work again when typing in games after a
+  recent system update.
 
 ## 2026-12-22
 
