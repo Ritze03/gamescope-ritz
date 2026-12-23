@@ -23,9 +23,9 @@ endforeach
 unittest_src += files('test_framegen_stale.cpp')   # frame generation's stale real-frame guard (FrameGen/StaleFrame.h)
 gamescope_tests = executable(
 	'gamescope_tests',
-	unittest_src + font_headers + [bundled_scripts_header, project_icon_header] + ['test_global_isolation.cpp', 'test_convar.cpp', 'test_process.cpp', 'test_config.cpp', 'test_audio_volume.cpp', 'test_audio_capture.cpp', 'test_audio_dynamics.cpp', 'test_settings_overlay_input.cpp', 'test_overlay_ui.cpp', 'test_overlay_atoms.cpp', 'test_overlay_shell.cpp', 'test_overlay_palette.cpp', 'test_cursor_policy.cpp', 'test_changelog_parse.cpp', 'test_bundled_scripts.cpp', 'test_clipboard_sync.cpp', 'test_crosshair.cpp', 'test_overlay_profiles.cpp', 'test_fps_counter.cpp', 'test_pointer_mapping.cpp', 'test_resolution.cpp', 'test_effects_curve.cpp', 'test_keybinds.cpp', 'test_nullbinds.cpp', 'test_truesens.cpp', 'test_framegen_format.cpp', 'test_framegen_pacing.cpp', 'test_framegen_tearhint.cpp', 'test_limiter_pace.cpp', 'test_diagnostics.cpp', 'test_profile_export.cpp', 'test_taskbar_icon.cpp', 'test_framegen_reach.cpp', 'test_framegen_v3.cpp', 'test_framegen_capture.cpp', 'test_framegen_pair_span.cpp', 'test_judder.cpp', 'test_framegen_debug.cpp', 'test_vblank_schedule.cpp', 'test_hud_pixel_font.cpp', 'test_force_grab.cpp', 'test_caps_lock.cpp', 'test_mouse_log.cpp', 'test_mouse_warp.cpp'],
+	unittest_src + font_headers + [bundled_scripts_header, project_icon_header] + ['test_global_isolation.cpp', 'test_convar.cpp', 'test_process.cpp', 'test_config.cpp', 'test_audio_volume.cpp', 'test_audio_capture.cpp', 'test_audio_dynamics.cpp', 'test_settings_overlay_input.cpp', 'test_overlay_ui.cpp', 'test_overlay_atoms.cpp', 'test_overlay_shell.cpp', 'test_overlay_palette.cpp', 'test_cursor_policy.cpp', 'test_changelog_parse.cpp', 'test_bundled_scripts.cpp', 'test_clipboard_sync.cpp', 'test_crosshair.cpp', 'test_overlay_profiles.cpp', 'test_fps_counter.cpp', 'test_pointer_mapping.cpp', 'test_resolution.cpp', 'test_effects_curve.cpp', 'test_keybinds.cpp', 'test_nullbinds.cpp', 'test_truesens.cpp', 'test_framegen_format.cpp', 'test_framegen_pacing.cpp', 'test_framegen_tearhint.cpp', 'test_limiter_pace.cpp', 'test_diagnostics.cpp', 'test_profile_export.cpp', 'test_taskbar_icon.cpp', 'test_framegen_reach.cpp', 'test_framegen_v3.cpp', 'test_framegen_capture.cpp', 'test_framegen_pair_span.cpp', 'test_judder.cpp', 'test_framegen_debug.cpp', 'test_vblank_schedule.cpp', 'test_hud_pixel_font.cpp', 'test_force_grab.cpp', 'test_caps_lock.cpp', 'test_mouse_log.cpp', 'test_mouse_warp.cpp', 'test_confine_clamp.cpp'],
 	include_directories: [srcdir, sol2_include, '../subprojects/FrameGen/gpu'],
-	dependencies: [catch2_dep, stb_dep, luajit_dep, cap_dep, drm_dep, glm_dep, wlroots_dep, nlohmann_json_dep, imgui_dep, xkbcommon],
+	dependencies: [catch2_dep, stb_dep, luajit_dep, cap_dep, drm_dep, glm_dep, wlroots_dep, nlohmann_json_dep, imgui_dep, xkbcommon, pixman_dep],
 	cpp_args: gamescope_cpp_args,
 )
 test('isolation', gamescope_tests, args: ['[isolation]'])
@@ -54,6 +54,7 @@ test('crosshair', gamescope_tests, args: ['[crosshair]'])
 test('overlay_profiles', gamescope_tests, args: ['[overlay_profiles]'])
 test('fps_counter', gamescope_tests, args: ['[fps_counter]'])
 test('pointer_mapping', gamescope_tests, args: ['[pointer_mapping]'])
+test('confine_clamp', gamescope_tests, args: ['[confine_clamp]'])
 test('effects_curve', gamescope_tests, args: ['[effects_curve]'])
 test('upscale_filter_gate', gamescope_tests, args: ['[upscale_filter_gate]'])
 test('resolution', gamescope_tests, args: ['[resolution]'])

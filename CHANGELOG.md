@@ -21,6 +21,8 @@ All notable user-facing changes, newest first. Categories:
 - **Mouse warp next to walls**: it should now stay on while you walk close to a wall.
 - **Stats overlay**: it no longer shows while frame generation is off.
 - **Debug view**: it stays on when you change other frame generation settings.
+- **Missing mouse pointer**: the pointer no longer goes missing in some games' menus in
+  fullscreen.
 
 ## 2026-12-22
 
