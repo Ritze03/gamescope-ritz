@@ -475,7 +475,8 @@ namespace fghost
 			int nBlendLogged = 0;   // the blend state last logged (variant * 4 + state), see PublishBlend()
 			// The Debug view index (FrameGenDebug.h) last handled by ApplyDebugView(): accepted OR refused, so a refused view
 			// is not retried every frame (the next change of the row retries). 0 = Off, which init() starts with.
-			int nDebugViewHandled = 0;
+			int nDebugViewHandled = 0;   // -1 = new library settings were applied: apply the row's view again
+			int nDebugViewLogged = 0;    // the view last logged, so applying it again with new settings stays quiet
 			// A failed init/reconfigure is not retried until the size or the
 			// structural setting changes (or FG is switched off and on): init
 			// builds pipelines, so retrying per frame would be a stutter machine.
@@ -815,6 +816,7 @@ namespace fghost
 			H.nV35Logged = 0;
 			H.nV4Logged = 0;
 			H.nDebugViewHandled = 0;
+			H.nDebugViewLogged = 0;
 			g_nDebugViewActive.store( 0, std::memory_order_relaxed );
 			g_bDebugViewRefused.store( false, std::memory_order_relaxed );
 			g_bBlendActive.store( false, std::memory_order_relaxed );
@@ -983,9 +985,12 @@ namespace fghost
 			{
 				g_nDebugViewActive.store( nView, std::memory_order_relaxed );
 				g_bDebugViewRefused.store( false, std::memory_order_relaxed );
-				fg_log.infof( "frame generation: debug view %s", DebugViewName( nView ) );
+				if ( nView != H.nDebugViewLogged )
+					fg_log.infof( "frame generation: debug view %s", DebugViewName( nView ) );
+				H.nDebugViewLogged = nView;
 				return;
 			}
+			H.nDebugViewLogged = 0;
 			const char *pszWhy = H.interp.settingsError( st );
 			g_bDebugViewRefused.store( true, std::memory_order_relaxed );
 			fg_log.errorf( "frame generation: debug view %s not available: %s", DebugViewName( nView ),
@@ -1256,6 +1261,9 @@ namespace fghost
 				H.uAppliedReach = uReach;
 				H.ulAppliedV3 = ulV3;
 				H.uAppliedMouse = uMouse;
+				// The settings applied above carry no debug view (ToLibrarySettings() leaves it Off), and a refused change keeps
+				// the old one: apply the row's view again, Off included. -1, not 0: with the row just set to Off, 0 would skip it.
+				H.nDebugViewHandled = -1;
 			}
 			PublishBlend( H, c );
 			ApplyDebugView( H, nDebugView );
@@ -2154,6 +2162,7 @@ namespace fghost
 	void SetConfig( const Config &cfg )
 	{
 		const uint32_t uPacked = Pack( cfg );
+		const bool bWasEnabled = Enabled();
 		g_uConfig.store( uPacked, std::memory_order_relaxed );
 		g_uUiBox.store( PackBox( cfg ), std::memory_order_relaxed );
 		g_uLearned.store( PackLearned( cfg ), std::memory_order_relaxed );
@@ -2161,6 +2170,9 @@ namespace fghost
 		g_ulV3.store( PackV3( cfg ), std::memory_order_relaxed );
 		g_uMouse.store( PackMouse( cfg ), std::memory_order_relaxed );
 		UpdateGate();
+		// The Stats overlay (FgStats.cpp) follows the switch: repaint, so its last picture does not stay.
+		if ( Enabled() != bWasEnabled )
+			force_repaint();
 	}
 
 	void BoxPreviewWanted()
