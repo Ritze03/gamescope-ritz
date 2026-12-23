@@ -460,7 +460,6 @@ namespace
     fgstats::Input GeneratingInput()
     {
         fgstats::Input in;
-        in.bFrameGen = true;
         in.sMotion = "V3";
         in.sBlend = "Fluidity";
         in.sQuality = "Quality";
@@ -518,19 +517,18 @@ TEST_CASE( "fgstats: not generating names the reason", "[fps_counter]" )
     REQUIRE( fgstats::FormatLines( in ).size() == 5 );
 }
 
-TEST_CASE( "fgstats: frame generation off is one line", "[fps_counter]" )
+TEST_CASE( "fgstats: frame generation off draws nothing", "[fps_counter]" )
 {
-    fgstats::Input in = GeneratingInput();
-    in.bFrameGen = false;
-    const auto v = fgstats::FormatLines( in );
-    REQUIRE( v.size() == 1 );
-    REQUIRE( v[0] == "frame generation off" );
+    REQUIRE_FALSE( fgstats::WantedRule( false, true, false ) );
+    REQUIRE_FALSE( fgstats::WantedRule( false, false, true ) );
+    REQUIRE( fgstats::WantedRule( true, true, false ) );
+    REQUIRE( fgstats::WantedRule( true, false, true ) );
+    REQUIRE_FALSE( fgstats::WantedRule( true, false, false ) );
 }
 
 TEST_CASE( "fgstats: missing numbers print as a dash, not 0", "[fps_counter]" )
 {
     fgstats::Input in;
-    in.bFrameGen = true;
     in.sMotion = "V1";
     const auto v = fgstats::FormatLines( in );
     REQUIRE( v[1] == "game - -> shown - fps   passing through" );

@@ -2154,6 +2154,7 @@ namespace fghost
 	void SetConfig( const Config &cfg )
 	{
 		const uint32_t uPacked = Pack( cfg );
+		const bool bWasEnabled = Enabled();
 		g_uConfig.store( uPacked, std::memory_order_relaxed );
 		g_uUiBox.store( PackBox( cfg ), std::memory_order_relaxed );
 		g_uLearned.store( PackLearned( cfg ), std::memory_order_relaxed );
@@ -2161,6 +2162,9 @@ namespace fghost
 		g_ulV3.store( PackV3( cfg ), std::memory_order_relaxed );
 		g_uMouse.store( PackMouse( cfg ), std::memory_order_relaxed );
 		UpdateGate();
+		// The Stats overlay (FgStats.cpp) follows the switch: repaint, so its last picture does not stay.
+		if ( Enabled() != bWasEnabled )
+			force_repaint();
 	}
 
 	void BoxPreviewWanted()

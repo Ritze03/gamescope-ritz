@@ -15,6 +15,7 @@ All notable user-facing changes, newest first. Categories:
 
 ### Fixed
 - **Mouse warp next to walls**: it should now stay on while you walk close to a wall.
+- **Stats overlay**: it no longer shows while frame generation is off.
 
 ## 2026-12-22
 

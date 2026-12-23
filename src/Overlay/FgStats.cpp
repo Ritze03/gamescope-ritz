@@ -26,9 +26,9 @@ namespace fgstats
 {
 	static LogScope s_Log( "fgstats" );
 
-	// Test aid: 1 = show regardless of the settings switch.
+	// Test aid: 1 = show regardless of the settings switch (not while frame generation is off).
 	static gamescope::ConVar<int> cv_ritz_fg_stats( "ritz_fg_stats", 0,
-		"Debug: 1 = show the frame generation stats overlay (top left) regardless of the settings switch." );
+		"Debug: 1 = show the frame generation stats overlay (top left) regardless of the settings switch (nothing while frame generation is off)." );
 
 	static std::atomic<bool> s_bEnabled{ false };
 
@@ -39,7 +39,7 @@ namespace fgstats
 	}
 
 	bool Enabled() { return s_bEnabled.load( std::memory_order_relaxed ); }
-	bool Wanted() { return Enabled() || cv_ritz_fg_stats != 0; }
+	bool Wanted() { return WantedRule( fghost::Enabled(), Enabled(), cv_ritz_fg_stats != 0 ); }
 
 	namespace
 	{
@@ -101,7 +101,6 @@ namespace fgstats
 			const fghost::RenderStatus rs = fghost::GetRenderStatus();
 
 			Input in;
-			in.bFrameGen = cfg.enabled;
 			const bool bV4 = cfg.motion == fghost::Motion::V3 && cfg.v4;
 			in.sMotion = bV4 ? fghost::V4Label( fghost::V4Active() ) : std::string( MotionName( cfg.motion ) );
 			const int nBlend = cfg.motion == fghost::Motion::V3 ? cfg.v3Blend : 0;
