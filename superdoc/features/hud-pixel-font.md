@@ -5,7 +5,7 @@ The HUD's **Font** setting (`fps_display.font`, area `system.hud`, a dropdown, a
 (two separate pixel fonts, this page). Hub: [fps-display.md](fps-display.md).
 
 Code: `src/Overlay/HudPixelFont.h` (tables, `MakeStep`, `LineWidth`, UTF-8 decode, glyph lookup;
-pure, no ImGui), the `bPixel` branch of `MeasureFpsModule()` and `DrawPixelLine()` in
+pure, no ImGui), the `bPixel` branch of `MeasureFpsModule()` and `hudstyle::DrawPixelText()` in
 `src/Overlay/FpsDisplay.cpp`. Test: `tests/test_hud_pixel_font.cpp` (`[hud_pixel_font]`).
 
 ## Spec
@@ -18,10 +18,10 @@ The fonts are two monospaced bitmap faces, one each. Every glyph, space included
 | Gap between glyphs | 1 px | 1 px |
 | Advance | 4 px | 6 px |
 
-Character set, the same 22 glyphs in both faces: digits 0-9, letters F P S G, separators
+Character set, the same 37 glyphs in both faces: digits 0-9, the capitals of the
+[Strip and Panel](hud-styles.md) labels (A B C E F G L M O P R S U V W), `/` `%` `°` `.`, separators
 `>` `-` `·` (U+00B7) `|` `×` (U+00D7), icons `▸` `◆`, and space. Anything else has no glyph and
-draws a blank cell. The tables hold all 22 although the readout today only produces digits, `>`
-and `-`; the rest are for the HUD line that is coming.
+draws a blank cell.
 
 ### Sizes
 
@@ -33,7 +33,7 @@ never scaled in between. The scale is the font's own stored multiplier, 1 to 4:
 fonts back and forth restores each one's setting.
 
 In the Shell the "Font size" row depends on the Font dropdown, through `Entry::ShownWhen()` on
-three rows (`hud.font_size` px slider 10-48 for Current; `hud.font_scale_3x5` and
+three rows (`hud.font_size` px slider 10-96 for Current; `hud.font_scale_3x5` and
 `hud.font_scale_5x7`, integer sliders 1-4 shown with the unit "x"). The pixel fonts no longer read
 `font_size`.
 

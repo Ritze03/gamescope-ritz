@@ -682,8 +682,28 @@ namespace gamescope::ui
 			// Frame generation's UI-protection box: the game's pixels under it
 			// (src/Overlay/UiBoxPreview.cpp, 2026-10-05).
 			UiBox,
+			// The HUD itself, as currently configured (src/Overlay/HudPreview.h).
+			Hud,
 		};
 		Entry &Preview( PreviewKind eKind ) { m_ePreview = eKind; return *this; }
+
+		// ---- Composite(Anchor): a picture of the screen (2026-12-24) --------
+		// Instead of the 3x3 grid the band shows a small screen with the placed thing
+		// on it, to scale; it can be clicked and dragged. `scene` gives the sizes in
+		// screen pixels, the two bindings are the margins from the anchored edges
+		// (int, px), which a drag sets too. See superdoc/ui/STYLING-GUIDE.md.
+		struct AnchorScene { float flScreenW = 0, flScreenH = 0, flW = 0, flH = 0; };
+		Entry &AnchorPicture( std::function<AnchorScene()> scene, AnyBind marginX, AnyBind marginY )
+		{
+			m_AnchorScene = std::move( scene );
+			m_AnchorMarginX = std::move( marginX );
+			m_AnchorMarginY = std::move( marginY );
+			return *this;
+		}
+		bool HasAnchorPicture() const { return (bool)m_AnchorScene; }
+		AnchorScene GetAnchorScene() const { return m_AnchorScene(); }
+		const AnyBind &AnchorMarginX() const { return m_AnchorMarginX; }
+		const AnyBind &AnchorMarginY() const { return m_AnchorMarginY; }
 		PreviewKind PreviewOf() const { return m_ePreview; }
 
 		// ---- the config key (Profiles v2, 2026-09-06) ----------------------
@@ -892,6 +912,8 @@ namespace gamescope::ui
 		Kind          m_eKind      = Kind::Switch;
 		CompositeKind m_eComposite = CompositeKind::Anchor;
 		AnyBind     m_Bind, m_BindB;
+		std::function<AnchorScene()> m_AnchorScene;   // AnchorPicture()
+		AnyBind     m_AnchorMarginX, m_AnchorMarginY;
 		Value       m_Default, m_DefaultB;
 		float       m_flLo = 0.0f, m_flHi = 0.0f, m_flStep = 0.0f;
 		bool        m_bHasRange = false;
@@ -1826,6 +1848,10 @@ namespace gamescope::ui
 		// keys stop at the list's real ends rather than at a declared Range
 		// the list does not have.
 		int                         nListCount = 0;
+
+		// Composite(Anchor) only: the horizontal axis, so the arrow keys reach all
+		// nine positions and not just the three of the vertical one.
+		const AnyBind              *pBindB = nullptr;
 
 		static Adjustable Of( const Entry &e );
 		static Adjustable Of( const Parameter &p );

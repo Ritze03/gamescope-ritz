@@ -1,6 +1,7 @@
 # FPS display (the HUD)
 
-One integer, drawn well, over the game. `src/Overlay/FpsDisplay.cpp` /
+One integer, drawn well, over the game; since 2026-12-24 optionally a strip or a panel with more
+values ([hud-styles.md](hud-styles.md)). This page is about the number. `src/Overlay/FpsDisplay.cpp` /
 `FpsDisplay.h`; config lives in `config::FpsDisplaySettings`
 (`src/Config/ConfigSchema.h`); settings area `system.hud`
 (`FpsDisplay_RegisterArea()`).
@@ -79,11 +80,12 @@ laid out as the user's workbench mock-up (2026-11-08); `FpsDisplay_RegisterArea(
 
 | Column | Group | Rows |
 | --- | --- | --- |
-| 0 | HUD | Show HUD (`enabled`; master switch, not gated by itself, SPEC §3.13) |
-| 0 | Placement | Placement (`anchor`, 3x3 grid), Horizontal margin (`hud.margin_x`), Vertical margin (`hud.margin_y`); sliders 0-128 px step 4 |
+| 0 | HUD | Show HUD (`enabled`; master switch, not gated by itself, SPEC §3.13), Style (`style`: Number / Strip / Panel) |
+| 0 | Placement | Placement (`anchor`, a picture of the screen), Horizontal margin (`hud.margin_x`), Vertical margin (`hud.margin_y`); sliders 0-128 px step 4 |
 | 0 | Visibility | Hide above X (`hide_above_enabled`), Threshold (`hud.hide_above_fps`, 30-300 fps step 5, enabled only while Hide above X is on), Lag spike detection (`lag_detection_enabled`, default on) |
 | 0 | Readout | FPS shown (`fps_shown`: Game / Frame gen / Game + FG), Leading zeros (`leading_zeros`, default Off), Update mode (`update_mode`: Smoothing / Immediate) |
-| 1 | Appearance | Font (`font`: Current / 3x5 / 5x7, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size (shown for Current only: `font_size`, 10-48 px; for 3x5 and 5x7 it is their own 1-4x multiplier, `font_scale_3x5` default 4 and `font_scale_5x7` default 3), Outline size (0-4 px, 0 = off), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
+| 1 | Appearance | Font (`font`: Current / 3x5 / 5x7, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size (shown for Current only: `font_size`, 10-96 px; for 3x5 and 5x7 it is their own 1-4x multiplier, `font_scale_3x5` default 4 and `font_scale_5x7` default 3), Outline size (0-4 px, 0 = off), Background (`background`, Strip and Panel), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
+| 1 | Modules | what Strip and Panel show, see [hud-styles.md](hud-styles.md#modules) |
 
 **Leading zeros** (`hud.leading_zeros`, 2026-12-01; registered right after FPS shown): when On, every
 number is printed with `fpsmath::FormatFps` as `%03d`: 7 is `007`, 60 is `060`, 1000 stays `1000`; in a
@@ -232,6 +234,7 @@ This page is the hub; the detail lives in these sub-pages (sections moved verbat
 | [fps-display-readout.md](fps-display-readout.md) | FPS shown, update modes, Hide-if-above hysteresis, the removed backdrop, outline, lag-spike detection, pinned digit width and warm-up. |
 | [fps-display-text-colour.md](fps-display-text-colour.md) | Fixed vs. Inverted text colour: history, root cause, what is not inverted, and the pixel verification recipe. |
 | [fps-display-margin.md](fps-display-margin.md) | Margin: the measured-to-first-visible-row rule, the bottom-anchor nudge and the worst-case digit correction. |
+| [hud-styles.md](hud-styles.md) | Strip and Panel: placement rule, look, modules and sensors, the settings page's picture and preview. |
 | [hud-pixel-font.md](hud-pixel-font.md) | The 3x5 and 5x7 pixel fonts: two bitmap faces, whole-number scales, layout and outline rules, glyph tables. |
 
 ## History

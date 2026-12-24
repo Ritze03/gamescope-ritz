@@ -1511,6 +1511,8 @@ namespace gamescope::ui
 		                e.GetCompositeKind() };
 		if ( e.GetKind() == Kind::Composite && e.GetCompositeKind() == CompositeKind::List )
 			adj.nListCount = (int)e.ListItems().size();
+		if ( e.GetKind() == Kind::Composite && e.GetCompositeKind() == CompositeKind::Anchor && e.BindingB().IsBound() )
+			adj.pBindB = &e.BindingB();
 		return adj;
 	}
 
@@ -1612,6 +1614,24 @@ namespace gamescope::ui
 					if ( nNext == *p )
 						return false;
 					adj.pBind->Set( Value{ nNext } );
+					return true;
+				}
+				// An Anchor walks its nine positions in reading order, stopping at
+				// both ends like a Choice.
+				if ( adj.pBindB != nullptr )
+				{
+					const Value vNowB = adj.pBindB->Get();
+					const int *pV = std::get_if<int>( &vNow ), *pH = std::get_if<int>( &vNowB );
+					if ( pV == nullptr || pH == nullptr )
+						return false;
+					const int nAt = std::clamp( *pV, 0, 2 ) * 3 + std::clamp( *pH, 0, 2 );
+					const int nNext = std::clamp( nAt + nDir, 0, 8 );
+					if ( nNext == nAt )
+						return false;
+					if ( nNext / 3 != *pV )
+						adj.pBind->Set( Value{ nNext / 3 } );
+					if ( nNext % 3 != *pH )
+						adj.pBindB->Set( Value{ nNext % 3 } );
 					return true;
 				}
 				[[fallthrough]];

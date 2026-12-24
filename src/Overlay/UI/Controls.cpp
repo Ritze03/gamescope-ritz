@@ -1,4 +1,5 @@
 #include "Controls.h"
+#include "Overlay/HudLayout.h"   // PlaceAxis / DragAxis for AnchorPicture
 #include "Colors.h"
 #include "Layout.h"
 
@@ -17,6 +18,7 @@
 #include "convar.h"
 
 #include <algorithm>
+#include <tuple>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -1721,6 +1723,88 @@ namespace gamescope::ui
 			}
 
 			ImGui::PopID();
+			return bChanged;
+		}
+
+		bool AnchorPicture( const ImRect &rcBody, const char *pszId, ImVec2 screen, ImVec2 size,
+		                    int *pnVert, int *pnHoriz, int *pnMarginX, int *pnMarginY )
+		{
+			using namespace gamescope::hudlayout;
+			if ( screen.x <= 0.0f || screen.y <= 0.0f || rcBody.GetWidth() <= 0.0f )
+				return false;
+			const float flScale = rcBody.GetWidth() / screen.x;
+			// To scale, but never too small to see or grab.
+			size.x = ImClamp( size.x, ImMin( Px( 14.0f ) / flScale, screen.x ), screen.x );
+			size.y = ImClamp( size.y, ImMin( Px( 8.0f ) / flScale, screen.y ), screen.y );
+
+			const Atom a = Begin( rcBody, pszId );
+			const ImVec2 mouse( ( ImGui::GetIO().MousePos.x - rcBody.Min.x ) / flScale, ( ImGui::GetIO().MousePos.y - rcBody.Min.y ) / flScale );
+			auto Place = [ & ]{ return ImVec2( PlaceAxis( *pnHoriz, screen.x, size.x, (float)*pnMarginX ), PlaceAxis( *pnVert, screen.y, size.y, (float)*pnMarginY ) ); };
+			ImVec2 at = Place();
+			const auto Before = std::make_tuple( *pnVert, *pnHoriz, *pnMarginX, *pnMarginY );
+
+			// The grab point inside the thing, kept while the button is down; x < 0 =
+			// this press was on a spot, not on the thing.
+			ImGuiStorage *pStorage = ImGui::GetStateStorage();
+			const ImGuiID idX = a.id + 1, idY = a.id + 2;
+			const bool bOverThing = a.bHovered && mouse.x >= at.x && mouse.y >= at.y && mouse.x < at.x + size.x && mouse.y < at.y + size.y;
+			if ( a && ImGui::IsItemActivated() )
+			{
+				pStorage->SetFloat( idX, bOverThing ? mouse.x - at.x : -1.0f );
+				pStorage->SetFloat( idY, bOverThing ? mouse.y - at.y : -1.0f );
+				pStorage->SetInt( idX + 2, *pnMarginX );
+				pStorage->SetInt( idY + 2, *pnMarginY );
+				if ( !bOverThing )
+				{
+					*pnHoriz = ImClamp( (int)( mouse.x * 3.0f / screen.x ), 0, 2 );
+					*pnVert  = ImClamp( (int)( mouse.y * 3.0f / screen.y ), 0, 2 );
+				}
+			}
+			const bool bDragging = a.bHeld && pStorage->GetFloat( idX, -1.0f ) >= 0.0f;
+			if ( bDragging && ImGui::IsMouseDragging( ImGuiMouseButton_Left, Px( 2.0f ) ) )
+			{
+				const ImVec2 want( mouse.x - pStorage->GetFloat( idX ), mouse.y - pStorage->GetFloat( idY ) );
+				DragAxis( ImClamp( want.x, 0.0f, screen.x - size.x ), size.x, screen.x, *pnHoriz, *pnMarginX );
+				DragAxis( ImClamp( want.y, 0.0f, screen.y - size.y ), size.y, screen.y, *pnVert, *pnMarginY );
+				// Centred, a margin has no effect: back to what it was before the drag,
+				// not what it passed through on the way.
+				if ( *pnHoriz == 1 ) *pnMarginX = pStorage->GetInt( idX + 2 );
+				if ( *pnVert == 1 )  *pnMarginY = pStorage->GetInt( idY + 2 );
+			}
+			const bool bChanged = Before != std::make_tuple( *pnVert, *pnHoriz, *pnMarginX, *pnMarginY );
+			if ( bChanged )
+				ImGui::MarkItemEdited( a.id );
+			at = Place();
+
+			Dl()->AddRectFilled( rcBody.Min, rcBody.Max, palette::White( 0.05f ) );
+			Boundary( rcBody, Col( Role::LineControl ) );
+			// Nine dots, where the thing's middle would be without margins.
+			const float flDotR = Px( 2.0f );
+			for ( int v = 0; v < 3; v++ )
+				for ( int h = 0; h < 3; h++ )
+				{
+					const float flInset = Px( 12.0f );
+					const ImVec2 c( rcBody.Min.x + flInset + ( rcBody.GetWidth() - 2.0f * flInset ) * 0.5f * (float)h,
+					                rcBody.Min.y + flInset + ( rcBody.GetHeight() - 2.0f * flInset ) * 0.5f * (float)v );
+					const bool bHover = a.bHovered && !bOverThing && !a.bHeld && (int)( mouse.x * 3.0f / screen.x ) == h && (int)( mouse.y * 3.0f / screen.y ) == v;
+					Dl()->AddCircleFilled( c, bHover ? flDotR * 1.6f : flDotR, bHover ? Col( Role::TextPrimary ) : Col( Role::TextStepGlyph ) );
+				}
+
+			const ImVec2 p0( ImFloor( rcBody.Min.x + at.x * flScale ), ImFloor( rcBody.Min.y + at.y * flScale ) );
+			const ImRect rcThing( p0, ImVec2( ImMin( rcBody.Max.x, p0.x + ImCeil( size.x * flScale ) ), ImMin( rcBody.Max.y, p0.y + ImCeil( size.y * flScale ) ) ) );
+			// The margins, as lines to the edges they are measured from.
+			const ImVec2 mid( ImFloor( rcThing.GetCenter().x ), ImFloor( rcThing.GetCenter().y ) );
+			const float flLine = Px( 1.0f );
+			if ( *pnHoriz != 1 )
+				Dl()->AddRectFilled( ImVec2( *pnHoriz == 0 ? rcBody.Min.x : rcThing.Max.x, mid.y ),
+				                     ImVec2( *pnHoriz == 0 ? rcThing.Min.x : rcBody.Max.x, mid.y + flLine ), Accent( 0.65f ) );
+			if ( *pnVert != 1 )
+				Dl()->AddRectFilled( ImVec2( mid.x, *pnVert == 0 ? rcBody.Min.y : rcThing.Max.y ),
+				                     ImVec2( mid.x + flLine, *pnVert == 0 ? rcThing.Min.y : rcBody.Max.y ), Accent( 0.65f ) );
+			Dl()->AddRectFilled( rcThing.Min, rcThing.Max, Accent( bDragging || bOverThing ? 0.60f : 0.40f ) );
+			Boundary( rcThing, Accent( bDragging || bOverThing ? 1.0f : 0.80f ) );
+			if ( bDragging || bOverThing )
+				ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
 			return bChanged;
 		}
 

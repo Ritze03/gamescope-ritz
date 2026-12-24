@@ -4440,3 +4440,23 @@ TEST_CASE( "steam overlay tab pattern: gated row and restart status", "[overlay_
 	bAtLaunch = true;   // a restart with control On
 	REQUIRE( a.EntryAt( 0 ).StatusText().empty() );
 }
+
+TEST_CASE( "registry: Left / Right walk an Anchor's nine positions and stop at both ends", "[overlay_ui]" )
+{
+	int nV = 0, nH = 0;
+	ui::Registry reg;
+	ui::Area &area = reg.Add( "test", "Test", ui::Section::System );
+	ui::Entry &e = area.Composite( "test.anchor", "Placement", ui::CompositeKind::Anchor,
+		ui::AnyBind::Of<int>( [&]{ return nV; }, [&]( int n ){ nV = n; } ),
+		ui::AnyBind::Of<int>( [&]{ return nH; }, [&]( int n ){ nH = n; } ) );
+	const ui::Adjustable adj = ui::Adjustable::Of( e );
+	REQUIRE_FALSE( ui::AdjustValue( adj, -1, false ) );
+	for ( int i = 1; i < 9; i++ )
+	{
+		REQUIRE( ui::AdjustValue( adj, +1, false ) );
+		REQUIRE( nV * 3 + nH == i );
+	}
+	REQUIRE_FALSE( ui::AdjustValue( adj, +1, false ) );
+	REQUIRE( ui::AdjustValue( adj, -1, false ) );
+	REQUIRE( nV * 3 + nH == 7 );
+}

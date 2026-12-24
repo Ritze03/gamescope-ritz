@@ -68,6 +68,7 @@
 
 #include "Config/ConfigManager.h"   // IsSettingsKey(), for overlay_e2_dump_keys
 #include "Overlay/UiBoxPreview.h"       // the Inspector's UI-protection box picture
+#include "Overlay/HudPreview.h"         // the Inspector's picture of the HUD
 #include "Overlay/EffectPreview.h"   // the Inspector's Adaptive Brightness before/after strip
 
 #include "convar.h"
@@ -3685,9 +3686,20 @@ namespace gamescope::ui::shell
 		bool DrawCompositeBand( const Entry &entry, const Lane &laneBase, float flOriginPx,
 		                        float flTopPx, bool bSelected, bool bAffordance )
 		{
-			const BandLayout bl = LayOutBand( laneBase, flOriginPx, flTopPx, entry.GetCompositeKind(),
+			BandLayout bl = LayOutBand( laneBase, flOriginPx, flTopPx, entry.GetCompositeKind(),
 				entry.ListStripCount() );
 			const ImRect rcBand = bl.rcBand;
+			// An Anchor drawn as a picture: as tall as the band allows, in the screen's
+			// own shape, right-bound like the grid.
+			const Entry::AnchorScene scene = entry.HasAnchorPicture() ? entry.GetAnchorScene() : Entry::AnchorScene{};
+			const bool bPicture = scene.flScreenW > 0.0f && scene.flScreenH > 0.0f;
+			if ( bPicture )
+			{
+				const float flAspect = scene.flScreenW / scene.flScreenH;
+				const float flW = ImMin( bl.line1.CtlWidthPx(), ( rcBand.GetHeight() - Px( 14.0f ) ) * flAspect );
+				const float flCy = rcBand.GetCenter().y;
+				bl.rcBody = ImRect( bl.rcBody.Max.x - flW, flCy - flW / flAspect * 0.5f, bl.rcBody.Max.x, flCy + flW / flAspect * 0.5f );
+			}
 
 			ImGui::SetCursorScreenPos( rcBand.Min );
 			ImGui::PushID( entry.Id().c_str() );
@@ -3799,6 +3811,20 @@ namespace gamescope::ui::shell
 				{
 					int nV = AsInt( entry.Binding().Get() );
 					int nH = AsInt( entry.BindingB().Get() );
+					if ( bPicture )
+					{
+						int nMx = AsInt( entry.AnchorMarginX().Get() ), nMy = AsInt( entry.AnchorMarginY().Get() );
+						const int nV0 = nV, nH0 = nH, nMx0 = nMx, nMy0 = nMy;
+						if ( controls::AnchorPicture( bl.rcBody, "picture", ImVec2( scene.flScreenW, scene.flScreenH ),
+						                              ImVec2( scene.flW, scene.flH ), &nV, &nH, &nMx, &nMy ) )
+						{
+							if ( nV != nV0 )   entry.Binding().Set( Value{ nV } );
+							if ( nH != nH0 )   entry.BindingB().Set( Value{ nH } );
+							if ( nMx != nMx0 ) entry.AnchorMarginX().Set( Value{ nMx } );
+							if ( nMy != nMy0 ) entry.AnchorMarginY().Set( Value{ nMy } );
+						}
+						break;
+					}
 					if ( controls::AnchorGrid( bl.rcBody, "grid", &nV, &nH ) )
 					{
 						entry.Binding().Set( Value{ nV } );
@@ -5416,6 +5442,14 @@ namespace gamescope::ui::shell
 				const float flW = rcIn.Width();
 				const float flH = overlay::UiBoxPreview_Height( flW );
 				overlay::UiBoxPreview_Draw( ImRect( rcIn.x0, y, rcIn.x0 + flW, y + flH ) );
+				y += flH + Px( tok::kM );
+			}
+
+			// The HUD as configured (its Style, Appearance, Modules and Readout rows).
+			if ( entry.PreviewOf() == Entry::PreviewKind::Hud )
+			{
+				const float flH = overlay::HudPreview_Height();
+				overlay::HudPreview_Draw( ImRect( rcIn.x0, y, rcIn.x1, y + flH ) );
 				y += flH + Px( tok::kM );
 			}
 

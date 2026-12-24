@@ -137,6 +137,7 @@ indented under it.
   - [Readout behaviour](features/fps-display-readout.md)
   - [Text colour (Fixed vs. Inverted)](features/fps-display-text-colour.md)
   - [Margin](features/fps-display-margin.md)
+  - [Strip and Panel styles, modules, sensors](features/hud-styles.md)
   - [Pixel fonts](features/hud-pixel-font.md)
 - [Crosshair](features/crosshair.md) — the compositor-drawn crosshair; why it lives in the
   HUD's layer.

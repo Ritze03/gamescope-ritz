@@ -31,7 +31,7 @@ namespace
 	}
 }
 
-TEST_CASE( "hud pixel font: every glyph row has the face's width, 22 glyphs each", "[hud_pixel_font]" )
+TEST_CASE( "hud pixel font: every glyph row has the face's width, 37 glyphs each", "[hud_pixel_font]" )
 {
 	CheckFace( kGlyphs3x5, kFaces[0] );
 	CheckFace( kGlyphs5x7, kFaces[1] );
@@ -74,4 +74,11 @@ TEST_CASE( "hud pixel font: heights are whole multiples of the face", "[hud_pixe
 		REQUIRE( MakeStep( 0, nScale ).height == 5 * nScale );
 		REQUIRE( MakeStep( 1, nScale ).height == 7 * nScale );
 	}
+}
+
+TEST_CASE( "hud pixel font: every character of the Strip and Panel texts has a glyph", "[hud_pixel_font]" )
+{
+	for ( int nFace = 0; nFace < 2; nFace++ )
+		for ( const char *p = "FPS LOW FRAME CPU GPU POWER VRAM RAM MS GB W % \xC2\xB0" "C / 0123456789.->"; *p; )
+			REQUIRE( GlyphRows( nFace, DecodeUtf8( p ) ) != nullptr );
 }

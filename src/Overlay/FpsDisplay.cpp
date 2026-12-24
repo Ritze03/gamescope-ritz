@@ -33,6 +33,11 @@
 
 #include "FpsDisplay.h"
 #include "HudPixelFont.h"
+#include "HudLayout.h"
+#include "HudStyles.h"
+#include "HudPreview.h"
+#include "UI/Colors.h"
+#include "UI/Tokens.h"
 #include "OverlayRotation.h"
 
 #include <algorithm>
@@ -1013,9 +1018,9 @@ namespace gamescope
 	{
 		bool bDrawOutline = false;
 		float flOutlineRadius = 0.0f; // px, 0 = no outline
-		ImU32 outlineColor = 0;
 		ImU32 textColor = 0;
 		char szNum[32] = ""; // unpadded text actually drawn ("144" or "40 > 280") -- see flTextOffsetX
+		char szPinned[24] = ""; // the widest it can get at this digit count ("000 > 000"), what the box is sized from
 		ImVec2 numSize{};
 		ImVec2 textSize{};
 		float flContentWidth = 0.0f;
@@ -1071,8 +1076,8 @@ namespace gamescope
 	// comment above the floors carries the numbers). The metric box is
 	// kept as the fallback for a glyph whose bitmap cannot be read (no
 	// CPU pixels, or an empty rect) so the correction never disappears.
-	struct InkExtent { float left, top, right, bottom; };
-	static InkExtent MeasureInkExtent( ImFont *pFont, float flFontSize, const char *text, int nFloor )
+	using hudstyle::InkExtent;
+	InkExtent hudstyle::MeasureInkExtent( ImFont *pFont, float flFontSize, const char *text, int nFloor )
 	{
 		ImFontBaked *pBaked = pFont->GetFontBaked( flFontSize );
 		const float flScale = pBaked->Size > 0.0f ? flFontSize / pBaked->Size : 1.0f;
@@ -1080,11 +1085,11 @@ namespace gamescope
 		InkExtent ext{ FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX };
 		float flPenX = 0.0f;
 		bool bAny = false;
-		for ( const char *p = text; *p; ++p )
+		for ( const char *p = text; *p; )
 		{
 			// FindGlyph() bakes the glyph on demand, so its atlas rect is
 			// live in the atlas's current texture by the time it returns.
-			ImFontGlyph *pGlyph = pBaked->FindGlyph( (ImWchar)(unsigned char)*p );
+			ImFontGlyph *pGlyph = pBaked->FindGlyph( (ImWchar)hudpixel::DecodeUtf8( p ) );
 			if ( pGlyph && pGlyph->Visible )
 			{
 				// The metric box: what this measured until 2026-09-14, and
@@ -1194,7 +1199,7 @@ namespace gamescope
 		{
 			szDigit[0] = c;
 			const ImVec2 adv = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, szDigit );
-			const InkExtent ext = MeasureInkExtent( pFont, flFontSize, szDigit, nInkFloor );
+			const InkExtent ext = hudstyle::MeasureInkExtent( pFont, flFontSize, szDigit, nInkFloor );
 			out.left  = std::min( out.left,  std::round( ext.left ) );
 			out.right = std::min( out.right, std::round( adv.x - ext.right ) );
 		}
@@ -1318,7 +1323,6 @@ namespace gamescope
 		// R == 0, so it never reads as digit coverage.
 		L.flOutlineRadius = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
 		L.bDrawOutline = L.flOutlineRadius > 0.0f;
-		L.outlineColor = IM_COL32( 0, 0, 0, 255 );
 
 		// The box is sized off a run of '0' cells as long as the current
 		// digit count, never fewer than 3 (fpsmath::PinnedDigitCount): 0-999
@@ -1383,6 +1387,7 @@ namespace gamescope
 			const float flDashW = bPixel ? 0.0f : pMeasureFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, szPaddedDash ).x;
 			snprintf( szPaddedFull, sizeof( szPaddedFull ), "%s", flGtW >= flDashW ? szPaddedGt : szPaddedDash );
 		}
+		memcpy( L.szPinned, szPaddedFull, sizeof( L.szPinned ) );
 
 		if ( bPixel )
 		{
@@ -1495,7 +1500,7 @@ namespace gamescope
 		// both, and EdgeShift() adds the radius as before.
 		const int nInkFloor = fpsmath::InkCoverageFloor( bInvertedMode, L.bDrawOutline );
 		const HorizDigitBearings &horizBearings = CachedWorstCaseDigitBearingsHoriz( pFont, flFontSize, nInkFloor );
-		const InkExtent inkPinned = MeasureInkExtent( pFont, flFontSize, szInkRef, nInkFloor );
+		const InkExtent inkPinned = hudstyle::MeasureInkExtent( pFont, flFontSize, szInkRef, nInkFloor );
 		const float flBearingLeft   = horizBearings.left;
 		const float flBearingRight  = horizBearings.right;
 		const float flBearingTop    = std::round( inkPinned.top );
@@ -1519,19 +1524,18 @@ namespace gamescope
 	// outline width, all drawn first and fully opaque, so overlaps cannot
 	// darken; the fills (no two overlap) go on top with the text colour.
 	// Opacity is the text colour's own alpha, as in the vector path.
-	static void DrawPixelLine( ImDrawList *pDrawList, ImVec2 origin, const FpsModuleLayout &L )
+	void hudstyle::DrawPixelText( ImDrawList *pDrawList, ImVec2 pos, const hudpixel::Step &step, const char *text, ImU32 color, int nOutline )
 	{
-		const hudpixel::Step &step = L.pixelStep;
 		const hudpixel::Face &face = hudpixel::kFaces[step.face];
-		const float x0 = std::round( origin.x + L.flTextOffsetX + L.flEdgeShiftX );
-		const float y0 = std::round( origin.y + L.flEdgeShiftY );
+		const float x0 = std::round( pos.x );
+		const float y0 = std::round( pos.y );
 		const float flAdv = (float)hudpixel::Advance( step );
 		const float flScale = (float)step.scale;
-		const float flOut = (float)L.nPixelOutline;
+		const float flOut = (float)nOutline;
 
-		for ( int nPass = L.bDrawOutline ? 0 : 1; nPass < 2; nPass++ )
+		for ( int nPass = nOutline > 0 ? 0 : 1; nPass < 2; nPass++ )
 		{
-			const char *p = L.szNum;
+			const char *p = text;
 			for ( int nCell = 0; *p; nCell++ )
 			{
 				const char *const *rows = hudpixel::GlyphRows( step.face, hudpixel::DecodeUtf8( p ) );
@@ -1545,9 +1549,9 @@ namespace gamescope
 						const float px = x0 + (float)nCell * flAdv + (float)c * flScale;
 						const float py = y0 + (float)r * flScale;
 						if ( nPass == 0 )
-							pDrawList->AddRectFilled( ImVec2( px - flOut, py - flOut ), ImVec2( px + flScale + flOut, py + flScale + flOut ), L.outlineColor );
+							pDrawList->AddRectFilled( ImVec2( px - flOut, py - flOut ), ImVec2( px + flScale + flOut, py + flScale + flOut ), IM_COL32( 0, 0, 0, 255 ) );
 						else
-							pDrawList->AddRectFilled( ImVec2( px, py ), ImVec2( px + flScale, py + flScale ), L.textColor );
+							pDrawList->AddRectFilled( ImVec2( px, py ), ImVec2( px + flScale, py + flScale ), color );
 					}
 			}
 		}
@@ -1567,7 +1571,8 @@ namespace gamescope
 
 		if ( L.bPixel )
 		{
-			DrawPixelLine( pDrawList, origin, L );
+			hudstyle::DrawPixelText( pDrawList, ImVec2( origin.x + L.flTextOffsetX + L.flEdgeShiftX, origin.y + L.flEdgeShiftY ),
+				L.pixelStep, L.szNum, L.textColor, L.nPixelOutline );
 			return;
 		}
 
@@ -1579,9 +1584,12 @@ namespace gamescope
 		const ImVec2 textPos( rectMin.x + L.flTextOffsetX + L.flEdgeShiftX,
 		                       rectMin.y + L.flEdgeShiftY );
 
-		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		const float flFontSize = cfg.font_size;
+		hudstyle::DrawTextOutlined( pDrawList, gamescope::fonts::Get( gamescope::fonts::Style::Hero ), cfg.font_size,
+			textPos, L.szNum, L.textColor, L.flOutlineRadius );
+	}
 
+	void hudstyle::DrawTextOutlined( ImDrawList *pDrawList, ImFont *pFont, float flFontSize, ImVec2 textPos, const char *text, ImU32 color, float flOutline )
+	{
 		// ---- outline --------------------------------------------------
 		// The digits stamped again in black, offset onto a set of rings
 		// around the real text position; the fill then covers the middle,
@@ -1664,13 +1672,13 @@ namespace gamescope
 		// smoothstep(0.25, 0.80, layerLuma) into invert-select territory
 		// regardless of how low its alpha goes. No Inverted-mode special
 		// case needed.
-		if ( L.bDrawOutline )
+		if ( flOutline > 0.0f )
 		{
-			const bool bSubPixel = L.flOutlineRadius < 1.0f;
-			const float flGeomRadius = bSubPixel ? 1.0f : L.flOutlineRadius;
+			const bool bSubPixel = flOutline < 1.0f;
+			const float flGeomRadius = bSubPixel ? 1.0f : flOutline;
 			const ImU32 outlineColor = bSubPixel
-				? IM_COL32( 0, 0, 0, (int)std::round( std::clamp( L.flOutlineRadius, 0.0f, 1.0f ) * 255.0f ) )
-				: L.outlineColor;
+				? IM_COL32( 0, 0, 0, (int)std::round( std::clamp( flOutline, 0.0f, 1.0f ) * 255.0f ) )
+				: IM_COL32( 0, 0, 0, 255 );
 
 			const int nRings = (int)std::ceil( flGeomRadius );
 			for ( int nRing = 1; nRing <= nRings; nRing++ )
@@ -1682,12 +1690,30 @@ namespace gamescope
 					const float flAngle = 2.0f * 3.14159265f * (float)i / (float)nStamps;
 					const ImVec2 pos( textPos.x + std::round( std::cos( flAngle ) * flRadius ),
 					                  textPos.y + std::round( std::sin( flAngle ) * flRadius ) );
-					pDrawList->AddText( pFont, flFontSize, pos, outlineColor, L.szNum );
+					pDrawList->AddText( pFont, flFontSize, pos, outlineColor, text );
 				}
 			}
 		}
 
-		pDrawList->AddText( pFont, flFontSize, textPos, L.textColor, L.szNum );
+		pDrawList->AddText( pFont, flFontSize, textPos, color, text );
+	}
+
+	// What Strip and Panel show: the number as the Number style formats it, and the
+	// sensors' last values.
+	static hudstyle::Values StyledValues( const FpsModuleLayout &L, bool bSample )
+	{
+		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
+		const ImU32 accent = cfg.color_mode == "inverted" ? L.textColor
+			: ImGui::ColorConvertFloat4ToU32( ModuleColorVec4( cfg.color_fps, gamescope::palette::kAccentValue, cfg.text_opacity ) );
+		if ( bSample )
+			return hudstyle::SampleValues( L.szNum, L.szPinned, accent );
+		hudstyle::Values v;
+		v.sFps = L.szNum;
+		v.sFpsPinned = L.szPinned;
+		v.numberColor = L.textColor;
+		v.accentColor = accent;
+		v.sensors = hudsensors::Read( hudstyle::WantedSources( cfg ) );
+		return v;
 	}
 
 	// Phase 2 (2026-09-03): "Hide if FPS above X" -- persists across calls
@@ -1707,15 +1733,22 @@ namespace gamescope
 	// 2026-09-06), when the texture was twice the output's height; the two
 	// are equal again now, and the parameter stays because it keeps this
 	// function independent of the texture's shape.
-	// Returns the readout box's own centre, in the same OUTPUT pixel space
+	// `vCentre` is the readout box's own centre, in the same OUTPUT pixel space
 	// as io_display (i.e. FrameInfo_t::invertSamplePos's own convention) --
 	// the point the single-sample Inverted colour mode samples layer 0 at
 	// (FpsDisplay_AddLayer()). {-1,-1} when nothing was drawn this frame
 	// (hidden for high FPS): harmless, since there are then no digit pixels
 	// for alphamode.h's marker to colour.
-	static ImVec2 DrawReadout( ImVec2 io_display )
+	// `flBottom` is the box's bottom edge, for what is drawn below it.
+	struct ReadoutBox { ImVec2 vCentre{ -1.0f, -1.0f }; float flBottom = 0.0f; };
+
+	// The box's size as last drawn, for the settings page's Placement picture.
+	static ImVec2 s_vLastBoxSize{};
+	static int s_nLastShownFps = 0;
+
+	static ReadoutBox DrawReadout( ImVec2 io_display )
 	{
-		const ImVec2 kNotDrawn( -1.0f, -1.0f );
+		const ReadoutBox kNotDrawn{};
 
 		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
 
@@ -1763,6 +1796,7 @@ namespace gamescope
 			return kNotDrawn; // frame rate is comfortably high -- draw nothing this frame
 
 		const int nFps = (int)std::lround( flDisplayFps );
+		s_nLastShownFps = nFps;
 
 		ImDrawList *pDrawList = ImGui::GetBackgroundDrawList();
 
@@ -1776,6 +1810,22 @@ namespace gamescope
 
 		const int nOut = bPair ? std::max( (int)std::lround( rates.flOutput ), 0 ) : -1;
 		const FpsModuleLayout L = MeasureFpsModule( nFps, nOut, rates.bGenerating, nVert, nHoriz );
+
+		// Strip and Panel: laid out and drawn by HudStyles.cpp, placed by one rule for
+		// all nine positions (hudlayout::PlaceAxis). Number stays below, untouched.
+		if ( hudstyle::FromString( cfg.style ) != hudstyle::Style::Number )
+		{
+			const hudstyle::Hud hud( cfg, StyledValues( L, s_nForcedFps >= 0 ), nHoriz );
+			const ImVec2 size = hud.Size();
+			s_vLastBoxSize = size;
+			if ( size.x <= 0.0f )
+				return kNotDrawn;
+			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, (float)cfg.margin_x ),
+			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, (float)cfg.margin_y ) );
+			hud.Draw( pDrawList, at );
+			return { ImVec2( at.x + size.x * 0.5f, at.y + size.y * 0.5f ), at.y + size.y };
+		}
+
 		// The box is the pinned text field itself -- it used to be that
 		// plus backdrop_padding on every side, which the draw origin then
 		// added back in; both went with the backdrop (2026-09-09), and the
@@ -1824,7 +1874,8 @@ namespace gamescope
 
 		DrawFpsModuleContent( pDrawList, nudgedOrigin, boxSize, L );
 
-		return ImVec2( nudgedOrigin.x + boxSize.x * 0.5f, nudgedOrigin.y + boxSize.y * 0.5f );
+		s_vLastBoxSize = L.bPixel ? boxSize : ImVec2( boxSize.x, std::round( cfg.font_size * 0.72f ) );   // about the digits themselves
+		return { ImVec2( nudgedOrigin.x + boxSize.x * 0.5f, nudgedOrigin.y + boxSize.y * 0.5f ), nudgedOrigin.y + boxSize.y };
 	}
 
 	// What a draw would put in the texture. `Why:` the texture is drawn on the general
@@ -2099,29 +2150,28 @@ namespace gamescope
 		// layer push below when bReadout is false, and bInvertedMode
 		// implies bReadout (its own definition, above), so a real Inverted-
 		// mode layer always overwrites it with DrawReadout()'s real answer.
-		ImVec2 vReadoutCenter( -1.0f, -1.0f );
+		ReadoutBox readout;
 		if ( bReadout )
-			vReadoutCenter = DrawReadout( ImVec2( (float)g_nOutputWidth, (float)g_nOutputHeight ) );
+			readout = DrawReadout( ImVec2( (float)g_nOutputWidth, (float)g_nOutputHeight ) );
 		if ( bFgStats )
 		{
-			// Below a top-left readout, never over it: a top-anchored, left-anchored readout's bottom edge is
-			// 2 * centre.y - margin_y (its top edge is the margin).
+			// Below a top-left readout, never over it.
 			float flYOffset = 0.0f;
 			int nVert = 0, nHoriz = 2;
 			ParsePlacement( s_Settings.fps_display.anchor, nVert, nHoriz );
-			if ( bReadout && vReadoutCenter.y >= 0.0f && nVert == 0 && nHoriz == 0 )
-				flYOffset = std::max( 0.0f, 2.0f * vReadoutCenter.y - (float)s_Settings.fps_display.margin_y );
+			if ( nVert == 0 && nHoriz == 0 )
+				flYOffset = readout.flBottom;
 			fgstats::Draw( ImGui::GetBackgroundDrawList(), (float)g_nOutputWidth, (float)g_nOutputHeight, flYOffset );
 		}
 
 		if ( bTrueSens )
 		{
-			// Top centre; below a top-centre readout (its bottom edge is 2 * centre.y - margin_y), never over it.
+			// Top centre; below a top-centre readout, never over it.
 			float flYOffset = 0.0f;
 			int nVert = 0, nHoriz = 2;
 			ParsePlacement( s_Settings.fps_display.anchor, nVert, nHoriz );
-			if ( bReadout && vReadoutCenter.y >= 0.0f && nVert == 0 && nHoriz == 1 )
-				flYOffset = std::max( 0.0f, 2.0f * vReadoutCenter.y - (float)s_Settings.fps_display.margin_y );
+			if ( nVert == 0 && nHoriz == 1 )
+				flYOffset = readout.flBottom;
 			gamescope::TrueSens_DrawHud( ImGui::GetBackgroundDrawList(), (float)g_nOutputWidth, (float)g_nOutputHeight, flYOffset );
 		}
 
@@ -2252,7 +2302,7 @@ namespace gamescope
 			// rendervulkan.hpp (its name predates the 2026-09-27 redesign;
 			// its job -- force full composite -- did not change).
 			pFrameInfo->bNeedsDestinationBlend = true;
-			pFrameInfo->invertSamplePos = { vReadoutCenter.x, vReadoutCenter.y };
+			pFrameInfo->invertSamplePos = { readout.vCentre.x, readout.vCentre.y };
 		}
 		else
 		{
@@ -2322,6 +2372,8 @@ namespace gamescope
 		// one hitch is accepted (a slider release, not game start).
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
 		ImGui::GetBackgroundDrawList()->AddText( pFont, s_Settings.fps_display.font_size, ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE, "0123456789" );
+		if ( hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number )
+			hudstyle::WarmGlyphs( s_Settings.fps_display, ImGui::GetBackgroundDrawList() );
 
 		ImGui::Render();
 		// ImGui_ImplVulkan_RenderDrawData() in here performs the atlas
@@ -2409,6 +2461,7 @@ namespace gamescope
 
 		int FontToInt( const std::string &s ) { return s == "3x5" ? 1 : s == "5x7" ? 2 : 0; }
 		const char *FontFromInt( int n ) { return n == 1 ? "3x5" : n == 2 ? "5x7" : "current"; }
+		constexpr ui::Option kStyleOptions[] = { { 0, "Number" }, { 1, "Strip" }, { 2, "Panel" } };
 		constexpr ui::Option kFontOptions[] = { { 0, "Current" }, { 1, "3x5" }, { 2, "5x7" } };
 
 		int ColorModeToInt( const std::string &s ) { return s == "inverted" ? 1 : 0; }
@@ -2417,6 +2470,75 @@ namespace gamescope
 			{ 0, "Fixed" },
 			{ 1, "Inverted" },
 		};
+	}
+
+	// ---- the settings page's preview (HudPreview.h) ----------------------------
+	float overlay::HudPreview_Height()
+	{
+		EnsureConfigLoaded();
+		return ui::Px( hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Panel ? 176.0f : 72.0f );
+	}
+
+	void overlay::HudPreview_Draw( const ImRect &rcBlock )
+	{
+		EnsureConfigLoaded();
+		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
+		ImDrawList *pDrawList = ImGui::GetWindowDrawList();
+		const ImVec2 mid( ImFloor( rcBlock.GetCenter().x ), rcBlock.Min.y );
+		pDrawList->AddRectFilled( rcBlock.Min, ImVec2( mid.x, rcBlock.Max.y ), gamescope::palette::kSurfaceRgb );
+		pDrawList->AddRectFilled( mid, rcBlock.Max, gamescope::palette::Text( 0.88f ) );
+		pDrawList->AddRect( rcBlock.Min, rcBlock.Max, ui::Col( ui::Role::Line ) );
+
+		// The live values while a game is delivering frames, plausible ones otherwise.
+		const bool bLive = s_nForcedFps < 0 && s_nLastShownFps > 0;
+		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastShownFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
+		const bool bInverted = cfg.color_mode == "inverted";
+		const bool bNumber = hudstyle::FromString( cfg.style ) == hudstyle::Style::Number;
+
+		// Inverted text cannot sample anything here; each half shows what it would
+		// become there. Two passes, one per half.
+		for ( int nHalf = 0; nHalf < ( bInverted ? 2 : 1 ); nHalf++ )
+		{
+			if ( bInverted )
+				L.textColor = nHalf == 0 ? gamescope::palette::Text( 1.0f ) : gamescope::palette::kSurfaceRgb;
+			const ImRect rcClip = !bInverted ? rcBlock : nHalf == 0 ? ImRect( rcBlock.Min, ImVec2( mid.x, rcBlock.Max.y ) ) : ImRect( mid, rcBlock.Max );
+			// ImGui drops text outside the clip rect while it is added, before it is moved
+			// into place below: drawn unclipped, and the real clip set afterwards.
+			ImRect rcReal = rcClip;
+			rcReal.ClipWith( ImRect( pDrawList->GetClipRectMin(), pDrawList->GetClipRectMax() ) );
+			pDrawList->PushClipRect( ImVec2( -1e5f, -1e5f ), ImVec2( 1e5f, 1e5f ) );
+			const int nFirstCmd = pDrawList->CmdBuffer.Size - 1;
+			const int nFirst = pDrawList->VtxBuffer.Size;
+			ImVec2 size;
+			if ( bNumber )
+			{
+				size = ImVec2( L.flContentWidth, L.flContentHeight );
+				DrawFpsModuleContent( pDrawList, rcBlock.Min, size, L );
+			}
+			else
+			{
+				const hudstyle::Hud hud( cfg, StyledValues( L, !bLive ), 0 );
+				size = hud.Size();
+				hud.Draw( pDrawList, rcBlock.Min );
+			}
+			// Real size when it fits, else as small as it has to be. The height always
+			// fits; a strip that would go under half for its length shows its beginning.
+			const float flPad = ui::Px( ui::tok::kS );
+			const ImVec2 room( rcBlock.GetWidth() - 2.0f * flPad, rcBlock.GetHeight() - 2.0f * flPad );
+			const float flFitY = size.y > 0.0f ? std::min( room.y / size.y, 1.0f ) : 1.0f;
+			const float flScale = size.x > 0.0f ? std::min( flFitY, std::max( room.x / size.x, 0.5f ) ) : 1.0f;
+			const ImVec2 from( ImFloor( rcBlock.Min.x ), ImFloor( rcBlock.Min.y ) );
+			const ImVec2 to( ImFloor( rcBlock.Min.x + flPad + std::max( 0.0f, room.x - size.x * flScale ) * 0.5f ),
+			                 ImFloor( rcBlock.Min.y + flPad + std::max( 0.0f, room.y - size.y * flScale ) * 0.5f ) );
+			for ( int i = nFirst; i < pDrawList->VtxBuffer.Size; i++ )
+			{
+				ImVec2 &v = pDrawList->VtxBuffer[i].pos;
+				v = ImVec2( to.x + ( v.x - from.x ) * flScale, to.y + ( v.y - from.y ) * flScale );
+			}
+			for ( int i = nFirstCmd; i < pDrawList->CmdBuffer.Size; i++ )
+				pDrawList->CmdBuffer[i].ClipRect = ImVec4( rcReal.Min.x, rcReal.Min.y, std::max( rcReal.Min.x, rcReal.Max.x ), std::max( rcReal.Min.y, rcReal.Max.y ) );
+			pDrawList->PopClipRect();
+		}
 	}
 
 	void FpsDisplay_RegisterArea( ui::Registry &reg )
@@ -2448,6 +2570,11 @@ namespace gamescope
 		auto FixedColorApplies = []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled && s_Settings.fps_display.color_mode != "inverted"; };
 		constexpr const char *kInvertedColorReason = "text colour is set to Inverted";
 
+		// Background and the modules exist only in Strip and Panel. Greyed, not hidden:
+		// a hidden row cannot be found by the search.
+		auto StyledOn = []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled && hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number; };
+		constexpr const char *kNumberReason = "the Number style shows only the frame rate; pick Strip or Panel";
+
 		// =================================================================
 		//  HUD
 		// =================================================================
@@ -2476,6 +2603,20 @@ namespace gamescope
 			       "this settings menu." )
 			.Default( config::FpsDisplaySettings{}.enabled )
 			.Keywords( "hud overlay show fps display enable" );
+
+		a.Choice( "hud.style", "Style",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return (int)hudstyle::FromString( s_Settings.fps_display.style ); },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.style = hudstyle::ToString( n ); PersistSettings(); } ),
+			kStyleOptions, std::size( kStyleOptions ) )
+			.Key( "fps_display.style" )
+			.Help( "How the HUD looks. Number: just the frame rate. Strip: one line. Panel: a small "
+			       "box with a frame time graph. Strip and Panel show everything you switch on "
+			       "under Modules; Number never does." )
+			.Default( 0 )
+			.Preview( ui::Entry::PreviewKind::Hud )
+			.Keywords( "style look number strip panel compact detailed bar box graph hud overlay" )
+			.DisabledUnless( MonitorOn, kOffReason );
 
 		// =================================================================
 		//  Placement
@@ -2522,8 +2663,16 @@ namespace gamescope
 					PersistSettings();
 				} ) )
 			.Key( "fps_display.anchor" )
-			.Help( "Which screen corner the HUD sticks to. The margins below move it a bit away "
-			       "from that corner." )
+			.Help( "Where the HUD sits. Click a spot, or drag the block. The margins are its "
+			       "distance from the edges." )
+			.AnchorPicture(
+				[]{ return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, s_vLastBoxSize.x, s_vLastBoxSize.y }; },
+				ui::AnyBind::Of<int>(
+					[]{ EnsureConfigLoaded(); return s_Settings.fps_display.margin_x; },
+					[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.margin_x = n; PersistSettings(); } ),
+				ui::AnyBind::Of<int>(
+					[]{ EnsureConfigLoaded(); return s_Settings.fps_display.margin_y; },
+					[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.margin_y = n; PersistSettings(); } ) )
 			.Default( 0, 2 )
 			.Keywords( "anchor placement position corner where margin offset" )
 			.DisabledUnless( MonitorOn, kOffReason );
@@ -2537,7 +2686,9 @@ namespace gamescope
 			.Key( "fps_display.margin_x" )
 			.Help( "How far the HUD sits from the left or right edge." )
 			.Keywords( "margin horizontal offset edge distance x hud" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.DisabledUnless( MonitorOn, kOffReason )
+			.AlsoDisabledUnless( []{ int nV = 0, nH = 2; ParsePlacement( s_Settings.fps_display.anchor, nV, nH ); return nH != 1; },
+				"the HUD is centred left to right here" );
 
 		a.Slider( "hud.margin_y", "Vertical margin",
 			ui::AnyBind::Of<int>(
@@ -2548,7 +2699,9 @@ namespace gamescope
 			.Key( "fps_display.margin_y" )
 			.Help( "How far the HUD sits from the top or bottom edge." )
 			.Keywords( "margin vertical offset edge distance y hud" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.DisabledUnless( MonitorOn, kOffReason )
+			.AlsoDisabledUnless( []{ int nV = 0, nH = 2; ParsePlacement( s_Settings.fps_display.anchor, nV, nH ); return nV != 1; },
+				"the HUD is centred top to bottom here" );
 
 		// "Backdrop opacity" (hud.backdrop_opacity) sat here until
 		// 2026-09-09. The user asked for the backdrop to go, so the row
@@ -2572,8 +2725,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.hide_above_enabled; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.hide_above_enabled = b; PersistSettings(); } ) )
 			.Key( "fps_display.hide_above_enabled" )
-			.Help( "Hides the HUD while your frame rate is comfortably high, and brings it back "
-			       "once it drops." )
+			.Help( "Hides the HUD while the frame rate is above the threshold." )
 			.Default( config::FpsDisplaySettings{}.hide_above_enabled )
 			.Keywords( "hide above threshold fps high framerate autohide" )
 			.DisabledUnless( MonitorOn, kOffReason );
@@ -2615,6 +2767,7 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.fps_shown = fpsmath::FpsShownFromInt( n ); PersistSettings(); } ),
 			kFpsShownOptions, std::size( kFpsShownOptions ) )
 			.Key( "fps_display.fps_shown" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Help( "Game: the game's own frame rate. Frame gen: what is actually sent to the "
 			       "display (the game's own rate unless Frame generation is generating). Game + FG: with "
 			       "the Frame generation switch on, two numbers, game > output while it is generating, "
@@ -2628,6 +2781,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.leading_zeros; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.leading_zeros = b; PersistSettings(); } ) )
 			.Key( "fps_display.leading_zeros" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Help( "Pads each FPS number with zeros to three digits, so 60 shows as 060." )
 			.Default( false )
 			.Keywords( "leading zero zeros pad padding digits width 060" )
@@ -2639,6 +2793,7 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.update_mode = fpsmath::UpdateModeFromInt( n ); PersistSettings(); } ),
 			kUpdateModeOptions, std::size( kUpdateModeOptions ) )
 			.Key( "fps_display.update_mode" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Help( "How often the number changes. Smoothing takes a reading once a second, "
 			       "glides to it and holds still until the next; Immediate shows the last "
 			       "tenth of a second, jitter and all." )
@@ -2658,6 +2813,7 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font = FontFromInt( n ); PersistSettings(); } ),
 			kFontOptions, std::size( kFontOptions ) )
 			.Key( "fps_display.font" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Dropdown()   // the owner asked for a dropdown; see STYLING-GUIDE.md's .Dropdown() note
 			.Help( "Which typeface the HUD's text uses: the overlay's own font, or one of two "
 			       "sharp pixel fonts (3x5 and 5x7). Each font keeps its own size." )
@@ -2670,13 +2826,14 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_size; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.font_size = f; PersistSettings(); } ) )
 			.Key( "fps_display.font_size" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "current"; } )
-			.Help( "How big the HUD's text is." )
-			.Range( 10.0f, 48.0f )
+			.Help( "How tall the FPS number is. In Strip and Panel the rest scales with it." )
+			.Range( 10.0f, 96.0f )
 			.Step( 1.0f )
 			.Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.font_size )
-			.Keywords( "font size text scale hud" )   // 39 positions, whole px
+			.Keywords( "font size text scale hud" )   // 87 positions, whole px
 			.DisabledUnless( MonitorOn, kOffReason );
 
 		a.Slider( "hud.font_scale_3x5", "Font size",
@@ -2684,6 +2841,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_scale_3x5; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font_scale_3x5 = std::clamp( n, 1, 4 ); PersistSettings(); } ) )
 			.Key( "fps_display.font_scale_3x5" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "3x5"; } )
 			.Help( "How big the 3x5 font is: a whole multiplier of its pixel grid. Each font keeps its own size." )
 			.Range( 1.0f, 4.0f )
@@ -2698,6 +2856,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_scale_5x7; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font_scale_5x7 = std::clamp( n, 1, 4 ); PersistSettings(); } ) )
 			.Key( "fps_display.font_scale_5x7" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "5x7"; } )
 			.Help( "How big the 5x7 font is: a whole multiplier of its pixel grid. Each font keeps its own size." )
 			.Range( 1.0f, 4.0f )
@@ -2712,6 +2871,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.outline_strength; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.outline_strength = f; PersistSettings(); } ) )
 			.Key( "fps_display.outline_strength" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Help( "How thick a black outline to draw around the number, in pixels, so it "
 			       "stands out against busy backgrounds. All the way down turns it off." )
 			.Range( 0.0f, 4.0f )
@@ -2722,16 +2882,32 @@ namespace gamescope
 			.Keywords( "outline border stroke edge text size thickness strength" )
 			.DisabledUnless( MonitorOn, kOffReason );
 
+		a.Slider( "hud.background", "Background",
+			ui::AnyBind::Of<float>(
+				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.background; },
+				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.background = f; PersistSettings(); } ) )
+			.Key( "fps_display.background" )
+			.Help( "How solid the dark plate behind Strip and Panel is. All the way down there is "
+			       "no plate, just the text." )
+			.Range( 0.0f, 1.0f )
+			.Step( 0.05f )
+			.ZeroMeans( "Off" )
+			.Default( config::FpsDisplaySettings{}.background )
+			.Preview( ui::Entry::PreviewKind::Hud )
+			.Keywords( "background backdrop plate box dark opacity transparency behind hud" )
+			.DisabledUnless( StyledOn, kNumberReason )
+			.AlsoDisabledUnless( FixedColorApplies, kInvertedColorReason );
+
 		a.Choice( "hud.color_mode", "Text colour",
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return ColorModeToInt( s_Settings.fps_display.color_mode ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.color_mode = ColorModeFromInt( n ); PersistSettings(); } ),
 			kColorModeOptions, std::size( kColorModeOptions ) )
 			.Key( "fps_display.color_mode" )
-			.Help( "Fixed always uses your UI's accent colour, and flips to its opposite for a "
-			       "moment during a lag spike. Inverted flips whatever the game is showing "
-			       "under each digit, so the number stays readable over anything and never "
-			       "burns a fixed bright shape into an OLED screen." )
+			.Preview( ui::Entry::PreviewKind::Hud )
+			.Help( "Fixed uses one colour. Inverted uses the opposite of what the game shows "
+			       "behind the HUD, so it stays readable everywhere and does not burn in on an "
+			       "OLED screen; in Strip and Panel that applies to all text." )
 			.Default( 0 )
 			.Keywords( "color colour text fixed inverted accent oled readable" )
 			.DisabledUnless( MonitorOn, kOffReason );
@@ -2758,6 +2934,7 @@ namespace gamescope
 					PersistSettings();
 				} ) )
 			.Key( "fps_display.color_fps" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Help( "Colour of the number in Fixed mode. Off follows your UI's own accent colour "
 			       "automatically; on locks it to the colour you pick below." )
 			.Keywords( "colour color number text tint accent fixed override value" )
@@ -2783,6 +2960,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.text_opacity; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.text_opacity = f; PersistSettings(); } ) )
 			.Key( "fps_display.text_opacity" )
+			.Preview( ui::Entry::PreviewKind::Hud )
 			.Help( "How solid the number itself is, in Fixed mode. Inverted mode always draws it "
 			       "fully opaque -- a partial alpha there would only dilute the invert." )
 			.Range( 0.0f, 1.0f )
@@ -2790,5 +2968,61 @@ namespace gamescope
 			.Default( config::FpsDisplaySettings{}.text_opacity )
 			.Keywords( "text opacity transparency alpha fade number see-through" )
 			.DisabledUnless( FixedColorApplies, kInvertedColorReason );
+
+		// =================================================================
+		//  Modules -- what Strip and Panel show
+		// =================================================================
+		a.Group( "Modules" );
+		a.GroupColumn( 1 );
+
+		using Modules = config::FpsDisplaySettings::Modules;
+		using hudsensors::Source;
+		struct ModuleRow { const char *pszLeaf, *pszTitle; bool Modules::*pField; Source eSource; const char *pszMissing, *pszHelp, *pszKeywords; };
+		static constexpr ModuleRow kModuleRows[] = {
+			{ "fps", "FPS", &Modules::fps, Source::Count, "",
+			  "The frame rate, as set under Readout.", "fps frame rate framerate number" },
+			{ "low", "1% low", &Modules::low, Source::Count, "",
+			  "The frame rate of the slowest 1% of frames in the last 30 seconds. Close to the "
+			  "normal frame rate means it runs smoothly.", "1% low one percent worst slow stutter smooth" },
+			{ "frametime", "Frametime", &Modules::frametime, Source::Count, "",
+			  "How long one frame takes on average, in milliseconds. 60 FPS is 16.7 ms.", "frametime frame time ms milliseconds" },
+			{ "frametime_graph", "Frametime graph", &Modules::frametime_graph, Source::Count, "",
+			  "The frame times of the last 5 seconds as bars; a high bar is a stutter. Only in "
+			  "the Panel style.", "graph frametime frame time history bars chart stutter" },
+			{ "cpu_load", "CPU load", &Modules::cpu_load, Source::CpuLoad, "this system does not report the CPU load",
+			  "How busy the whole processor is. A game that needs only a few cores never gets "
+			  "near 100%.", "cpu load usage processor percent" },
+			{ "cpu_temp", "CPU temperature", &Modules::cpu_temp, Source::CpuTemp, "no CPU temperature sensor found",
+			  "The processor's temperature.", "cpu temperature temp heat sensor degrees celsius" },
+			{ "gpu_load", "GPU load", &Modules::gpu_load, Source::GpuLoad, "this graphics card does not report its load",
+			  "How busy the graphics card is. Close to 100% means it is what limits the frame rate.",
+			  "gpu load usage graphics card percent" },
+			{ "gpu_temp", "GPU temperature", &Modules::gpu_temp, Source::GpuTemp, "this graphics card does not report its temperature",
+			  "The graphics card's temperature.", "gpu temperature temp heat sensor degrees celsius graphics card" },
+			{ "gpu_power", "GPU power", &Modules::gpu_power, Source::GpuPower, "this graphics card does not report its power use",
+			  "How much power the graphics card draws, in watts.", "gpu power watt watts consumption graphics card" },
+			{ "vram", "VRAM", &Modules::vram, Source::Vram, "this graphics card does not report its memory",
+			  "How much graphics memory is in use, by all programs together.", "vram video memory graphics gpu" },
+			{ "ram", "RAM", &Modules::ram, Source::Ram, "this system does not report its memory",
+			  "How much main memory is in use, by all programs together.", "ram memory system" },
+		};
+		for ( const ModuleRow &row : kModuleRows )
+		{
+			const std::string sId = std::string( "hud.module_" ) + row.pszLeaf, sKey = std::string( "fps_display.modules." ) + row.pszLeaf;
+			ui::Entry &e = a.Switch( sId.c_str(), row.pszTitle,
+				ui::AnyBind::Of<bool>(
+					[pField = row.pField]{ EnsureConfigLoaded(); return s_Settings.fps_display.modules.*pField; },
+					[pField = row.pField]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.modules.*pField = b; PersistSettings(); } ) )
+				.Key( sKey.c_str() )
+				.Help( row.pszHelp )
+				.Default( config::FpsDisplaySettings{}.modules.*row.pField )
+				.Preview( ui::Entry::PreviewKind::Hud )
+				.Keywords( row.pszKeywords )
+				.DisabledUnless( StyledOn, kNumberReason );
+			if ( row.pField == &Modules::frametime_graph )
+				e.AlsoDisabledUnless( []{ EnsureConfigLoaded(); return hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Panel; }, "only the Panel style has room for the graph" );
+			else if ( row.eSource != Source::Count )
+				e.AlsoDisabledUnless( [eSource = row.eSource]{ return hudsensors::Available( eSource ); }, row.pszMissing );
+		}
 	}
 }
