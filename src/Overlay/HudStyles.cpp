@@ -264,7 +264,8 @@ namespace gamescope::hudstyle
 
 		void DrawGraph( ImDrawList *pDrawList, const hudlayout::Rect &rc, const std::vector<float> &cols, float flPitch, ImU32 colBody, ImU32 colTop, ImU32 colSpike )
 		{
-			std::vector<float> sorted;
+			static std::vector<float> sorted;   // reused: this runs every paint
+			sorted.clear();
 			for ( float fl : cols )
 				if ( fl > 0.0f )
 					sorted.push_back( fl );
@@ -421,6 +422,6 @@ namespace gamescope::hudstyle
 		Hud( all, v, 0 ).Draw( pDrawList, ImVec2( 0, 0 ) );
 		const Metrics &m = GetMetrics( cfg, false );
 		if ( !m.bPixel )
-			pDrawList->AddText( m.fonts[(int)Role::Value], m.sizes[(int)Role::Value], ImVec2( 0, 0 ), IM_COL32_WHITE, "0123456789." );
+			pDrawList->AddText( m.fonts[(int)Role::Value], m.sizes[(int)Role::Value], ImVec2( 0, 0 ), IM_COL32_WHITE, "0123456789.-" );
 	}
 }

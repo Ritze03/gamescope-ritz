@@ -142,6 +142,8 @@ namespace gamescope::hudsensors
 
 	// ---- the live side (HudSensors.cpp) ----------------------------------------
 
+	// Whether PushFrame() records at all: on only while the HUD is Strip or Panel.
+	void SetRecording( bool bOn );
 	// Called per game commit (commit.cpp), possibly off the main thread.
 	void PushFrame( uint64_t ulNowNs, uint64_t ulFrametimeNs );
 	std::vector<Frame> FramesSince( uint64_t ulSinceNs );

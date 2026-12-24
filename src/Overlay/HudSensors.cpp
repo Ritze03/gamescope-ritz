@@ -16,14 +16,23 @@ extern uint64_t get_time_in_nanos();
 
 namespace gamescope::hudsensors
 {
-	static FrameRing s_Ring;
+	// Everything the sensor thread (or a late commit) can touch is allocated once and
+	// never destroyed: the thread is detached and still waiting when main() returns,
+	// and destroying a condition variable somebody waits on blocks the exit for good.
+	static FrameRing &Ring()
+	{
+		static FrameRing *s_pRing = new FrameRing;
+		return *s_pRing;
+	}
+	static std::atomic<bool> s_bRecording{ false };
 
+	void SetRecording( bool bOn ) { s_bRecording.store( bOn, std::memory_order_relaxed ); }
 	void PushFrame( uint64_t ulNowNs, uint64_t ulFrametimeNs )
 	{
-		if ( ulFrametimeNs != 0 )
-			s_Ring.Push( ulNowNs, std::clamp( (float)( (double)ulFrametimeNs / 1e6 ), 0.0f, 2000.0f ) );
+		if ( ulFrametimeNs != 0 && s_bRecording.load( std::memory_order_relaxed ) )
+			Ring().Push( ulNowNs, std::clamp( (float)( (double)ulFrametimeNs / 1e6 ), 0.0f, 2000.0f ) );
 	}
-	std::vector<Frame> FramesSince( uint64_t ulSinceNs ) { return s_Ring.Since( ulSinceNs ); }
+	std::vector<Frame> FramesSince( uint64_t ulSinceNs ) { return Ring().Since( ulSinceNs ); }
 
 	static bool ReadFile( const std::string &sPath, char *pBuf, size_t cb )
 	{
@@ -76,7 +85,7 @@ namespace gamescope::hudsensors
 	// card by the device gamescope renders on, not "the first card".
 	static const Paths &GetPaths()
 	{
-		static const Paths s_Paths = []
+		static const Paths &s_Paths = *new Paths( []
 		{
 			Paths p;
 			std::error_code ec;
@@ -108,7 +117,7 @@ namespace gamescope::hudsensors
 				}
 			}
 			return p;
-		}();
+		}() );
 		return s_Paths;
 	}
 
@@ -133,17 +142,27 @@ namespace gamescope::hudsensors
 
 	namespace
 	{
-		std::mutex s_Mutex;                  // s_Shot, s_ulReadNs
-		std::condition_variable s_Wake;
+		std::mutex &s_Mutex = *new std::mutex;   // s_Shot, s_ulReadNs
+		std::condition_variable &s_Wake = *new std::condition_variable;
 		Snapshot s_Shot;
 		std::array<uint64_t, (size_t)Source::Count> s_ulReadNs{};
 		std::atomic<uint32_t> s_uWanted{ 0 };
 		std::atomic<uint64_t> s_ulAskedNs{ 0 };
 		constexpr uint64_t kSleepAfterNs = 5'000'000'000ull;
 
-		void Put( Snapshot &shot, uint32_t &uGot, Source e, std::optional<double> v )
+		bool NobodyAsks()
 		{
-			if ( v )
+			// The stamp first: read the other way round, a Read() in between would
+			// make the difference wrap and look like hours.
+			const uint64_t ulAsked = s_ulAskedNs.load( std::memory_order_relaxed );
+			const uint64_t ulNow = get_time_in_nanos();
+			return ulNow > ulAsked && ulNow - ulAsked > kSleepAfterNs;
+		}
+
+		// A reading outside [flMin, flMax] is a broken sensor, not a value.
+		void Put( Snapshot &shot, uint32_t &uGot, Source e, std::optional<double> v, double flMin = 0.0, double flMax = 1e6 )
+		{
+			if ( v && *v >= flMin && *v <= flMax )
 			{
 				shot.v[(size_t)e] = (float)*v;
 				uGot |= Bit( e );
@@ -154,6 +173,7 @@ namespace gamescope::hudsensors
 		{
 			pthread_setname_np( pthread_self(), "gs-hudsensors" );
 			std::optional<CpuTimes> oPrev;
+			uint64_t ulPrevNs = 0;
 			const Paths &p = GetPaths();
 			for ( ;; )
 			{
@@ -167,20 +187,23 @@ namespace gamescope::hudsensors
 				if ( Want( Source::CpuLoad ) )
 				{
 					CpuTimes now;
-					if ( ReadFile( "/proc/stat", sz, sizeof( sz ) ) && ParseProcStat( sz, now ) )
+					// A new module wakes the thread early; over a few milliseconds the
+					// kernel's 10 ms ticks give nonsense, so the old start is kept.
+					if ( ( !oPrev || ulNow - ulPrevNs >= 200'000'000ull ) && ReadFile( "/proc/stat", sz, sizeof( sz ) ) && ParseProcStat( sz, now ) )
 					{
 						if ( oPrev )
 							Put( shot, uGot, Source::CpuLoad, CpuLoadPercent( *oPrev, now ) );
 						oPrev = now;
+						ulPrevNs = ulNow;
 					}
 				}
 				else
 					oPrev.reset();
 				auto Scaled = []( std::optional<double> v, double fl ) { return v ? std::optional<double>( *v * fl ) : v; };
-				if ( Want( Source::CpuTemp ) )  Put( shot, uGot, Source::CpuTemp,  Scaled( ReadNumber( p.sCpuTemp ), 1e-3 ) );
-				if ( Want( Source::GpuLoad ) )  Put( shot, uGot, Source::GpuLoad,  ReadNumber( p.sGpuBusy ) );
-				if ( Want( Source::GpuTemp ) )  Put( shot, uGot, Source::GpuTemp,  Scaled( ReadNumber( p.sGpuTemp ), 1e-3 ) );
-				if ( Want( Source::GpuPower ) ) Put( shot, uGot, Source::GpuPower, Scaled( ReadNumber( p.sGpuPower ), 1e-6 ) );
+				if ( Want( Source::CpuTemp ) )  Put( shot, uGot, Source::CpuTemp,  Scaled( ReadNumber( p.sCpuTemp ), 1e-3 ), 1, 150 );
+				if ( Want( Source::GpuLoad ) )  Put( shot, uGot, Source::GpuLoad,  ReadNumber( p.sGpuBusy ), 0, 100 );
+				if ( Want( Source::GpuTemp ) )  Put( shot, uGot, Source::GpuTemp,  Scaled( ReadNumber( p.sGpuTemp ), 1e-3 ), 1, 150 );
+				if ( Want( Source::GpuPower ) ) Put( shot, uGot, Source::GpuPower, Scaled( ReadNumber( p.sGpuPower ), 1e-6 ), 0, 2000 );
 				if ( Want( Source::Vram ) )
 				{
 					constexpr double kGiB = 1.0 / ( 1024.0 * 1024.0 * 1024.0 );
@@ -199,14 +222,14 @@ namespace gamescope::hudsensors
 				if ( Want( Source::Low ) )
 				{
 					std::vector<float> ms;
-					for ( const Frame &f : s_Ring.Since( ulNow - std::min<uint64_t>( ulNow, 30'000'000'000ull ) ) )
+					for ( const Frame &f : Ring().Since( ulNow - std::min<uint64_t>( ulNow, 30'000'000'000ull ) ) )
 						ms.push_back( f.flMs );
 					Put( shot, uGot, Source::Low, OnePercentLow( std::move( ms ) ) );
 				}
 				if ( Want( Source::FrameTime ) )
 				{
 					double fl = 0.0;
-					const std::vector<Frame> frames = s_Ring.Since( ulNow - std::min<uint64_t>( ulNow, 1'000'000'000ull ) );
+					const std::vector<Frame> frames = Ring().Since( ulNow - std::min<uint64_t>( ulNow, 1'000'000'000ull ) );
 					for ( const Frame &f : frames )
 						fl += f.flMs;
 					if ( !frames.empty() )
@@ -231,11 +254,11 @@ namespace gamescope::hudsensors
 				s_Wake.wait_for( lock, std::chrono::milliseconds( bCpuStarting ? 250 : 1000 ),
 					[uWanted]{ return ( s_uWanted.load( std::memory_order_relaxed ) & ~uWanted ) != 0; } );
 				// Nobody has asked for a while: sleep until somebody does.
-				if ( get_time_in_nanos() - s_ulAskedNs.load( std::memory_order_relaxed ) > kSleepAfterNs )
+				if ( NobodyAsks() )
 				{
 					oPrev.reset();
 					s_Shot = {};
-					s_Wake.wait( lock, []{ return get_time_in_nanos() - s_ulAskedNs.load( std::memory_order_relaxed ) < kSleepAfterNs; } );
+					s_Wake.wait( lock, []{ return !NobodyAsks(); } );
 				}
 			}
 		}

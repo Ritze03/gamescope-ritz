@@ -1823,7 +1823,8 @@ namespace gamescope
 			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, (float)cfg.margin_x ),
 			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, (float)cfg.margin_y ) );
 			hud.Draw( pDrawList, at );
-			return { ImVec2( at.x + size.x * 0.5f, at.y + size.y * 0.5f ), at.y + size.y };
+			// The Inverted sample point stays on the screen, also under a HUD larger than it.
+			return { ImVec2( std::min( at.x + size.x * 0.5f, io_display.x - 1.0f ), std::min( at.y + size.y * 0.5f, io_display.y - 1.0f ) ), at.y + size.y };
 		}
 
 		// The box is the pinned text field itself -- it used to be that
@@ -2061,6 +2062,8 @@ namespace gamescope
 		// with everything above off. When the recording stops and nothing else is on, the early return below
 		// stops submitting the layer at all, so the hint cannot linger.
 		const bool bTrueSens = gamescope::TrueSens_RecordingActive();
+		// With the Number style (or no HUD) a game's frames are not recorded at all.
+		hudsensors::SetRecording( bReadout && hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number );
 		s_bTrueSensForTimer.store( bTrueSens, std::memory_order_relaxed );
 		s_nPushedSlot = -1;
 		if ( !bReadout && !bCrosshair && !bFgStats && !bTrueSens )
@@ -2373,7 +2376,11 @@ namespace gamescope
 		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
 		ImGui::GetBackgroundDrawList()->AddText( pFont, s_Settings.fps_display.font_size, ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE, "0123456789" );
 		if ( hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number )
+		{
 			hudstyle::WarmGlyphs( s_Settings.fps_display, ImGui::GetBackgroundDrawList() );
+			// The first call looks for every sensor (sysfs reads): here, not in a paint.
+			hudsensors::Available( hudsensors::Source::CpuLoad );
+		}
 
 		ImGui::Render();
 		// ImGui_ImplVulkan_RenderDrawData() in here performs the atlas

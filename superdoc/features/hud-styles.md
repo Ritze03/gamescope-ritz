@@ -32,7 +32,8 @@ The **box** is the outermost thing drawn: the plate, or the text with its outlin
 4. The box is computed from the widest text a cell can hold, with the ink of all ten digits, never
    from the value shown: a changing number moves nothing. A strip's unit follows its number inside
    the cell, so a short number stays next to its label.
-5. A box that does not fit is pushed back onto the screen.
+5. A box that does not fit is pushed back onto the screen; one larger than the screen is cut
+   at the right and bottom (seen with a 96 px Panel on a 320x200 output, 2026-12-24).
 
 The test runs it over 9 positions x 2 styles x 3 fonts x 4 sizes x plate / outline / nothing x
 720p / 1080p / 4K. **Number is the exception**: it keeps its own approved corrections (1 px bottom
@@ -78,6 +79,13 @@ CPU load, GPU load. `Why:` the first look at Strip or Panel is then complete, an
   put them in sysfs.
 - One thread (`gs-hudsensors`) reads once a second, only the sources in use, and sleeps 5 s after
   the HUD last asked. The paint copies finished values. `Why:` a sysfs read can block.
+- Frame times are recorded only while the HUD is on with Strip or Panel (`SetRecording()`), so
+  Number records nothing and a newly picked style needs a moment before 1% low and graph fill.
+- A reading outside its plausible range (temperature 1-150 degrees, load 0-100 %, power
+  0-2000 W) counts as a failed read. CPU load needs 200 ms between two looks at `/proc/stat`.
+- **The thread's mutex, condition variable, frame ring and paths are never destroyed.** `Why:`
+  the detached thread is still waiting when `main()` returns, and glibc's condition variable
+  destructor waits for every waiter: gamescope would never exit (2026-12-24).
 - The graph is renewed ten times a second at most. `Why:` a changed HUD is one more draw on the
   general queue, the game's own ([fps-display](fps-display.md)); so Panel with the graph costs up to
   10 such draws a second, the rest about one, and none delays a paint.
