@@ -148,19 +148,17 @@ namespace gamescope::ui
 			{
 				const Entry &e = area.EntryAt( i );
 
-				// Issue #91: a read-only row (Meter/Facts/Graph -- see
-				// Entry::ReadOnly()) has nothing a launcher jump could act
-				// on, and HideFromPalette() covers the rest -- entries with
-				// a setter that still make no sense to jump to. Either way
-				// the entry AND its params are invisible to search, not
-				// merely deprioritised.
-				if ( e.ReadOnly() || e.ExcludedFromPalette() )
+				// Prose is not something to look up, and HideFromPalette()
+				// covers rows whose setter makes no sense to jump to. A
+				// READOUT (Facts, Meter, Graph, a readout page) is found
+				// since 2026-12-24, but only after every setting: see the sort.
+				if ( e.GetKind() == Kind::Note || e.ExcludedFromPalette() )
 					continue;
 
 				const Hay h = HayForEntry( e );
 				const int nScore = Score( h.sTitle, h.sId, h.sBlob, sQ );
 				if ( nScore != kScoreNoMatch )
-					out.push_back( PaletteItem{ e.Id(), e.Id(), e.Title(), false, nScore } );
+					out.push_back( PaletteItem{ e.Id(), e.Id(), e.Title(), false, nScore, e.ReadOnly() } );
 
 				// PARAMS ARE SEARCHABLE EXACTLY LIKE ROWS. This loop is the
 				// whole of SPEC §5.2's "a setting in the Inspector is one
@@ -181,7 +179,7 @@ namespace gamescope::ui
 						out.push_back( PaletteItem{
 							p.Id(), p.Id(),
 							e.Title() + " \xC2\xBB " + p.Title(),
-							true, nPScore } );
+							true, nPScore, IsReadOnly( p.GetKind() ) } );
 					}
 				}
 			}
@@ -190,8 +188,15 @@ namespace gamescope::ui
 		// STABLE, so equal scores keep registration order. This is what makes
 		// the empty query render the registry in rail/sheet order instead of
 		// an arbitrary permutation that changes between builds.
+		//
+		// READOUTS COME LAST, whatever they score. Why: a readout called
+		// "Status" must not push a setting down the list; the settings' own
+		// order is exactly what it was while readouts were not listed at all.
 		std::stable_sort( out.begin(), out.end(),
-			[]( const PaletteItem &l, const PaletteItem &r ) { return l.nScore < r.nScore; } );
+			[]( const PaletteItem &l, const PaletteItem &r )
+			{
+				return l.bReadOnly != r.bReadOnly ? !l.bReadOnly : l.nScore < r.nScore;
+			} );
 		return out;
 	}
 
@@ -215,12 +220,8 @@ namespace gamescope::ui
 			{
 				const Entry &e = area.EntryAt( i );
 
-				// Issue #91: Build() itself skips read-only/excluded entries
-				// (and everything under them -- their params included) as
-				// unreachable by design, not by search-ranking accident. A
-				// target this function can never find would just report the
-				// entry's full title length as "worst", which is a false
-				// positive on discoverability, not a real one.
+				// Settings only: this measures how quickly a SETTING is
+				// reached, and a readout ranks below all of them on purpose.
 				if ( e.ReadOnly() || e.ExcludedFromPalette() )
 					continue;
 

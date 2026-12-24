@@ -18,6 +18,8 @@
 #include "Overlay/UI/Registry.h"
 
 #include <algorithm>
+#include <climits>
+#include <cmath>
 #include <string>
 
 using namespace gamescope;
@@ -95,14 +97,12 @@ TEST_CASE( "palette: an empty query lists every entry AND every param", "[overla
 	Fixture f;
 	const std::vector<ui::PaletteItem> all = ui::Build( f.reg, "" );
 
-	// 4 searchable entries + 1 param. "display.path" is a Facts row -- Issue
-	// #91 excludes read-only entries (and their params) from the palette
-	// entirely, since a launcher jump has nothing there to act on.
-	REQUIRE( all.size() == 5 );
+	// 4 settings + 1 param + the one readout ("display.path", a Facts row).
+	REQUIRE( all.size() == 6 );
 	REQUIRE( f.IndexOf( "", "display.filter.sharpness" ) >= 0 );
 	REQUIRE( f.IndexOf( "", "display.filter.sharpness.rcas_denoise" ) >= 0 );
 	REQUIRE( f.IndexOf( "", "monitor.fps_limit" ) >= 0 );
-	REQUIRE( f.IndexOf( "", "display.path" ) == -1 );
+	REQUIRE( f.IndexOf( "", "display.path" ) == 5 );
 }
 
 TEST_CASE( "palette: an empty query keeps registration order", "[overlay_palette]" )
@@ -111,8 +111,7 @@ TEST_CASE( "palette: an empty query keeps registration order", "[overlay_palette
 	// order the rail and the sheets already show is the order the palette
 	// shows. An unstable sort would make the browse list a different product
 	// from the sheet for no reason.
-	// display.path is a read-only Facts row, excluded from the palette
-	// entirely (Issue #91) -- so it does not occupy a slot in this order.
+	// The one exception is a readout (display.path): after every setting.
 	Fixture f;
 	const std::vector<ui::PaletteItem> all = ui::Build( f.reg, "" );
 	REQUIRE( all[ 0 ].sId == "display.filter.sharpness" );
@@ -120,6 +119,41 @@ TEST_CASE( "palette: an empty query keeps registration order", "[overlay_palette
 	REQUIRE( all[ 2 ].sId == "display.filter.scaler" );
 	REQUIRE( all[ 3 ].sId == "monitor.tearing" );
 	REQUIRE( all[ 4 ].sId == "monitor.fps_limit" );
+	REQUIRE( all[ 5 ].sId == "display.path" );
+	REQUIRE( all[ 5 ].bReadOnly );
+}
+
+TEST_CASE( "palette: a readout is found, but never ahead of a setting", "[overlay_palette]" )
+{
+	Fixture f;
+	const std::vector<ui::PaletteItem> hits = ui::Build( f.reg, "path" );
+	REQUIRE( !hits.empty() );
+	REQUIRE( hits[ 0 ].sId == "display.path" );
+
+	// "display" hits the readout's id and several settings' ids alike: the
+	// settings keep the order they had, and the readout follows the last one.
+	const std::vector<ui::PaletteItem> all = ui::Build( f.reg, "display" );
+	bool bReadout = false;
+	for ( const ui::PaletteItem &it : all )
+	{
+		if ( it.bReadOnly )
+			bReadout = true;
+		else
+			REQUIRE_FALSE( bReadout );
+	}
+	REQUIRE( bReadout );
+}
+
+TEST_CASE( "console: a typed number is clamped, and NaN is refused", "[overlay_palette]" )
+{
+	using ui::NumberFromConsole;
+	using ui::Value;
+	REQUIRE( NumberFromConsole( 9.0, false, true, 0.5f, 2.0f ) == Value{ 2.0f } );
+	REQUIRE( NumberFromConsole( -3.0, true, true, 0.0f, 20.0f ) == Value{ 0 } );
+	REQUIRE( NumberFromConsole( 7.9, true, true, 0.0f, 20.0f ) == Value{ 7 } );
+	REQUIRE( NumberFromConsole( 1e30, true, false, 0.0f, 0.0f ) == Value{ INT_MAX } );
+	REQUIRE_FALSE( NumberFromConsole( std::nan( "" ), false, true, 0.0f, 1.0f ) );
+	REQUIRE_FALSE( NumberFromConsole( INFINITY, true, true, 0.0f, 1.0f ) );
 }
 
 // =========================================================================

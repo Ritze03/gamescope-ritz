@@ -2,6 +2,7 @@
 #include "Tokens.h"   // Approach() -- StepRailAccordionAnim()'s own motion, I7
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1518,6 +1519,17 @@ namespace gamescope::ui
 	{
 		return Adjustable{ p.GetKind(), &p.Binding(), p.HasRange(),
 		                   p.Lo(), p.Hi(), p.StepSize(), &p.Options() };
+	}
+
+	std::optional<Value> NumberFromConsole( double flTyped, bool bInt, bool bHasRange, float flLo, float flHi )
+	{
+		if ( !std::isfinite( flTyped ) )
+			return std::nullopt;
+		if ( bHasRange )
+			flTyped = std::clamp( flTyped, (double)flLo, (double)flHi );
+		if ( bInt )
+			return Value{ (int)std::clamp( std::trunc( flTyped ), (double)INT_MIN, (double)INT_MAX ) };
+		return Value{ (float)flTyped };
 	}
 
 	bool AdjustValue( const Adjustable &adj, int nDir, bool bFine )

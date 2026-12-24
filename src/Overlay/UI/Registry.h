@@ -38,6 +38,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -1859,4 +1860,10 @@ namespace gamescope::ui
 	// hint as its value moves. test_overlay_palette.cpp pins it against
 	// AdjustValue() in both directions so the two cannot drift.
 	bool CanAdjust( const Adjustable &adj );
+
+	// Makes a TYPED number storable (`overlay_e2_set`): clamped to the declared
+	// range, truncated when the binding holds an int. Returns nothing for NaN and
+	// infinity. Why: a slider cannot produce either, so no setter behind one
+	// expects them, and the console used to hand both straight to the config.
+	std::optional<Value> NumberFromConsole( double flTyped, bool bInt, bool bHasRange, float flLo, float flHi );
 }

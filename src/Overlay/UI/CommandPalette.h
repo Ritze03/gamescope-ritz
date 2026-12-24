@@ -62,6 +62,10 @@ namespace gamescope::ui
 		bool bParam = false;
 
 		int nScore = 0;
+
+		// A readout, not a setting: listed after every setting, never adjustable,
+		// and Enter goes to its page (2026-12-24).
+		bool bReadOnly = false;
 	};
 
 	// Score bands, low is better. Named so a test asserts intent rather than

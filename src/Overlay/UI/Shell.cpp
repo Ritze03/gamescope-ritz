@@ -1853,13 +1853,22 @@ namespace gamescope::ui::shell
 				const bool b = ( sVal == "1" || sVal == "on" || sVal == "true" );
 				bind.Set( Value{ b } );
 			}
-			else if ( std::holds_alternative<int>( vNow ) )
+			else if ( const bool bInt = std::holds_alternative<int>( vNow ); bInt || std::holds_alternative<float>( vNow ) )
 			{
-				bind.Set( Value{ (int)strtol( sVal.c_str(), nullptr, 10 ) } );
-			}
-			else if ( std::holds_alternative<float>( vNow ) )
-			{
-				bind.Set( Value{ strtof( sVal.c_str(), nullptr ) } );
+				// Only a slider's and a stepper's Range() is a limit on what may
+				// be stored; a range elsewhere is not one.
+				const bool bRanged = ( eKind == Kind::Slider || eKind == Kind::Stepper )
+					&& ( pEntry ? pEntry->HasRange() : pParam->HasRange() );
+				char *pszEnd = nullptr;
+				const double flTyped = strtod( sVal.c_str(), &pszEnd );
+				const std::optional<Value> v = pszEnd == sVal.c_str() ? std::nullopt : NumberFromConsole( flTyped, bInt, bRanged,
+					pEntry ? pEntry->Lo() : pParam->Lo(), pEntry ? pEntry->Hi() : pParam->Hi() );
+				if ( !v )
+				{
+					console_log.errorf( "'%s' is not a number '%s' can hold", sVal.c_str(), sId.c_str() );
+					return;
+				}
+				bind.Set( *v );
 			}
 			else
 			{

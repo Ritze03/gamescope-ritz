@@ -7,6 +7,16 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-24
+
+### Added
+- **Search finds readouts**: search and the Launcher now also find information rows, such as
+  the delay profiler, below the settings.
+
+### Fixed
+- **Out-of-range values**: a value typed on the console is now kept inside the setting's
+  range.
+
 ## 2026-12-23
 
 ### Added
