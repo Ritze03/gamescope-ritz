@@ -60,6 +60,7 @@
 #include "cs_effects_bloom_blurh.h"
 #include "cs_effects_bloom_blurv.h"
 #include "cs_effects_bloom_down.h"
+#include "cs_effects_sharp_edges.h"
 #include "cs_zoom.h"
 #include "cs_fg_copy.h"
 #include "cs_fg_copy_rgb10.h"
@@ -1062,6 +1063,7 @@ bool CVulkanDevice::createShaders()
 	SHADER(EFFECTS_BLOOM_DOWN, cs_effects_bloom_down);
 	SHADER(EFFECTS_BLOOM_BLURH, cs_effects_bloom_blurh);
 	SHADER(EFFECTS_BLOOM_BLURV, cs_effects_bloom_blurv);
+	SHADER(EFFECTS_SHARP_EDGES, cs_effects_sharp_edges);
 	SHADER(ZOOM, cs_zoom);
 	SHADER(EFFECTS_V2_DOWN, cs_effects_v2_down);
 	SHADER(EFFECTS_V2_BOX1, cs_effects_v2_box1);
@@ -1336,6 +1338,7 @@ void CVulkanDevice::compileAllPipelines(std::stop_token st)
 	SHADER(EFFECTS_BLOOM_DOWN, 1, 1, 1);
 	SHADER(EFFECTS_BLOOM_BLURH, 1, 1, 1);
 	SHADER(EFFECTS_BLOOM_BLURV, 1, 1, 1);
+	SHADER(EFFECTS_SHARP_EDGES, 1, 1, 1);
 	// The zoom's one (2026-09-14): precompiled because it is switched on
 	// by a keypress mid-game, the one moment a pipeline compile must not
 	// happen on the render thread.
@@ -3927,6 +3930,30 @@ static bool update_effects_bloom_images( uint32_t uSrcWidth, uint32_t uSrcHeight
 	                                    uSrcWidth, uSrcHeight, kEffectsBloomDown, "bloom" );
 }
 
+// The Sharpener's edge buffer (2026-12-24): one full-size ABGR8888 texture (the
+// storage format Vulkan makes mandatory). 8 bits are enough because no colour goes
+// through it, see cs_effects_sharp_edges.comp. Pooled like effectsOutput.
+static bool update_effects_sharp_image( uint32_t uWidth, uint32_t uHeight )
+{
+	if ( g_output.effectsSharp != nullptr
+			&& uWidth == g_output.effectsSharp->width()
+			&& uHeight == g_output.effectsSharp->height() )
+		return true;
+
+	CVulkanTexture::createFlags createFlags;
+	createFlags.bSampled = true;
+	createFlags.bStorage = true;
+
+	g_output.effectsSharp = new CVulkanTexture();
+	if ( !g_output.effectsSharp->BInit( uWidth, uHeight, 1u, DRM_FORMAT_ABGR8888, createFlags, nullptr ) )
+	{
+		vk_log.errorf( "failed to create the sharpener's edge buffer" );
+		g_output.effectsSharp = nullptr;
+		return false;
+	}
+	return true;
+}
+
 // Adaptive Brightness V2's guided-filter pair (NEW 2026-09-14) -- the same
 // shared allocator, at 1/4 of the base layer's size (effects_common.h's
 // v2_coef_sample() divisor; plan section 4.5's "quarter resolution").
@@ -5236,6 +5263,8 @@ struct EffectsPushData_t
 	static constexpr uint32_t kPreviewSplit      = 1u << 10;
 	// NEW 2026-10-29: Color Boost (effects_common.h's EFFECT_COLOR_BOOST).
 	static constexpr uint32_t kColorBoost        = 1u << 11;
+	// NEW 2026-12-24: the Sharpener (effects_common.h's EFFECT_SHARPENER).
+	static constexpr uint32_t kSharpener         = 1u << 12;
 	// The history texture was created this frame: the measure pass writes
 	// the measurement straight in rather than blending with undefined bits.
 	static constexpr uint32_t kResetHistory      = 1u << 31;
@@ -5287,8 +5316,13 @@ struct EffectsPushData_t
 	// side's own append (effects_common.h).
 	float    u_v2MaxDarken;
 	float    u_v2Darken;
-	// Color Boost (NEW 2026-10-29) -- must stay LAST, mirroring the GLSL side.
-	float    u_colorBoost;
+	float    u_colorBoost;   // Color Boost (NEW 2026-10-29)
+	// Sharpener (NEW 2026-12-24) -- must stay LAST, mirroring the GLSL side.
+	float    u_shStrength;
+	float    u_shAntiAlias;
+	float    u_shDetail;
+	float    u_shHalo;
+	float    u_shNoise;
 
 	// Pre-Sharpen slider (0..2, 0.5 default) -> RCAS con.x. RCAS scales its
 	// clip-limited lobe by con.x in 0..1 (FsrRcasCon() derives it as
@@ -5311,7 +5345,10 @@ struct EffectsPushData_t
 		if ( s.bSaturationProtectSkin ) u_flags |= kSaturationSkin;
 		if ( s.bVibrancy )              u_flags |= kVibrancy;
 		if ( s.bColorBoost )            u_flags |= kColorBoost;
-		if ( s.bPreSharpen )            u_flags |= kPreSharpen;
+		// Two sharpeners on one picture would sharpen twice; the panel makes
+		// them exclusive, this covers a hand-edited config.
+		if ( s.bSharpener )             u_flags |= kSharpener;
+		else if ( s.bPreSharpen )       u_flags |= kPreSharpen;
 		if ( s.bBloom )                 u_flags |= kBloom;
 		if ( s.bAdaptiveBrightness )    u_flags |= kAdaptiveBrightness;
 		if ( s.bAbDynamic )             u_flags |= kAbDynamic;
@@ -5474,6 +5511,12 @@ struct EffectsPushData_t
 		u_v2MaxDarken = bAdaptiveV2 ? std::max( s.flV2MaxDarken, 1.0f ) : 1.0f;
 		u_v2Darken    = bAdaptiveV2 ? std::clamp( s.flV2Darken, 0.0f, 1.0f ) : 0.0f;
 		u_colorBoost  = s.bColorBoost ? std::clamp( s.flColorBoost, 0.0f, 3.0f ) : 0.0f;
+
+		u_shStrength  = s.bSharpener ? std::clamp( s.flShStrength, 0.0f, 1.0f ) : 0.0f;
+		u_shAntiAlias = s.bSharpener ? std::clamp( s.flShAntiAlias, 0.0f, 1.0f ) : 0.0f;
+		u_shDetail    = s.bSharpener ? std::clamp( s.flShDetail, 0.0f, 1.0f ) : 0.0f;
+		u_shHalo      = s.bSharpener ? std::clamp( s.flShHalo, 0.0f, 1.0f ) : 1.0f;
+		u_shNoise     = s.bSharpener ? std::clamp( s.flShNoise, 0.0f, 1.0f ) : 0.0f;
 	}
 };
 
@@ -5984,6 +6027,10 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 						&& update_effects_bloom_images( uWidth, uHeight );
 					state.bBloom = bBloom;
 
+					// The Sharpener's edge buffer, decided the same way.
+					state.bSharpener = state.bSharpener
+						&& update_effects_sharp_image( uWidth, uHeight );
+
 					// ADAPTIVE BRIGHTNESS V2's guided-filter pair (NEW
 					// 2026-09-14), decided the same way and for the same
 					// reason as Bloom's just above: if the buffers cannot be
@@ -6287,6 +6334,25 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 						}
 					}
 
+					// THE SHARPENER'S EDGE PASS (NEW 2026-12-24): layer0 ->
+					// effectsSharp, full size. Both this pass and the per-pixel
+					// one below use textureGather, which needs a NORMALISED
+					// sampler; slot 0 goes back to the unnormalised one right
+					// after (the per-pixel pass only fetches from it).
+					if ( state.bSharpener )
+					{
+						cmdBuffer->setSamplerUnnormalized( 0, false );
+						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_SHARP_EDGES ) );
+						cmdBuffer->bindTarget( g_output.effectsSharp );
+						cmdBuffer->dispatch( div_roundup( uWidth, 8u ), div_roundup( uHeight, 8u ) );
+						cmdBuffer->setSamplerUnnormalized( 0, true );
+
+						cmdBuffer->bindTexture( VKR_EFFECTS_SHARP_SLOT, g_output.effectsSharp );
+						cmdBuffer->setTextureSrgb( VKR_EFFECTS_SHARP_SLOT, true );
+						cmdBuffer->setSamplerUnnormalized( VKR_EFFECTS_SHARP_SLOT, false );
+						cmdBuffer->setSamplerNearest( VKR_EFFECTS_SHARP_SLOT, true );
+					}
+
 					cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_LAYER0 ) );
 					cmdBuffer->bindTarget( g_output.effectsOutput );
 
@@ -6305,6 +6371,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 					cmdBuffer->bindTexture( VKR_EFFECTS_BLOOM_SLOT, nullptr );
 					cmdBuffer->bindTexture( VKR_EFFECTS_V2_SLOT, nullptr );
 					cmdBuffer->bindTexture( VKR_EFFECTS_V2_FINE_SLOT, nullptr );
+					cmdBuffer->bindTexture( VKR_EFFECTS_SHARP_SLOT, nullptr );
 
 					// `effects_ab_log` debug readback (see the command above).
 					if ( bHaveHistory )

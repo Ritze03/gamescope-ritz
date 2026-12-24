@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-24
+
+### Added
+- **Sharpener**: a new effect in Display > Shaders smooths jagged edges, sharpens the
+  picture and brings out surface detail.
+
 ## 2026-12-23
 
 ### Added

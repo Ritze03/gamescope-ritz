@@ -67,6 +67,8 @@ dispatches.
   `--fsr-sharpness` (aliases) or the `GAMESCOPE_SHARPNESS`/`GAMESCOPE_FSR_SHARPNESS` X11
   properties (handled in `src/steamcompmgr.cpp:handle_property_notify`); FSR and NIS each
   remap it into their own native sharpness range as noted above.
+- The Shaders area's [Sharpener](shader-effects-sharpener.md) sharpens before scaling; FSR and NIS
+  then sharpen again on top. Nothing turns either down automatically; the row's help says so.
 - **Changing the filter KEEPS the sharpness value** (reversed 2026-09-22; see below).
 
 ### Switching filters keeps the sharpness value

@@ -63,6 +63,7 @@ indented under it.
   compute pre-pass and the panel that drives it.
   - [Pre-pass, uniforms and panel budget](features/shader-effects-pipeline.md)
   - [Colour, shadow and sharpen effects](features/shader-effects-color.md)
+  - [Sharpener](features/shader-effects-sharpener.md)
   - [Bloom and the Brightness Map history](features/shader-effects-bloom.md)
   - [Adaptive Brightness: modes, ceiling](features/shader-effects-adaptive-brightness.md)
   - [Adaptive Brightness: local adaptation, preview, pulse](features/shader-effects-adaptive-brightness-local.md)

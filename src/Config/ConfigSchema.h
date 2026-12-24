@@ -847,6 +847,27 @@ namespace gamescope::config
         float strength = 0.0f;
     };
 
+    // NEW 2026-12-24 (the user: "implement a really good FSR grade style
+    // sharpener. Write it custom. It should handle anti-aliasing, while
+    // increasing sharpness and adding detail."). Every value 0.0..1.0;
+    // src/shaders/effects_sharpen.h has the maths,
+    // superdoc/features/shader-effects-sharpener.md what each one measures as.
+    // Purely additive keys, no schema bump.
+    struct ReshadeSharpenerSettings
+    {
+        bool enabled = false;
+        // Sharpening. 0 leaves only the anti-aliasing.
+        float strength = 0.5f;
+        // How far jagged edges are smoothed; 0 skips the search.
+        float antialiasing = 1.0f;
+        // Extra lift for fine and mid-scale texture, scaled by strength.
+        float detail = 0.5f;
+        // How strictly a pixel is kept within its neighbours at an outline.
+        float halo_protection = 0.8f;
+        // How much film grain and noise is left out of the sharpening.
+        float noise_protection = 0.5f;
+    };
+
     struct ReshadePreSharpenSettings
     {
         bool enabled = false;
@@ -1108,6 +1129,7 @@ namespace gamescope::config
         ReshadeVibrancySettings vibrancy;
         ReshadeColorBoostSettings color_boost;
         ReshadePreSharpenSettings pre_sharpen;
+        ReshadeSharpenerSettings sharpener;
         ReshadeBloomSettings bloom;
         ReshadeAdaptiveBrightnessSettings adaptive_brightness;
         ReshadeAdaptiveGammaSettings adaptive_gamma;

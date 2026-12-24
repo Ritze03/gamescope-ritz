@@ -119,9 +119,18 @@ uniform effects_t {
     float u_v2Darken;      // 0.0..1.0 -> effects_curve.h's abv2_g_static_dark()
 
     // ---- Color Boost (NEW 2026-10-29) ----
-    // Must stay LAST (mirrors EffectsPushData_t). 0.0..3.0, 0 = identity;
-    // the curve exponent is k = 1 + this. See grade() step 4.
+    // 0.0..3.0, 0 = identity; the curve exponent is k = 1 + this. See
+    // grade() step 4.
     float u_colorBoost;
+
+    // ---- Sharpener (NEW 2026-12-24) ----
+    // Must stay LAST (mirrors EffectsPushData_t). Each 0.0..1.0, see
+    // effects_sharpen.h and shader-effects-sharpener.md.
+    float u_shStrength;    // sharpening; 0 = anti-aliasing only
+    float u_shAntiAlias;   // 0 = the stair-step search is skipped
+    float u_shDetail;      // extra lift for fine and mid-scale texture
+    float u_shHalo;        // 1 = no overshoot at strong edges
+    float u_shNoise;       // 1 = film grain is not sharpened
 };
 
 // ROW 0 of the history texture is HISTORY_COUNT texels, one smoothed
@@ -283,6 +292,9 @@ const uint EFFECT_ADAPTIVE_V2         = 1u << 9;
 const uint EFFECT_PREVIEW_SPLIT       = 1u << 10;
 // NEW 2026-10-29: Color Boost -- see grade() step 4.
 const uint EFFECT_COLOR_BOOST         = 1u << 11;
+// NEW 2026-12-24: the Sharpener. cs_effects_layer0.comp reads the buffer
+// cs_effects_sharp_edges.comp wrote; wins over EFFECT_PRE_SHARPEN.
+const uint EFFECT_SHARPENER           = 1u << 12;
 // The history texture was (re)created this frame and holds nothing: the
 // measure pass writes `measured` straight in instead of blending with it.
 const uint EFFECT_RESET_HISTORY       = 1u << 31;
@@ -293,6 +305,17 @@ const uint EFFECT_RESET_HISTORY       = 1u << 31;
 float effects_luma(vec3 c)
 {
     return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+// The Sharpener's edge blend: `cover` of the two neighbours over the centre, on
+// squared (roughly linear-light) values, which is how a real half-covered pixel
+// looks. Shared so the luma the edge pass stores is the luma of the colour the
+// final pass shows.
+vec3 sharpener_blend(vec3 c, vec3 a, vec3 b, vec2 cover)
+{
+    if (cover.x + cover.y <= 0.0)
+        return c;
+    return sqrt(c * c * (1.0 - cover.x - cover.y) + a * a * cover.x + b * b * cover.y);
 }
 
 // Per-tap colour grade: steps 1-3 of the effect order (Pre-Sharpen and
