@@ -25,6 +25,8 @@ All notable user-facing changes, newest first. Categories:
   or dragging it.
 - **HUD preview**: the HUD's settings show what it looks like while you change them.
 - **HUD font size**: goes up to 96 px, for 4K screens.
+- **Sharpener**: a new effect in Display > Shaders smooths jagged edges, sharpens the
+  picture and brings out surface detail.
 
 ### Fixed
 - **Out-of-range values**: a value typed on the console is now kept inside the setting's

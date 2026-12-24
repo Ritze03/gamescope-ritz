@@ -58,6 +58,7 @@ namespace gamescope::config::profile_export
             add( "display.shaders.vibrancy", "Display", "Shaders: Vibrancy", "", true, { "reshade.vibrancy" } );
             add( "display.shaders.color_boost", "Display", "Shaders: Color Boost", "", true, { "reshade.color_boost" } );
             add( "display.shaders.pre_sharpen", "Display", "Shaders: Pre-Sharpen", "", true, { "reshade.pre_sharpen" } );
+            add( "display.shaders.sharpener", "Display", "Shaders: Sharpener", "", true, { "reshade.sharpener" } );
             add( "display.shaders.bloom", "Display", "Shaders: Bloom", "", true, { "reshade.bloom" } );
             add( "display.shaders.shadow_lift", "Display", "Shaders: Shadow Control", "", true, { "reshade.shadow_lift" } );
             add( "display.shaders.adaptive_brightness", "Display", "Shaders: Adaptive Brightness", "", true,

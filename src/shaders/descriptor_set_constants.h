@@ -47,6 +47,10 @@
 // the cheaper of the two to get right.
 #define VKR_EFFECTS_V2_FINE_SLOT 4u
 
+// cs_effects_layer0.comp (the Sharpener, 2026-12-24): what
+// cs_effects_sharp_edges.comp wrote, at the base layer's own size.
+#define VKR_EFFECTS_SHARP_SLOT 5u
+
 #define VKR_LUT3D_COUNT 2 // Must match EOTF_Count
 
 #endif

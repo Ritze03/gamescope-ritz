@@ -562,6 +562,18 @@ namespace gamescope::config
                         s.reshade.pre_sharpen.strength = flStrength;
                 }
 
+                // NEW 2026-12-24: the Sharpener. Additive keys, defaults off.
+                if ( const nlohmann::json *pSharpener = JGetObject( *pReshade, "sharpener" ) )
+                {
+                    auto &sh = s.reshade.sharpener;
+                    sh.enabled = JGetBool( *pSharpener, "enabled", sh.enabled );
+                    sh.strength = JGetFloat( *pSharpener, "strength", sh.strength );
+                    sh.antialiasing = JGetFloat( *pSharpener, "antialiasing", sh.antialiasing );
+                    sh.detail = JGetFloat( *pSharpener, "detail", sh.detail );
+                    sh.halo_protection = JGetFloat( *pSharpener, "halo_protection", sh.halo_protection );
+                    sh.noise_protection = JGetFloat( *pSharpener, "noise_protection", sh.noise_protection );
+                }
+
                 // NEW 2026-09-08: Bloom -- see ConfigSchema.h's
                 // ReshadeBloomSettings. Additive keys; an old config has
                 // none and resolves to the compiled-in defaults (off).
@@ -1033,6 +1045,15 @@ namespace gamescope::config
                 ? nlohmann::json( *s.reshade.pre_sharpen.strength )
                 : nlohmann::json( nullptr );
 
+            const auto &sh = s.reshade.sharpener;
+            nlohmann::json jSharpener = nlohmann::json::object();
+            jSharpener[ "enabled" ] = sh.enabled;
+            jSharpener[ "strength" ] = sh.strength;
+            jSharpener[ "antialiasing" ] = sh.antialiasing;
+            jSharpener[ "detail" ] = sh.detail;
+            jSharpener[ "halo_protection" ] = sh.halo_protection;
+            jSharpener[ "noise_protection" ] = sh.noise_protection;
+
             const auto &bl = s.reshade.bloom;
             nlohmann::json jBloom = nlohmann::json::object();
             jBloom[ "enabled" ] = bl.enabled;
@@ -1091,6 +1112,7 @@ namespace gamescope::config
             jReshade[ "vibrancy" ] = std::move( jVibrancy );
             jReshade[ "color_boost" ] = std::move( jColorBoost );
             jReshade[ "pre_sharpen" ] = std::move( jPreSharpen );
+            jReshade[ "sharpener" ] = std::move( jSharpener );
             jReshade[ "bloom" ] = std::move( jBloom );
             jReshade[ "adaptive_brightness" ] = std::move( jAdaptive );
             jReshade[ "adaptive_gamma" ] = std::move( jAdaptiveGamma );

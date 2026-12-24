@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <string>
 
+#include "main.hpp"
 #include "rendervulkan.hpp"
 #include "Config/ConfigManager.h"
 #include "EffectPreview.h"
@@ -96,6 +97,14 @@ namespace gamescope
 
 		e.bPreSharpen  = r.pre_sharpen.enabled;
 		e.flPreSharpen = r.pre_sharpen.strength.value_or( 0.5f );
+
+		// Sharpener (2026-12-24): its extra dispatch is recorded only while on.
+		e.bSharpener    = r.sharpener.enabled;
+		e.flShStrength  = r.sharpener.strength;
+		e.flShAntiAlias = r.sharpener.antialiasing;
+		e.flShDetail    = r.sharpener.detail;
+		e.flShHalo      = r.sharpener.halo_protection;
+		e.flShNoise     = r.sharpener.noise_protection;
 
 		// Bloom (2026-09-08). The three dispatches that build the glow are
 		// recorded by vulkan_composite() only while bBloom is set, so the
@@ -329,6 +338,23 @@ namespace gamescope
 		QueueSave();
 	}
 
+	// Sharpener and Pre-Sharpen are mutually exclusive (2026-12-24): one after
+	// the other would sharpen the same picture twice. Same visible interaction
+	// as the adaptive effects below, turning one on turns the other off.
+	static void SetSharpenerEnabled( bool bOn )
+	{
+		if ( bOn )
+			Cfg().reshade.pre_sharpen.enabled = false;
+		SetEffectEnabled( &Cfg().reshade.sharpener.enabled, bOn );
+	}
+
+	static void SetPreSharpenEnabled( bool bOn )
+	{
+		if ( bOn )
+			Cfg().reshade.sharpener.enabled = false;
+		SetEffectEnabled( &Cfg().reshade.pre_sharpen.enabled, bOn );
+	}
+
 	// THE TWO ADAPTIVE EFFECTS ARE MUTUALLY EXCLUSIVE (2026-09-08). Adaptive
 	// Brightness and Adaptive Gamma both aim the frame's mid-tones at a
 	// Target, and both read the SAME statistics -- the measure pass grades
@@ -425,13 +451,14 @@ namespace gamescope
 	void PanelShaders_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.shaders", "Shaders", ui::Section::Display );
-		a.Keywords( "shader effect vibrancy color boost colour vibrance saturation sharpen adaptive brightness gamma contrast "
+		a.Keywords( "shader effect vibrancy color boost colour vibrance saturation sharpen antialiasing adaptive brightness gamma contrast "
 		            "exposure shadow control lift darkness bloom glow local tone" );
 		static const auto EffectsOn = []{
 			const auto &r = Cfg().reshade;
 			return ( r.saturation.enabled ? 1 : 0 )
 			     + ( r.vibrancy.enabled ? 1 : 0 )
 			     + ( r.color_boost.enabled ? 1 : 0 )
+			     + ( r.sharpener.enabled ? 1 : 0 )
 			     + ( r.pre_sharpen.enabled ? 1 : 0 )
 			     + ( r.bloom.enabled ? 1 : 0 )
 			     + ( r.adaptive_brightness.enabled ? 1 : 0 )
@@ -439,7 +466,7 @@ namespace gamescope
 			     + ( r.adaptive_brightness_v2.enabled ? 1 : 0 )
 			     + ( r.shadow_lift.enabled ? 1 : 0 );
 		};
-		a.Summary( []{ return std::to_string( EffectsOn() ) + " of 9 effects on"; } );
+		a.Summary( []{ return std::to_string( EffectsOn() ) + " of 10 effects on"; } );
 		a.OnState( []{ return EffectsOn() > 0; } );
 		a.SeenInGame();
 
@@ -449,7 +476,7 @@ namespace gamescope
 		// the right half of the screen ... so you can judge what an effect
 		// you can actually achieve." Deliberately the FIRST row in the
 		// area, above the "Effects" band -- it is not itself one of the
-		// nine effects the Summary/GroupCounts count, it applies to
+		// ten effects the Summary/GroupCounts count, it applies to
 		// whichever of them are already on. An empty Group() first: without
 		// it this row's own m_nGroup (0, the "no Group() call yet" default)
 		// would coincide with the first effect GroupCount band pushed right
@@ -565,13 +592,95 @@ namespace gamescope
 				.Default( 0.5f );
 
 		a.GroupCount( "Post-processing" );
+
+		// SHARPENER -- NEW 2026-12-24, this project's own sharpener (the user:
+		// "It should handle anti-aliasing, while increasing sharpness and
+		// adding detail"). Strength alone is enough to use it; the other four
+		// each answer one separate complaint (jags, flat surfaces, halos,
+		// grain). See superdoc/features/shader-effects-sharpener.md.
+		using SharpenerDefaults = config::ReshadeSharpenerSettings;
+		a.Switch( "image.shaders.sharpener", "Sharpener",
+			ui::AnyBind::Of<bool>(
+				[]{ return Cfg().reshade.sharpener.enabled; },
+				[]( bool b ) { SetSharpenerEnabled( b ); } ) )
+			.Key( "reshade.sharpener.enabled" )
+			.Help( "Smooths jagged edges, then sharpens the picture and brings out surface detail. "
+			       "Works with any Filter. FSR and NIS add sharpening of their own: turn their "
+			       "Sharpness down to 0 % while you use this, or the picture is sharpened twice. "
+			       "Turning this on turns Pre-Sharpen off." )
+			.Default( SharpenerDefaults{}.enabled )
+			// FSR's and NIS's own sharpening runs on top, even at native size
+			// (UpscaleFilterGate.h): say so on the row, not only in the help.
+			.StatusWhen( []() -> std::string {
+				if ( !Cfg().reshade.sharpener.enabled || !EffectsUsable() )
+					return {};
+				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::FSR )
+					return "FSR sharpens too";
+				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::NIS )
+					return "NIS sharpens too";
+				return {};
+			} )
+			.Keywords( "sharpener sharpen sharpness anti aliasing antialiasing aa jagged edges stairs "
+			           "smooth detail texture clarity crisp halo noise grain" )
+			.DisabledUnless( EffectsUsable, kSdrOnly )
+			.Param( "strength", "Strength",
+				ui::AnyBind::Of<float>(
+					[]{ return Cfg().reshade.sharpener.strength; },
+					[]( float f ) { SetEffectFloat( &Cfg().reshade.sharpener.strength, f ); } ) )
+				.Key( "reshade.sharpener.strength" )
+				.Help( "How strong the sharpening is. 0 leaves only the anti-aliasing." )
+				.Range( 0.0f, 1.0f )
+				.Step( 0.05f )
+				.Default( SharpenerDefaults{}.strength )
+			.Param( "antialiasing", "Anti-aliasing",
+				ui::AnyBind::Of<float>(
+					[]{ return Cfg().reshade.sharpener.antialiasing; },
+					[]( float f ) { SetEffectFloat( &Cfg().reshade.sharpener.antialiasing, f ); } ) )
+				.Key( "reshade.sharpener.antialiasing" )
+				.Help( "How much jagged edges are smoothed. Lower it if a game with pixel art or "
+				       "hard-edged text looks too soft. 0 turns it off." )
+				.Range( 0.0f, 1.0f )
+				.Step( 0.05f )
+				.Default( SharpenerDefaults{}.antialiasing )
+			.Param( "detail", "Detail",
+				ui::AnyBind::Of<float>(
+					[]{ return Cfg().reshade.sharpener.detail; },
+					[]( float f ) { SetEffectFloat( &Cfg().reshade.sharpener.detail, f ); } ) )
+				.Key( "reshade.sharpener.detail" )
+				.Help( "Brings out fine surface structure such as fabric, stone and leaves. "
+				       "0 sharpens outlines only. Needs some Strength." )
+				.Range( 0.0f, 1.0f )
+				.Step( 0.05f )
+				.Default( SharpenerDefaults{}.detail )
+			.Param( "halo_protection", "Halo protection",
+				ui::AnyBind::Of<float>(
+					[]{ return Cfg().reshade.sharpener.halo_protection; },
+					[]( float f ) { SetEffectFloat( &Cfg().reshade.sharpener.halo_protection, f ); } ) )
+				.Key( "reshade.sharpener.halo_protection" )
+				.Help( "Stops bright or dark rims around outlines. Lower it for a harder, more "
+				       "etched look." )
+				.Range( 0.0f, 1.0f )
+				.Step( 0.05f )
+				.Default( SharpenerDefaults{}.halo_protection )
+			.Param( "noise_protection", "Noise protection",
+				ui::AnyBind::Of<float>(
+					[]{ return Cfg().reshade.sharpener.noise_protection; },
+					[]( float f ) { SetEffectFloat( &Cfg().reshade.sharpener.noise_protection, f ); } ) )
+				.Key( "reshade.sharpener.noise_protection" )
+				.Help( "Keeps film grain and noise from being sharpened. Raise it for grainy "
+				       "games, lower it if faint surface detail is missing." )
+				.Range( 0.0f, 1.0f )
+				.Step( 0.05f )
+				.Default( SharpenerDefaults{}.noise_protection );
+
 		a.Switch( "image.shaders.presharpen", "Pre-Sharpen",
 			ui::AnyBind::Of<bool>(
 				[]{ return Cfg().reshade.pre_sharpen.enabled; },
-				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.pre_sharpen.enabled, b ); } ) )
+				[]( bool b ) { SetPreSharpenEnabled( b ); } ) )
 			.Key( "reshade.pre_sharpen.enabled" )
 			.Help( "Sharpens the picture before it's resized, so it works with any Filter -- unlike "
-			       "the Upscaling area's Sharpness, which only works with FSR or NIS." )
+			       "the Upscaling area's Sharpness, which only works with FSR or NIS. Turning this "
+			       "on turns Sharpener off." )
 			.Default( false )
 			.Keywords( "presharpen sharpen pre upscale clarity" )
 			.DisabledUnless( EffectsUsable, kSdrOnly )

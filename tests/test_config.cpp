@@ -1498,6 +1498,31 @@ TEST_CASE( "reshade.color_boost defaults off at strength 0.5 and round-trips", "
     REQUIRE( back.reshade.vibrancy.enabled == true );   // neighbour untouched
 }
 
+// Sharpener (2026-12-24): additive keys, no schema bump, off by default.
+TEST_CASE( "reshade.sharpener defaults off and round-trips", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+
+    std::ofstream( ConfigRoot() + "/profiles/T.json" ) << R"({
+        "schema_version": 5, "name": "T", "kind": "general",
+        "reshade": { "pre_sharpen": { "enabled": true, "strength": 1.0 } }
+    })";
+    Settings s = LoadSections();
+    REQUIRE( s.reshade.sharpener.enabled == false );
+    REQUIRE( s.reshade.sharpener.strength == 0.5f );
+
+    s.reshade.sharpener = { true, 0.35f, 0.15f, 0.85f, 0.25f, 0.95f };
+    REQUIRE( SaveSections( s ) );
+    const auto sh = LoadSections().reshade.sharpener;
+    REQUIRE( sh.enabled );
+    REQUIRE( sh.strength == 0.35f );
+    REQUIRE( sh.antialiasing == 0.15f );
+    REQUIRE( sh.detail == 0.85f );
+    REQUIRE( sh.halo_protection == 0.25f );
+    REQUIRE( sh.noise_protection == 0.95f );
+}
+
 // Request #3: neutral (disabled, strength 0.0) is the default, so an
 // existing config that never mentions shadow_lift at all - which is every
 // config on disk today, since the field is brand new - is unaffected.

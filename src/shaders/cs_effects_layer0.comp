@@ -41,6 +41,7 @@
 #include "descriptor_set.h"
 #include "effects_common.h"
 #include "effects_curve.h"
+#include "effects_sharpen.h"
 
 layout(
   local_size_x = 8,
@@ -67,6 +68,117 @@ vec4 FsrRcasLoadF(ivec2 p)
 void FsrRcasInputF(inout float r, inout float g, inout float b) {}
 #include "ffx_fsr1.h"
 
+// 3b. The Sharpener (NEW 2026-12-24): resolve the anti-aliased colour, then
+//     sharpen its luma from the already anti-aliased 5x5 around it, so a
+//     stair-step the first pass removed is never sharpened back. Runs before
+//     grade(): the noise and contrast tests want the game's own values. The luma
+//     change is applied as one factor to all channels, which keeps the hue.
+//     superdoc/features/shader-effects-sharpener.md.
+vec3 sharpener_raw(ivec2 p)
+{
+    ivec2 sz = textureSize(s_samplers[0], 0);
+    return texelFetch(s_samplers[0], clamp(p, ivec2(0), sz - 1), 0).rgb;
+}
+
+vec2 sharpener_tap(ivec2 p)     // x luma, y jag
+{
+    ivec2 sz = textureSize(s_samplers[VKR_EFFECTS_SHARP_SLOT], 0);
+    vec4 t = texelFetch(s_samplers[VKR_EFFECTS_SHARP_SLOT], clamp(p, ivec2(0), sz - 1), 0);
+    return vec2(t.r, t.a > 0.4995 ? t.a * 2.0 - 1.0 : t.a * 2.0);
+}
+
+vec4 sharpener_quad(ivec2 p)    // the 2x2 block with p top-left: (0,1) (1,1) (1,0) (0,0)
+{
+    vec2 sz = vec2(textureSize(s_samplers[VKR_EFFECTS_SHARP_SLOT], 0));
+    return textureGather(s_samplers[VKR_EFFECTS_SHARP_SLOT], vec2(p + 1) / sz, 0);
+}
+
+float hsum(vec4 v) { return dot(v, vec4(1.0)); }
+
+vec3 sharpener_pixel(ivec2 p)
+{
+    vec4 own = texelFetch(s_samplers[VKR_EFFECTS_SHARP_SLOT], p, 0);
+    vec3 c = sharpener_raw(p);
+    vec2 cover = own.gb * 0.5;
+    if (cover.x + cover.y > 0.0)
+    {
+        ivec2 side = own.a > 0.4995 ? ivec2(0, 1) : ivec2(1, 0);
+        c = sharpener_blend(c, sharpener_raw(p - side), sharpener_raw(p + side), cover);
+    }
+    if (u_shStrength <= 0.0)
+        return c;
+
+    // The 5x5: a cross of nine fetches and one gather per corner.
+    vec2 T0 = vec2(own.r, sharpener_tap(p).y);
+    vec2 N1 = sharpener_tap(p + ivec2(0, -1)), N2 = sharpener_tap(p + ivec2(0, -2));
+    vec2 S1 = sharpener_tap(p + ivec2(0, 1)),  S2 = sharpener_tap(p + ivec2(0, 2));
+    vec2 W1 = sharpener_tap(p + ivec2(-1, 0)), W2 = sharpener_tap(p + ivec2(-2, 0));
+    vec2 E1 = sharpener_tap(p + ivec2(1, 0)),  E2 = sharpener_tap(p + ivec2(2, 0));
+    vec4 nw = sharpener_quad(p + ivec2(-2, -2)).wzxy;   // -> (0,0) (1,0) (0,1) (1,1)
+    vec4 ne = sharpener_quad(p + ivec2(1, -2)).wzxy;
+    vec4 sw = sharpener_quad(p + ivec2(-2, 1)).wzxy;
+    vec4 se = sharpener_quad(p + ivec2(1, 1)).wzxy;
+
+    float y = T0.x;
+    vec4 cross1 = vec4(N1.x, S1.x, W1.x, E1.x);
+    vec4 cross2 = vec4(N2.x, S2.x, W2.x, E2.x);
+    vec4 diag1  = vec4(nw.w, ne.z, sw.y, se.x);
+    vec4 diag2  = vec4(nw.x, ne.y, sw.z, se.w);
+    vec4 knight = vec4(nw.y + nw.z, ne.x + ne.w, sw.x + sw.w, se.y + se.z);
+
+    float blur3 = (4.0 * y + 2.0 * hsum(cross1) + hsum(diag1)) / 16.0;
+    float blur5 = (36.0 * y + 24.0 * hsum(cross1) + 16.0 * hsum(diag1)
+                 + 6.0 * hsum(cross2) + 4.0 * hsum(knight) + hsum(diag2)) / 256.0;
+
+    vec4 lo4 = min(cross1, diag1), hi4 = max(cross1, diag1);
+    float mn = min(y, min(min(lo4.x, lo4.y), min(lo4.z, lo4.w)));
+    float mx = max(y, max(max(hi4.x, hi4.y), max(hi4.z, hi4.w)));
+    vec4 lo5 = min(min(cross2, min(nw, ne)), min(sw, se));
+    vec4 hi5 = max(max(cross2, max(nw, ne)), max(sw, se));
+    float range5 = max(mx, max(max(hi5.x, hi5.y), max(hi5.z, hi5.w)))
+                 - min(mn, min(min(lo5.x, lo5.y), min(lo5.z, lo5.w)));
+
+    // Neighbour correlation, rows and columns of the 5x5 (es_grain_gain()).
+    float mean = (y + hsum(cross1) + hsum(cross2) + hsum(nw) + hsum(ne) + hsum(sw) + hsum(se)) / 25.0;
+    y -= mean; cross1 -= mean; cross2 -= mean; nw -= mean; ne -= mean; sw -= mean; se -= mean;
+    float var = y * y + dot(cross1, cross1) + dot(cross2, cross2)
+              + dot(nw, nw) + dot(ne, ne) + dot(sw, sw) + dot(se, se);
+    // Rows, then columns; cross1/2 are n, s, w, e.
+    float co = dot(nw.xz, nw.yw) + dot(ne.xz, ne.yw) + dot(sw.xz, sw.yw) + dot(se.xz, se.yw)
+             + cross2.x * (nw.y + ne.x) + cross1.x * (nw.w + ne.z)
+             + cross1.y * (sw.y + se.x) + cross2.y * (sw.w + se.z)
+             + cross2.z * cross1.z + y * (cross1.z + cross1.w) + cross1.w * cross2.w
+             + dot(nw.xy, nw.zw) + dot(ne.xy, ne.zw) + dot(sw.xy, sw.zw) + dot(se.xy, se.zw)
+             + cross2.z * (nw.z + sw.x) + cross1.z * (nw.w + sw.y)
+             + cross1.w * (ne.z + se.x) + cross2.w * (ne.w + se.y)
+             + cross2.x * cross1.x + y * (cross1.x + cross1.y) + cross1.y * cross2.y;
+    float rho = (co / 40.0) / max(var / 25.0, 1e-9);
+    float amp = sqrt(var / 25.0);
+
+    float jag = max(T0.y, max(max(N1.y, S1.y), max(W1.y, E1.y)));
+    jag = max(jag, 0.5 * max(max(N2.y, S2.y), max(W2.y, E2.y)));
+
+    float Y = T0.x;
+    float d = es_want(Y, blur3, blur5, range5, rho, amp, jag,
+                      u_shStrength, u_shDetail, u_shNoise);
+    // Prominence along the four directions at one pixel and the two axes at two.
+    // (The taps are relative to `mean` by now, and so is y.)
+    float dir = d > 0.0 ? 1.0 : -1.0;
+    float prom = max(es_prominence(y, cross1.x, cross1.y, dir), es_prominence(y, cross1.z, cross1.w, dir));
+    prom = max(prom, max(es_prominence(y, nw.w, se.x, dir), es_prominence(y, ne.z, sw.y, dir)));
+    prom = max(prom, max(es_prominence(y, cross2.x, cross2.y, dir), es_prominence(y, cross2.z, cross2.w, dir)));
+    d = es_bound(d, Y, mn, mx, range5, prom, u_shDetail, u_shHalo);
+
+    float luma = effects_luma(c);
+    float gain = es_luma_gain(luma, d);
+    // Brighter only up to white in the largest channel, and gently: no clipping,
+    // and the hue stays.
+    float top = max(max(c.r, max(c.g, c.b)), 1.0 / 255.0);
+    if (gain > 1.0)
+        gain = 1.0 + es_limit(gain - 1.0, max(1.0 / top - 1.0, 0.0));
+    return c * gain;
+}
+
 void main()
 {
     uvec2 pos  = gl_GlobalInvocationID.xy;
@@ -75,7 +187,9 @@ void main()
         return;
 
     vec3 c;
-    if ((u_flags & EFFECT_PRE_SHARPEN) != 0u)
+    if ((u_flags & EFFECT_SHARPENER) != 0u)
+        c = grade(sharpener_pixel(ivec2(pos)));
+    else if ((u_flags & EFFECT_PRE_SHARPEN) != 0u)
         FsrRcasF(c.r, c.g, c.b, pos, uvec4(u_rcasCon, 0u, 0u, 0u));
     else
         c = FsrRcasLoadF(ivec2(pos)).rgb;

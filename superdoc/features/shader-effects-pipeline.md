@@ -69,6 +69,7 @@ cs_effects_measure ──► g_output.effectsHistory  (8×1, persistent; one 16�
    │                    │
    │  [Bloom, if on: cs_effects_bloom_down ─► bloomA, then blurh A─►B, blurv B─►A,
    │   all at W/8 × H/8 -- see the Bloom section]
+   │  [Sharpener, if on: cs_effects_sharp_edges ─► effectsSharp, source res]
    ▼                    │
 cs_effects_layer0  ──►  g_output.effectsOutput  (pooled, source res, 8×8 groups)
    │  a private copy of the FrameInfo_t gets layers[0].tex = effectsOutput;
@@ -176,11 +177,12 @@ grades its pixels.
 
 | Field | Meaning |
 | --- | --- |
-| `uint u_flags` | bits: `1<<0` Shadow Control, `1<<1` Saturation, `1<<2` Saturation's protect skin, `1<<3` Pre-Sharpen, `1<<4` Adaptive Brightness, `1<<5` Adaptive Brightness's **Dynamic** mode (else Whole image), `1<<6` Vibrancy (added 2026-09-08), `1<<7` Adaptive Gamma (added 2026-09-08), `1<<8` Bloom (added 2026-09-08 — gates only the composite; the three dispatches that build the glow are simply not recorded when it is clear); `1<<9` was the experimental Brightness Map effect (removed 2026-09-14, left unused rather than reassigned; reused by Adaptive Brightness V2), `1<<10` Preview split, `1<<11` Color Boost (added 2026-10-29), `1<<31` reset history (the history texture was created this frame, or the pre-pass is resuming after a frame in which it did not run — see "Resets on resume" below) |
+| `uint u_flags` | bits: `1<<0` Shadow Control, `1<<1` Saturation, `1<<2` Saturation's protect skin, `1<<3` Pre-Sharpen, `1<<4` Adaptive Brightness, `1<<5` Adaptive Brightness's **Dynamic** mode (else Whole image), `1<<6` Vibrancy (added 2026-09-08), `1<<7` Adaptive Gamma (added 2026-09-08), `1<<8` Bloom (added 2026-09-08 — gates only the composite; the three dispatches that build the glow are simply not recorded when it is clear); `1<<9` was the experimental Brightness Map effect (removed 2026-09-14, left unused rather than reassigned; reused by Adaptive Brightness V2), `1<<10` Preview split, `1<<11` Color Boost (added 2026-10-29), `1<<12` Sharpener (added 2026-12-24; clears `1<<3`), `1<<31` reset history (the history texture was created this frame, or the pre-pass is resuming after a frame in which it did not run — see "Resets on resume" below) |
 | `float u_saturation` | 0..3, 1 neutral (renamed from `u_vibrancy` 2026-09-08 — same meaning, see below) |
 | `float u_vibrancy` | 0..5, 0 neutral (added 2026-09-08 — the new effect's own strength; unrelated to the field above despite the name) |
 | `float u_shadowLift` | 0..1, 0 neutral |
-| `float u_colorBoost` | 0..3, 0 neutral (added 2026-10-29; **appended LAST** in both the GLSL block and `EffectsPushData_t`, masked to 0 by the host while the effect is off). The curve exponent is `1 + u_colorBoost` |
+| `float u_colorBoost` | 0..3, 0 neutral (added 2026-10-29; masked to 0 by the host while the effect is off). The curve exponent is `1 + u_colorBoost` |
+| `float u_shStrength, u_shAntiAlias, u_shDetail, u_shHalo, u_shNoise` | The [Sharpener](shader-effects-sharpener.md)'s five, 0..1 (added 2026-12-24; **appended LAST** in both the GLSL block and `EffectsPushData_t`) |
 | `uint u_rcasCon` | `floatBitsToUint(con.x)` for RCAS, 0 when sharpen is off |
 | `float u_abTarget, u_abMin, u_abMax, u_abStrength` | Adaptive Brightness's own parameters, straight from config (both modes read all of them — see the Dynamic section for what each means there) |
 | `float u_adaptUp, u_adaptDown` | The EMA's two time constants, seconds — **the ACTIVE adaptive effect's**, not necessarily Adaptive Brightness's (renamed from `u_abUp`/`u_abDown` 2026-09-09, when Adaptive Gamma got its own pair). The two effects cannot both be on, so one EMA serves both and the host picks; clamped to the panel's own 0.1 s floor, and floored again by `ema_alpha()` |
@@ -219,7 +221,7 @@ below now has an extra colour step, Color Boost, right after Vibrancy.)
 
 Shadow Control, Saturation and Pre-Sharpen's maths is ported 1:1 from the retired `.fx`;
 Vibrancy, Adaptive Gamma and Bloom are new (2026-09-08). Applied **per tap, in this
-order**: Shadow Control → Saturation → Vibrancy → Color Boost → (Pre-Sharpen) → Bloom (the glow, from
+order**: ([Sharpener](shader-effects-sharpener.md), on the raw picture) → Shadow Control → Saturation → Vibrancy → Color Boost → (Pre-Sharpen) → Bloom (the glow, from
 its own three dispatches) → Adaptive Brightness (Whole image's gain, or Dynamic's curve)
 → Adaptive Gamma (one exponent) → `saturate`. The last
 two can never both run — see
@@ -240,7 +242,7 @@ for the evidence and the why), from seven 2026-09-07 (Local adaptation, below), 
 eight 2026-09-14 (Adaptive Brightness V2's own darkening — Max darken, Darken — see
 [the row-budget note](shader-effects-darkening.md) in that effect's
 own section). See `PanelShaders.cpp`'s "THE SIX BUDGET" comment and `Registry.cpp`'s
-`kParamBudget`. Counts: Saturation 2, Vibrancy 1 (new 2026-09-08), Color Boost 1 (new 2026-10-29), Pre-Sharpen 1, Bloom 3
+`kParamBudget`. Counts: Saturation 2, Vibrancy 1 (new 2026-09-08), Color Boost 1 (new 2026-10-29), Sharpener 5 (new 2026-12-24), Pre-Sharpen 1, Bloom 3
 (new 2026-09-08), Adaptive Brightness 8 (zero headroom of the OLD 8-ceiling; two spare
 now), Adaptive Gamma 7 (5 on 2026-09-08, plus its own two adaptation speeds 2026-09-09),
 Adaptive Brightness V2 **10** (zero headroom, raised the same day it hit the old ceiling

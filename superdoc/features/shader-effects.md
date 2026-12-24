@@ -1,7 +1,8 @@
-# Shaders settings area — Saturation, Vibrancy, Color Boost, Shadow Control, Pre-Sharpen, Bloom, Adaptive Brightness, Adaptive Gamma, Adaptive Brightness V2
+# Shaders settings area — Saturation, Vibrancy, Color Boost, Shadow Control, Sharpener, Pre-Sharpen, Bloom, Adaptive Brightness, Adaptive Gamma, Adaptive Brightness V2
 
 The overlay's **Shaders** area (`image.shaders`, `src/Overlay/PanelShaders.cpp`) exposes
-nine effects — six independent (**Color Boost** new 2026-10-29), plus **Adaptive Brightness**, **Adaptive Gamma** (new
+ten effects — seven independent (**Color Boost** new 2026-10-29, **Sharpener** new
+2026-12-24, which excludes only Pre-Sharpen), plus **Adaptive Brightness**, **Adaptive Gamma** (new
 2026-09-08) and **Adaptive Brightness V2** (new 2026-09-14), which are mutually exclusive
 with EACH OTHER and with nothing else — see
 [Adaptive Brightness V2](shader-effects-adaptive-brightness-v2.md#adaptive-brightness-v2-imageshadersadaptive_brightness_v2--new-2026-09-14)
@@ -24,9 +25,9 @@ The ReShade loader itself stays, for users' own `.fx` files — see
 the Inspector. Only the switches are grouped, each effect band a `GroupCount` with its own
 `n / m` on-count (the shell counts the band's switch rows): an unheaded group with
 **Preview (split screen)**; **Colour** (Saturation, Vibrancy, Color Boost);
-**Post-processing** (Pre-Sharpen, Bloom); **Brightness control** (Shadow Control, Adaptive
+**Post-processing** (Sharpener, Pre-Sharpen, Bloom); **Brightness control** (Shadow Control, Adaptive
 Brightness, Adaptive Gamma, Adaptive Brightness V2; their mutual exclusion is unchanged);
-**Diagnostics** (Pipeline). The area summary counts all nine effects ("n of 9 effects on";
+**Diagnostics** (Pipeline). The area summary counts all ten effects ("n of 10 effects on";
 it said "of 8" until this date). `Why:` the user found one band of nine switches "really bad
 to actually look at" and asked for Pre-Sharpen and Bloom as post-processing and the four
 shadow/adaptive effects as brightness control.
@@ -58,6 +59,7 @@ This page is the hub; the detail lives in these sub-pages (sections moved verbat
 |---|---|
 | [shader-effects-pipeline.md](shader-effects-pipeline.md) | The native pre-pass: where it runs, encoded space, the uniform block, backends, the effect list, the settings-panel budget and diagnostics. |
 | [shader-effects-color.md](shader-effects-color.md) | Shadow Control, Saturation, Vibrancy, Color Boost and Pre-Sharpen. |
+| [shader-effects-sharpener.md](shader-effects-sharpener.md) | Sharpener: anti-aliasing, sharpening and detail in one, with its own extra dispatch. |
 | [shader-effects-bloom.md](shader-effects-bloom.md) | Bloom (the spatial effect with its own dispatches) and the removed Brightness Map experiment. |
 | [shader-effects-adaptive-brightness.md](shader-effects-adaptive-brightness.md) | Adaptive Brightness, part 1: the budget decision, statistics, Whole image and Dynamic modes, gain limits and the ceiling fix. |
 | [shader-effects-adaptive-brightness-local.md](shader-effects-adaptive-brightness-local.md) | Adaptive Brightness, part 2: Local adaptation, the Inspector preview, the pulse and the history texture. Continues [part 1](shader-effects-adaptive-brightness.md). |

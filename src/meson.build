@@ -86,6 +86,7 @@ shader_src = [
   'shaders/cs_effects_layer0.comp',
   'shaders/cs_effects_measure.comp',
   'shaders/cs_effects_preview.comp',
+  'shaders/cs_effects_sharp_edges.comp',
   'shaders/cs_effects_v2_down.comp',
   'shaders/cs_effects_v2_box1.comp',
   'shaders/cs_effects_v2_box2.comp',

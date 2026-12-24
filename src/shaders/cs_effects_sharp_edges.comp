@@ -1,0 +1,171 @@
+#version 460
+
+// cs_effects_sharp_edges.comp -- the Sharpener's first pass: find the hard edges
+// that are stair-steps, measure them, and write how to undo them. No colour is
+// written: the output is, per pixel of the base layer,
+//   r  luma of the pixel AFTER anti-aliasing (what the sharpening looks at)
+//   g  how much of the up / left neighbour to blend in,    0..0.5 stored as 0..1
+//   b  how much of the down / right neighbour to blend in, same
+//   a  0.5 + 0.5 * jag when the neighbours are up / down, 0.5 * jag when they
+//      are left / right; jag = "this was a stair-step, do not sharpen it back"
+// cs_effects_layer0.comp resolves the colour from the base layer itself, so a
+// 10-bit game keeps its 10 bits although this buffer has 8.
+//
+// Runs on the RAW base layer, before grade(). Encoded values, see
+// cs_effects_layer0.comp's header. superdoc/features/shader-effects-sharpener.md.
+
+#extension GL_ARB_shading_language_include : require
+#extension GL_EXT_scalar_block_layout : require
+
+#include "descriptor_set.h"
+#include "effects_common.h"
+#include "effects_sharpen.h"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const int   kReach  = 14;     // 2x2 gathers per direction, 28 pixels
+const float kMargin = 0.4;    // how clearly a pixel must be on one side of an edge
+
+ivec2 g_size;
+int   g_channel;              // the colour channel this edge is strongest in
+
+vec3 tap(ivec2 p) { return texelFetch(s_samplers[0], clamp(p, ivec2(0), g_size - 1), 0).rgb; }
+
+// The 2x2 block whose top-left texel is p: (0,1) (1,1) (1,0) (0,0) in xyzw.
+vec4 quad(ivec2 p)
+{
+    vec2 uv = vec2(p + 1) / vec2(g_size);
+    if (g_channel == 0) return textureGather(s_samplers[0], uv, 0);
+    if (g_channel == 1) return textureGather(s_samplers[0], uv, 1);
+    return textureGather(s_samplers[0], uv, 2);
+}
+
+// Walk along the edge from p. `axis` is the edge's direction, `side` points across
+// it. x: distance to the end of the run, y: which way it steps there (es_coverage's
+// s), z: 1 when the end was found.
+vec3 walk(ivec2 p, ivec2 axis, ivec2 side, int dir, float mid, float inv)
+{
+    bool alongX = axis.x != 0;
+    bool farIsHigh = side.x + side.y > 0;
+    ivec2 base = min(p, p + side);
+    for (int i = 0; i < kReach; i++)
+    {
+        int near = 1 + 2 * i;                       // nearer of the two columns
+        int lo = dir > 0 ? near : -near - 1;
+        vec4 q = quad(base + axis * lo);
+        // Sort into (inner, outer) of the first and second column.
+        vec2 first, second;                         // first = lower coordinate
+        if (alongX) { first = q.wx; second = q.zy; }
+        else        { first = q.wz; second = q.xy; }
+        if (!farIsHigh) { first = first.yx; second = second.yx; }
+        if (dir < 0) { vec2 t = first; first = second; second = t; }
+
+        for (int k = 0; k < 2; k++)
+        {
+            vec2 v = ((k == 0 ? first : second) - mid) * inv;   // -1 our side, +1 far side
+            if (v.x < -kMargin && v.y > kMargin)
+                continue;
+            int e = near + k;
+            float dist = float(e) - 0.5;
+            ivec2 c = p + axis * (dir * e);
+            // A step only counts when the edge goes on in the next row. If it does
+            // not, this is the corner of something, and corners stay sharp.
+            if (v.x > kMargin && v.y > kMargin)
+            {
+                float on = (tap(c - side)[g_channel] - mid) * inv;
+                return vec3(dist, on < -kMargin ? 1.0 : 0.0, 1.0);
+            }
+            if (v.x < -kMargin && v.y < -kMargin)
+            {
+                float on = (tap(c + 2 * side)[g_channel] - mid) * inv;
+                return vec3(dist, on > kMargin ? -1.0 : 0.0, 1.0);
+            }
+            return vec3(dist, 0.0, 1.0);
+        }
+    }
+    return vec3(float(2 * kReach) + 0.5, 0.0, 0.0);
+}
+
+// x: coverage by the neighbour at `side`, y: jag.
+vec2 measure(ivec2 p, ivec2 axis, ivec2 side, float here, float there, float behind)
+{
+    float contrast = there - here;
+    float mid = 0.5 * (here + there);
+    float inv = 2.0 / contrast;
+
+    // Only a HARD step is a jag. If the values keep going the same way on either
+    // side, the game (or its TAA) has already smoothed this edge.
+    float beyond = tap(p + 2 * side)[g_channel];
+    float ramp = max((here - behind) / contrast, (beyond - there) / contrast);
+    float hard = 1.0 - es_smooth(0.12, 0.45, ramp);
+    if (hard <= 0.0)
+        return vec2(0.0);
+
+    vec3 l = walk(p, axis, side, -1, mid, inv);
+    vec3 r = walk(p, axis, side, 1, mid, inv);
+    float trust = hard * es_shape_trust(l.x + r.x, l.y, r.y);
+    // Nothing found on one side: fade out as the found end gets far away, so a run
+    // growing past the reach does not pop.
+    if (l.z * r.z == 0.0)
+        trust *= 1.0 - es_smooth(0.35, 0.95, min(l.x, r.x) / float(2 * kReach));
+    return vec2(es_coverage(l.x, r.x, l.y, r.y), 1.0) * trust;
+}
+
+void main()
+{
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    g_size = textureSize(s_samplers[0], 0);
+    if (any(greaterThanEqual(p, g_size)))
+        return;
+
+    vec3 c = tap(p);
+    vec3 n = tap(p + ivec2(0, -1)), s = tap(p + ivec2(0, 1));
+    vec3 w = tap(p + ivec2(-1, 0)), e = tap(p + ivec2(1, 0));
+
+    vec3 d = max(max(abs(n - c), abs(s - c)), max(abs(w - c), abs(e - c)));
+    g_channel = d.g >= d.r && d.g >= d.b ? 1 : (d.r >= d.b ? 0 : 2);
+    float top = d[g_channel];
+
+    vec2 cover = vec2(0.0);
+    float jag = 0.0;
+    bool vertical = true;                   // neighbours up / down
+    float amount = clamp(u_shAntiAlias, 0.0, 1.0);
+
+    // Low contrast steps are not visible as jags: fade in between 6 and 12 %.
+    float visible = es_smooth(0.06, 0.12, top);
+    if (amount > 0.0 && visible > 0.0)
+    {
+        vec3 nw = tap(p + ivec2(-1, -1)), ne = tap(p + ivec2(1, -1));
+        vec3 sw = tap(p + ivec2(-1, 1)),  se = tap(p + ivec2(1, 1));
+        int k = g_channel;
+        float across = 2.0 * abs(n[k] + s[k] - 2.0 * c[k]) + abs(ne[k] + se[k] - 2.0 * e[k]) + abs(nw[k] + sw[k] - 2.0 * w[k]);
+        float along  = 2.0 * abs(w[k] + e[k] - 2.0 * c[k]) + abs(nw[k] + ne[k] - 2.0 * n[k]) + abs(sw[k] + se[k] - 2.0 * s[k]);
+        vertical = across >= along;
+
+        ivec2 side = vertical ? ivec2(0, 1) : ivec2(1, 0);
+        ivec2 axis = side.yx;
+        float a = vertical ? n[k] : w[k];
+        float b = vertical ? s[k] : e[k];
+        // Both sides, so a thin line is smoothed on both of its edges.
+        if (abs(a - c[k]) > 0.5 * top)
+        {
+            vec2 m = measure(p, axis, -side, c[k], a, b);
+            cover.x = m.x;
+            jag = m.y;
+        }
+        if (abs(b - c[k]) > 0.5 * top)
+        {
+            vec2 m = measure(p, axis, side, c[k], b, a);
+            cover.y = m.x;
+            jag = max(jag, m.y);
+        }
+        cover *= visible * amount;
+        // Full from a quarter of the slider on: a step that is only partly smoothed
+        // must not be sharpened back either, or the low end would do nothing.
+        jag *= visible * min(4.0 * amount, 1.0);
+    }
+
+    vec3 outc = sharpener_blend(c, vertical ? n : w, vertical ? s : e, cover);
+    imageStore(dst, p, vec4(effects_luma(outc), cover * 2.0,
+                            vertical ? 0.5 + 0.5 * jag : 0.499 * jag));
+}

@@ -650,6 +650,18 @@ struct NativeEffectsState_t
 	bool  bPreSharpen = false;
 	float flPreSharpen = 0.5f;           // 0..2, the panel's slider scale
 
+	// Sharpener (NEW 2026-12-24, ConfigSchema.h's ReshadeSharpenerSettings):
+	// anti-aliasing, sharpening and texture detail in one. One extra dispatch
+	// (cs_effects_sharp_edges.comp) ahead of the per-pixel pass, recorded only
+	// while it is on; replaces Pre-Sharpen when both are asked for. See
+	// superdoc/features/shader-effects-sharpener.md. All 0..1.
+	bool  bSharpener = false;
+	float flShStrength = 0.5f;
+	float flShAntiAlias = 1.0f;
+	float flShDetail = 0.5f;
+	float flShHalo = 0.8f;
+	float flShNoise = 0.5f;
+
 	// Adaptive Brightness: consumed by cs_effects_measure.comp (the
 	// measure/adapt pass, which runs whenever the pre-pass runs -- but the
 	// pre-pass itself stops when AnyEnabled() below is false, so the 1x1
@@ -777,7 +789,7 @@ struct NativeEffectsState_t
 
 	bool AnyEnabled() const
 	{
-		return bShadowLift || bSaturation || bVibrancy || bColorBoost || bPreSharpen || bBloom
+		return bShadowLift || bSaturation || bVibrancy || bColorBoost || bPreSharpen || bSharpener || bBloom
 			|| bAdaptiveBrightness || bAdaptiveGamma || bAdaptiveV2;
 	}
 };
@@ -1082,6 +1094,11 @@ struct VulkanOutput_t
 	gamescope::OwningRc<CVulkanTexture> effectsBloomA;
 	gamescope::OwningRc<CVulkanTexture> effectsBloomB;
 
+	// The Sharpener's edge buffer (2026-12-24), at the base layer's size:
+	// anti-aliased luma plus how to blend the pixel (cs_effects_sharp_edges.comp
+	// writes it, cs_effects_layer0.comp reads it). Scratch, pooled as above.
+	gamescope::OwningRc<CVulkanTexture> effectsSharp;
+
 	// Adaptive Brightness V2's guided-filter ping-pong pair (NEW
 	// 2026-09-14), at 1/4 of the base layer's size in each axis: the down
 	// pass writes A (Y4, its R lane), box1 writes B (a, b), box2 writes A
@@ -1156,6 +1173,7 @@ enum ShaderType {
 	SHADER_TYPE_EFFECTS_BLOOM_DOWN,  // cs_effects_bloom_down.comp: Bloom's bright pass + 8x downsample
 	SHADER_TYPE_EFFECTS_BLOOM_BLURH, // cs_effects_bloom_blurh.comp: Bloom's separable Gaussian, horizontal
 	SHADER_TYPE_EFFECTS_BLOOM_BLURV, // cs_effects_bloom_blurv.comp: ... and vertical
+	SHADER_TYPE_EFFECTS_SHARP_EDGES, // cs_effects_sharp_edges.comp: the Sharpener's stair-step search
 	SHADER_TYPE_ZOOM,                // cs_zoom.comp: the zoom's magnified, shaped, outlined copy of the base layer
 	SHADER_TYPE_EFFECTS_V2_DOWN, // cs_effects_v2_down.comp: Adaptive Brightness V2's quarter-res luma down pass
 	SHADER_TYPE_EFFECTS_V2_BOX1, // cs_effects_v2_box1.comp: ... the guided filter's first box (mean/corr -> a, b)
