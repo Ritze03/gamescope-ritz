@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-24
+
+### Fixed
+- **HUD number colour**: the setting now shows the colour the number really has, and
+  switching to a custom colour starts from it.
+
 ## 2026-12-23
 
 ### Added

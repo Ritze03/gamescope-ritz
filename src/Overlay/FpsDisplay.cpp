@@ -892,16 +892,16 @@ namespace gamescope
 			flAlpha );
 	}
 
-	// Packs an ImU32-ish 0xAARRGGBB/accent value down to 0xRRGGBB, the
-	// on-disk shape color_fps stores (matches PanelCursor.cpp's own
-	// PackRgb() -- copied rather than shared, same file-local reasoning
-	// that file's own comment gives -- it is static there too). Needed now
-	// that hud.color_fps below is a writable row (2026-09-07): the accent
-	// colour, read here as an ImU32, is what "custom off" captures as a
-	// starting point when the custom switch is first turned on.
-	static int PackColorRgb( uint32_t uArgbOrRgb )
+	// Packs an ImU32 (ImGui's own channel order, IM_COL32) down to 0xRRGGBB, the
+	// on-disk shape color_fps stores: what "Number colour" shows while it follows
+	// the accent, and what the Custom colour switch captures as its start.
+	// Until 2026-12-24 this only masked the alpha off, so red and blue came out
+	// swapped and the row showed yellow for a cyan number.
+	static int PackColorRgb( ImU32 col )
 	{
-		return (int)( uArgbOrRgb & 0xFFFFFFu );
+		return (int)( ( ( col >> IM_COL32_R_SHIFT ) & 0xFFu ) << 16
+		            | ( ( col >> IM_COL32_G_SHIFT ) & 0xFFu ) << 8
+		            | ( ( col >> IM_COL32_B_SHIFT ) & 0xFFu ) );
 	}
 
 	// Resolves the FPS number's "value" text colour: the user's explicit

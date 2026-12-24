@@ -121,9 +121,11 @@ siblings use:
   toggles between `std::nullopt` (follow the accent) and a captured literal
   — sharing the row's own `Key()` so a stored `null` reads as "the switch's
   own write", not a stale copy contradicting the band. `PackColorRgb()`
-  (`FpsDisplay.cpp`, mirrors `PanelCursor.cpp`'s own `PackRgb()`) packs the
-  accent's `ImU32` down to the same `0xRRGGBB` shape `UnpackColorRgb()`
-  already read.
+  (`FpsDisplay.cpp`) packs the accent's `ImU32` down to the same `0xRRGGBB`
+  shape `UnpackColorRgb()` already read. Fixed 2026-12-24: it used to only mask
+  the alpha off, and `ImU32` is R in the low byte, so the row showed `#F6DB78`
+  (yellow) for a number drawn in `#78DBF6` (cyan), and switching Custom colour
+  on turned the number yellow.
 - **Text opacity** (`hud.text_opacity`) is a plain 0–1 `Slider`, the same
   shape as the crosshair's own opacity sliders.
 
