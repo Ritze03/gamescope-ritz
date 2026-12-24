@@ -829,6 +829,34 @@ void vulkan_effects_preview_request();
 // false (leaving *pOut alone) when there is nothing newer. Any thread.
 bool vulkan_effects_preview_fetch( AbPreviewFrame_t *pOut, uint64_t ulHaveGeneration );
 
+// ---- The running game as a picture in the menu (Overlay/LiveView.h) ---------
+// A copy of the game's frame, 8-bit sRGB RGBA, before and after the Shaders-area
+// effects, without the menu's blur and darkening: either the whole frame, averaged down
+// by a whole factor, or a part of it pixel for pixel. Made in the composite that is
+// running anyway, only while somebody keeps asking, at most ten times a second, and
+// read back once the GPU is done with it: never a wait. All on the paint thread.
+static constexpr uint32_t kLiveViewMaxW = 640, kLiveViewMaxH = 400;
+enum class LiveViewSlot : uint8_t { Whole, Crop, Count };   // both can be on screen at once
+enum class LiveViewState : uint8_t { Waiting, Ok, Hdr, Unsupported };
+struct LiveViewFrame_t
+{
+	uint64_t ulGeneration = 0;            // bumped per finished picture
+	uint64_t ulCapturedNs = 0;
+	uint32_t uW = 0, uH = 0;              // the picture, pixels
+	uint32_t uGameW = 0, uGameH = 0;      // the game's frame
+	uint32_t uFactor = 1;                 // game pixels per picture pixel
+	bool     bAfter = false;              // effects ran: `after` differs from `before`
+};
+// Ask for the next picture; ask again every frame it is shown. The centre (0..1 of
+// the frame) is for Crop only.
+void vulkan_live_view_request( LiveViewSlot eSlot, float flCenterX = 0.5f, float flCenterY = 0.5f );
+// Copies the newest picture if it is newer than pOut->ulGeneration. Each destination
+// holds kLiveViewMaxH rows of kLiveViewMaxW RGBA pixels, uPitch bytes apart; pAfter is
+// left alone when bAfter is false.
+bool vulkan_live_view_fetch( LiveViewSlot eSlot, LiveViewFrame_t *pOut, uint8_t *pBefore, uint8_t *pAfter, uint32_t uPitch );
+LiveViewState vulkan_live_view_state( LiveViewSlot eSlot );
+bool vulkan_live_view_wanted();   // somebody is asking right now
+
 // ---- The Inspector's UI-protection box preview (cs_fg_crop.comp) ----------
 // A crop of the game's frame, 8-bit sRGB RGBA, at most kUiCropMax square. The
 // frame-generation host records it into its OWN command buffer on a new real

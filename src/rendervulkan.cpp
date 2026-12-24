@@ -4805,6 +4805,170 @@ bool vulkan_ui_crop_read( uint8_t *pRgba, uint32_t uWidth, uint32_t uHeight )
 	return true;
 }
 
+// ---- the running game as a picture (see rendervulkan.hpp) ----
+// Paint thread only: asked for and fetched while the overlay draws, recorded in
+// vulkan_composite(). So there is no lock.
+struct LiveViewSlot_t
+{
+	gamescope::OwningRc<CVulkanTexture> image[ 2 ], staging[ 2 ];   // before, after
+	uint64_t ulWantedNs = 0, ulRecordedNs = 0;
+	float flCenterX = 0.5f, flCenterY = 0.5f;
+	bool bRecorded = false;     // this composite carries one; submitted() completes it
+	uint64_t ulPendingSeq = 0;  // 0 = none under way
+	bool bFailed = false;
+	LiveViewState eState = LiveViewState::Waiting;
+	LiveViewFrame_t meta;
+};
+static LiveViewSlot_t s_LiveView[ size_t( LiveViewSlot::Count ) ];
+static constexpr uint64_t kLiveViewLapseNs = 250'000'000ull;      // not asked for this long: stop
+static constexpr uint64_t kLiveViewIntervalNs = 100'000'000ull;
+
+void vulkan_live_view_request( LiveViewSlot eSlot, float flCenterX, float flCenterY )
+{
+	LiveViewSlot_t &S = s_LiveView[ size_t( eSlot ) ];
+	S.ulWantedNs = get_time_in_nanos();
+	S.flCenterX = flCenterX;
+	S.flCenterY = flCenterY;
+}
+
+LiveViewState vulkan_live_view_state( LiveViewSlot eSlot ) { return s_LiveView[ size_t( eSlot ) ].eState; }
+
+bool vulkan_live_view_wanted()
+{
+	const uint64_t ulNow = get_time_in_nanos();
+	for ( const LiveViewSlot_t &S : s_LiveView )
+		if ( S.ulWantedNs && ulNow - S.ulWantedNs <= kLiveViewLapseNs )
+			return true;
+	return false;
+}
+
+static bool live_view_images( LiveViewSlot_t &S )
+{
+	for ( int i = 0; i < 2; i++ )
+	{
+		if ( S.staging[ i ] )
+			continue;
+		CVulkanTexture::createFlags image, staging;
+		image.bStorage = image.bSampled = image.bTransferSrc = true;
+		staging.bMappable = staging.bTransferDst = true;
+		S.image[ i ] = new CVulkanTexture();
+		S.staging[ i ] = new CVulkanTexture();
+		if ( !S.image[ i ]->BInit( kLiveViewMaxW, kLiveViewMaxH, 1u, DRM_FORMAT_ABGR8888, image, nullptr )
+			|| !S.staging[ i ]->BInit( kLiveViewMaxW, kLiveViewMaxH, 1u, DRM_FORMAT_ABGR8888, staging, nullptr ) )
+		{
+			S.image[ i ] = nullptr;
+			S.staging[ i ] = nullptr;
+			return false;
+		}
+	}
+	return true;
+}
+
+// pBefore: layer 0 as the game drew it; pAfter: the effects' output, or null.
+static void live_view_record( CVulkanCmdBuffer *pCmd, const FrameInfo_t::Layer_t &layer0,
+	const gamescope::Rc<CVulkanTexture> &pBefore, const gamescope::Rc<CVulkanTexture> &pAfter )
+{
+	const uint64_t ulNow = get_time_in_nanos();
+	for ( size_t s = 0; s < size_t( LiveViewSlot::Count ); s++ )
+	{
+		LiveViewSlot_t &S = s_LiveView[ s ];
+		if ( !S.ulWantedNs || ulNow - S.ulWantedNs > kLiveViewLapseNs )
+			continue;
+		if ( S.ulPendingSeq || S.bRecorded || S.bFailed || ulNow - S.ulRecordedNs < kLiveViewIntervalNs )
+			continue;
+		if ( ColorspaceIsHDR( layer0.colorspace ) || layer0.colorspace == GAMESCOPE_APP_TEXTURE_COLORSPACE_PASSTHRU )
+		{
+			S.eState = LiveViewState::Hdr;
+			continue;
+		}
+		if ( layer0.isYcbcr() )
+		{
+			S.eState = LiveViewState::Unsupported;
+			continue;
+		}
+		if ( !live_view_images( S ) )
+		{
+			S.bFailed = true;
+			S.eState = LiveViewState::Unsupported;
+			continue;
+		}
+
+		const uint32_t w = pBefore->width(), h = pBefore->height();
+		UiCropRequest_t req;
+		if ( LiveViewSlot( s ) == LiveViewSlot::Whole )
+		{
+			req.uFactor = std::max( { 1u, div_roundup( w, kLiveViewMaxW ), div_roundup( h, kLiveViewMaxH ) } );
+			req.uWidth = std::max( 1u, w / req.uFactor );
+			req.uHeight = std::max( 1u, h / req.uFactor );
+		}
+		else
+		{
+			req.uWidth = std::min( w, kLiveViewMaxW );
+			req.uHeight = std::min( h, kLiveViewMaxH );
+			req.uOriginX = uint32_t( std::clamp( S.flCenterX * w - req.uWidth * 0.5f, 0.0f, float( w - req.uWidth ) ) );
+			req.uOriginY = uint32_t( std::clamp( S.flCenterY * h - req.uHeight * 0.5f, 0.0f, float( h - req.uHeight ) ) );
+		}
+
+		for ( int i = 0; i < ( pAfter ? 2 : 1 ); i++ )
+		{
+			pCmd->uploadConstants<UiCropPushData_t>( req );
+			pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_FG_CROP ) );
+			pCmd->bindTexture( 0, i ? pAfter : pBefore );
+			pCmd->setTextureSrgb( 0, true );   // the raw view: encoded values, as the effects pass reads them
+			pCmd->setSamplerUnnormalized( 0, true );
+			pCmd->setSamplerNearest( 0, true );
+			pCmd->bindTarget( S.image[ i ] );
+			pCmd->dispatch( div_roundup( req.uWidth, 8u ), div_roundup( req.uHeight, 8u ) );
+			pCmd->bindTexture( 0, nullptr );
+			pCmd->copyImage( S.image[ i ], S.staging[ i ] );
+		}
+		S.bRecorded = true;
+		S.ulRecordedNs = ulNow;
+		S.meta.ulCapturedNs = ulNow;
+		S.meta.uW = req.uWidth;
+		S.meta.uH = req.uHeight;
+		S.meta.uGameW = w;
+		S.meta.uGameH = h;
+		S.meta.uFactor = req.uFactor;
+		S.meta.bAfter = bool( pAfter );
+	}
+}
+
+static void live_view_submitted( uint64_t ulSequence )
+{
+	for ( LiveViewSlot_t &S : s_LiveView )
+	{
+		if ( S.bRecorded )
+			S.ulPendingSeq = ulSequence;
+		S.bRecorded = false;
+	}
+}
+
+bool vulkan_live_view_fetch( LiveViewSlot eSlot, LiveViewFrame_t *pOut, uint8_t *pBefore, uint8_t *pAfter, uint32_t uPitch )
+{
+	LiveViewSlot_t &S = s_LiveView[ size_t( eSlot ) ];
+	if ( S.ulPendingSeq && g_device.completedSeqNo() >= S.ulPendingSeq )
+	{
+		S.ulPendingSeq = 0;
+		S.meta.ulGeneration++;
+		S.eState = LiveViewState::Ok;
+	}
+	// While a newer one is being written, the staging image is the GPU's.
+	if ( S.ulPendingSeq || S.meta.ulGeneration <= pOut->ulGeneration )
+		return false;
+	for ( int i = 0; i < ( S.meta.bAfter ? 2 : 1 ); i++ )
+	{
+		const uint8_t *pSrc = S.staging[ i ]->mappedData();
+		uint8_t *pDst = i ? pAfter : pBefore;
+		if ( !pSrc || !pDst )
+			return false;
+		for ( uint32_t y = 0; y < S.meta.uH; y++ )
+			memcpy( pDst + size_t( y ) * uPitch, pSrc + size_t( y ) * S.staging[ i ]->rowPitch(), size_t( S.meta.uW ) * 4 );
+	}
+	*pOut = S.meta;
+	return true;
+}
+
 static bool init_nis_data()
 {
 	// Create the NIS images
@@ -5833,7 +5997,8 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	// Overrides (screenshots, upscale cache) are logical-sized, so never rotated.
 	const uint32_t uOutputRotation = pOutputOverride ? 0u : g_uOutputRotation;
 
-	const bool bPaintSplitEligible = !pInCommandBuffer;
+	const bool bPreemptiveUpscale = pInCommandBuffer != nullptr;
+	const bool bPaintSplitEligible = !bPreemptiveUpscale;
 	auto cmdBuffer = pInCommandBuffer ? std::move( pInCommandBuffer ) : g_device.commandBuffer();
 
 	// Diagnostic paint split: the presented composite, every one while Frame generation
@@ -5904,6 +6069,9 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	// frame": a gamescopectl screenshot's re-composite is a second eligible
 	// call within the same frame and must not be seen as a gap.
 	static bool s_bEffectsPassRanLastTime = false;
+
+	// The game's picture before the effects, for live_view_record() below.
+	const gamescope::Rc<CVulkanTexture> pBeforeEffects = frameInfo->layers.get( 0 ).tex;
 
 	// What effects_ab_log_flush() prints after the submit below, captured
 	// here because the pre-pass state is local to this block.
@@ -6326,6 +6494,16 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		s_bEffectsPassRanLastTime = bMeasureRanThisTime;
 	}
 
+	// The menu's live picture of the game: here both halves exist, and neither zoom,
+	// scaling nor blur is in them. Not in a composite whose layer 0 is not the raw game
+	// (`partial`, an already upscaled texture; that one is recorded when it is built,
+	// pInCommandBuffer) and not in a screenshot's.
+	const bool bLiveView = !partial && pBeforeEffects && !frameInfo->bBaseLayerEffectsApplied
+		&& ( !pOutputOverride || bPreemptiveUpscale );
+	if ( bLiveView )
+		live_view_record( cmdBuffer.get(), pCallerFrameInfo->layers.get( 0 ), pBeforeEffects,
+			frameInfo->layers.get( 0 ).tex.get() == g_output.effectsOutput.get() ? frameInfo->layers.get( 0 ).tex : nullptr );
+
 	// THE ZOOM (2026-09-14, FrameInfo_t::Zoom_t, superdoc/features/zoom.md).
 	// After the effects pre-pass, so the picture inside it is the graded
 	// one, and before the scaling passes, so it is never upscaled: one
@@ -6682,6 +6860,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 	effects_ab_log_flush( sequence, abLogState, flAbLogDt, uAbLogWidth, uAbLogHeight );
 	effects_preview_flush( sequence );
+	live_view_submitted( sequence );
 
 	// Issue #22: the read-done points recorded by *_WaitForRender() above are
 	// only reachable now that this submission is on the queue. Promoting them

@@ -2498,6 +2498,14 @@ paint_window_commit( const gamescope::Rc<commit_t> &lastCommit, steamcompmgr_win
 
 	layer->tex = lastCommit->GetTexture( layer->filter, g_upscaleScaler, layer->colorspace );
 
+	// The menu's live game picture needs the frame before the effects, and a paused game
+	// brings no new one, so the pre-emptively upscaled (and graded) copy is not used then.
+	if ( layer == &frameInfo->layers.get( 0 ) && lastCommit->upscaledTexture && vulkan_live_view_wanted() )
+	{
+		layer->tex = lastCommit->vulkanTex;
+		layer->colorspace = lastCommit->colorspace();
+	}
+
 	// Issue #20 fix: if GetTexture() above handed back
 	// lastCommit->upscaledTexture (the commit was pre-emptively upscaled,
 	// see ShouldPreemptivelyUpscale() and the vulkan_composite() call
