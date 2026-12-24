@@ -170,7 +170,7 @@ vec3 sharpener_pixel(ivec2 p)
     d = es_bound(d, Y, mn, mx, range5, prom, u_shDetail, u_shHalo);
 
     float luma = effects_luma(c);
-    float gain = max(luma + d, 0.0) / max(luma, 1.0 / 255.0);
+    float gain = es_luma_gain(luma, d);
     // Brighter only up to white in the largest channel, and gently: no clipping,
     // and the hue stays.
     float top = max(max(c.r, max(c.g, c.b)), 1.0 / 255.0);

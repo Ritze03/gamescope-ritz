@@ -142,6 +142,14 @@ ES_FUNC float es_bound( float d, float y, float mn, float mx, float range5, floa
 	return es_limit( d, room );
 }
 
+// The luma change d as one factor for all three channels. Below one code of luma
+// the divisor is held, so a near-black pixel is not amplified; 1 + d / luma keeps
+// d = 0 an exact identity there.
+ES_FUNC float es_luma_gain( float luma, float d )
+{
+	return max( 1.0f + d / max( luma, 1.0f / 255.0f ), 0.0f );
+}
+
 #ifdef __cplusplus
 }
 #endif

@@ -120,14 +120,20 @@ takes 0.27 ms. With the Sharpener off, the other effects cost under 0.001 ms mor
 - **SDR only**, like the whole pre-pass ([pipeline](shader-effects-pipeline.md)): on scRGB
   and PQ it is skipped and the row is greyed. The thresholds are in encoded SDR values and
   would be wrong there.
-- Not tested: a 10-bit game, frame generation running, GPUs other than the one above.
+- Run live on 2026-12-24 without a crash or a changed flat colour: frame generation (V1,
+  V4, V4 Hybrid), motion blur, each other effect, FSR, NIS and linear upscaling, output
+  sizes from 640x360 to 3840x2160 while being switched, and a 10-bit swapchain (the
+  screenshot is 8-bit, so the extra bits themselves were not measured). The validation
+  layer reports only what it also reports without the Sharpener.
+- Not tested: GPUs other than the one above, a real game.
 
 ## With the other sharpeners
 
 - **Pre-Sharpen** (RCAS, same place): mutually exclusive, turning one on turns the other off;
   with both in a hand-edited config the Sharpener wins.
 - **FSR / NIS** ([scaling-filters](scaling-filters.md)) sharpen again after scaling. They are not
-  changed behind the user's back; the row's help says to turn their Sharpness to 0 %. At 0 % RCAS
+  changed behind the user's back; the row shows the status "FSR sharpens too" / "NIS sharpens
+  too" while it is on, and its help says to turn their Sharpness to 0 %. At 0 % RCAS
   still sharpens at a quarter of its strength.
 
 ## Testing it

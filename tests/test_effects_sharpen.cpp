@@ -87,3 +87,14 @@ TEST_CASE( "sharpener: grain is held back, surfaces and jags get what they shoul
 	// A flat area stays exactly flat.
 	REQUIRE( es_want( 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f ) == 0.0f );
 }
+
+TEST_CASE( "sharpener: no change means no change, down to black", "[effects_sharpen]" )
+{
+	for ( int i = 0; i <= 1023; i++ )   // every 10-bit grey, and the dimmest blues under it
+	{
+		REQUIRE( es_luma_gain( float( i ) / 1023.0f, 0.0f ) == 1.0f );
+		REQUIRE( es_luma_gain( 0.114f * float( i ) / 1023.0f, 0.0f ) == 1.0f );
+	}
+	REQUIRE_THAT( es_luma_gain( 0.5f, 0.05f ), WithinAbs( 1.1f, 1e-6f ) );
+	REQUIRE( es_luma_gain( 0.0f, -1.0f ) == 0.0f );
+}

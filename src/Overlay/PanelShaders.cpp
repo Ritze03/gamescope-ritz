@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <string>
 
+#include "main.hpp"
 #include "rendervulkan.hpp"
 #include "Config/ConfigManager.h"
 #include "EffectPreview.h"
@@ -605,6 +606,17 @@ namespace gamescope
 			       "Sharpness down to 0 % while you use this, or the picture is sharpened twice. "
 			       "Turning this on turns Pre-Sharpen off." )
 			.Default( SharpenerDefaults{}.enabled )
+			// FSR's and NIS's own sharpening runs on top, even at native size
+			// (UpscaleFilterGate.h): say so on the row, not only in the help.
+			.StatusWhen( []() -> std::string {
+				if ( !Cfg().reshade.sharpener.enabled || !EffectsUsable() )
+					return {};
+				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::FSR )
+					return "FSR sharpens too";
+				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::NIS )
+					return "NIS sharpens too";
+				return {};
+			} )
 			.Keywords( "sharpener sharpen sharpness anti aliasing antialiasing aa jagged edges stairs "
 			           "smooth detail texture clarity crisp halo noise grain" )
 			.DisabledUnless( EffectsUsable, kSdrOnly )
