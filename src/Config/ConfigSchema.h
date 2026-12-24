@@ -268,6 +268,20 @@ namespace gamescope::config
         int font_scale_3x5 = 4;
         int font_scale_5x7 = 3;
 
+        // "Style" (2026-12-24): "number" (just the FPS number, the default and the
+        // only look before), "strip" (one line) or "panel" (a small box with a graph).
+        // `background` is the opacity of the dark plate behind strip and panel, 0 = none;
+        // `modules` what those two show. See superdoc/features/hud-styles.md.
+        std::string style = "number";
+        float background = 0.65f;
+        struct Modules
+        {
+            bool fps = true, low = true, frametime = true, frametime_graph = true;
+            bool cpu_load = true, cpu_temp = false;
+            bool gpu_load = true, gpu_temp = false, gpu_power = false;
+            bool vram = false, ram = false;
+        } modules;
+
         // Issue #29: optional colour override for the FPS number's text.
         // std::optional, same nullable-field shape as OverlaySettings::
         // fade_ms -- unset (the common/default case) means "derive from

@@ -227,6 +227,11 @@ geometry cannot diverge (the slider-grab bug class).
   (`Entry::ListActionRow2()`); that makes the band exactly one 44-unit line taller (`Band( kind,
   nListStrips )`) and a list without one is unchanged.
 
+- For "where on the screen" use `Composite( Anchor )`. When the thing placed has a size and margins,
+  add `.AnchorPicture()`: the band (same three lines) shows the screen in its own shape, the thing to
+  scale and its margins as lines, and it can be dragged (`controls::AnchorPicture()`, used by the
+  HUD's Placement). A restyle only has to touch that one body.
+
 ## Scrolling bodies and frame rules
 
 ```cpp

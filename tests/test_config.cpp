@@ -289,6 +289,33 @@ TEST_CASE( "HUD pixel-font sizes default, clamp to 1..4 on load, and font_size l
     REQUIRE( LoadSections().fps_display.leading_zeros == true );
 }
 
+TEST_CASE( "HUD style, background and modules: an old profile keeps the plain number, the rest round-trips", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    std::ofstream( ProfilePath( "T" ) ) << R"({ "schema_version": 3, "name": "T", "kind": "general", "fps_display": { "enabled": true } })";
+    REQUIRE( LoadSections().fps_display.style == "number" );
+
+    std::ofstream( ProfilePath( "T" ) ) << R"({ "schema_version": 3, "name": "T", "kind": "general",
+        "fps_display": { "style": "panel", "background": 7.0, "modules": { "vram": true, "fps": false } } })";
+    Settings loaded = LoadSections();
+    REQUIRE( loaded.fps_display.style == "panel" );
+    REQUIRE( loaded.fps_display.background == 1.0f );
+    REQUIRE( loaded.fps_display.modules.vram );
+    REQUIRE_FALSE( loaded.fps_display.modules.fps );
+    REQUIRE( loaded.fps_display.modules.low );   // not named: its default
+
+    loaded.fps_display.background = 0.0f;
+    loaded.fps_display.modules.gpu_power = true;
+    REQUIRE( SaveSections( loaded ) );
+    const Settings again = LoadSections();
+    REQUIRE( again.fps_display.style == "panel" );
+    REQUIRE( again.fps_display.background == 0.0f );
+    REQUIRE( again.fps_display.modules.gpu_power );
+    REQUIRE( again.fps_display.modules.vram );
+    REQUIRE_FALSE( again.fps_display.modules.fps );
+}
+
 TEST_CASE( "overlay.display_scale round-trips through SaveGlobal/LoadGlobal at every UI-reachable value", "[config]" )
 {
     for ( float flValue : { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f } )

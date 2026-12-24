@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "EffectPreview.h"
+#include "HudPreview.h"
 #include "LiveView.h"
 #include "UiBoxPreview.h"
 #include "UI/Colors.h"
@@ -43,6 +44,8 @@ namespace gamescope::overlay
 				return ImVec2( flWidth, UiBoxPreview_Height( flWidth ) );
 			case PictureKind::LiveCompare:
 				return ImVec2( flWidth, flWidth * 9.0f / 16.0f + Px( tok::kS ) + MeasureText( TypeRole::Meta, "Ag" ).y );
+			case PictureKind::Hud:
+				return ImVec2( flWidth, HudPreview_Height() );
 		}
 		return ImVec2( 0.0f, 0.0f );
 	}
@@ -55,6 +58,7 @@ namespace gamescope::overlay
 			case PictureKind::AdaptiveBrightness: AbPreview_Draw( rc ); break;
 			case PictureKind::UiBox:              UiBoxPreview_Draw( rc ); break;
 			case PictureKind::LiveCompare:        DrawLiveCompare( rc ); break;
+			case PictureKind::Hud:                HudPreview_Draw( rc ); break;
 		}
 	}
 }

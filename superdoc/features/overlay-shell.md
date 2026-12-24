@@ -59,7 +59,7 @@ a.Switch( "input.force_grab_cursor", "Force grab cursor",
 | `Action` | `Action` | A verb chip; `.Confirm( prompt )` makes it two-press (destructive actions). |
 | `Meter`, `Facts` | read-only | `IsReadOnly()`; no setter exists. |
 | `Note` | `Note` | Read-only running text, see "The Note row" below. `.Lines( n )`, `.FullWidth()`, `.Tone( fn )`. |
-| `Composite` | `Composite` | `CompositeKind`: `Anchor`, `Hue`, `Strip`, `Graph`, `Color`, `List`. |
+| `Composite` | `Composite` | `CompositeKind`: `Anchor`, `Hue`, `Strip`, `Graph`, `Color`, `List`. `Anchor` is a 3x3 grid, or with `.AnchorPicture( scene, marginX, marginY )` a picture of the screen; Left / Right walk its nine positions. |
 | `Content( fn )` | content area | A body of lines (Log, About) beneath the rows; the call site returns data, never draws. |
 
 Other per-row calls: `.Param( leaf, title, bind )` (inspector-depth parameters), `.Live( leaf, fn )`

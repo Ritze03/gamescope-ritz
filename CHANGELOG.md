@@ -19,10 +19,19 @@ All notable user-facing changes, newest first. Categories:
 - **Animations**: a new choice in Appearance: Full, Reduced or Off.
 - **Live shader comparison**: Shaders > Preview shows the running game without and with the
   effects, right inside the menu.
+- **HUD styles**: the HUD can now be a slim strip or a small panel instead of just the
+  number, with 1% low, frame time and graph, CPU, GPU, power and memory.
+- **HUD placement**: place the HUD on a small picture of your screen, by clicking a spot
+  or dragging it.
+- **HUD preview**: the HUD's settings show what it looks like while you change them.
+- **HUD font size**: goes up to 96 px, for 4K screens.
 
 ### Fixed
 - **Out-of-range values**: a value typed on the console is now kept inside the setting's
   range.
+- **HUD number colour**: the setting now shows the colour the number really has, and
+  switching to a custom colour starts from it.
+- **Placement by keyboard**: the left and right arrow keys now reach all nine positions.
 
 ## 2026-12-23
 

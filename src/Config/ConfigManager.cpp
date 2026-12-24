@@ -222,6 +222,25 @@ namespace gamescope::config
                     s.fps_display.font = "5x7";
                 if ( s.fps_display.font != "3x5" && s.fps_display.font != "5x7" )
                     s.fps_display.font = "current";
+                s.fps_display.style = JGetString( *pFps, "style", s.fps_display.style );
+                if ( s.fps_display.style != "strip" && s.fps_display.style != "panel" )
+                    s.fps_display.style = "number";
+                s.fps_display.background = std::clamp( JGetFloat( *pFps, "background", s.fps_display.background ), 0.0f, 1.0f );
+                if ( const nlohmann::json *pMod = JGetObject( *pFps, "modules" ) )
+                {
+                    auto &m = s.fps_display.modules;
+                    m.fps = JGetBool( *pMod, "fps", m.fps );
+                    m.low = JGetBool( *pMod, "low", m.low );
+                    m.frametime = JGetBool( *pMod, "frametime", m.frametime );
+                    m.frametime_graph = JGetBool( *pMod, "frametime_graph", m.frametime_graph );
+                    m.cpu_load = JGetBool( *pMod, "cpu_load", m.cpu_load );
+                    m.cpu_temp = JGetBool( *pMod, "cpu_temp", m.cpu_temp );
+                    m.gpu_load = JGetBool( *pMod, "gpu_load", m.gpu_load );
+                    m.gpu_temp = JGetBool( *pMod, "gpu_temp", m.gpu_temp );
+                    m.gpu_power = JGetBool( *pMod, "gpu_power", m.gpu_power );
+                    m.vram = JGetBool( *pMod, "vram", m.vram );
+                    m.ram = JGetBool( *pMod, "ram", m.ram );
+                }
             }
 
             if ( const nlohmann::json *pCross = JGetObject( j, "crosshair" ) )
@@ -858,6 +877,22 @@ namespace gamescope::config
             jFps[ "font" ] = s.fps_display.font;
             jFps[ "font_scale_3x5" ] = s.fps_display.font_scale_3x5;
             jFps[ "font_scale_5x7" ] = s.fps_display.font_scale_5x7;
+            jFps[ "style" ] = s.fps_display.style;
+            jFps[ "background" ] = s.fps_display.background;
+            const auto &m = s.fps_display.modules;
+            nlohmann::json jMod = nlohmann::json::object();
+            jMod[ "fps" ] = m.fps;
+            jMod[ "low" ] = m.low;
+            jMod[ "frametime" ] = m.frametime;
+            jMod[ "frametime_graph" ] = m.frametime_graph;
+            jMod[ "cpu_load" ] = m.cpu_load;
+            jMod[ "cpu_temp" ] = m.cpu_temp;
+            jMod[ "gpu_load" ] = m.gpu_load;
+            jMod[ "gpu_temp" ] = m.gpu_temp;
+            jMod[ "gpu_power" ] = m.gpu_power;
+            jMod[ "vram" ] = m.vram;
+            jMod[ "ram" ] = m.ram;
+            jFps[ "modules" ] = std::move( jMod );
 
             const auto &c = s.crosshair;
             nlohmann::json jCross = nlohmann::json::object();

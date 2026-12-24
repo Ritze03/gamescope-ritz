@@ -120,8 +120,9 @@ steamcompmgr loop described below.
   [steam-overlay](../features/steam-overlay.md).
 - **HUD (FPS display)** — `src/Overlay/FpsDisplay.{h,cpp}` (`DrawReadout`,
   `FpsDisplay_AddLayer`; `OverlayRotation.h` picks which of its two textures is drawn and
-  which is shown), area `system.hud`. See
-  [fps-display](../features/fps-display.md).
+  which is shown), area `system.hud`; its Strip and Panel styles in `HudLayout.h` (pure),
+  `HudStyles.{h,cpp}` and the sensor thread `HudSensors.{h,cpp}`. See
+  [fps-display](../features/fps-display.md), [hud-styles](../features/hud-styles.md).
 - **Zoom** — `src/Overlay/Zoom.{h,cpp}` (`Zoom_FillRequest`, called per frame from
   `paint_all`), recorded inside `vulkan_composite()` with `src/shaders/cs_zoom.comp`. See
   [zoom](../features/zoom.md).

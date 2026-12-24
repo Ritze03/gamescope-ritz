@@ -100,8 +100,14 @@ namespace gamescope::config::profile_export
                  { "fps_display.anchor", "fps_display.margin_x", "fps_display.margin_y" } );
             add( "overlay.hud_appearance", "Overlay", "HUD: Appearance", "", true,
                  { "fps_display.font", "fps_display.font_size", "fps_display.font_scale_3x5", "fps_display.font_scale_5x7",
-                   "fps_display.outline_strength", "fps_display.color_mode", "fps_display.color_fps",
-                   "fps_display.text_opacity" } );
+                   "fps_display.outline_strength", "fps_display.background", "fps_display.color_mode",
+                   "fps_display.color_fps", "fps_display.text_opacity" } );
+            add( "overlay.hud_modules", "Overlay", "HUD: Style and modules", "", true,
+                 { "fps_display.style",
+                   "fps_display.modules.fps", "fps_display.modules.low", "fps_display.modules.frametime",
+                   "fps_display.modules.frametime_graph", "fps_display.modules.cpu_load", "fps_display.modules.cpu_temp",
+                   "fps_display.modules.gpu_load", "fps_display.modules.gpu_temp", "fps_display.modules.gpu_power",
+                   "fps_display.modules.vram", "fps_display.modules.ram" } );
             add( "overlay.crosshair", "Overlay", "Crosshair", "Switch, line, dot and outline", true,
                  { "crosshair.enabled", "crosshair.line_enabled", "crosshair.line_length", "crosshair.line_width",
                    "crosshair.line_gap", "crosshair.line_color", "crosshair.line_opacity", "crosshair.dot_enabled",

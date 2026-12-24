@@ -444,6 +444,7 @@ namespace gamescope::ui
 		AdaptiveBrightness,   // the before/after strip (EffectPreview.cpp)
 		UiBox,                // the game's pixels under the UI-protection box (UiBoxPreview.cpp)
 		LiveCompare,          // the running game, left without and right with the Shaders effects
+		Hud,                  // the HUD as configured (HudPreview.h)
 	};
 
 	// =====================================================================
@@ -694,6 +695,24 @@ namespace gamescope::ui
 		Entry &SeenInGame( bool bSeen = true ) { m_SeenInGame = bSeen; return *this; }
 		bool   IsSeenInGame() const;
 
+		// ---- Composite(Anchor): a picture of the screen (2026-12-24) --------
+		// Instead of the 3x3 grid the band shows a small screen with the placed thing
+		// on it, to scale; it can be clicked and dragged. `scene` gives the sizes in
+		// screen pixels, the two bindings are the margins from the anchored edges
+		// (int, px), which a drag sets too. See superdoc/ui/STYLING-GUIDE.md.
+		struct AnchorScene { float flScreenW = 0, flScreenH = 0, flW = 0, flH = 0; };
+		Entry &AnchorPicture( std::function<AnchorScene()> scene, AnyBind marginX, AnyBind marginY )
+		{
+			m_AnchorScene = std::move( scene );
+			m_AnchorMarginX = std::move( marginX );
+			m_AnchorMarginY = std::move( marginY );
+			return *this;
+		}
+		bool HasAnchorPicture() const { return (bool)m_AnchorScene; }
+		AnchorScene GetAnchorScene() const { return m_AnchorScene(); }
+		const AnyBind &AnchorMarginX() const { return m_AnchorMarginX; }
+		const AnyBind &AnchorMarginY() const { return m_AnchorMarginY; }
+
 		// ---- the config key (Profiles v2, 2026-09-06) ----------------------
 		// The dotted key this row's binding reads and writes in a profile
 		// file ("fps_display.enabled", "reshade.vibrancy.strength") --
@@ -901,6 +920,8 @@ namespace gamescope::ui
 		Kind          m_eKind      = Kind::Switch;
 		CompositeKind m_eComposite = CompositeKind::Anchor;
 		AnyBind     m_Bind, m_BindB;
+		std::function<AnchorScene()> m_AnchorScene;   // AnchorPicture()
+		AnyBind     m_AnchorMarginX, m_AnchorMarginY;
 		Value       m_Default, m_DefaultB;
 		float       m_flLo = 0.0f, m_flHi = 0.0f, m_flStep = 0.0f;
 		bool        m_bHasRange = false;
@@ -1502,7 +1523,7 @@ namespace gamescope::ui
 	// `Nothing` was added 2026-09-27 for the rail accordion (I2, D2/D6): it
 	// is never an area's group (RailGroupForId() never returns it) -- it is
 	// the ACCORDION's own value, meaning "every group is closed right now".
-	// `Nothing`, not `None`: same reason PreviewKind and InheritState above
+	// `Nothing`, not `None`: same reason PictureKind and InheritState above
 	// both avoid it -- X11's headers, which a translation unit that
 	// includes this one (steamcompmgr.cpp) transitively pulls in,
 	// `#define None 0L`, so `RailGroup::None` failed to compile there even
@@ -1868,6 +1889,10 @@ namespace gamescope::ui
 		// keys stop at the list's real ends rather than at a declared Range
 		// the list does not have.
 		int                         nListCount = 0;
+
+		// Composite(Anchor) only: the horizontal axis, so the arrow keys reach all
+		// nine positions and not just the three of the vertical one.
+		const AnyBind              *pBindB = nullptr;
 
 		static Adjustable Of( const Entry &e );
 		static Adjustable Of( const Parameter &p );

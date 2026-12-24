@@ -877,6 +877,13 @@ namespace gamescope::ui
 		// control instead of being a foreign object (fix #3).
 		bool AnchorGrid( const ImRect &rcBody, const char *pszId, int *pnVert, int *pnHoriz );
 
+		// The same choice as a picture of the screen (Entry::AnchorPicture): nine dots
+		// and the placed thing to scale. A press on a spot goes there and keeps the
+		// margins; dragging the thing picks the nearest side by thirds and sets the
+		// margins. True when any of the four values changed.
+		bool AnchorPicture( const ImRect &rcBody, const char *pszId, ImVec2 screen, ImVec2 size,
+		                    int *pnVert, int *pnHoriz, int *pnMarginX, int *pnMarginY );
+
 		// ===================================================================
 		//  The other composite bodies -- SPEC §4.4's table
 		// ===================================================================

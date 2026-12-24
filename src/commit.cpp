@@ -5,6 +5,7 @@
 #include "rendervulkan.hpp"
 #include "steamcompmgr.hpp"
 #include "commit.h"
+#include "Overlay/HudSensors.h"
 
 #include "gpuvis_trace_utils.h"
 
@@ -107,6 +108,7 @@ void commit_t::Signal()
         g_ulLastAppFrametimeNs.store( frametime, std::memory_order_relaxed );
         if ( frametime )   // the very first frame has none
             frametimes::Global().Push( frametime );
+        gamescope::hudsensors::PushFrame( now, frametime );   // the HUD's 1% low, frame time and graph
         // Batching (see g_ulAppCommitCount's comment) also fools the
         // frametime as a lag-spike signal: a batch of two writes a ~0 ms
         // sample, and the next real frame then measures ~2x the median.
