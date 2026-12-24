@@ -44,11 +44,13 @@ opens it in [keybinds.md](keybinds.md).
 - **What is excluded**: areas that are not `Available()` (a palette route to a row the rail
   deliberately hides is the "reachable but not present" state); prose rows (`Note`); entries marked `HideFromPalette()` (issue #91: a setter
   exists but a jump from the Launcher makes no sense). Exclusion hides the entry **and its params**.
-- **Readouts are listed after every setting** (2026-12-24; `PaletteItem::bReadOnly`): `Facts`,
+- **Readouts are listed after every setting the text matches** (2026-12-24; `PaletteItem::bReadOnly`): `Facts`,
   `Meter`, `Graph` and readout pages such as the delay profiler. They show their value, cannot be
   adjusted, and Enter or `open` goes to their page. `Why` they are found at all (issue #91 had
-  excluded them as "nothing to act on"): "where do I see the delay?" is a search too. `Why` last,
-  whatever they score: the ranking of settings must not change because a readout is called Status.
+  excluded them as "nothing to act on"): "where do I see the delay?" is a search too. `Why` after the
+  settings, whatever they score: a readout called Status must not push a setting down. Settings that
+  match by scattered letters only (`kScoreFuzzy`) follow the readouts, or "profiler" would list
+  twenty of them before the delay profiler. The settings' order among themselves never changes.
 - **The path column shows the config key**, not the area id (`PaletteItem::sPath`, decision D5).
   `Why:` an area id is a UI grouping label with no promise that the settings inside share it as a
   key prefix (four of eleven areas did not at the time); the key is what a reviewer checks against

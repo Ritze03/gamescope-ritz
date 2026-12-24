@@ -189,13 +189,16 @@ namespace gamescope::ui
 		// the empty query render the registry in rail/sheet order instead of
 		// an arbitrary permutation that changes between builds.
 		//
-		// READOUTS COME LAST, whatever they score. Why: a readout called
-		// "Status" must not push a setting down the list; the settings' own
-		// order is exactly what it was while readouts were not listed at all.
+		// A READOUT COMES AFTER every setting the text really matches, however
+		// well it scores itself. Why: a readout called "Status" must not push a
+		// setting down the list. Only settings that match by scattered letters
+		// (kScoreFuzzy) follow it, or "profiler" would show twenty of those
+		// before the delay profiler. The settings' own order never changes.
 		std::stable_sort( out.begin(), out.end(),
 			[]( const PaletteItem &l, const PaletteItem &r )
 			{
-				return l.bReadOnly != r.bReadOnly ? !l.bReadOnly : l.nScore < r.nScore;
+				const auto Rank = []( const PaletteItem &i ) { return ( i.nScore == kScoreFuzzy ? 2 : 0 ) + ( i.bReadOnly ? 1 : 0 ); };
+				return Rank( l ) != Rank( r ) ? Rank( l ) < Rank( r ) : l.nScore < r.nScore;
 			} );
 		return out;
 	}

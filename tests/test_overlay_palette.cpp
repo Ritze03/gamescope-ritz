@@ -126,9 +126,7 @@ TEST_CASE( "palette: an empty query keeps registration order", "[overlay_palette
 TEST_CASE( "palette: a readout is found, but never ahead of a setting", "[overlay_palette]" )
 {
 	Fixture f;
-	const std::vector<ui::PaletteItem> hits = ui::Build( f.reg, "path" );
-	REQUIRE( !hits.empty() );
-	REQUIRE( hits[ 0 ].sId == "display.path" );
+	REQUIRE( f.IndexOf( "path", "display.path" ) >= 0 );
 
 	// "display" hits the readout's id and several settings' ids alike: the
 	// settings keep the order they had, and the readout follows the last one.
@@ -142,6 +140,12 @@ TEST_CASE( "palette: a readout is found, but never ahead of a setting", "[overla
 			REQUIRE_FALSE( bReadout );
 	}
 	REQUIRE( bReadout );
+
+	// Scattered letters only ("dspath" in "display.filter...") is no reason to
+	// come before a readout that carries the text.
+	std::vector<ui::PaletteItem> path = ui::Build( f.reg, "path" );
+	for ( size_t i = 1; i < path.size(); i++ )
+		REQUIRE( ( path[ i ].bReadOnly || path[ i ].nScore == ui::kScoreFuzzy ) );
 }
 
 TEST_CASE( "console: a typed number is clamped, and NaN is refused", "[overlay_palette]" )

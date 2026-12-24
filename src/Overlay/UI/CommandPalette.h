@@ -63,7 +63,7 @@ namespace gamescope::ui
 
 		int nScore = 0;
 
-		// A readout, not a setting: listed after every setting, never adjustable,
+		// A readout, not a setting: listed after the settings the text matches, never adjustable,
 		// and Enter goes to its page (2026-12-24).
 		bool bReadOnly = false;
 	};
