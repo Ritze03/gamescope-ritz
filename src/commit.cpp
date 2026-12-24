@@ -1,5 +1,6 @@
 #include <atomic>
 
+#include "FrameTimes.h"
 #include "wlserver.hpp"
 #include "rendervulkan.hpp"
 #include "steamcompmgr.hpp"
@@ -104,6 +105,8 @@ void commit_t::Signal()
         frametime = now - lastFrameTime;
         lastFrameTime = now;
         g_ulLastAppFrametimeNs.store( frametime, std::memory_order_relaxed );
+        if ( frametime )   // the very first frame has none
+            frametimes::Global().Push( frametime );
         // Batching (see g_ulAppCommitCount's comment) also fools the
         // frametime as a lag-spike signal: a batch of two writes a ~0 ms
         // sample, and the next real frame then measures ~2x the median.

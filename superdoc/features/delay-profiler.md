@@ -84,3 +84,11 @@ host presented event one more; one float stored per frame for the graph; and GPU
 split already timed every composite and now feeds this too (status-line statistics are kept
 apart). Nothing is added when a frame is passed through, and no readback blocks the paint thread.
 The effects timer was already always on while effects are.
+
+## For other painters (2026-12-24)
+
+`delayprofile::Explain( Snapshot )` returns the table above as data: one entry per line with its kind
+(measured, part of, estimate, shared pass, not measured, off), so a diagram cannot add what must not be
+added. The page's own values come from it. The game's frame times are a separate ring,
+`src/FrameTimes.h`, filled in `commit_t::Signal()` with or without the HUD, also while the menu is
+open. Both: [THEME-API.md](../ui/THEME-API.md).

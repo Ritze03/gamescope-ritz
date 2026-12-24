@@ -77,25 +77,24 @@ namespace gamescope
 			return s.empty() ? "other layers" : s;
 		}
 
-		// A feature whose work is part of the one GPU pass, so it has no number of its own.
-		std::string Shared( uint32_t uBits )
+		// One module's line: its number, or what stands in for one.
+		std::string Line( dp::Id e )
 		{
-			const dp::Snapshot s = Delay();
-			return !s.bPlayed ? "-" : s.uWhy & uBits ? "in the shared pass" : "off";
-		}
-
-		std::string Value( uint32_t uBit, double fl, const char *pszFormat, const char *pszNone )
-		{
-			const dp::Snapshot s = Delay();
-			if ( !s.bPlayed )
-				return "-";
-			if ( !( s.uWhy & uBit ) )
-				return "off";
-			if ( fl < 0 )
-				return pszNone;
+			const dp::Entry x = dp::Explain( Delay() )[ e ];
 			char sz[ 48 ];
-			snprintf( sz, sizeof( sz ), pszFormat, fl );
-			return sz;
+			switch ( x.eKind )
+			{
+				case dp::Kind::Measured: return Ms( x.flMs );
+				case dp::Kind::Estimate:
+					snprintf( sz, sizeof( sz ), "+%.1f ms (estimate)", x.flMs );
+					return sz;
+				case dp::Kind::PartOf:
+					if ( e == dp::Id::Gpu )
+						return Ms( x.flMs );
+					snprintf( sz, sizeof( sz ), "%.2f ms", x.flMs );
+					return sz;
+				default: return x.pszNote;
+			}
 		}
 
 		// ---- what the profiler's row and its readouts say ------------------
@@ -119,14 +118,6 @@ namespace gamescope
 		{
 			const double fl = Delay().flArrivalShare;
 			return fl < 0 ? "-" : fl > 0.8 ? "as soon as ready" : fl < 0.2 ? "on the refresh" : "mixed";
-		}
-
-		std::string GpuWork()
-		{
-			const dp::Snapshot s = Delay();
-			if ( !s.bPlayed )
-				return "-";
-			return s.bComposited ? Ms( s.flGpu ) : std::string( "none" );
 		}
 
 		// The graph's frames, copied out of the profiler; the Inspector borrows them.
@@ -189,10 +180,9 @@ namespace gamescope
 
 			Head( "while", "DELAY WHILE PLAYING" );
 			Row( "total", "Total added", []{ return Total(); } );
-			Row( "wait", "Waiting for refresh", []{ return Ms( Delay().flWait, "-" ); } );
-			Row( "draw", "Drawing", []{ return Ms( Delay().flDraw, "-" ); } );
-			Row( "desktop", "Desktop showing it",
-				[]{ const dp::Snapshot s = Delay(); return Ms( s.flHost, s.bPlayed ? "not measured" : "-" ); } );
+			Row( "wait", "Waiting for refresh", []{ return Line( dp::Id::Wait ); } );
+			Row( "draw", "Drawing", []{ return Line( dp::Id::Draw ); } );
+			Row( "desktop", "Desktop showing it", []{ return Line( dp::Id::Host ); } );
 			Row( "parts_note", "", []{ return std::string(
 				"Measured; the three parts add up to the total. The desktop's part needs a Wayland "
 				"desktop that reports it. The screen's own delay is not included." ); } );
@@ -200,21 +190,17 @@ namespace gamescope
 			Row( "arrival", "New frames go out", []{ return Arrival(); } );
 
 			Head( "adds", "WHAT ADDS DELAY" );
-			Row( "gpu", "Graphics card work", []{ return GpuWork(); } );
-			Row( "effects", "Shader effects",
-				[]{ return Value( dp::kEffects, Delay().flEffects, "%.2f ms", "not measured" ); } );
-			Row( "upscale", "FSR / NIS", []{ return Shared( dp::kFsr | dp::kNis ); } );
-			Row( "hud", "HUD and crosshair", []{ return Shared( dp::kHud ); } );
-			Row( "zoom", "Zoom", []{ return Shared( dp::kZoom ); } );
+			Row( "gpu", "Graphics card work", []{ return Line( dp::Id::Gpu ); } );
+			Row( "effects", "Shader effects", []{ return Line( dp::Id::Effects ); } );
+			Row( "upscale", "FSR / NIS", []{ return Line( dp::Id::Upscale ); } );
+			Row( "hud", "HUD and crosshair", []{ return Line( dp::Id::Hud ); } );
+			Row( "zoom", "Zoom", []{ return Line( dp::Id::Zoom ); } );
 			Row( "gpu_note", "", []{ return std::string(
 				"Graphics card work is measured, all features of one redrawn picture together, and "
 				"is part of Drawing. 'In the shared pass' means inside it, with no timer of its own." ); } );
-			Row( "framegen", "Frame generation",
-				[]{ return Value( dp::kFrameGen, Delay().flHold, "+%.1f ms (estimate)", "not generating" ); } );
-			Row( "search", "Motion search",
-				[]{ return Value( dp::kFrameGen, Delay().flMotionSearch, "%.2f ms", "not measured" ); } );
-			Row( "blur", "Motion blur",
-				[]{ return Value( dp::kMotionBlur, Delay().flBlur, "+%.1f ms (estimate)", "not applied" ); } );
+			Row( "framegen", "Frame generation", []{ return Line( dp::Id::FrameGen ); } );
+			Row( "search", "Motion search", []{ return Line( dp::Id::MotionSearch ); } );
+			Row( "blur", "Motion blur", []{ return Line( dp::Id::MotionBlur ); } );
 			Row( "estimate_note", "", []{ return std::string(
 				"Frame generation (pictures held back) and motion blur (older moments mixed in) are "
 				"estimates and come on top of the total. Shader effects and Motion search are "

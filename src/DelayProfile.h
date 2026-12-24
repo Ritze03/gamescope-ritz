@@ -79,6 +79,100 @@ namespace delayprofile
 		double flGpu = -1, flMotionSearch = -1, flEffects = -1, flHold = -1, flBlur = -1;
 	};
 
+	// ---- one line per module -------------------------------------------------
+	// For anything that draws the delay (THEME-API.md): the snapshot as a list, so
+	// that no painter has to know which number may be added to which.
+	enum class Kind : uint8_t
+	{
+		NoData,        // nothing played yet
+		Measured,      // a consecutive span; the only kind that adds up to the total
+		PartOf,        // measured, but contained in `eParent`: never add it
+		Estimate,      // on top of the total, not a measured span
+		SharedPass,    // on, inside the one GPU pass: no time of its own
+		NotMeasured,   // on, but nothing measures it here
+		Off,
+	};
+	enum class Id : uint8_t
+	{
+		Wait, Draw, Host,                       // the three spans of the total
+		Gpu, Effects, MotionSearch,             // parts
+		Upscale, Hud, Zoom,                     // shared pass
+		FrameGen, MotionBlur,                   // estimates
+		Count,
+	};
+	struct Entry
+	{
+		Id eId;
+		const char *pszLabel;
+		Kind eKind = Kind::NoData;
+		double flMs = -1;                       // Measured, PartOf and Estimate only
+		Id eParent = Id::Count;                 // PartOf: inside which entry
+		const char *pszArea = "";               // the area that sets it; "" = none
+		const char *pszNote = "";               // what the value reads instead of a number
+	};
+	struct Breakdown
+	{
+		Entry aEntries[ (size_t)Id::Count ];    // indexed by Id
+		double flTotal = -1;                    // the Measured ones added; -1 = play first
+		bool bHostMissing = false;              // the total lacks the desktop's part: "+ desktop"
+		double flEstimates = 0;                 // comes on top; say so when you show it
+		const Entry &operator[]( Id e ) const { return aEntries[ (size_t)e ]; }
+	};
+
+	inline Breakdown Explain( const Snapshot &s )
+	{
+		Breakdown b{ {
+			{ Id::Wait, "Waiting for refresh" }, { Id::Draw, "Drawing" }, { Id::Host, "Desktop showing it" },
+			{ Id::Gpu, "Graphics card work" },
+			{ .eId = Id::Effects, .pszLabel = "Shader effects", .pszArea = "image.shaders" },
+			{ .eId = Id::MotionSearch, .pszLabel = "Motion search", .pszArea = "image.framegen" },
+			{ .eId = Id::Upscale, .pszLabel = "FSR / NIS", .pszArea = "display.upscaling" },
+			{ .eId = Id::Hud, .pszLabel = "HUD and crosshair", .pszArea = "system.hud" },
+			{ .eId = Id::Zoom, .pszLabel = "Zoom", .pszArea = "system.zoom" },
+			{ .eId = Id::FrameGen, .pszLabel = "Frame generation", .pszArea = "image.framegen" },
+			{ .eId = Id::MotionBlur, .pszLabel = "Motion blur", .pszArea = "image.motionblur" },
+		} };
+		if ( !s.bPlayed )
+		{
+			for ( Entry &e : b.aEntries )
+				e.pszNote = "-";
+			return b;
+		}
+		const auto Set = [ & ]( Id e, bool bOn, double fl, Kind eKind, const char *pszNone, Id eParent = Id::Count )
+		{
+			Entry &x = b.aEntries[ (size_t)e ];
+			x.eKind = !bOn ? Kind::Off : fl < 0 ? Kind::NotMeasured : eKind;
+			x.flMs = bOn ? fl : -1;
+			x.eParent = eParent;
+			x.pszNote = !bOn ? "off" : fl < 0 ? pszNone : "";
+		};
+		const auto Shared = [ & ]( Id e, uint32_t uBits )
+		{
+			Entry &x = b.aEntries[ (size_t)e ];
+			x.eKind = s.uWhy & uBits ? Kind::SharedPass : Kind::Off;
+			x.pszNote = s.uWhy & uBits ? "in the shared pass" : "off";
+		};
+		Set( Id::Wait, true, s.flWait, Kind::Measured, "-" );
+		Set( Id::Draw, true, s.flDraw, Kind::Measured, "-" );
+		Set( Id::Host, true, s.flHost, Kind::Measured, "not measured" );
+		Set( Id::Gpu, s.bComposited, s.flGpu, Kind::PartOf, "not measured", Id::Draw );
+		if ( !s.bComposited )
+			b.aEntries[ (size_t)Id::Gpu ].pszNote = "none";   // passed straight through
+		Set( Id::Effects, s.uWhy & kEffects, s.flEffects, Kind::PartOf, "not measured", Id::Gpu );
+		Set( Id::MotionSearch, s.uWhy & kFrameGen, s.flMotionSearch, Kind::PartOf, "not measured", Id::Gpu );
+		Shared( Id::Upscale, kFsr | kNis );
+		Shared( Id::Hud, kHud );
+		Shared( Id::Zoom, kZoom );
+		Set( Id::FrameGen, s.uWhy & kFrameGen, s.flHold, Kind::Estimate, "not generating" );
+		Set( Id::MotionBlur, s.uWhy & kMotionBlur, s.flBlur, Kind::Estimate, "not applied" );
+		b.flTotal = s.flTotal;
+		b.bHostMissing = s.flTotal >= 0 && s.flHost < 0;
+		for ( const Entry &e : b.aEntries )
+			if ( e.eKind == Kind::Estimate )
+				b.flEstimates += e.flMs;
+		return b;
+	}
+
 	class Profiler
 	{
 	public:
