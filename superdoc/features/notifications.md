@@ -170,3 +170,11 @@ called only from `Shell.cpp` and never observes the notification layer):
 - `settings_overlay: launch warm-up done in N ms (... composite pipelines for A and B
   layers in M ms; layers pushed: 0)` -- the count is measured: `pFrameInfo->layers.count()`
   after the whole block minus before it. Anything but `0` there is a bug.
+
+## The "loaded" moment (2026-12-24)
+
+The launch announcement is no longer drawn by `SettingsOverlay.cpp` itself: that file decides when
+(once per launch, after the warm-up, `overlay.startup_announce_enabled`) and hands a painter the
+progress of entrance, hold and exit (`src/Overlay/LoadedEvent.{h,cpp}`). Today's toast is the default
+painter; a design replaces it ([THEME-API.md](../ui/THEME-API.md)). Toasts and announcement follow the
+automatic scale and the Animations setting.

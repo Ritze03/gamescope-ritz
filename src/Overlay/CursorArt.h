@@ -1,5 +1,5 @@
-// The pointer the settings overlay draws for itself: a plain triangle, accent-
-// coloured outline, black inlay. The black-inside-colour combination is the
+// The pointer the settings overlay draws for itself: by default a plain triangle,
+// accent-coloured outline, black inlay; the other shapes are in CursorShapes.cpp. The black-inside-colour combination is the
 // point -- it stays readable over both dark and bright game content without a
 // drop shadow.
 //
@@ -26,6 +26,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "CursorShapes.h"
+
 struct ImDrawList;
 
 namespace gamescope::overlay
@@ -43,67 +45,23 @@ namespace gamescope::overlay
 	// CursorArt_Draw() (the overlay's own pointer) and CursorArt_Rasterise()
 	// (the game-side fallback) below -- see this file's SCOPE comment for why
 	// a single definition of this triangle is load-bearing.
-	inline constexpr float kTipX = 0.0f,  kTipY = 0.0f;    // path vertex -- NOT the hotspot, see CursorArt_TipOffset()
+	inline constexpr float kTipX = 0.0f,  kTipY = 0.0f;    // path vertex -- NOT the hotspot, see CursorTipOffset()
 	inline constexpr float kFootX = 0.0f, kFootY = 20.0f;  // bottom of the left edge
 	inline constexpr float kWingX = 13.5f, kWingY = 14.2f; // the right corner
 
-	// The outline is a CENTRED stroke: it extends flOutlineWidth/2 outward
-	// from the (kTipX, kTipY)/kFoot/kWing path, so the visible tip of the
-	// drawn arrow sits outside that path vertex, not on it -- the hotspot
-	// needs to move out to meet it. How far depends on the JOIN each
-	// renderer actually draws at the tip corner, and the two renderers
-	// genuinely draw different joins (this is pre-existing, not something
-	// this offset changes):
-	//
-	//   * CursorArt_Draw() strokes with ImGui's AddPolyline(), which miters
-	//     sharp corners: the outer boundary is pushed out along the interior
-	//     angle's bisector by (flOutlineWidth/2)/sin(theta/2), theta being
-	//     the interior angle at the tip (verified against imgui_draw.cpp's
-	//     own IM_FIXNORMAL2F join math -- this is exact, not an
-	//     approximation).
-	//   * CursorArt_Rasterise() is a signed-distance fill, which always
-	//     rounds a corner: for any point beyond the tip vertex's edge-normal
-	//     cone, the nearest boundary point is the vertex itself, so the
-	//     outer edge there is a circular arc of radius flOutlineWidth/2
-	//     centred on the vertex -- reaching only flOutlineWidth/2 out, not
-	//     the larger miter distance above.
-	//
-	// Neither renderer's actual drawing changes here -- these compute where
-	// each one's EXISTING pixels really end, from the shared geometry
-	// constants above, sharing the corner's bisector direction and half-
-	// angle so the two formulas can't drift apart even though their
-	// magnitudes differ. See superdoc/features/cursor-pipeline.md.
-	void CursorArt_TipMiterOffset( float flOutlineWidth, float *pflOffsetX, float *pflOffsetY );
-	void CursorArt_TipRoundOffset( float flOutlineWidth, float *pflOffsetX, float *pflOffsetY );
+	// The outline is a CENTRED stroke, so the visible tip lies outside the path
+	// vertex: CursorTipOffset() (CursorShapes.h) says how far, for each renderer's
+	// own kind of corner.
 
-	// ---- the "Pointy" style (Cursor tab > Style) --------------------------
-	//
-	// A slimmer, sharper arrow: the design workbench's icon path
-	// M5 3 L15 9 L10.5 10.5 L8.5 15 Z in a 20x20 box. Concave (the notch at
-	// index 2), so the fill is two triangles, see CursorArt_Draw(). The
-	// vertices are rescaled so the arrow is exactly as tall as the Default
-	// pointer (kFootY) at the same scale.
-	inline constexpr int   kPointyCount = 4;
-	inline constexpr float kPointyX[ kPointyCount ] = { 5.0f, 15.0f, 10.5f, 8.5f };
-	inline constexpr float kPointyY[ kPointyCount ] = { 3.0f, 9.0f, 10.5f, 15.0f };
-	inline constexpr float kPointyHeight = 12.0f;                      // 15 - 3
-	inline constexpr float kPointyFit = kFootY / kPointyHeight;        // path units -> Default-pointer units
+	// The shape picked on the Cursor page (PanelCursor.cpp), and the user's size,
+	// outline and colours for it.
+	const PointerShape &CursorArt_CurrentShape();
+	CursorPaint        CursorArt_Paint();
 
-	// Vertex i with the tip (vertex 0) at (flOriginX, flOriginY).
-	inline void CursorArt_PointyVertex( int i, float flOriginX, float flOriginY, float flScale,
-	                                    float *pflX, float *pflY )
-	{
-		*pflX = flOriginX + ( kPointyX[ i ] - kPointyX[ 0 ] ) * kPointyFit * flScale;
-		*pflY = flOriginY + ( kPointyY[ i ] - kPointyY[ 0 ] ) * kPointyFit * flScale;
-	}
-
-	// The Pointy tip's miter offset (outward from the path vertex) for a
-	// stroke of flOutlineWidth px -- same role as CursorArt_TipMiterOffset().
-	void CursorArt_PointyTipMiterOffset( float flOutlineWidth, float *pflOffsetX, float *pflOffsetY );
-
-	// Whether the Cursor tab's Style is Pointy (defined in PanelCursor.cpp,
-	// next to the setting it reads).
-	bool CursorArt_IsPointy();
+	// ANY shape of the table, e.g. in a picture of the choices. The hotspot lands on
+	// (flHotX, flHotY); scale paint.flScale to fit.
+	void CursorArt_DrawShape( ImDrawList *pDrawList, const PointerShape &shape, const CursorPaint &paint,
+	                          float flHotX, float flHotY );
 
 	// Draws with the visible tip -- the true hotspot -- landing exactly on
 	// (flTipX, flTipY).

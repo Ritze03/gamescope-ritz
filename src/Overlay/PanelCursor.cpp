@@ -39,6 +39,7 @@
 #include <cstdio>
 
 #include "Config/ConfigManager.h"
+#include "Config/ThemeDefaults.h"
 #include "CursorArt.h"
 #include "steamcompmgr.hpp"
 
@@ -84,6 +85,16 @@ namespace gamescope
 			steamcompmgr_notify_cursor_appearance_changed();
 		}
 
+		void StoreFloat( float config::OverlaySettings::*pField, float flValue )
+		{
+			EnsureConfigLoaded();
+			if ( ui::IsResetting() )
+				config::ResetThemeValue( s_Settings.overlay, pField );
+			else
+				config::SetThemeValue( s_Settings.overlay, pField, flValue );
+			QueueSave();
+		}
+
 		// Packs an ImU32-ish 0xAARRGGBB/accent value down to 0xRRGGBB, the
 		// on-disk shape every colour field here uses (matches FpsDisplay.cpp's
 		// own PackColorRgb(), copied rather than shared for the same reason
@@ -100,8 +111,8 @@ namespace gamescope
 		const auto &o = s_Settings.overlay;
 
 		CursorAppearance a;
-		a.flScale = o.cursor_scale;
-		a.flOutlineWidth = o.cursor_outline_width;
+		a.flScale = config::ThemeValue( o, &config::OverlaySettings::cursor_scale );
+		a.flOutlineWidth = config::ThemeValue( o, &config::OverlaySettings::cursor_outline_width );
 		a.bOutlineFollowsAccent = !o.cursor_outline_color.has_value();
 		a.uOutlineRgb = o.cursor_outline_color.has_value()
 			? (uint32_t)*o.cursor_outline_color
@@ -114,10 +125,10 @@ namespace gamescope
 
 	namespace overlay
 	{
-		bool CursorArt_IsPointy()
+		const PointerShape &CursorArt_CurrentShape()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.overlay.cursor_style == "pointy";
+			return PointerShapeById( config::ThemeCursorShape( s_Settings.overlay ) );
 		}
 	}
 
@@ -129,7 +140,7 @@ namespace gamescope
 			EnsureConfigLoaded();
 			char sz[ 64 ];
 			std::snprintf( sz, sizeof( sz ), "%.2fx  ·  %s outline",
-				s_Settings.overlay.cursor_scale,
+				config::ThemeValue( s_Settings.overlay, &config::OverlaySettings::cursor_scale ),
 				s_Settings.overlay.cursor_outline_color.has_value() ? "custom" : "accent" );
 			return std::string( sz );
 		} );
@@ -140,45 +151,59 @@ namespace gamescope
 
 		a.Group( "Shape" );
 
-		static const ui::Option kStyleOptions[] = {
-			{ 0, "Default" },
-			{ 1, "Pointy" },
-		};
+		// One option per entry of the shape table (CursorShapes.cpp), in its order.
+		static const std::vector<ui::Option> s_StyleOptions = []{
+			std::vector<ui::Option> v;
+			for ( const overlay::PointerShape &shape : overlay::PointerShapes() )
+				v.push_back( { (int)v.size(), shape.pszLabel } );
+			return v;
+		}();
 		a.Choice( "cursor.style", "Style",
 			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_style == "pointy" ? 1 : 0; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_style = n == 1 ? "pointy" : "default"; QueueSave(); } ),
-			kStyleOptions, std::size( kStyleOptions ) )
-			.Help( "Default is the classic triangle. Pointy is a slimmer, sharper arrow. Both use "
-			       "the outline and inlay colours below." )
+				[]{ EnsureConfigLoaded(); return overlay::PointerShapeIndex( config::ThemeCursorShape( s_Settings.overlay ) ); },
+				[]( int n )
+				{
+					const auto shapes = overlay::PointerShapes();
+					if ( n < 0 || n >= (int)shapes.size() )
+						return;
+					EnsureConfigLoaded();
+					if ( ui::IsResetting() )
+						config::ResetCursorShape( s_Settings.overlay );
+					else
+						config::SetCursorShape( s_Settings.overlay, shapes[ (size_t)n ].pszId );
+					QueueSave();
+				} ),
+			s_StyleOptions.data(), s_StyleOptions.size() )
+			.Help( "The pointer's shape. Default is the classic triangle, Pointy a slimmer, sharper "
+			       "arrow. Every shape uses the outline and inlay colours below." )
 			.Key( "overlay.cursor_style" )
-			.Default( 0 )
+			.Default( overlay::PointerShapeIndex( config::kThemeCursorShape ) )
 			.Keywords( "cursor style pointer arrow pointy shape" );
 
 		a.Slider( "cursor.scale", "Size",
 			ui::AnyBind::Of<float>(
-				[]{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_scale; },
-				[]( float f ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_scale = f; QueueSave(); } ) )
+				[]{ EnsureConfigLoaded(); return config::ThemeValue( s_Settings.overlay, &config::OverlaySettings::cursor_scale ); },
+				[]( float f ) { StoreFloat( &config::OverlaySettings::cursor_scale, f ); } ) )
 			.Help( "How big the pointer is while the overlay is open. Turn it up if it's easy to "
 			       "lose track of on a bright or busy screen, or down if it feels oversized." )
 			.Key( "overlay.cursor_scale" )
 			.Range( 0.5f, 3.0f )
 			.Step( 0.1f )
 			.Unit( "x" )
-			.Default( config::OverlaySettings{}.cursor_scale )
+			.Default( config::ThemeDefault( &config::OverlaySettings::cursor_scale ) )
 			.Keywords( "size scale big small pointer" );
 
 		a.Slider( "cursor.outline_width", "Outline thickness",
 			ui::AnyBind::Of<float>(
-				[]{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_outline_width; },
-				[]( float f ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_outline_width = f; QueueSave(); } ) )
+				[]{ EnsureConfigLoaded(); return config::ThemeValue( s_Settings.overlay, &config::OverlaySettings::cursor_outline_width ); },
+				[]( float f ) { StoreFloat( &config::OverlaySettings::cursor_outline_width, f ); } ) )
 			.Help( "How thick the outline around the pointer is. A heavier outline stays visible "
 			       "over bright or busy game content; a thinner one is less distracting." )
 			.Key( "overlay.cursor_outline_width" )
 			.Range( 1.0f, 6.0f )
 			.Step( 0.5f )
 			.Unit( "px" )
-			.Default( config::OverlaySettings{}.cursor_outline_width )
+			.Default( config::ThemeDefault( &config::OverlaySettings::cursor_outline_width ) )
 			.Keywords( "outline thickness stroke border width" );
 
 		a.Group( "Colours" );

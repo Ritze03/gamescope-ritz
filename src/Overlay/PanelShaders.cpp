@@ -427,19 +427,21 @@ namespace gamescope
 		ui::Area &a = reg.Add( "image.shaders", "Shaders", ui::Section::Display );
 		a.Keywords( "shader effect vibrancy color boost colour vibrance saturation sharpen adaptive brightness gamma contrast "
 		            "exposure shadow control lift darkness bloom glow local tone" );
-		a.Summary( []{
+		static const auto EffectsOn = []{
 			const auto &r = Cfg().reshade;
-			const int n = ( r.saturation.enabled ? 1 : 0 )
-			            + ( r.vibrancy.enabled ? 1 : 0 )
-			            + ( r.color_boost.enabled ? 1 : 0 )
-			            + ( r.pre_sharpen.enabled ? 1 : 0 )
-			            + ( r.bloom.enabled ? 1 : 0 )
-			            + ( r.adaptive_brightness.enabled ? 1 : 0 )
-			            + ( r.adaptive_gamma.enabled ? 1 : 0 )
-			            + ( r.adaptive_brightness_v2.enabled ? 1 : 0 )
-			            + ( r.shadow_lift.enabled ? 1 : 0 );
-			return std::to_string( n ) + " of 9 effects on";
-		} );
+			return ( r.saturation.enabled ? 1 : 0 )
+			     + ( r.vibrancy.enabled ? 1 : 0 )
+			     + ( r.color_boost.enabled ? 1 : 0 )
+			     + ( r.pre_sharpen.enabled ? 1 : 0 )
+			     + ( r.bloom.enabled ? 1 : 0 )
+			     + ( r.adaptive_brightness.enabled ? 1 : 0 )
+			     + ( r.adaptive_gamma.enabled ? 1 : 0 )
+			     + ( r.adaptive_brightness_v2.enabled ? 1 : 0 )
+			     + ( r.shadow_lift.enabled ? 1 : 0 );
+		};
+		a.Summary( []{ return std::to_string( EffectsOn() ) + " of 9 effects on"; } );
+		a.OnState( []{ return EffectsOn() > 0; } );
+		a.SeenInGame();
 
 		// PREVIEW (SPLIT SCREEN) -- NEW 2026-09-14, the user's own testing
 		// aid: "Create a feature for the shaders itself, that's called
@@ -464,7 +466,8 @@ namespace gamescope
 			       "still processed, only what is displayed differs. A user ReShade .fx file is "
 			       "not included in the split." )
 			.Default( false )
-			.Keywords( "preview split half compare before after side by side" );
+			.Keywords( "preview split half compare before after side by side" )
+			.Picture( ui::PictureKind::LiveCompare );
 
 		// GroupCount, not Group: SPEC §2.5 lets a band carry a `n / m` count
 		// for a switch set, and the shell computes it from the band's own
@@ -725,9 +728,9 @@ namespace gamescope
 			// split down the middle -- untouched on the left, this effect
 			// applied on the right -- re-graded on the CPU as the params
 			// below are dragged. See src/Overlay/EffectPreview.cpp.
-			// Declared, not drawn: Registry.h's PreviewKind names it and
+			// Declared, not drawn: Registry.h's PictureKind names it and
 			// Shell.cpp decides where and how big it goes.
-			.Preview( ui::Entry::PreviewKind::AdaptiveBrightness )
+			.Picture( ui::PictureKind::AdaptiveBrightness )
 			.Param( "mode", "Mode",
 				ui::AnyBind::Of<int>( GetAbMode, SetAbMode ),
 				kAbModeOptions, std::size( kAbModeOptions ) )
@@ -895,10 +898,10 @@ namespace gamescope
 			.Keywords( "adaptive gamma contrast curve exposure auto tone midtones dark bright" )
 			.DisabledUnless( EffectsUsable, kSdrOnly )
 			// The same before/after strip Adaptive Brightness declares, and
-			// deliberately the same PreviewKind: the two effects are
+			// deliberately the same PictureKind: the two effects are
 			// mutually exclusive, so only one of them can ever be the one
 			// being previewed, and EffectPreview.cpp picks whichever is on.
-			.Preview( ui::Entry::PreviewKind::AdaptiveBrightness )
+			.Picture( ui::PictureKind::AdaptiveBrightness )
 			.Param( "strength", "Strength",
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.adaptive_gamma.strength; },
@@ -1065,7 +1068,7 @@ namespace gamescope
 			.Keywords( "adaptive brightness v2 shadow lift toe knee gamma dark scene contrast "
 			           "binarise binarize black clarity see enemies pvp" )
 			.DisabledUnless( EffectsUsable, kSdrOnly )
-			.Preview( ui::Entry::PreviewKind::AdaptiveBrightness )
+			.Picture( ui::PictureKind::AdaptiveBrightness )
 			.Param( "shape", "Shape",
 				ui::AnyBind::Of<int>(
 					[]{ return (int)( Cfg().reshade.adaptive_brightness_v2.shape == "knee" ? kV2Knee : kV2Toe ); },

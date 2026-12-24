@@ -41,6 +41,8 @@
 
 #include "SettingsOverlay.h"
 #include "CursorPolicy.h"
+#include "Overlay/UI/Peek.h"
+#include "Overlay/LiveView.h"
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/FpsDisplay.h"
@@ -54,8 +56,10 @@
 #include "Overlay/UI/Shell.h"
 #include "Overlay/UI/Tokens.h"
 #include "Overlay/Notifications.h"
+#include "Overlay/LoadedEvent.h"
 #include "Overlay/Diagnostics.h"
 #include "Config/ConfigManager.h"
+#include "Config/ThemeDefaults.h"
 #include "Keybinds.h"   // the startup toast names the LIVE shell chord
 
 #include <algorithm>
@@ -395,8 +399,8 @@ namespace gamescope
 		// process-level/global.json-only fields (ConfigSchema.h's
 		// OverlaySettings comment).
 		const config::OverlaySettings &o = config::LoadGlobal().overlay;
-		g_BackgroundLiveTheme.flBlur = o.background_blur;
-		g_BackgroundLiveTheme.flDarkening = o.background_darkening;
+		g_BackgroundLiveTheme.flBlur = config::ThemeValue( o, &config::OverlaySettings::background_blur );
+		g_BackgroundLiveTheme.flDarkening = config::ThemeValue( o, &config::OverlaySettings::background_darkening );
 	}
 
 	// This file's own ImGui context. Held explicitly rather than relying on
@@ -621,7 +625,8 @@ namespace gamescope
 		}
 
 		const float flElapsed = float( uNow - s_uFadeAnchorTimeMs );
-		const float flT = k_uOverlayFadeMs > 0 ? std::clamp( flElapsed / (float)k_uOverlayFadeMs, 0.0f, 1.0f ) : 1.0f;
+		const float flFadeMs = ui::MotionDuration( (float)k_uOverlayFadeMs / 1000.0f, ui::Motion::Fade ) * 1000.0f;
+		const float flT = flFadeMs > 0.0f ? std::clamp( flElapsed / flFadeMs, 0.0f, 1.0f ) : 1.0f;
 		const float flTarget = bVisible ? 1.0f : 0.0f;
 
 		s_flCurrentAlpha = s_flFadeAtAnchor + ( flTarget - s_flFadeAtAnchor ) * flT;
@@ -646,21 +651,6 @@ namespace gamescope
 	// SettingsOverlay_AddLayer()'s bNeedsRender/bDrawPanels split below.
 	// ----------------------------------------------------------------------
 
-	// Total budget kept short and one-shot deliberately (task brief: "appears
-	// over the game every launch, so anything slow or loud becomes an
-	// irritation by the tenth time"): ~2.6s end to end, most of it the
-	// (non-blocking, purely cosmetic) hold phase.
-	static constexpr unsigned int k_uStartupAnnounceFadeInMs  = 280;
-	static constexpr unsigned int k_uStartupAnnounceHoldMs    = 1800;
-	static constexpr unsigned int k_uStartupAnnounceFadeOutMs = 550;
-	static constexpr unsigned int k_uStartupAnnounceTotalMs =
-		k_uStartupAnnounceFadeInMs + k_uStartupAnnounceHoldMs + k_uStartupAnnounceFadeOutMs;
-	// The announcement's two explicit text sizes (unscaled: it is a launch
-	// splash, not part of the display_scale'd shell). Named so the glyph
-	// warm-up below bakes exactly what DrawStartupAnnounce() later draws.
-	static constexpr float k_flStartupAnnounceTitleSizePx = 20.0f; // Style::Hero
-	static constexpr float k_flStartupAnnounceHintSizePx  = 13.0f; // Style::Meta
-
 	static bool s_bStartupAnnounceConfigLoaded = false;
 	static bool s_bStartupAnnounceEnabled = true;
 	static bool s_bStartupAnnounceStarted = false;
@@ -682,159 +672,6 @@ namespace gamescope
 		s_bStartupAnnounceEnabled = config::LoadGlobal().overlay.startup_announce_enabled;
 	}
 
-	// flT in 0..1: fade-in (ease-out cubic, feels snappier/more "game-like"
-	// than linear for a slide-and-fade entrance), full hold, then a plain
-	// linear fade-out. Returns 0 once the whole thing has finished.
-	static float StartupAnnounceAlpha( unsigned int uElapsedMs )
-	{
-		if ( uElapsedMs < k_uStartupAnnounceFadeInMs )
-		{
-			const float t = float( uElapsedMs ) / float( k_uStartupAnnounceFadeInMs );
-			return 1.0f - ( 1.0f - t ) * ( 1.0f - t ) * ( 1.0f - t );
-		}
-
-		const unsigned int uAfterHold = k_uStartupAnnounceFadeInMs + k_uStartupAnnounceHoldMs;
-		if ( uElapsedMs < uAfterHold )
-			return 1.0f;
-
-		if ( uElapsedMs < k_uStartupAnnounceTotalMs )
-		{
-			const float t = float( uElapsedMs - uAfterHold ) / float( k_uStartupAnnounceFadeOutMs );
-			return 1.0f - t;
-		}
-
-		return 0.0f;
-	}
-
-	// Draws the toast card with the ImGui foreground draw list of the
-	// current frame -- deliberately not an ImGui::Begin() window: it needs
-	// no title bar, no focus/Z-order interaction with the dock/panel windows
-	// (window chrome, deleted in P5), and no input at all (it is
-	// purely decorative and self-dismissing). Every color this draws bakes
-	// flAlpha in directly (rather than relying on the FrameInfo_t layer's
-	// own opacity, which SettingsOverlay_AddLayer() may set to something
-	// else entirely if the settings overlay's own panels happen to be
-	// rendering in the same frame -- see that function's comment) so the
-	// toast's own fade is correct standalone regardless.
-	static void DrawStartupAnnounce( float flAlpha, unsigned int uElapsedMs )
-	{
-		flAlpha = std::clamp( flAlpha, 0.0f, 1.0f );
-		if ( flAlpha <= 0.0f )
-			return;
-
-		ImDrawList *pDrawList = ImGui::GetForegroundDrawList();
-
-		// Slide down into place on the way in (ease-out, matching
-		// StartupAnnounceAlpha's own curve so the motion and the fade read
-		// as one movement); holds still once fully in; drifts up slightly on
-		// the way out. Purely a Y offset -- keeps this a simple, cheap
-		// animation rather than needing a transform on every draw call.
-		float flSlideOffsetY = 0.0f;
-		if ( uElapsedMs < k_uStartupAnnounceFadeInMs )
-		{
-			const float t = float( uElapsedMs ) / float( k_uStartupAnnounceFadeInMs );
-			const float eased = 1.0f - ( 1.0f - t ) * ( 1.0f - t ) * ( 1.0f - t );
-			flSlideOffsetY = ( 1.0f - eased ) * -18.0f;
-		}
-		else
-		{
-			const unsigned int uAfterHold = k_uStartupAnnounceFadeInMs + k_uStartupAnnounceHoldMs;
-			if ( uElapsedMs > uAfterHold )
-			{
-				const float t = std::clamp( float( uElapsedMs - uAfterHold ) / float( k_uStartupAnnounceFadeOutMs ), 0.0f, 1.0f );
-				flSlideOffsetY = -8.0f * t;
-			}
-		}
-
-		const float flCardWidth = 480.0f;
-		const float flPadX = 22.0f;
-		const float flPadTop = 16.0f;
-		const char *pszTitle = "GAMESCOPE-RITZ ACTIVE";
-		// D22: the announcement advertises the PRIMARY binding, and that is
-		// now a Right Shift tap. Ctrl+Shift+O still works and is deliberately
-		// not mentioned -- a startup toast that lists every way in teaches
-		// none of them.
-		//
-		// Issue #98: the launcher bind (L CTRL + R CTRL, now L CTRL + R SHIFT)
-		// used to get a second line here (D25). Dropped on request -- the
-		// opening toast names only the one hotkey now.
-		//
-		// 2026-09-01: rebound from Right Ctrl to Right Shift (see D22's own
-		// comment in wlserver.cpp for why); this line updated to match.
-		//
-		// 2026-09-08: read from the LIVE binding rather than written out, now
-		// that the chord is the user's to change (src/Keybinds.cpp). A toast
-		// that named a chord the user had rebound away from would teach the
-		// one thing that is certainly wrong. Cached in a static so the string
-		// this points at outlives the frame.
-		const char *pszHint = "opens the settings overlay";
-		static std::string s_sHotkey;
-		s_sHotkey = gamescope::keybinds::ChordTextFor( gamescope::keybinds::Action::Shell );
-		const char *pszHotkey = s_sHotkey.c_str();
-
-		ImFont *pTitleFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		ImFont *pHintFont = gamescope::fonts::Get( gamescope::fonts::Style::Meta );
-		const float flTitleSize = k_flStartupAnnounceTitleSizePx;
-		const float flHintSize = k_flStartupAnnounceHintSizePx;
-
-		const ImVec2 titleSize = pTitleFont->CalcTextSizeA( flTitleSize, FLT_MAX, 0.0f, pszTitle );
-		const ImVec2 hotkeySize = pHintFont->CalcTextSizeA( flHintSize, FLT_MAX, 0.0f, pszHotkey );
-		const ImVec2 hintSize = pHintFont->CalcTextSizeA( flHintSize, FLT_MAX, 0.0f, pszHint );
-
-		const float flHotkeyColW = hotkeySize.x;
-
-		const float flUnderlineY = flPadTop + titleSize.y + 10.0f;
-		const float flHintY = flUnderlineY + 12.0f;
-		const float flCardHeight = flHintY + hintSize.y + 14.0f;
-
-		const float flOutputWidth = (float)s_uTextureWidth;
-		const float flCardX = ( flOutputWidth - flCardWidth ) * 0.5f;
-		const float flCardY = 56.0f + flSlideOffsetY;
-
-		const ImVec2 cardMin( flCardX, flCardY );
-		const ImVec2 cardMax( flCardX + flCardWidth, flCardY + flCardHeight );
-
-		// Card: surface fill + hairline border, same tokens the rest of the
-		// overlay's chrome uses (Palette.h) so this reads as the same
-		// product, not a bolted-on splash screen.
-		pDrawList->AddRectFilled( cardMin, cardMax, palette::Black( 0.35f * flAlpha ), 4.0f );
-		pDrawList->AddRectFilled( cardMin, cardMax, IM_COL32( 0x09, 0x0A, 0x0C, (int)( 0.90f * flAlpha * 255.0f + 0.5f ) ), 4.0f );
-		pDrawList->AddRect( cardMin, cardMax, palette::White( 0.10f * flAlpha ), 4.0f );
-
-		// Status dot -- the same 6x6 square dot used in the overlay's own
-		// title bars (Widgets::ReadoutStrip's bLeadingDot), so "the product
-		// is alive" reads consistently everywhere it appears.
-		const float flDotSize = 6.0f;
-		const ImVec2 dotMin( cardMin.x + flPadX, cardMin.y + flPadTop + titleSize.y * 0.5f - flDotSize * 0.5f );
-		pDrawList->AddRectFilled( dotMin, ImVec2( dotMin.x + flDotSize, dotMin.y + flDotSize ), palette::Accent( flAlpha ) );
-
-		const ImVec2 titlePos( dotMin.x + flDotSize + 10.0f, cardMin.y + flPadTop );
-		pDrawList->AddText( pTitleFont, flTitleSize, titlePos, palette::Text( 0.94f * flAlpha ), pszTitle );
-
-		// Animated accent underline: grows in from the left during the
-		// fade-in/hold, matching the design guide's accent-underline
-		// treatment elsewhere (dock active top edge, focused-group left
-		// edge) -- this is the one clearly "animated, not just faded" touch
-		// beyond the slide, per the task's "animate it, don't just print
-		// static text" instruction.
-		const float flUnderlineGrowMs = k_uStartupAnnounceFadeInMs + 260.0f;
-		const float flGrowT = std::clamp( float( uElapsedMs ) / flUnderlineGrowMs, 0.0f, 1.0f );
-		const float flUnderlineWidth = ( flCardWidth - flPadX * 2.0f ) * flGrowT;
-		const float flUnderlineY0 = cardMin.y + flUnderlineY;
-		pDrawList->AddRectFilled(
-			ImVec2( cardMin.x + flPadX, flUnderlineY0 ),
-			ImVec2( cardMin.x + flPadX + flUnderlineWidth, flUnderlineY0 + 2.0f ),
-			palette::Accent( 0.85f * flAlpha ) );
-
-		// Hint line: "CTRL + SHIFT + O" in accent (matches the hotkey-glyph
-		// treatment the dock uses for its own per-button hotkeys) followed
-		// by the dim explainer in Meta.
-		const ImVec2 hotkeyPos( cardMin.x + flPadX, cardMin.y + flHintY );
-		pDrawList->AddText( pHintFont, flHintSize, hotkeyPos, palette::Accent( 0.9f * flAlpha ), pszHotkey );
-		const ImVec2 hintPos( hotkeyPos.x + flHotkeyColW + 8.0f, cardMin.y + flHintY );
-		pDrawList->AddText( pHintFont, flHintSize, hintPos, palette::Text( 0.55f * flAlpha ), pszHint );
-	}
-
 	// requests-2026-09-05 item 6 -- see the s_bWarmedUp block in
 	// SettingsOverlay_AddLayer() for why this exists and when it runs.
 	static bool s_bWarmedUp = false;
@@ -845,8 +682,8 @@ namespace gamescope
 	// WarmGlyphs()). The pairs are the union of the two role->face maps the
 	// kit has -- Controls.cpp's FaceFor() (Section -> SegmentLabel) and
 	// Shell.cpp's FontFor() (Section -> Meta) -- at Controls.cpp's
-	// RasterSize(TypeSizePx(role)), plus DrawStartupAnnounce()'s two fixed
-	// sizes. Both maps are file-local where they live; duplicating six
+	// RasterSize(TypeSizePx(role)), plus the "loaded" painter's own
+	// (LoadedEvent.h). Both maps are file-local where they live; duplicating six
 	// lines here is cheaper than exporting either, and a pair that drifts
 	// costs one lazy bake on first use, not a wrong draw. Rare sizes drawn
 	// nowhere else (a widget's own one-off) stay lazy on purpose.
@@ -872,11 +709,12 @@ namespace gamescope
 			{ Style::Label,        SizeFor( TypeRole::Body ) },
 			{ Style::Value,        SizeFor( TypeRole::Value ) },
 			{ Style::Meta,         SizeFor( TypeRole::Meta ) },
-			{ Style::Hero,         k_flStartupAnnounceTitleSizePx },
-			{ Style::Meta,         k_flStartupAnnounceHintSizePx },
 		};
 		for ( const Pair &p : pairs )
 			gamescope::fonts::WarmGlyphs( pDrawList, gamescope::fonts::Get( p.eStyle ), p.flSizePx, flWrapWidth );
+
+		if ( const auto Warm = GetLoadedPainter().WarmGlyphs; Warm && s_bStartupAnnounceEnabled )
+			Warm( pDrawList, flWrapWidth, gamescope::palette::AutoScale() );
 	}
 
 	// Records the ImGui draw into s_pOverlayTexture on the general queue and
@@ -1019,6 +857,20 @@ namespace gamescope
 
 	void SettingsOverlay_AddLayer( FrameInfo_t *pFrameInfo )
 	{
+		// Before anything reads the scale. A menu that stays open through a resize
+		// needs one more frame once the size has stood still.
+		{
+			static bool s_bScalesSettled = false;
+			const bool bWaiting = gamescope::palette::UpdateOutputSize( g_nOutputWidth, g_nOutputHeight, get_time_in_nanos() );
+			if ( bWaiting && s_flCurrentAlpha > 0.0f )
+				RequestRepaint();
+			if ( !s_bScalesSettled && gamescope::palette::OutputSizeSettled() )
+			{
+				s_bScalesSettled = true;
+				gamescope::PanelConfig_SettleScales();
+			}
+		}
+
 		UpdateFadeAlpha();
 		EnsureBackgroundLiveThemeLoaded();
 		gamescope::Diagnostics_Tick();
@@ -1189,11 +1041,17 @@ namespace gamescope
 		const unsigned int uStartupElapsedMs = s_bStartupAnnounceStarted
 			? ( get_time_in_milliseconds() - s_uStartupAnnounceStartMs )
 			: 0;
-		const bool bStartupAnnounceActive = s_bStartupAnnounceStarted && uStartupElapsedMs < k_uStartupAnnounceTotalMs;
-		const float flStartupAlpha = bStartupAnnounceActive ? StartupAnnounceAlpha( uStartupElapsedMs ) : 0.0f;
+		LoadedEvent loaded;
+		const LoadedPainter &loadedPainter = GetLoadedPainter();
+		const bool bStartupAnnounceActive = s_bStartupAnnounceStarted
+			&& LoadedEventAt( uStartupElapsedMs / 1000.0f,
+				ui::MotionDuration( loadedPainter.flIn, ui::Motion::Fade ), loadedPainter.flHold,
+				ui::MotionDuration( loadedPainter.flOut, ui::Motion::Fade ), &loaded );
 
 		const bool bDrawPanels = s_flCurrentAlpha > 0.0f;
-		if ( !bDrawPanels && flStartupAlpha <= 0.0f )
+		if ( !bDrawPanels )
+			ui::peek::Reset();
+		if ( !bDrawPanels && !bStartupAnnounceActive )
 			return;
 
 		if ( g_nOutputWidth == 0 || g_nOutputHeight == 0 )
@@ -1305,20 +1163,32 @@ namespace gamescope
 			// `system.hud` area.
 			gamescope::ui::shell::Draw();
 		}
-		if ( flStartupAlpha > 0.0f )
-			DrawStartupAnnounce( flStartupAlpha, uStartupElapsedMs );
+		if ( bStartupAnnounceActive )
+		{
+			static std::string s_sHotkey;   // outlives the call
+			s_sHotkey = gamescope::keybinds::ChordTextFor( gamescope::keybinds::Action::Shell );
+			loaded.bMove     = ui::GetAnimations() == ui::Animations::Full;
+			loaded.flScale   = gamescope::palette::AutoScale();
+			loaded.vScreen   = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
+			loaded.pszHotkey = s_sHotkey.c_str();
+			loadedPainter.Paint( ImGui::GetForegroundDrawList(), loaded );
+		}
 
 		// Last thing in the frame, into the foreground draw list, so it sits
 		// above every panel -- exactly where ImGui's own software cursor used
 		// to go.
 		if ( bDrawOurCursor && ImGui::IsMousePosValid( &io.MousePos ) )
 		{
+			const ui::peek::Keep keep( ImGui::GetForegroundDrawList() );
 			gamescope::overlay::CursorArt_Draw(
 				ImGui::GetForegroundDrawList(),
 				io.MousePos.x, io.MousePos.y, 1.0f );
 		}
 
 		ImGui::Render();
+		ui::peek::FadeDrawData( ImGui::GetDrawData() );
+		if ( ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame() )
+			RequestRepaint();
 
 		if ( !RenderAndSubmit() )
 			return;
@@ -1344,7 +1214,7 @@ namespace gamescope
 		// panels are actually drawing this frame; when only the startup
 		// toast is (the overwhelmingly common case -- the panels are closed
 		// by default), the toast's own baked-in-per-pixel alpha
-		// (DrawStartupAnnounce()'s flAlpha parameter) is the only fade that
+		// (the "loaded" painter fades itself, LoadedEvent.h) is the only fade that
 		// matters, so the layer itself can stay fully opaque. The one edge
 		// case this doesn't perfectly decouple -- the user toggles the
 		// overlay open in the ~2.6s the toast is still playing -- leaves the
@@ -1408,8 +1278,11 @@ namespace gamescope
 		// now-blurred base layer -- upscale sharpness doesn't matter once
 		// it's blurred anyway).
 		//
+		// Peek takes the blur and the darkening away with the menu, so that FSR/NIS come
+		// back and the picture is the game's own (UI/Peek.h).
+		const float flBackdrop = s_flCurrentAlpha * ( 1.0f - ui::peek::Amount() );
 		const int nOverlayBlurRadius = std::clamp(
-			(int)std::lround( k_nMaxOverlayBlurRadius * g_BackgroundLiveTheme.flBlur * s_flCurrentAlpha ),
+			(int)std::lround( k_nMaxOverlayBlurRadius * g_BackgroundLiveTheme.flBlur * flBackdrop ),
 			0, k_nMaxOverlayBlurRadius );
 
 		if ( nOverlayBlurRadius > 0 )
@@ -1444,7 +1317,7 @@ namespace gamescope
 		// color-managed pipeline for a cosmetic dim -- darkening simply has
 		// no visible effect in that (uncommon, non-SDR-desktop) case.
 		const float flDarkenStrength = std::clamp(
-			g_BackgroundLiveTheme.flDarkening * s_flCurrentAlpha, 0.0f, 1.0f );
+			g_BackgroundLiveTheme.flDarkening * flBackdrop, 0.0f, 1.0f );
 
 		if ( flDarkenStrength > 0.0f && pFrameInfo->layers.count() > 0 )
 		{

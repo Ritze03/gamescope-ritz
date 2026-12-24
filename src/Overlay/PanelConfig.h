@@ -29,6 +29,15 @@ namespace gamescope
 	// DefaultBadge() / Inheritance()).
 	void PanelConfig_RegisterAreas( ui::Registry &reg );
 
+	// Once per launch, when the output size has stood still: fixes the
+	// scales derived from display_scale / notification_scale in their new keys
+	// (ConfigSchema.h's ui_scale, toast_scale), so they do not change with the next
+	// monitor. The old keys are never written. No write when both are 1.0.
+	void PanelConfig_SettleScales();
+
+	// Appearance's "See the game while adjusting" (UI/Peek.h).
+	bool PanelConfig_PeekEnabled();
+
 	// =====================================================================
 	//  The pure half of the panel -- no ImGui, no disk, no compositor.
 	// =====================================================================

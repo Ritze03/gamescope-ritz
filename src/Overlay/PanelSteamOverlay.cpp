@@ -12,6 +12,7 @@ namespace gamescope
 	void PanelSteamOverlay_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "setup.steam_overlay", "Steam Overlay", ui::Section::Setup );
+		a.MainSwitch( "overlay.steam_overlay_control" );
 
 		a.Keywords( "steam overlay dummy window shift tab lag notifications control enable" );
 		a.Summary( []{ return std::string( SteamOverlay_Control() ? "Own window" : "Inside the game" ); } );

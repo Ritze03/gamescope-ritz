@@ -805,6 +805,7 @@ namespace gamescope
 	static void RegisterUpscaling( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.upscaling", "Upscaling", ui::Section::Display );
+		a.SeenInGame();
 		a.Keywords( "upscale scaling resample filter fsr nis sharpen scaler aspect" );
 		a.Summary( []{
 			std::string s = FilterToString( g_wantedUpscaleFilter );
@@ -1877,6 +1878,7 @@ namespace gamescope
 	static void RegisterFrameLimiter( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.frame_limiter", "Frame limiter", ui::Section::Display );
+		a.OnState( []{ return Cfg().gamescope.fps_limit != 0; } );
 		a.Keywords( "fps frame rate cap limiter throttle" );
 		a.Summary( []{
 			const int n = Cfg().gamescope.fps_limit;
@@ -2018,6 +2020,8 @@ namespace gamescope
 	static void RegisterHdr( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.hdr", "HDR", ui::Section::Display );
+		a.MainSwitch( "display.hdr_enabled" );
+		a.SeenInGame();
 		a.Keywords( "hdr pq bt2020 wide gamut tonemap sdr brightness nits gain" );
 		a.Summary( []{
 			return cv_hdr_enabled.Get() ? std::string( "on" ) : std::string( "off" );

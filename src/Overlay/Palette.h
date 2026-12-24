@@ -157,7 +157,8 @@ namespace gamescope::palette
 	{
 		// flDockScale was removed 2026-08-24 with OverlaySettings::dock_scale
 		// itself -- P5 deleted the dock, so nothing read it any more.
-		float flDisplayScale       = 1.0f;  // OverlaySettings::display_scale -- see ConfigSchema.h's ceiling note
+		float flDisplayScale       = 1.0f;  // OverlaySettings::display_scale, the user's own factor -- see ConfigSchema.h's ceiling note
+		float flAutoScale          = 1.0f;  // ui::AutoScaleFor( output ), see UpdateOutputSize()
 		// flWindowAlphaFocused/Unfocused and flDockAlpha were removed
 		// 2026-09-06 (requests-2026-09-06.md item 2) along with
 		// OverlaySettings::opacity_windows_focused/unfocused/opacity_dock --
@@ -186,7 +187,22 @@ namespace gamescope::palette
 	// drive ImGuiIO::FontGlobalScale (and the font atlas rebuild, #38) only;
 	// this closes the gap #24 found, where every hand-drawn widget/chrome
 	// pixel constant ignored it outright while text scaled around them.
-	inline float DisplayScale() { return g_LiveTheme.flDisplayScale; }
+	//
+	// Since 2026-12-24 it is the PRODUCT of that setting and the automatic
+	// factor from the output size.
+	inline float DisplayScale() { return g_LiveTheme.flDisplayScale * g_LiveTheme.flAutoScale; }
+
+	// The automatic factor alone: for what follows the output but not the UI
+	// scale setting (the launch announcement, the toasts).
+	inline float AutoScale() { return g_LiveTheme.flAutoScale; }
+
+	// Once per composited frame, before anything reads the scale; two integer
+	// compares when the size did not change. Returns true while a new size is
+	// still being waited out (the caller then keeps frames coming).
+	bool UpdateOutputSize( unsigned int uWidth, unsigned int uHeight, unsigned long long ulNowNanos );
+
+	// The output size is known and has stood still (ui::ScaleSettler).
+	bool OutputSizeSettled();
 
 	// OverlaySettings::window_opacity (0.3..1), read fresh every call like
 	// DisplayScale() above. Shell.cpp sets this as the FINAL drawn alpha of

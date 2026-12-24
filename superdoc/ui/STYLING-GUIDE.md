@@ -39,6 +39,10 @@ a.Slider( "overlay.example.opacity", "Opacity",
 - Do NOT call ImGui directly from a panel file. There is no custom-draw callback and no `Escape()`,
   on purpose; if a row kind is missing, extend `Registry.h`. `Why:` the escape hatch it replaced
   took the drawing away from the shell and suspended every law.
+- Explain a row with a picture by naming it, `.Picture( ui::PictureKind::X )`; only
+  `src/Overlay/Pictures.cpp` draws it. Mark an area whose effect shows in the game `.SeenInGame()`
+  and one that can be on or off `.MainSwitch( id )`. Every animation takes its length from
+  `ui::MotionDuration()`. See [THEME-API.md](THEME-API.md).
 - Do NOT omit `.Help()`, reuse an id, give a Param a dotted leaf, or exceed `ParamBudget()` (10)
   Params on a row: each aborts at startup. Do NOT add a second hand-copied "of 10" anywhere; read
   `ui::ParamBudget()`.

@@ -198,6 +198,8 @@ namespace gamescope
 	void PanelMotionBlur_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.motionblur", "Motion blur", ui::Section::Display );
+		a.MainSwitch( "motion_blur.enabled" );
+		a.SeenInGame();
 
 		a.Keywords( "motion blur shutter smear camera film blend interpolation frames samples "
 		            "frame generation motion trail" );

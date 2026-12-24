@@ -37,6 +37,7 @@
 #include "Controls.h"
 #include "Layout.h"
 #include "Lane.h"
+#include "Peek.h"
 #include "Registry.h"
 #include "Row.h"
 #include "Tokens.h"
@@ -67,8 +68,7 @@
 #include "Overlay/PanelSteamOverlay.h"
 
 #include "Config/ConfigManager.h"   // IsSettingsKey(), for overlay_e2_dump_keys
-#include "Overlay/UiBoxPreview.h"       // the Inspector's UI-protection box picture
-#include "Overlay/EffectPreview.h"   // the Inspector's Adaptive Brightness before/after strip
+#include "Overlay/Pictures.h"   // the rows' pictures
 
 #include "convar.h"
 
@@ -3721,6 +3721,8 @@ namespace gamescope::ui::shell
 			ImGui::SetNextItemAllowOverlap();
 			const bool bClicked = ImGui::InvisibleButton( "##band", rcHit.GetSize() );
 			const bool bHovered = ImGui::IsItemHovered();
+			const peek::Row peekRow( entry.Id(), bAffordance ? peek::Host::Sheet : peek::Host::Inspector,
+				rcBand.Min, rcBand.Max, peek::CanDrag( entry ) );
 
 			// The List band spends its whole width on the list box and its
 			// verb strip (Band.cpp), so the row-selection wash and the
@@ -4077,6 +4079,8 @@ namespace gamescope::ui::shell
 			ImGui::SetNextItemAllowOverlap();
 			const bool bClicked = ImGui::InvisibleButton( "##row", rcRow.GetSize() );
 			const bool bHovered = ImGui::IsItemHovered();
+			const peek::Row peekRow( entry.Id(), bAffordance ? peek::Host::Sheet : peek::Host::Inspector,
+				rcRow.Min, rcRow.Max, peek::CanDrag( entry ) );
 
 			if ( bSelected )
 				Fill( { rcRow.Min.x, rcRow.Min.y, rcRow.Max.x, rcRow.Max.y }, Accent( 0.08f ) );
@@ -4334,6 +4338,8 @@ namespace gamescope::ui::shell
 				ImGui::SetNextItemAllowOverlap();
 				const bool bClicked = ImGui::InvisibleButton( "##inlinerow", rcRow.GetSize() );
 				const bool bHovered = ImGui::IsItemHovered();
+				const peek::Row peekRow( param.Id(), peek::Host::Sheet, rcRow.Min, rcRow.Max,
+					entry.IsSeenInGame() && param.GetKind() == Kind::Slider );
 
 				// The keyboard's own place inside the expansion. Same Accent
 				// 8% a selected sheet row uses -- D18's "one visual language
@@ -5386,46 +5392,15 @@ namespace gamescope::ui::shell
 				return DrawWrapped( rcIn, TypeRole::Body, Col( Role::TextMeta ), sLine.c_str(), y );
 			}
 
-			// The row's declared preview picture, if it has one
-			// (Registry.h's PreviewKind -- currently Adaptive Brightness's
-			// before/after strip alone). Above VALUES, not below the params:
-			// this is the thing the params are being judged against, so it
-			// has to be on screen while they are reached for, and putting it
-			// at the bottom of a page that already scrolls at 2.0x would
-			// have hidden it exactly when the user started dragging.
-			//
-			// Width: the Inspector's own content width, capped so the strip
-			// stays a strip on a very wide slab. Height is the block's own
-			// (16:9 plus its label line), asked for BEFORE anything is
-			// drawn, so the params below sit at the same place whether the
-			// preview has a frame yet or not.
-			if ( entry.PreviewOf() == Entry::PreviewKind::AdaptiveBrightness )
+			// The row's picture, if it declared one (Registry.h's PictureKind). Above
+			// VALUES, not below the params: it is what the params are judged against,
+			// so it has to be on screen while they are dragged. Its height is asked for
+			// before anything is drawn, so the rows below never move.
+			if ( entry.PictureOf() != PictureKind::Nothing )
 			{
-				// 240 logical px, so the picture is 135 tall and the whole
-				// block 153. `Why capped, and why at this number:` the strip
-				// is drawn ABOVE the params, so every pixel of it pushes
-				// them down, and at 1280x720 this row's eight params already
-				// filled the Inspector body exactly. 320 (the first size
-				// tried) left three params visible at that resolution; 240
-				// leaves four, and is still legible enough to judge tone on
-				// -- which is what the strip is for. See shader-effects.md
-				// for the honest note on what scrolls at 720p.
-				const float flW = std::min( rcIn.Width(), Px( 240.0f ) );
-				const float flH = controls::ComparePreviewHeight( flW );
-				overlay::AbPreview_Draw( ImRect( rcIn.x0, y, rcIn.x0 + flW, y + flH ) );
-				y += flH + Px( tok::kM );
-			}
-
-			// The UI-protection box picture (frame generation's UI protection and Crosshair
-			// box size rows). Same placement rule as the strip above: before VALUES, so
-			// it is on screen while the slider is dragged, and its height is asked for
-			// before anything is drawn so the rows below never move.
-			if ( entry.PreviewOf() == Entry::PreviewKind::UiBox )
-			{
-				const float flW = rcIn.Width();
-				const float flH = overlay::UiBoxPreview_Height( flW );
-				overlay::UiBoxPreview_Draw( ImRect( rcIn.x0, y, rcIn.x0 + flW, y + flH ) );
-				y += flH + Px( tok::kM );
+				const ImVec2 sz = overlay::Pictures_Size( entry.PictureOf(), rcIn.Width() );
+				overlay::Pictures_Draw( entry.PictureOf(), ImRect( rcIn.x0, y, rcIn.x0 + sz.x, y + sz.y ) );
+				y += sz.y + Px( tok::kM );
 			}
 
 			// The values block: the row's own control as an Inspector row,
@@ -5507,6 +5482,8 @@ namespace gamescope::ui::shell
 			{
 				const Parameter &param = entry.ParamAt( i );
 				const RowCtx row = RowCtx::ForRow( lane, rcIn.x0, y );
+				const peek::Row peekRow( param.Id(), peek::Host::Inspector, row.Bounds().Min, row.Bounds().Max,
+					entry.IsSeenInGame() && param.GetKind() == Kind::Slider );
 
 				// D18: params are keyboard-focusable (index 1..n), and the
 				// fill is the same Accent 8% a selected sheet row uses -- one
@@ -6431,6 +6408,34 @@ namespace gamescope::ui::shell
 			}
 		}
 
+		// Tells Peek that a key stepped this value; hands the answer through.
+		bool NotePeekKey( const Entry &e, peek::Host eHost, bool bMoved )
+		{
+			peek::KeyStep( e.Id(), eHost, e.IsSeenInGame(), bMoved );
+			return bMoved;
+		}
+		bool NotePeekKey( const Parameter &p, peek::Host eHost, bool bMoved )
+		{
+			peek::KeyStep( p.Id(), eHost, p.Owner() && p.Owner()->IsSeenInGame(), bMoved );
+			return bMoved;
+		}
+
+		// V, held: the game, and the row the keys point at.
+		void RunPeekKey()
+		{
+			const ImGuiIO &io = ImGui::GetIO();
+			if ( !ImGui::IsKeyDown( ImGuiKey_V ) || io.KeyCtrl || io.KeyShift || io.KeyAlt || io.KeySuper
+				|| io.WantTextInput || s_bPaletteOpen || !s_sOpenDropdown.empty() || !s_sEditingText.empty()
+				|| IsModalOpen() || keybinds::CaptureActive() )
+				return;
+			const Entry *pSel = SelectedEntry();
+			const bool bInspector = s_eFocusRegion == Region::Inspector;
+			const int nParam = !pSel ? -1 : bInspector ? s_nInspectorFocus - 1 : s_nInlineFocus;
+			const peek::Host eHost = bInspector ? peek::Host::Inspector : peek::Host::Sheet;
+			peek::Look( !pSel ? std::string()
+				: peek::Row::Key( nParam >= 0 && nParam < (int)pSel->ParamCount() ? pSel->ParamAt( nParam ).Id() : pSel->Id(), eHost ) );
+		}
+
 		// SPEC §8.2's palette keys. Returns true when the palette consumed
 		// the frame's keyboard, so the shell's own navigation stays quiet
 		// underneath it.
@@ -6468,9 +6473,9 @@ namespace gamescope::ui::shell
 					// The SAME adjuster the Sheet's arrow keys use, so a
 					// value cannot step differently in the two hosts.
 					if ( const Entry *pE = Reg().FindEntry( sel.sId ) )
-						AdjustValue( Adjustable::Of( *pE ), nDir, io.KeyShift );
+						NotePeekKey( *pE, peek::Host::Launcher, AdjustValue( Adjustable::Of( *pE ), nDir, io.KeyShift ) );
 					else if ( const Parameter *pP = Reg().FindParam( sel.sId ) )
-						AdjustValue( Adjustable::Of( *pP ), nDir, io.KeyShift );
+						NotePeekKey( *pP, peek::Host::Launcher, AdjustValue( Adjustable::Of( *pP ), nDir, io.KeyShift ) );
 				}
 
 				if ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) ||
@@ -6978,6 +6983,8 @@ namespace gamescope::ui::shell
 					                     rcList.x1, rcList.y0 + flRowH * (float)( i + 1 ) };
 					const bool bOn    = ( nIdx == s_nPaletteSel );
 					const bool bHover = rcRow.Contains( vMouse.x, vMouse.y );
+					const peek::Row peekRow( it.sId, peek::Host::Launcher, ImVec2( rcRow.x0, rcRow.y0 ),
+						ImVec2( rcRow.x1, rcRow.y1 ), /* bCanDrag */ false );
 					if ( bOn )
 					{
 						Fill( rcRow, Accent( 0.14f ) );
@@ -7695,8 +7702,8 @@ namespace gamescope::ui::shell
 						? ( bOwnRow ? RunBankKeyboard( *pIn,    false, nDirIn )
 						            : RunBankKeyboard( *pParam, false, nDirIn ) )
 						: bOwnRow
-							? AdjustValue( Adjustable::Of( *pIn ), nDirIn, io.KeyShift )
-							: AdjustValue( Adjustable::Of( *pParam ), nDirIn, io.KeyShift );
+							? NotePeekKey( *pIn, peek::Host::Inspector, AdjustValue( Adjustable::Of( *pIn ), nDirIn, io.KeyShift ) )
+							: NotePeekKey( *pParam, peek::Host::Inspector, AdjustValue( Adjustable::Of( *pParam ), nDirIn, io.KeyShift ) );
 
 					// A kind with no ordered value (Text, Bank, Action) has
 					// nothing to adjust, so Left there is a region edge --
@@ -7793,7 +7800,7 @@ namespace gamescope::ui::shell
 				{
 					const bool bMoved = param.GetKind() == Kind::Bank
 						? RunBankKeyboard( param, false, nDirP )
-						: AdjustValue( Adjustable::Of( param ), nDirP, io.KeyShift );
+						: NotePeekKey( param, peek::Host::Sheet, AdjustValue( Adjustable::Of( param ), nDirP, io.KeyShift ) );
 
 					// A kind with nothing to adjust makes Left a way back out
 					// of the expansion -- the same "at a region edge: cross"
@@ -7892,7 +7899,7 @@ namespace gamescope::ui::shell
 			{
 				const bool bMoved = pSel->GetKind() == Kind::Bank
 					? RunBankKeyboard( *pSel, false, nDir )
-					: AdjustValue( Adjustable::Of( *pSel ), nDir, io.KeyShift );
+					: NotePeekKey( *pSel, peek::Host::Sheet, AdjustValue( Adjustable::Of( *pSel ), nDir, io.KeyShift ) );
 
 				// D20.3, and A SPEC AMBIGUITY RESOLVED. SPEC §8.2 gives
 				// Left/Right three jobs at once -- "inside a control:
@@ -8145,6 +8152,9 @@ namespace gamescope::ui::shell
 		// The kit's ONE scale input (Tokens.h). Pushed once, here, per
 		// frame; nothing downstream reads palette:: directly.
 		SetScale( gamescope::palette::DisplayScale() );
+
+		RunPeekKey();
+		peek::BeginFrame();
 
 		const ImGuiIO &io = ImGui::GetIO();
 

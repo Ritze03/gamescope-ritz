@@ -100,7 +100,8 @@ steamcompmgr loop described below.
 - **Settings overlay (Shell, rail, Inspector)** — `src/SettingsOverlay.cpp`
   (`SettingsOverlay_AddLayer`, the ImGui layer pushed onto the frame) hosts
   `src/Overlay/UI/` (`Shell.cpp`, `Registry.{h,cpp}`, `Row.cpp`, `Controls.cpp`, `Band.cpp`,
-  `Lane.cpp`, `Tokens.cpp`, `Colors.cpp`, `Icons.cpp`, `Layout.cpp`) and one `Panel*.cpp`
+  `Lane.cpp`, `Tokens.cpp`, `Colors.cpp`, `Icons.cpp`, `Layout.cpp`, `Peek.cpp`; for a redesign
+  [THEME-API](../ui/THEME-API.md)) and one `Panel*.cpp`
   per area under `src/Overlay/`. See [overlay-shell](../features/overlay-shell.md) and
   [../ui/STYLING-GUIDE.md](../ui/STYLING-GUIDE.md).
 - **Command palette and Launcher** — `src/Overlay/UI/CommandPalette.{h,cpp}` (ranked
@@ -155,7 +156,8 @@ steamcompmgr loop described below.
 - **Shader effects** — `src/shaders/effects_*.h` and `cs_effects_*.comp`, the
   `NativeEffectsState_t g_nativeEffects` state (`src/rendervulkan.hpp`) and pre-pass in
   `vulkan_composite()`, panel `src/Overlay/PanelShaders.cpp`
-  (`PanelShaders_RegisterArea`), live preview `EffectPreview.{h,cpp}`. See
+  (`PanelShaders_RegisterArea`), live preview `EffectPreview.{h,cpp}`
+  (drawn through `Pictures.cpp`), live game picture `LiveView.{h,cpp}`. See
   [shader-effects](../features/shader-effects.md).
 - **Frame limiter and refresh** — `g_nSteamCompMgrTargetFPS` in `src/steamcompmgr.cpp`
   holds commits to the vblank grid; `src/LimiterPace.h` decides when the WSI layer paces

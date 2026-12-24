@@ -506,6 +506,37 @@ TEST_CASE( "overlay.cursor_style round-trips and unknown loads as default", "[co
     }
 }
 
+// What the menu's themes store (Config/ThemeDefaults.h): all new keys, none in the
+// way of an older build's display_scale / notification_scale / cursor_style.
+TEST_CASE( "overlay theme keys round-trip and leave the old keys alone", "[config]" )
+{
+    TempConfigHome home;
+    REQUIRE( SaveGlobal( Settings{} ) );
+    {
+        std::ifstream f( GlobalConfigPath() );
+        const std::string sFile( std::istreambuf_iterator<char>( f ), {} );
+        REQUIRE( sFile.find( "ui_scale" ) == std::string::npos );   // unset: not written
+        REQUIRE_FALSE( LoadGlobal().overlay.ui_scale.has_value() );
+        REQUIRE( LoadGlobal().overlay.animations == "full" );
+    }
+    Settings s{};
+    s.overlay.display_scale = 1.5f;
+    s.overlay.ui_scale = 1.125f;
+    s.overlay.toast_scale = 0.75f;
+    s.overlay.chosen = { "window_opacity", "cursor_style" };
+    s.overlay.animations = "reduced";
+    s.overlay.cursor_shape = "some_theme_arrow";
+    REQUIRE( SaveGlobal( s ) );
+    const Settings l = LoadGlobal();
+    REQUIRE( l.overlay.display_scale == 1.5f );
+    REQUIRE( l.overlay.ui_scale == 1.125f );
+    REQUIRE( l.overlay.toast_scale == 0.75f );
+    REQUIRE( l.overlay.chosen == s.overlay.chosen );
+    REQUIRE( l.overlay.animations == "reduced" );
+    REQUIRE( l.overlay.cursor_shape == "some_theme_arrow" );
+    REQUIRE( l.overlay.cursor_style == "default" );
+}
+
 // The two compatibility switches (Block direct scanout, Compress output images) are
 // UNSET unless written: a global.json from before the keys existed loads them
 // absent, a save of unset keys writes none, and a set key is written and kept.

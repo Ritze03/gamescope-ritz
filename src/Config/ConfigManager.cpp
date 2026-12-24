@@ -654,6 +654,18 @@ namespace gamescope::config
                 // same way opacity_background's removal is handled below.
                 s.overlay.display_scale = JGetFloat( *pOverlay, "display_scale", s.overlay.display_scale );
                 s.overlay.notification_scale = JGetFloat( *pOverlay, "notification_scale", s.overlay.notification_scale );
+                if ( auto it = pOverlay->find( "ui_scale" ); it != pOverlay->end() && it->is_number() )
+                    s.overlay.ui_scale = std::clamp( it->get<float>(), 0.5f, 2.0f );
+                if ( auto it = pOverlay->find( "toast_scale" ); it != pOverlay->end() && it->is_number() )
+                    s.overlay.toast_scale = std::clamp( it->get<float>(), 0.5f, 2.0f );
+                if ( auto it = pOverlay->find( "chosen" ); it != pOverlay->end() && it->is_array() )
+                    for ( const nlohmann::json &jKey : *it )
+                        if ( jKey.is_string() )
+                            s.overlay.chosen.push_back( jKey.get<std::string>() );
+                s.overlay.peek = JGetBool( *pOverlay, "peek", s.overlay.peek );
+                s.overlay.animations = JGetString( *pOverlay, "animations", s.overlay.animations );
+                if ( s.overlay.animations != "reduced" && s.overlay.animations != "off" )
+                    s.overlay.animations = "full";
                 // opacity_background removed (see ConfigSchema.h) - deliberately
                 // not read here any more. An old config's leftover key is simply
                 // never looked up, which is exactly what "ignore an unknown field
@@ -734,6 +746,7 @@ namespace gamescope::config
                 // Cursor tab (ConfigSchema.h's OverlaySettings comment block).
                 s.overlay.cursor_style = JGetString( *pOverlay, "cursor_style", s.overlay.cursor_style ) == "pointy"
                     ? "pointy" : "default";
+                s.overlay.cursor_shape = JGetString( *pOverlay, "cursor_shape", s.overlay.cursor_shape );
                 s.overlay.cursor_scale = JGetFloat( *pOverlay, "cursor_scale", s.overlay.cursor_scale );
                 s.overlay.cursor_outline_width = JGetFloat( *pOverlay, "cursor_outline_width", s.overlay.cursor_outline_width );
                 s.overlay.cursor_outline_color = JGetOptInt( *pOverlay, "cursor_outline_color" );
@@ -1106,6 +1119,13 @@ namespace gamescope::config
             // in ConfigSchema.h, and accepted for a removed feature.
             jOverlay[ "display_scale" ] = o.display_scale;
             jOverlay[ "notification_scale" ] = o.notification_scale;
+            if ( o.ui_scale )
+                jOverlay[ "ui_scale" ] = *o.ui_scale;
+            if ( o.toast_scale )
+                jOverlay[ "toast_scale" ] = *o.toast_scale;
+            jOverlay[ "chosen" ] = o.chosen;
+            jOverlay[ "peek" ] = o.peek;
+            jOverlay[ "animations" ] = o.animations;
             // No opacity_windows_focused/unfocused or opacity_dock: removed
             // with the surfaces they targeted (see ConfigSchema.h). This
             // serializer emits the struct's fields, so an old file's
@@ -1154,6 +1174,7 @@ namespace gamescope::config
             // Cursor tab (see the parse side above and ConfigSchema.h's
             // OverlaySettings comment block).
             jOverlay[ "cursor_style" ] = o.cursor_style == "pointy" ? "pointy" : "default";
+            jOverlay[ "cursor_shape" ] = o.cursor_shape;
             jOverlay[ "cursor_scale" ] = o.cursor_scale;
             jOverlay[ "cursor_outline_width" ] = o.cursor_outline_width;
             jOverlay[ "cursor_outline_color" ] = o.cursor_outline_color.has_value()

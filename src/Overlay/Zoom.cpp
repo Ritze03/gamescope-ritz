@@ -360,6 +360,8 @@ namespace gamescope
 	void Zoom_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.zoom", "Zoom", ui::Section::System );
+		a.MainSwitch( "zoom.enabled" );
+		a.SeenInGame();
 
 		a.Keywords( "zoom magnify magnifier scope sniper aim ads hold toggle" );
 		a.Summary( []

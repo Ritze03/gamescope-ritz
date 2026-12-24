@@ -4,7 +4,10 @@
 #include "Palette.h"
 
 #include "Fonts.h"
+#include "UI/AutoScale.h"
+#include "UI/Tokens.h"
 #include "Config/ConfigManager.h"
+#include "Config/ThemeDefaults.h"
 
 #include <cmath>
 
@@ -176,7 +179,27 @@ namespace gamescope::palette
 	namespace
 	{
 		bool s_bLiveThemeLoaded = false;
+		ui::ScaleSettler s_Settler;   // render thread only
 	}
+
+	bool UpdateOutputSize( unsigned int uWidth, unsigned int uHeight, unsigned long long ulNowNanos )
+	{
+		if ( const auto size = s_Settler.Update( { uWidth, uHeight }, ulNowNanos ) )
+		{
+			const float flAuto = ui::AutoScaleFor( size->uWidth, size->uHeight );
+			if ( flAuto != g_LiveTheme.flAutoScale )
+			{
+				g_LiveTheme.flAutoScale = flAuto;
+				// Before the first load there is nothing to re-bake:
+				// EnsureThemeLoaded() bakes at the product.
+				if ( s_bLiveThemeLoaded )
+					gamescope::fonts::RequestRebuild( DisplayScale() );
+			}
+		}
+		return uWidth && uHeight && !s_Settler.Settled();
+	}
+
+	bool OutputSizeSettled() { return s_Settler.Settled(); }
 
 	// ----------------------------------------------------------------------
 	// Issue #79 / E2. The one-shot that pulls display_scale, the accent hue
@@ -211,11 +234,12 @@ namespace gamescope::palette
 		// Appearance area is the only thing that changes these again after
 		// this, and it writes straight into g_LiveTheme on every edit.
 		const config::Settings s = config::LoadGlobal();
-		g_LiveTheme.flDisplayScale         = s.overlay.display_scale;
-		g_LiveTheme.flWindowOpacity        = s.overlay.window_opacity;
-		g_LiveTheme.flOutsideMargin        = s.overlay.outside_margin;
-		g_LiveTheme.flAccentHue            = s.overlay.accent_hue;
-		ImGui::GetIO().FontGlobalScale     = s.overlay.display_scale;
+		g_LiveTheme.flDisplayScale         = ui::UserScale( s.overlay.ui_scale, s.overlay.display_scale, g_LiveTheme.flAutoScale );
+		ui::SetAnimations( ui::AnimationsFromId( s.overlay.animations ) );
+		g_LiveTheme.flWindowOpacity        = config::ThemeValue( s.overlay, &config::OverlaySettings::window_opacity );
+		g_LiveTheme.flOutsideMargin        = config::ThemeValue( s.overlay, &config::OverlaySettings::outside_margin );
+		g_LiveTheme.flAccentHue            = config::ThemeValue( s.overlay, &config::OverlaySettings::accent_hue );
+		ImGui::GetIO().FontGlobalScale     = DisplayScale();
 
 		// Regenerates kAccent/kAccentEdge/etc. for the hue just loaded --
 		// issue #37. Must run after flAccentHue is set above, and before
@@ -239,6 +263,6 @@ namespace gamescope::palette
 		// provisional for exactly this reason; see Fonts.cpp's
 		// FontSet::bBootstrapOnly for why a same-value bake must not be
 		// allowed to suppress this one.
-		gamescope::fonts::RebuildAll( s.overlay.display_scale );
+		gamescope::fonts::RebuildAll( DisplayScale() );
 	}
 }

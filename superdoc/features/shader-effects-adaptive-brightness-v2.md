@@ -192,7 +192,7 @@ params above — redesigned 2026-09-15 into a true S-curve fixed at Target — s
 10 of 10, and Adaptive Brightness's own row is 9 of 10 since 2026-09-16, when its dark
 floor folded back in as a `Param`; see "The panel rows (post-split)" above.)* The
 Inspector's before/after strip is shared with the two older effects
-(`ui::Entry::PreviewKind::AdaptiveBrightness`) — its CPU re-grade
+(`ui::PictureKind::AdaptiveBrightness`) — its CPU re-grade
 (`src/Overlay/EffectPreviewMath.h`) is a **base-only approximation** for V2 specifically
 (`B ≡ Y`, no guided filter modelled, so Detail has no visible effect in the strip — the
 comment there says so): the strip's own content-anchor is recomputed directly from the

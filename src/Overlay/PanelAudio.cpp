@@ -967,6 +967,7 @@ namespace gamescope
 		// Effects: the compressor/limiter, in the AUDIO rail group right after the
 		// Mixer (Registry.cpp's kRailOrder). Static, see BuildEffectsArea().
 		ui::Area &fx = reg.Add( "audio.effects", "Effects", ui::Section::System );
+		fx.OnState( []{ return DynamicsPresetIndex() != 0; } );
 		fx.Keywords( "audio effects compressor limiter dynamics even out night loudness footsteps sound" );
 		fx.Summary( []{ return DynamicsStatusLine(); } );
 		BuildEffectsArea( fx );

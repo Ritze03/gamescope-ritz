@@ -18,9 +18,12 @@
 #include "log.hpp"
 #include "convar.h"
 #include "Config/ConfigManager.h"
+#include "Config/ThemeDefaults.h"
 #include "Fonts.h"
 #include "Palette.h"
+#include "UI/AutoScale.h"
 #include "UI/Registry.h"
+#include "UI/Tokens.h"
 
 #include "imgui.h"
 #include "backends/imgui_impl_vulkan.h"
@@ -67,8 +70,8 @@ namespace gamescope::Notifications
 		// (ConfigSchema.h's OverlaySettings comment), same as everything
 		// s_GlobalOverlay itself loads.
 		const config::OverlaySettings &o = config::LoadGlobal().overlay;
-		g_LiveTheme.flScale = o.notification_scale;
-		g_LiveTheme.flOpacity = o.opacity_notifications;
+		g_LiveTheme.flScale = ui::UserScale( o.toast_scale, o.notification_scale, palette::AutoScale() );
+		g_LiveTheme.flOpacity = config::ThemeValue( o, &config::OverlaySettings::opacity_notifications );
 	}
 
 	static void EnsureConfigLoaded()
@@ -155,7 +158,7 @@ namespace gamescope::Notifications
 
 	static float GetUiScale()
 	{
-		return g_LiveTheme.flScale;
+		return g_LiveTheme.flScale * palette::AutoScale();
 	}
 
 	static float GetUiOpacity()
@@ -209,11 +212,13 @@ namespace gamescope::Notifications
 		// card's alpha and its slide offset from one number.
 		float ComputeVisibility( const Toast &t )
 		{
-			if ( t.flAgeSec < kInAnimSec )
-				return t.flAgeSec / kInAnimSec;
-			const float flTimeLeft = ( t.flDurationSec + kOutAnimSec ) - t.flAgeSec;
-			if ( flTimeLeft < kOutAnimSec )
-				return std::clamp( flTimeLeft / kOutAnimSec, 0.0f, 1.0f );
+			const float flIn  = ui::MotionDuration( kInAnimSec, ui::Motion::Fade );
+			const float flOut = ui::MotionDuration( kOutAnimSec, ui::Motion::Fade );
+			if ( t.flAgeSec < flIn )
+				return t.flAgeSec / flIn;
+			const float flTimeLeft = ( t.flDurationSec + flOut ) - t.flAgeSec;
+			if ( flTimeLeft < flOut )
+				return std::clamp( flTimeLeft / flOut, 0.0f, 1.0f );
 			return 1.0f;
 		}
 
@@ -255,7 +260,8 @@ namespace gamescope::Notifications
 			// kMaxQueued capped at 8 and kMaxVisible at 4, a fully-loaded
 			// queue drains to fully visible within one toast's own
 			// duration, so nothing waits indefinitely off-screen.
-			while ( !s_Toasts.empty() && s_Toasts.front().flAgeSec >= s_Toasts.front().flDurationSec + kOutAnimSec )
+			while ( !s_Toasts.empty() && s_Toasts.front().flAgeSec >= s_Toasts.front().flDurationSec
+				+ ui::MotionDuration( kOutAnimSec, ui::Motion::Fade ) )
 				s_Toasts.pop_front();
 		}
 	}
@@ -554,7 +560,8 @@ namespace gamescope::Notifications
 		for ( const Card &card : cards )
 		{
 			const float flEased = EaseOutCubic( card.flVisibility );
-			const float flOffset = ( 1.0f - flEased ) * kSlideDistance * flScale;
+			const float flOffset = ( 1.0f - flEased ) * kSlideDistance * flScale
+				* ( ui::GetAnimations() == ui::Animations::Full ? 1.0f : 0.0f );
 			const ImVec2 rectMin( flX + flOutwardX * flOffset, flCursorY + flOutwardY * flOffset );
 			const ImVec2 rectMax( rectMin.x + card.size.x, rectMin.y + card.size.y );
 

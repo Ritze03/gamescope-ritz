@@ -363,7 +363,7 @@ effect running.
 
 #### The Inspector's before/after preview
 
-The row declares the **same** `PreviewKind::AdaptiveBrightness` strip, deliberately: the
+The row declares the **same** `PictureKind::AdaptiveBrightness` strip, deliberately: the
 two effects are mutually exclusive, so only one of them can ever be the thing being
 previewed, and `EffectPreview.cpp` picks whichever is on. That made extending it cheap —
 `EffectPreviewMath.h`'s `Params` gained `bGamma`, `flMaxLift` and `flMaxDarken` and

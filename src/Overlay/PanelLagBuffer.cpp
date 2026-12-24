@@ -158,6 +158,7 @@ namespace gamescope
 	void PanelLagBuffer_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.lagbuffer", "Lag spike buffer", ui::Section::Display );
+		a.MainSwitch( "lag_buffer.enabled" );
 
 		a.Keywords( "lag spike buffer stutter hitch freeze stall frame time frametime gap fill "
 		            "generated frames delay latency smooth" );

@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace gamescope::ui
 {
@@ -210,5 +211,23 @@ namespace gamescope::ui
 
 	// Frame-rate independent approach used by every animated token in the kit:
 	// pass io.DeltaTime and one of the kDur* constants above.
-	float Approach( float flCurrent, float flTarget, float flDurationSeconds, float flDeltaTime );
+	// Honours the Animations setting through MotionDuration().
+	enum class Motion : unsigned char { Move, Fade };
+	float Approach( float flCurrent, float flTarget, float flDurationSeconds, float flDeltaTime,
+	                Motion eMotion = Motion::Move );
+
+	// ---- the Animations setting (overlay.animations, 2026-12-24) ----------
+	// EVERY animation takes its duration from MotionDuration(), whatever draws
+	// it: that one call is what makes the setting complete. `Move` is anything
+	// that travels or grows, `Fade` only changes opacity.
+	//   Full     the duration as given
+	//   Reduced  no travel (0), and fades of at most tok::kDurState
+	//   Off      0: the end state at once
+	// Everything that divides by a duration must accept 0.
+	enum class Animations : unsigned char { Full, Reduced, Off };
+	void       SetAnimations( Animations e );
+	Animations GetAnimations();
+	const char *AnimationsId( Animations e );                  // "full" / "reduced" / "off"
+	Animations  AnimationsFromId( std::string_view s );        // anything else: Full
+	float MotionDuration( float flSeconds, Motion eMotion );
 }

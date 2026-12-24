@@ -131,6 +131,11 @@ namespace gamescope::ui
 	void SetPointerDragActive( bool bActive );
 	bool IsPointerDragActive();
 
+	// True while Entry::ResetToDefault() runs the setters: the one moment a setter
+	// is handed the default because the user gave the value UP, not because they
+	// picked it (Config/ThemeDefaults.h tells the two apart).
+	bool IsResetting();
+
 	// A type-erased binding. `Cfg()` (schema-backed, knows its destination
 	// file) arrives in P2 with the config seam; `Bind()` covers the transient
 	// and getter/setter cases the atoms need today.
@@ -429,6 +434,18 @@ namespace gamescope::ui
 		Entry      *m_pOwner = nullptr;
 	};
 
+	// The pictures a row or an area can declare (Entry::Picture, Area::Picture).
+	// Overlay/Pictures.cpp is the ONE place that draws them, into any rectangle.
+	// A new picture is one enumerator here and one case there.
+	// `Nothing`, not `None`: X11's headers `#define None 0L`.
+	enum class PictureKind : uint8_t
+	{
+		Nothing = 0,
+		AdaptiveBrightness,   // the before/after strip (EffectPreview.cpp)
+		UiBox,                // the game's pixels under the UI-protection box (UiBoxPreview.cpp)
+		LiveCompare,          // the running game, left without and right with the Shaders effects
+	};
+
 	// =====================================================================
 	//  Entry -- one setting: row + palette entry + inspector content
 	// =====================================================================
@@ -663,29 +680,19 @@ namespace gamescope::ui
 		bool  ChordStyle() const { return !m_sChordAction.empty(); }
 		const std::string &ChordAction() const { return m_sChordAction; }
 
-		// ---- the Inspector's live preview block (2026-09-07) -------------
-		// A row may ask the Inspector to draw ONE named picture above its
-		// VALUES block. Named, not a callback: the registry stays a
-		// declaration of data (API.md's rule -- a row declares WHAT it is,
-		// the shell decides how it is drawn), and a `std::function<void(
-		// ImRect )>` here would be a general-purpose custom-draw escape
-		// hatch, which is precisely the door SPEC §5.2's laws exist to keep
-		// shut. One enumerator per preview the shell knows how to paint;
-		// adding one is a deliberate act in two files, not an invitation.
-		// `Nothing`, not `None`: X11's headers, which this translation
-		// unit transitively pulls in, `#define None 0L`.
-		enum class PreviewKind : unsigned char
-		{
-			Nothing = 0,
-			// Adaptive Brightness's before/after strip
-			// (src/Overlay/EffectPreview.cpp).
-			AdaptiveBrightness,
-			// Frame generation's UI-protection box: the game's pixels under it
-			// (src/Overlay/UiBoxPreview.cpp, 2026-10-05).
-			UiBox,
-		};
-		Entry &Preview( PreviewKind eKind ) { m_ePreview = eKind; return *this; }
-		PreviewKind PreviewOf() const { return m_ePreview; }
+		// ---- the row's picture (2026-09-07; any row or area 2026-12-24) ----
+		// WHICH picture belongs to this row, see PictureKind above. Today's Shell
+		// draws it in the Inspector, above VALUES. Named, not a callback: the registry
+		// stays a declaration of data, and a `std::function<void( ImRect )>`
+		// here would be a general-purpose custom-draw escape hatch, which is
+		// precisely the door SPEC §5.2's laws exist to keep shut.
+		Entry &Picture( PictureKind eKind ) { m_ePicture = eKind; return *this; }
+		PictureKind PictureOf() const { return m_ePicture; }
+
+		// The effect of this row can (or cannot) be judged in the game's picture, see
+		// Area::SeenInGame(). Unset = as the area says. Its Params follow it.
+		Entry &SeenInGame( bool bSeen = true ) { m_SeenInGame = bSeen; return *this; }
+		bool   IsSeenInGame() const;
 
 		// ---- the config key (Profiles v2, 2026-09-06) ----------------------
 		// The dotted key this row's binding reads and writes in a profile
@@ -883,7 +890,8 @@ namespace gamescope::ui
 		bool        m_bDropdownStyle      = false;   // Dropdown() -- Profiles v2, 2026-09-06
 		bool        m_bSegmentedStyle     = false;   // Segmented() -- 2026-11-07
 		std::string m_sChordAction;                  // Chord() -- keybinds, 2026-09-08; empty = not a chord row
-		PreviewKind m_ePreview            = PreviewKind::Nothing;   // Preview() -- 2026-09-07
+		PictureKind m_ePicture            = PictureKind::Nothing;   // Picture()
+		std::optional<bool> m_SeenInGame;            // SeenInGame()
 		ValueTextFn m_ValueText;                     // ValueText() -- 2026-10-05
 		std::function<bool()>        m_WarnWhen;     // WarnWhen() -- 2026-11-13
 		std::function<std::string()> m_StatusWhen;   // StatusWhen() -- 2026-11-08
@@ -1010,6 +1018,35 @@ namespace gamescope::ui
 		// the Diagnostics tab name, to tell the user, to look there."
 		Area &WarnWhen( std::function<bool()> fn );
 		bool  Warns() const { return m_Warn && m_Warn(); }
+
+		// ---- on or off (2026-12-24, superdoc/ui/THEME-API.md) --------------
+		// MainSwitch( id ): the Switch row of this area that turns the whole thing
+		// on and off, so a navigation can draw a lamp and flip it. OnState( fn ) is for an
+		// area that has no such row but is still doing something or not (the frame
+		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip.
+		// Both optional; both cheap reads, asked every frame the navigation is drawn.
+		// Why declared and not guessed from the first row: "Preview" is the first
+		// switch of Shaders, "Adaptive sync" of General.
+		enum class OnOff : uint8_t { NoState, Off, On };
+		Area &MainSwitch( const char *pszEntryId ) { m_sMainSwitch = pszEntryId; return *this; }
+		Area &OnState( std::function<bool()> fn )  { m_OnState = std::move( fn ); return *this; }
+		OnOff State() const;
+		// The main switch's row, or null (none declared, or not shown right now).
+		const Entry *MainEntry() const;
+		// Flips it like a click on its row. False: no main switch, or the row is
+		// greyed out or locked by a launch option (ask MainEntry()->DisabledReason()).
+		bool  ToggleMain() const;
+
+		// Changes here can be judged in the game's picture: the menu fades away while
+		// one of its values is being dragged (UI/Peek.h). A row can say otherwise
+		// with its own SeenInGame( bool ).
+		Area &SeenInGame() { m_bSeenInGame = true; return *this; }
+		bool  IsSeenInGame() const { return m_bSeenInGame; }
+
+		// The picture that explains this area (PictureKind). Today's Shell draws only
+		// the rows' pictures; a theme may give the area's a place of its own.
+		Area &Picture( PictureKind eKind ) { m_ePicture = eKind; return *this; }
+		PictureKind PictureOf() const { return m_ePicture; }
 
 		// ---- the layer badge (P3b) ---------------------------------------
 		// A short tag drawn right-aligned in the sheet header. It exists for
@@ -1278,6 +1315,10 @@ namespace gamescope::ui
 		Section     m_eSection = Section::Display;
 		std::function<std::string()> m_Summary;
 		std::function<bool()>        m_Warn;       // WarnWhen()
+		std::string                  m_sMainSwitch;   // MainSwitch()
+		std::function<bool()>        m_OnState;
+		bool                         m_bSeenInGame = false;
+		PictureKind                  m_ePicture = PictureKind::Nothing;
 		std::function<std::string()> m_Badge;
 		std::function<bool()>        m_Available;
 		std::function<std::vector<ContentLine>()> m_Content;  // content areas -- see Content()

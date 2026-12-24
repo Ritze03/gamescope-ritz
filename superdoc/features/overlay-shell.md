@@ -65,9 +65,9 @@ a.Switch( "input.force_grab_cursor", "Force grab cursor",
 Other per-row calls: `.Param( leaf, title, bind )` (inspector-depth parameters), `.Live( leaf, fn )`
 (read-only Details readout), `.DisabledUnless( pred, reason )`, `.AlsoDisabledUnless( pred, reason )` (a second condition with its own
 reason, asked only while the first allows the row), `.LockedByLaunchOption( pred, reason )`
-([launch-option-lock.md](launch-option-lock.md)), `.Preview( PreviewKind )`, `.HideFromPalette()`,
+([launch-option-lock.md](launch-option-lock.md)), `.Picture( PictureKind )` (drawn by `Overlay/Pictures.cpp`), `.SeenInGame()` ([peek.md](peek.md)), `.HideFromPalette()`,
 `.InspectorVerb( label, verb, fn, fnShown )`, `.Key()`, `.Items()` / list verbs for `List`.
-Area-level: `.Keywords()`, `.Summary()`, `.Badge()`, `.AvailableWhen()`, `.WarnWhen()`, `.Group()` /
+Area-level: `.Keywords()`, `.Summary()`, `.Badge()`, `.MainSwitch( id )` / `.OnState( fn )` (is the area on; [THEME-API.md](../ui/THEME-API.md)), `.Picture()`, `.SeenInGame()`, `.AvailableWhen()`, `.WarnWhen()`, `.Group()` /
 `.GroupCount()`, `.Content()`, `.FollowsTail()`, `.RowsInInspector()`, and the dynamic-area builder
 (`Area::Rebuilds()`, used by the Mixer, whose rows are one per live PipeWire stream).
 
@@ -81,7 +81,7 @@ in `TypeRole::Label` and `Role::TextBody`. Registry side, ImGui-free: `Kind::Not
 maxLines )` returning the lines and a truncated flag. The text provider is stored as the
 entry's summary, so `SummaryText()` (and `overlay_e2_get`) returns it, re-read on every ask.
 It is read-only (`IsReadOnly( Kind::Note )`): no binding, no setter, excluded from the command
-palette structurally like a Facts row (`CommandPalette.cpp` needed no line), and selectable
+palette, and selectable
 like a Facts row so the Inspector can show its help; Up/Down walks over it in registration
 order. Its Inspector Configure page is title, help, then the whole text in the sheet's tone;
 Details' NOW is the whole text too.
@@ -289,7 +289,7 @@ Area ids behind those names: `display.general`, `display.resolution`, `display.u
 table, palette state and every settings-audit row, and no user sees it), `system.diagnostics`.
 `Nothing` (not `None`) is the accordion's own "all closed" value and is never an area's group.
 `Why` `Nothing`: X11's headers, pulled in transitively by `steamcompmgr.cpp`, `#define None 0L`;
-`PreviewKind` and `InheritState` avoid the name for the same reason.
+`PictureKind` and `InheritState` avoid the name for the same reason.
 
 History and rationale, kept in full because the tabs' membership is the user's own table:
 

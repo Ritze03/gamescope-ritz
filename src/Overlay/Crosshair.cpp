@@ -661,6 +661,8 @@ namespace gamescope
 	void Crosshair_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.crosshair", "Crosshair", ui::Section::System );
+		a.MainSwitch( "crosshair.enabled" );
+		a.SeenInGame();
 
 		a.Keywords( "crosshair reticle aim dot sight overlay" );
 		a.Summary( []

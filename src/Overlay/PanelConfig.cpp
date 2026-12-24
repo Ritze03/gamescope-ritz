@@ -34,8 +34,11 @@
 
 #include "Clipboard/ClipboardSync.h"
 #include "Config/ConfigManager.h"
+#include "Config/ThemeDefaults.h"
 #include "Config/ProfileExport.h"
+#include "UI/AutoScale.h"
 #include "UI/Registry.h"
+#include "UI/Tokens.h"
 #include "UI/Controls.h"   // controls::DeferToRelease(), the modals' atoms
 #include "UI/Colors.h"
 #include "Notifications.h"
@@ -99,9 +102,10 @@ namespace gamescope
 		{
 			auto &live = gamescope::palette::g_LiveTheme;
 			const auto &o = s_GeneralSettings.overlay;
-			live.flDisplayScale = o.display_scale;
-			live.flWindowOpacity = o.window_opacity;
-			live.flOutsideMargin = o.outside_margin;
+			using O = config::OverlaySettings;
+			live.flDisplayScale = ui::UserScale( o.ui_scale, o.display_scale, live.flAutoScale );
+			live.flWindowOpacity = config::ThemeValue( o, &O::window_opacity );
+			live.flOutsideMargin = config::ThemeValue( o, &O::outside_margin );
 
 			// NOTE (2026-08-24, D27): this function no longer runs on every
 			// tick of a UI-scale drag. `overlay.display_scale`'s setter now
@@ -153,22 +157,24 @@ namespace gamescope
 			// fonts::RebuildAll() re-bakes the atlas properly (it already
 			// tolerates a null current context by design -- see Fonts.cpp).
 			if ( ImGui::GetCurrentContext() != nullptr )
-				ImGui::GetIO().FontGlobalScale = o.display_scale / gamescope::fonts::BuiltScale();
+				ImGui::GetIO().FontGlobalScale = gamescope::palette::DisplayScale() / gamescope::fonts::BuiltScale();
 
 			// Issue #37: hue-only accent picker. Regenerates every
 			// kAccent*/Accent() token (Palette.h/.cpp) from the new hue --
 			// must run after live.flAccentHue is set, same ordering as
 			// Chrome.cpp's EnsureLiveThemeLoaded().
-			live.flAccentHue = o.accent_hue;
+			live.flAccentHue = config::ThemeValue( o, &O::accent_hue );
 			gamescope::palette::UpdateAccentFamily();
 
 			auto &liveNotif = gamescope::Notifications::g_LiveTheme;
-			liveNotif.flScale = o.notification_scale;
-			liveNotif.flOpacity = o.opacity_notifications;
+			ui::SetAnimations( ui::AnimationsFromId( o.animations ) );
+
+			liveNotif.flScale = ui::UserScale( o.toast_scale, o.notification_scale, live.flAutoScale );
+			liveNotif.flOpacity = config::ThemeValue( o, &O::opacity_notifications );
 
 			auto &liveBackground = gamescope::g_BackgroundLiveTheme;
-			liveBackground.flBlur = o.background_blur;
-			liveBackground.flDarkening = o.background_darkening;
+			liveBackground.flBlur = config::ThemeValue( o, &O::background_blur );
+			liveBackground.flDarkening = config::ThemeValue( o, &O::background_darkening );
 		}
 
 		// overlay.* is process-level, never profile-routed (see
@@ -180,6 +186,17 @@ namespace gamescope
 		{
 			PushLiveTheme();
 			config::EnqueueGlobalWrite( s_GeneralSettings );
+		}
+
+		// Every theme-defaulted float of this area is written here: a value the
+		// user sets is remembered as chosen, the row's reset forgets it again.
+		void StoreOverlayFloat( float config::OverlaySettings::*pField, float flValue )
+		{
+			EnsureGeneralSettingsLoaded();
+			if ( ui::IsResetting() )
+				config::ResetThemeValue( s_GeneralSettings.overlay, pField );
+			else
+				config::SetThemeValue( s_GeneralSettings.overlay, pField, flValue );
 		}
 
 		// Everything a UI-scale change actually COSTS, in one place: the live
@@ -200,7 +217,7 @@ namespace gamescope
 		void ApplyDisplayScale()
 		{
 			QueueGeneralSave();
-			gamescope::fonts::RequestRebuild( s_GeneralSettings.overlay.display_scale );
+			gamescope::fonts::RequestRebuild( gamescope::palette::DisplayScale() );
 		}
 
 		// =================================================================
@@ -1530,14 +1547,20 @@ namespace gamescope
 				[ pField ]() -> float
 				{
 					EnsureGeneralSettingsLoaded();
-					return s_GeneralSettings.overlay.*pField;
+					return config::ThemeValue( s_GeneralSettings.overlay, pField );
 				},
 				[ pField ]( float flValue )
 				{
-					EnsureGeneralSettingsLoaded();
-					s_GeneralSettings.overlay.*pField = flValue;
+					StoreOverlayFloat( pField, flValue );
 					QueueGeneralSave();
 				} );
+		}
+
+		float UserScaleNow()
+		{
+			EnsureGeneralSettingsLoaded();
+			return ui::UserScale( s_GeneralSettings.overlay.ui_scale, s_GeneralSettings.overlay.display_scale,
+				palette::AutoScale() );
 		}
 
 		void BuildAppearanceArea( ui::Area &a )
@@ -1558,11 +1581,10 @@ namespace gamescope
 			// disagree about what a hue looks like.
 			a.Composite( "overlay.accent_hue", "Accent colour", ui::CompositeKind::Hue,
 				ui::AnyBind::Of<float>(
-					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.accent_hue; },
+					[]{ EnsureGeneralSettingsLoaded(); return config::ThemeValue( s_GeneralSettings.overlay, &config::OverlaySettings::accent_hue ); },
 					[]( float flHue )
 					{
-						EnsureGeneralSettingsLoaded();
-						s_GeneralSettings.overlay.accent_hue = flHue;
+						StoreOverlayFloat( &config::OverlaySettings::accent_hue, flHue );
 						// QueueGeneralSave() pushes the live theme before it
 						// enqueues the write, so every accent token is
 						// recomputed on the same frame the rail moves --
@@ -1574,17 +1596,17 @@ namespace gamescope
 				       "follow it. Pick any colour; it's always kept easy to read." )
 				.Key( "overlay.accent_hue" )
 				.Range( 0.0f, 360.0f )
-				.Default( config::OverlaySettings{}.accent_hue )
+				.Default( config::ThemeDefault( &config::OverlaySettings::accent_hue ) )
 				.Unit( "deg" )
 				.Keywords( "accent colour hue theme tint" );
 
 			a.Slider( "overlay.display_scale", "UI scale",
 				ui::AnyBind::Of<float>(
-					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.display_scale; },
+					[]{ EnsureGeneralSettingsLoaded(); return UserScaleNow(); },
 					[]( float flScale )
 					{
 						EnsureGeneralSettingsLoaded();
-						s_GeneralSettings.overlay.display_scale = flScale;
+						s_GeneralSettings.overlay.ui_scale = flScale;
 
 						// The STORED value always moves immediately, so the
 						// row's own readout tracks the pointer and the user
@@ -1623,12 +1645,52 @@ namespace gamescope
 						ApplyDisplayScale();
 					} ) )
 				.Help( "Makes the whole overlay, including its text, bigger or smaller. Turn it up if "
-				       "things are hard to read, or down to fit more on screen." )
+				       "things are hard to read, or down to fit more on screen. 1.00x already "
+				       "follows the size of your screen." )
+				.Key( "overlay.ui_scale" )
 				.Range( 0.5f, 2.0f )
 				.Step( 0.05f )       // 31 positions: 0.50x, 0.55x, ... 2.00x
 				.Default( config::OverlaySettings{}.display_scale )
 				.Unit( "x" )
 				.Keywords( "scale ui size dpi zoom display_scale font atlas" );
+
+			// Animations (2026-12-24): one switch over every animation of the
+			// overlay, the toasts and the launch announcement.
+			static constexpr ui::Option kAnimations[] = {
+				{ (int)ui::Animations::Full,    "Full" },
+				{ (int)ui::Animations::Reduced, "Reduced" },
+				{ (int)ui::Animations::Off,     "Off" },
+			};
+			a.Choice( "overlay.animations", "Animations",
+				ui::AnyBind::Of<int>(
+					[]{ EnsureGeneralSettingsLoaded(); return (int)ui::AnimationsFromId( s_GeneralSettings.overlay.animations ); },
+					[]( int n )
+					{
+						EnsureGeneralSettingsLoaded();
+						s_GeneralSettings.overlay.animations = ui::AnimationsId( (ui::Animations)std::clamp( n, 0, 2 ) );
+						QueueGeneralSave();
+					} ),
+				kAnimations, std::size( kAnimations ) )
+				.Help( "How much the overlay moves. Reduced keeps short fades and drops everything that "
+				       "slides or grows; Off switches at once." )
+				.Default( (int)ui::Animations::Full )
+				.Keywords( "animation motion reduce fade slide speed accessibility" );
+
+			a.Switch( "overlay.peek", "See the game while adjusting",
+				ui::AnyBind::Of<bool>(
+					[]{ return PanelConfig_PeekEnabled(); },
+					[]( bool b )
+					{
+						EnsureGeneralSettingsLoaded();
+						s_GeneralSettings.overlay.peek = b;
+						QueueGeneralSave();
+					} ) )
+				.Help( "While you drag a slider or a colour whose effect is visible in the game, the menu, "
+				       "its blur and its darkening fade away and only that row stays. Holding an arrow "
+				       "key on such a row does the same. Hold V to look at the game at any time." )
+				.Default( true )
+				.Keywords( "peek see through game while adjusting drag slider hide menu preview v key transparent" );
+
 			// Outside margin (the user, 2026-11-25): the Shell slab's gap to the
 			// surface edge. Sits with UI scale because both size the window.
 			// It resizes the window this very row sits in, so it applies on
@@ -1638,11 +1700,10 @@ namespace gamescope
 			// the pointer).
 			a.Slider( "overlay.outside_margin", "Outside margin",
 				ui::AnyBind::Of<float>(
-					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.outside_margin; },
+					[]{ EnsureGeneralSettingsLoaded(); return config::ThemeValue( s_GeneralSettings.overlay, &config::OverlaySettings::outside_margin ); },
 					[]( float flMargin )
 					{
-						EnsureGeneralSettingsLoaded();
-						s_GeneralSettings.overlay.outside_margin = flMargin;
+						StoreOverlayFloat( &config::OverlaySettings::outside_margin, flMargin );
 						if ( ui::IsPointerDragActive() )
 						{
 							ui::controls::DeferToRelease( []{ QueueGeneralSave(); } );
@@ -1654,7 +1715,7 @@ namespace gamescope
 				       "screen, on each side. 0% fills the screen." )
 				.Range( 0.0f, 25.0f )
 				.Step( 0.5f )        // 51 positions: 0%, 0.5%, ... 25%
-				.Default( config::OverlaySettings{}.outside_margin )
+				.Default( config::ThemeDefault( &config::OverlaySettings::outside_margin ) )
 				.Unit( "%" )
 				.Keywords( "margin border edge size window inset padding outside" );
 
@@ -1673,7 +1734,7 @@ namespace gamescope
 				       "harder to see." )
 				.Range( 0.0f, 1.0f )
 				.Step( 0.05f )       // 21 positions across a 0..1 amount
-				.Default( config::OverlaySettings{}.background_blur )
+				.Default( config::ThemeDefault( &config::OverlaySettings::background_blur ) )
 				.Keywords( "blur backdrop frost background compositor" );
 
 			a.Slider( "overlay.background_darkening", "Backdrop darkening",
@@ -1682,7 +1743,7 @@ namespace gamescope
 				       "overlay's text easier to read." )
 				.Range( 0.0f, 1.0f )
 				.Step( 0.05f )       // 21 positions
-				.Default( config::OverlaySettings{}.background_darkening )
+				.Default( config::ThemeDefault( &config::OverlaySettings::background_darkening ) )
 				.Keywords( "darken dim backdrop veil contrast background" );
 
 			a.Group( "Transparency" );
@@ -1703,7 +1764,7 @@ namespace gamescope
 				       "behind it." )
 				.Range( 0.3f, 1.0f )
 				.Step( 0.05f )       // 15 positions; every alpha default is on the grid
-				.Default( config::OverlaySettings{}.window_opacity )
+				.Default( config::ThemeDefault( &config::OverlaySettings::window_opacity ) )
 				.Keywords( "opacity transparency window alpha see-through backdrop" );
 
 			a.Slider( "overlay.opacity_notifications", "Notifications",
@@ -1711,7 +1772,7 @@ namespace gamescope
 				.Help( "How see-through pop-up notifications are." )
 				.Range( 0.3f, 1.0f )
 				.Step( 0.05f )       // 15 positions; every alpha default is on the grid
-				.Default( config::OverlaySettings{}.opacity_notifications )
+				.Default( config::ThemeDefault( &config::OverlaySettings::opacity_notifications ) )
 				.Keywords( "opacity transparency notification toast alpha" );
 
 			// requests-2026-09-08: ConfigSchema.h's overlay.startup_announce_
@@ -1763,7 +1824,12 @@ namespace gamescope
 			a.Group( "Notifications" );
 
 			a.Slider( "overlay.notification_scale", "Notification scale",
-				BindOverlayFloat( &config::OverlaySettings::notification_scale ) )
+				ui::AnyBind::Of<float>(
+					[]{ EnsureGeneralSettingsLoaded();
+						return ui::UserScale( s_GeneralSettings.overlay.toast_scale,
+							s_GeneralSettings.overlay.notification_scale, palette::AutoScale() ); },
+					[]( float fl ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.toast_scale = fl; QueueGeneralSave(); } ) )
+				.Key( "overlay.toast_scale" )
 				.Help( "Makes pop-up notifications bigger or smaller, without changing the size of "
 				       "the rest of the overlay." )
 				.Range( 0.5f, 2.0f )
@@ -1839,6 +1905,32 @@ namespace gamescope
 		}
 	}
 
+	bool PanelConfig_PeekEnabled()
+	{
+		EnsureGeneralSettingsLoaded();
+		return s_GeneralSettings.overlay.peek;
+	}
+
+	void PanelConfig_SettleScales()
+	{
+		EnsureGeneralSettingsLoaded();
+		config::OverlaySettings &o = s_GeneralSettings.overlay;
+		bool bSave = false;
+		// 1.0 needs no write: it converts to 1.0 whatever the factor is.
+		if ( !o.ui_scale && o.display_scale != 1.0f )
+		{
+			o.ui_scale = ui::ConvertStoredScale( o.display_scale, palette::AutoScale() );
+			bSave = true;
+		}
+		if ( !o.toast_scale && o.notification_scale != 1.0f )
+		{
+			o.toast_scale = ui::ConvertStoredScale( o.notification_scale, palette::AutoScale() );
+			bSave = true;
+		}
+		if ( bSave )
+			QueueGeneralSave();
+	}
+
 	void PanelConfig_RegisterAreas( ui::Registry &reg )
 	{
 		s_pRegistry = &reg;   // the Import dialog labels its Changes lines from it
@@ -1882,7 +1974,7 @@ namespace gamescope
 			EnsureGeneralSettingsLoaded();
 			char sz[ 96 ];
 			std::snprintf( sz, sizeof( sz ), "hue %.0f deg  ·  scale %.2fx",
-				s_GeneralSettings.overlay.accent_hue, s_GeneralSettings.overlay.display_scale );
+				palette::g_LiveTheme.flAccentHue, UserScaleNow() );
 			return std::string( sz );
 		} );
 		// Always global, whatever profile the session edits -- the one

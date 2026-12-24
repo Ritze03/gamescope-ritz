@@ -78,6 +78,18 @@ look `CursorArt_Draw()` uses, so it follows the icon set's own single-colour
 selected/dimmed convention instead of standing out as the one glyph hardcoded to the
 accent.
 
+### The shape table (2026-12-24)
+
+`src/Overlay/CursorShapes.cpp` holds every pointer as data (id, label, outline, optional inner
+details, hotspot), and both renderers, the Style row and the config read it; a new pointer is one
+entry ([THEME-API.md](../ui/THEME-API.md)). It replaced the two hand-written shapes in each renderer
+described below; their geometry and look are unchanged. The fills are now ImGui's own concave
+fill (anti-aliased fill off for a concave shape, so no seams show under the outline), and the bitmap
+is one signed-distance routine for any polygon (`RasteriseCursor()`, pure and tested). A corner is
+mitred by ImGui but rounded in the bitmap, so `CursorTipOffset()` has both forms. Ids beyond
+Default and Pointy are stored in `cursor_shape`, so that an older build keeps a valid
+`cursor_style`.
+
 ### Style: Default and Pointy (2026-11-08)
 
 The Cursor tab's first row is **Style**, a Multiselector (`cursor.style`):
@@ -95,7 +107,7 @@ bundled ImGui has no concave fill, so the inlay is two triangles (tip/wing/notch
 tip/notch/bottom wing) drawn with the draw list's anti-aliased fill flag cleared so no
 seam shows on the shared diagonal; the closed `AddPolyline` outline, centred on the
 true edge, covers the hard fill edges. The hotspot is the visible tip: the path is
-shifted back by the Pointy tip's own miter offset (`CursorArt_PointyTipMiterOffset()`,
+shifted back by the Pointy tip's own miter offset (now `CursorTipOffset()`,
 same formula as the Default's). Colours, outline width and scale are shared with
 Default. The rail icon still draws the Default shape.
 

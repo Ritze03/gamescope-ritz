@@ -24,6 +24,8 @@
 
 #include "Overlay/Fonts.h"
 #include "Overlay/EffectPreviewMath.h"
+#include "Overlay/LoadedEvent.h"
+#include "Overlay/UI/AutoScale.h"
 #include "Overlay/UI/Band.h"
 #include "Overlay/UI/CommandPalette.h"
 #include "Overlay/UI/Controls.h"
@@ -128,15 +130,90 @@ TEST_CASE( "tokens: the hairline rule is a floor, not a multiply", "[overlay_ui]
 	{ ScopedScale s( 2.0f );  REQUIRE_THAT( Hairline(), WithinAbs( 2.0f, 1e-4f ) ); }
 }
 
+TEST_CASE( "auto scale: base factor of real output sizes", "[overlay_ui]" )
+{
+	using gamescope::ui::AutoScaleFor;
+	REQUIRE_THAT( AutoScaleFor( 1280, 720 ),  WithinAbs( 1.0f, 1e-4f ) );
+	REQUIRE_THAT( AutoScaleFor( 1920, 1080 ), WithinAbs( 1.0f, 1e-4f ) );
+	REQUIRE_THAT( AutoScaleFor( 2560, 1440 ), WithinAbs( 1.3333f, 1e-3f ) );
+	REQUIRE_THAT( AutoScaleFor( 3440, 1440 ), WithinAbs( 1.3333f, 1e-3f ) );   // 21:9 follows its height
+	REQUIRE_THAT( AutoScaleFor( 3840, 2160 ), WithinAbs( 2.0f, 1e-4f ) );
+	REQUIRE_THAT( AutoScaleFor( 7680, 4320 ), WithinAbs( 2.0f, 1e-4f ) );
+	REQUIRE_THAT( AutoScaleFor( 1440, 2560 ), WithinAbs( 1.0f, 1e-4f ) );      // portrait: its width holds it back
+	REQUIRE_THAT( AutoScaleFor( 0, 0 ),       WithinAbs( 1.0f, 1e-4f ) );
+}
+
+TEST_CASE( "auto scale: a stored scale keeps the menu's size", "[overlay_ui]" )
+{
+	using gamescope::ui::ConvertStoredScale;
+	REQUIRE( ConvertStoredScale( 1.0f, 2.0f ) == 1.0f );                          // never chosen: follows the output
+	REQUIRE_THAT( ConvertStoredScale( 1.5f, 1.3333f ) * 1.3333f, WithinAbs( 1.5f, 1e-3f ) );
+	REQUIRE( ConvertStoredScale( 0.8f, 2.0f ) == 0.5f );                          // the setting's own minimum
+	REQUIRE( ConvertStoredScale( std::nanf( "" ), 2.0f ) == 1.0f );
+}
+
+TEST_CASE( "auto scale: a resize is acted on once, after it stops", "[overlay_ui]" )
+{
+	using gamescope::ui::ScaleSettler;
+	constexpr uint64_t ms = 1'000'000ull;
+	ScaleSettler s;
+	REQUIRE_FALSE( s.Update( { 0, 0 }, 0 ) );
+	REQUIRE( s.Update( { 1280, 720 }, 1 * ms ) == ScaleSettler::Size{ 1280, 720 } );   // the first: at once
+	REQUIRE_FALSE( s.Settled() );
+	uint64_t t = 1 * ms;
+	int nActs = 0;
+	for ( uint32_t w = 1281; w < 1400; w++ )
+		nActs += s.Update( { w, 720 }, t += 16 * ms ).has_value();
+	REQUIRE( nActs == 0 );
+	REQUIRE( s.Update( { 1399, 720 }, t + 500 * ms ) == ScaleSettler::Size{ 1399, 720 } );
+	REQUIRE( s.Settled() );
+	REQUIRE_FALSE( s.Update( { 1399, 720 }, t + 900 * ms ) );
+}
+
+TEST_CASE( "motion: one helper answers for the Animations setting", "[overlay_ui]" )
+{
+	using namespace gamescope::ui;
+	struct Restore { ~Restore() { SetAnimations( Animations::Full ); } } restore;
+	SetAnimations( Animations::Full );
+	REQUIRE( MotionDuration( 0.24f, Motion::Move ) == 0.24f );
+	SetAnimations( Animations::Reduced );
+	REQUIRE( MotionDuration( 0.24f, Motion::Move ) == 0.0f );
+	REQUIRE( MotionDuration( 0.24f, Motion::Fade ) == tok::kDurState );
+	REQUIRE( MotionDuration( 0.05f, Motion::Fade ) == 0.05f );
+	REQUIRE( Approach( 0.0f, 10.0f, 0.16f, 0.001f ) == 10.0f );
+	SetAnimations( Animations::Off );
+	REQUIRE( MotionDuration( 0.24f, Motion::Fade ) == 0.0f );
+	REQUIRE( AnimationsFromId( AnimationsId( Animations::Reduced ) ) == Animations::Reduced );
+	REQUIRE( AnimationsFromId( "nonsense" ) == Animations::Full );
+}
+
+TEST_CASE( "loaded event: in, hold, out, over", "[overlay_ui]" )
+{
+	using gamescope::LoadedEvent;
+	using gamescope::LoadedEventAt;
+	LoadedEvent ev;
+	REQUIRE( LoadedEventAt( 0.1f, 0.2f, 1.0f, 0.5f, &ev ) );
+	REQUIRE_THAT( ev.flIn, WithinAbs( 0.5f, 1e-4f ) );
+	REQUIRE( ev.flHold == 0.0f );
+	REQUIRE( LoadedEventAt( 1.45f, 0.2f, 1.0f, 0.5f, &ev ) );
+	REQUIRE( ( ev.flIn == 1.0f && ev.flHold == 1.0f ) );
+	REQUIRE_THAT( ev.flOut, WithinAbs( 0.5f, 1e-3f ) );
+	REQUIRE_FALSE( LoadedEventAt( 1.7f, 0.2f, 1.0f, 0.5f, &ev ) );
+	// Animations Off: no entrance and no exit, but the text stays readable.
+	REQUIRE( LoadedEventAt( 0.0f, 0.0f, 1.0f, 0.0f, &ev ) );
+	REQUIRE( ( ev.flIn == 1.0f && ev.flOut == 0.0f ) );
+	REQUIRE_FALSE( LoadedEventAt( 1.0f, 0.0f, 1.0f, 0.0f, &ev ) );
+}
+
 TEST_CASE( "tokens: SetScale clamps to the config schema's range", "[overlay_ui]" )
 {
 	using namespace gamescope::ui;
 
-	// ConfigSchema.h pins display_scale to 0.5..2.0. A corrupt config must not
+	// display_scale is 0.5..2.0 and the automatic factor 1..2. A corrupt config must not
 	// become a zero-height row.
 	ScopedScale s( 1.0f );
 	SetScale( 0.0f );  REQUIRE_THAT( Scale(), WithinAbs( 0.5f, 1e-4f ) );
-	SetScale( 9.0f );  REQUIRE_THAT( Scale(), WithinAbs( 2.0f, 1e-4f ) );
+	SetScale( 9.0f );  REQUIRE_THAT( Scale(), WithinAbs( 4.0f, 1e-4f ) );
 	SetScale( -3.0f ); REQUIRE_THAT( Scale(), WithinAbs( 0.5f, 1e-4f ) );
 }
 
@@ -4086,7 +4163,7 @@ TEST_CASE( "downscale footprint: weights cover every source texel equally", "[up
 	}
 }
 
-TEST_CASE( "an Entry's ValueText() hook and Preview() are plain declarations", "[overlay_ui]" )
+TEST_CASE( "an Entry's ValueText() hook and Picture() are plain declarations", "[overlay_ui]" )
 {
 	// 2026-10-05: the Crosshair box size row shows "2.5% . 24 px", a value text the
 	// generic "value + unit" cannot say. The hook is data on the Entry, read back by
@@ -4098,7 +4175,7 @@ TEST_CASE( "an Entry's ValueText() hook and Preview() are plain declarations", "
 	ui::Entry &plain = area.Slider( "framegen.plain", "Plain", ui::Bind( &flPct ) )
 		.Range( 0.5f, 10.0f ).Help( "A slider without the hook." );
 	REQUIRE_FALSE( (bool)plain.ValueTextOf() );
-	REQUIRE( plain.PreviewOf() == ui::Entry::PreviewKind::Nothing );
+	REQUIRE( plain.PictureOf() == ui::PictureKind::Nothing );
 
 	ui::Entry &boxed = area.Slider( "framegen.ui_box_height", "Crosshair box size", ui::Bind( &flPct ) )
 		.Range( 0.5f, 20.0f ).Step( 0.1f ).Help( "The box." )
@@ -4106,10 +4183,10 @@ TEST_CASE( "an Entry's ValueText() hook and Preview() are plain declarations", "
 		{
 			return std::to_string( (int)std::get<float>( v ) ) + " px";
 		} )
-		.Preview( ui::Entry::PreviewKind::UiBox );
+		.Picture( ui::PictureKind::UiBox );
 	REQUIRE( (bool)boxed.ValueTextOf() );
 	REQUIRE( boxed.ValueTextOf()( ui::Value{ 3.0f } ) == "3 px" );
-	REQUIRE( boxed.PreviewOf() == ui::Entry::PreviewKind::UiBox );
+	REQUIRE( boxed.PictureOf() == ui::PictureKind::UiBox );
 }
 
 TEST_CASE( "an Entry's StatusWhen() is evaluated live and empty means nothing drawn", "[overlay_ui]" )

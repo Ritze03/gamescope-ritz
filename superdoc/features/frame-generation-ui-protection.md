@@ -285,7 +285,7 @@ looked for, should cover its solid pixels, the soft rim may stick out, and extra
 ### The box preview
 
 The two UI-protection rows (`framegen.ui_protection`, `framegen.ui_box_height`) declare
-`.Preview( Entry::PreviewKind::UiBox )`, so while either is the selected row the Shell's
+`.Picture( PictureKind::UiBox )`, so while either is the selected row the Shell's
 **Inspector** shows, above VALUES, the game's pixels under the box: a crop of the frame's centre
 (the box plus its own size again around it, at least 48 px), enlarged by a whole number with
 **nearest** replication so each game pixel is a crisp block, everything outside the **protected area** (the work rectangle, see the

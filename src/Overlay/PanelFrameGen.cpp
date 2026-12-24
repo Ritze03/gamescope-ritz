@@ -593,6 +593,8 @@ namespace gamescope
 	void PanelFrameGen_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.framegen", "Frame generation", ui::Section::Display );
+		a.MainSwitch( "framegen.enabled" );
+		a.SeenInGame();
 
 		a.Keywords( "frame generation framegen interpolation fluid motion smooth fps multiplier "
 		            "target priority latency smoothness optical flow fsr3 fmf frames" );
@@ -837,7 +839,7 @@ namespace gamescope
 			       "to see what lies under the box. While Mouse warp is on, Crosshair V2 is used "
 			       "whatever is chosen here (your choice is kept); Whole screen V2 stays as it is." )
 			.Default( 1 )
-			.Preview( ui::Entry::PreviewKind::UiBox )
+			.Picture( ui::PictureKind::UiBox )
 			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" )
 			.DisabledUnless( On, "frame generation is off" );
 
@@ -864,7 +866,7 @@ namespace gamescope
 				GameSize( &uW, &uH );
 				return BoxSizeText( std::holds_alternative<float>( v ) ? std::get<float>( v ) : 2.5f, uW, uH );
 			} )
-			.Preview( ui::Entry::PreviewKind::UiBox )
+			.Picture( ui::PictureKind::UiBox )
 			.Keywords( "frame generation ui protection crosshair box size area percent height pixels specks" )
 			.DisabledUnless( BoxRowUsable, "UI protection or frame generation is off, or Whole screen V2 covers the whole picture" );
 

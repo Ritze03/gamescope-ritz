@@ -16,14 +16,14 @@ endforeach
 # renderer, no compositor. That is why imgui_dep and font_headers are here:
 # ImRect's inline maths for the pure tests, and the real embedded Geist faces
 # so the atoms measure text exactly as the shipping binary does.
-foreach src : ['Overlay/UI/Tokens.cpp', 'Overlay/UI/Lane.cpp', 'Overlay/UI/Row.cpp', 'Overlay/UI/Band.cpp', 'Overlay/UI/Registry.cpp', 'Overlay/UI/CommandPalette.cpp', 'Overlay/UI/Layout.cpp', 'Overlay/UI/Colors.cpp', 'Overlay/UI/Icons.cpp', 'Overlay/UI/Controls.cpp', 'Overlay/Fonts.cpp', 'Overlay/Palette.cpp', 'Overlay/ChangelogParse.cpp']
+foreach src : ['Overlay/UI/Tokens.cpp', 'Overlay/UI/Lane.cpp', 'Overlay/UI/Row.cpp', 'Overlay/UI/Band.cpp', 'Overlay/UI/Registry.cpp', 'Overlay/UI/CommandPalette.cpp', 'Overlay/UI/Layout.cpp', 'Overlay/UI/Colors.cpp', 'Overlay/UI/Icons.cpp', 'Overlay/UI/Controls.cpp', 'Overlay/Fonts.cpp', 'Overlay/Palette.cpp', 'Overlay/ChangelogParse.cpp', 'Overlay/CursorShapes.cpp']
 	unittest_src += srcdir / src
 endforeach
 
 unittest_src += files('test_framegen_stale.cpp')   # frame generation's stale real-frame guard (FrameGen/StaleFrame.h)
 gamescope_tests = executable(
 	'gamescope_tests',
-	unittest_src + font_headers + [bundled_scripts_header, project_icon_header] + ['test_global_isolation.cpp', 'test_convar.cpp', 'test_process.cpp', 'test_config.cpp', 'test_audio_volume.cpp', 'test_audio_capture.cpp', 'test_audio_dynamics.cpp', 'test_settings_overlay_input.cpp', 'test_overlay_ui.cpp', 'test_overlay_atoms.cpp', 'test_overlay_shell.cpp', 'test_overlay_palette.cpp', 'test_cursor_policy.cpp', 'test_changelog_parse.cpp', 'test_bundled_scripts.cpp', 'test_clipboard_sync.cpp', 'test_crosshair.cpp', 'test_overlay_profiles.cpp', 'test_fps_counter.cpp', 'test_pointer_mapping.cpp', 'test_resolution.cpp', 'test_effects_curve.cpp', 'test_keybinds.cpp', 'test_nullbinds.cpp', 'test_truesens.cpp', 'test_framegen_format.cpp', 'test_framegen_pacing.cpp', 'test_framegen_tearhint.cpp', 'test_limiter_pace.cpp', 'test_diagnostics.cpp', 'test_profile_export.cpp', 'test_taskbar_icon.cpp', 'test_framegen_reach.cpp', 'test_framegen_v3.cpp', 'test_framegen_capture.cpp', 'test_framegen_pair_span.cpp', 'test_judder.cpp', 'test_framegen_debug.cpp', 'test_vblank_schedule.cpp', 'test_hud_pixel_font.cpp', 'test_force_grab.cpp', 'test_caps_lock.cpp', 'test_mouse_log.cpp', 'test_mouse_warp.cpp', 'test_confine_clamp.cpp', 'test_overlay_rotation.cpp', 'test_arrival_paint.cpp', 'test_delay_profile.cpp'],
+	unittest_src + font_headers + [bundled_scripts_header, project_icon_header] + ['test_global_isolation.cpp', 'test_convar.cpp', 'test_process.cpp', 'test_config.cpp', 'test_audio_volume.cpp', 'test_audio_capture.cpp', 'test_audio_dynamics.cpp', 'test_settings_overlay_input.cpp', 'test_overlay_ui.cpp', 'test_overlay_atoms.cpp', 'test_overlay_shell.cpp', 'test_overlay_palette.cpp', 'test_cursor_policy.cpp', 'test_changelog_parse.cpp', 'test_bundled_scripts.cpp', 'test_clipboard_sync.cpp', 'test_crosshair.cpp', 'test_overlay_profiles.cpp', 'test_fps_counter.cpp', 'test_pointer_mapping.cpp', 'test_resolution.cpp', 'test_effects_curve.cpp', 'test_keybinds.cpp', 'test_nullbinds.cpp', 'test_truesens.cpp', 'test_framegen_format.cpp', 'test_framegen_pacing.cpp', 'test_framegen_tearhint.cpp', 'test_limiter_pace.cpp', 'test_diagnostics.cpp', 'test_profile_export.cpp', 'test_taskbar_icon.cpp', 'test_framegen_reach.cpp', 'test_framegen_v3.cpp', 'test_framegen_capture.cpp', 'test_framegen_pair_span.cpp', 'test_judder.cpp', 'test_framegen_debug.cpp', 'test_vblank_schedule.cpp', 'test_hud_pixel_font.cpp', 'test_force_grab.cpp', 'test_caps_lock.cpp', 'test_mouse_log.cpp', 'test_mouse_warp.cpp', 'test_confine_clamp.cpp', 'test_overlay_rotation.cpp', 'test_arrival_paint.cpp', 'test_delay_profile.cpp', 'test_theme_api.cpp'],
 	include_directories: [srcdir, sol2_include, '../subprojects/FrameGen/gpu'],
 	dependencies: [catch2_dep, stb_dep, luajit_dep, cap_dep, drm_dep, glm_dep, wlroots_dep, nlohmann_json_dep, imgui_dep, xkbcommon, pixman_dep],
 	cpp_args: gamescope_cpp_args,
@@ -31,6 +31,7 @@ gamescope_tests = executable(
 test('isolation', gamescope_tests, args: ['[isolation]'])
 test('convar', gamescope_tests, args: ['[convar]'])
 test('arrival_paint', gamescope_tests, args: ['[arrival_paint]'])
+test('theme_api', gamescope_tests, args: ['[theme_api]'])
 test('delay_profile', gamescope_tests, args: ['[delay_profile]'])
 test('process', gamescope_tests, args: ['[process]'])
 test('diagnostics', gamescope_tests, args: ['[diagnostics]'])

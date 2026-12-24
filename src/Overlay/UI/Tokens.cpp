@@ -1,5 +1,7 @@
 #include "Tokens.h"
 
+#include <atomic>
+
 namespace gamescope::ui
 {
 	namespace
@@ -13,10 +15,11 @@ namespace gamescope::ui
 
 	void SetScale( float flScale )
 	{
-		// ConfigSchema.h pins display_scale to 0.5..2.0; clamping here rather
-		// than trusting the caller keeps a corrupt config out of the geometry
-		// instead of turning it into a zero-height row.
-		s_flScale = std::clamp( flScale, 0.5f, 2.0f );
+		// ConfigSchema.h pins display_scale to 0.5..2.0 and AutoScaleFor() gives
+		// 1..2 on top of it; clamping here rather than trusting the caller keeps
+		// a corrupt config out of the geometry instead of turning it into a
+		// zero-height row.
+		s_flScale = std::clamp( flScale, 0.5f, 4.0f );
 	}
 
 	float Scale() { return s_flScale; }
@@ -108,8 +111,37 @@ namespace gamescope::ui
 		return kTable[ (int)eRole ];
 	}
 
-	float Approach( float flCurrent, float flTarget, float flDurationSeconds, float flDeltaTime )
+	namespace
 	{
+		std::atomic<Animations> s_eAnimations{ Animations::Full };   // written by the console thread too
+	}
+
+	void       SetAnimations( Animations e ) { s_eAnimations.store( e, std::memory_order_relaxed ); }
+	Animations GetAnimations() { return s_eAnimations.load( std::memory_order_relaxed ); }
+
+	const char *AnimationsId( Animations e )
+	{
+		return e == Animations::Off ? "off" : e == Animations::Reduced ? "reduced" : "full";
+	}
+
+	Animations AnimationsFromId( std::string_view s )
+	{
+		return s == "off" ? Animations::Off : s == "reduced" ? Animations::Reduced : Animations::Full;
+	}
+
+	float MotionDuration( float flSeconds, Motion eMotion )
+	{
+		switch ( GetAnimations() )
+		{
+			case Animations::Off:     return 0.0f;
+			case Animations::Reduced: return eMotion == Motion::Fade ? std::min( flSeconds, tok::kDurState ) : 0.0f;
+			default:                  return flSeconds;
+		}
+	}
+
+	float Approach( float flCurrent, float flTarget, float flDurationSeconds, float flDeltaTime, Motion eMotion )
+	{
+		flDurationSeconds = MotionDuration( flDurationSeconds, eMotion );
 		if ( flDurationSeconds <= 0.0f || flDeltaTime <= 0.0f )
 			return flTarget;
 

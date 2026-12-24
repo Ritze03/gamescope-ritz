@@ -12,6 +12,13 @@ All notable user-facing changes, newest first. Categories:
 ### Added
 - **Search finds readouts**: search and the Launcher now also find information rows, such as
   the delay profiler, below the settings.
+- **Automatic size**: the menu and the toasts now fit your screen by themselves; UI scale
+  is on top of that, and your current size is kept.
+- **See the game while adjusting**: dragging a setting you can see in the game fades the
+  menu away and leaves only that row; hold V to look at the game at any time.
+- **Animations**: a new choice in Appearance: Full, Reduced or Off.
+- **Live shader comparison**: Shaders > Preview shows the running game without and with the
+  effects, right inside the menu.
 
 ### Fixed
 - **Out-of-range values**: a value typed on the console is now kept inside the setting's

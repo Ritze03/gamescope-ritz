@@ -1231,6 +1231,20 @@ namespace gamescope::config
         // feature, and stated here so it does not surprise anyone.
         float display_scale = 1.0f;              // 0.5..2.0 - overall UI scale (#24). Drives ImGuiIO::FontGlobalScale AND, on slider release, gamescope::fonts::RebuildAll() re-bakes the font atlas at the new effective size across all three ImGui contexts (#38), so text stays crisp across the whole range rather than resampling a fixed-size bake. Widget geometry in Widgets.cpp multiplies by this field too (#23), so controls and hit-tests scale together with the text across the whole 0.5..2.0 range instead of the text alone growing against fixed-pixel geometry.
         float notification_scale = 1.0f;         // 0.5..2.0 - Notifications.cpp's DrawToasts() GetUiScale(): scales toast card size/font/padding/slide distance.
+        // The user's factors ON TOP of the automatic one from the output size
+        // (src/Overlay/UI/AutoScale.h), for the overlay and for the toasts. Unset =
+        // derived from the two keys above, which were the WHOLE scale. New keys
+        // instead of a new meaning for the old ones, and nothing writes the old
+        // ones any more: a build from before 2026-12-24 that opens this file keeps
+        // its size. See Config/ThemeDefaults.h for all rules of this kind.
+        std::optional<float> ui_scale;
+        std::optional<float> toast_scale;
+        // Keys the user set by hand while a theme's defaults were in force
+        // (Config/ThemeDefaults.h): such a value stands even if it equals the
+        // compiled default.
+        std::vector<std::string> chosen;
+        bool peek = true;                        // the menu fades while a visible value is dragged (Overlay/UI/Peek.h)
+        std::string animations = "full";         // "full" / "reduced" / "off": ui::MotionDuration() (Overlay/UI/Tokens.h)
         // opacity_background ("Background veil", an ImGui-drawn flat dim tint
         // behind the whole overlay) was removed 2026-08-22: with
         // background_darkening below now a real, working native-compositor
@@ -1386,6 +1400,10 @@ namespace gamescope::config
         // GetCursorAppearance() accessor.
         // Pointer shape: "default" (the classic triangle) or "pointy" (a slimmer
         // arrow with a notch, 2026-11-08). Unknown strings load as "default".
+        // A pointer shape that cursor_style's two values cannot name; empty = use
+        // cursor_style. Its own key, because an older build reads an unknown
+        // cursor_style as "default" and saves that.
+        std::string cursor_shape;
         std::string cursor_style = "default";
         float cursor_scale = 0.8f;          // 0.5..3.0 -- multiplies CursorArt.cpp's whole silhouette (its kTipX/kFootY/kWingX geometry), same meaning as CursorArt_Draw()'s flScale parameter today. Default is 0.8, not 1.0 -- see comment above.
         float cursor_outline_width = 2.0f;  // 1.0..6.0 px -- stroke width before the scale above is applied; matches CursorArt.cpp's kOutlineWidth constant.

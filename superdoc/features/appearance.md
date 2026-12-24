@@ -26,6 +26,15 @@ Code: `src/Overlay/PanelConfig.cpp` (`BuildAppearanceArea`, registered from
   `palette::g_LiveTheme` (then `UpdateAccentFamily()`), notification scale and opacity into
   `Notifications::g_LiveTheme`, and backdrop blur and darkening into
   `g_BackgroundLiveTheme`, so edits show on the next frame.
+- **Automatic scale (2026-12-24).** The output size gives a base factor (1 at 1080 lines, 2 at 4K,
+  `UI/AutoScale.h`) and UI scale multiplies it. `display_scale` and `notification_scale`, which were
+  absolute, are only read: divided by the factor once, they become `ui_scale` and `toast_scale`
+  (`PanelConfig_SettleScales()`), so nobody's menu grows and an older build with the same file
+  keeps its size. HUD and pointer are not scaled by it. Details and the rules for keys:
+  [THEME-API.md](../ui/THEME-API.md).
+- **Theme defaults (2026-12-24).** Opacity, margin, blur, darkening, toast opacity, accent hue and the
+  pointer's shape, size and outline are read through `config::ThemeValue()`; hand-set ones are listed
+  in `overlay.chosen`. See THEME-API.md.
 - **UI scale applies on release.** The `overlay.display_scale` setter always stores the value
   at once, but while `ui::IsPointerDragActive()` it defers `ApplyDisplayScale()` (live push,
   write, and `fonts::RequestRebuild()`) to pointer release via
@@ -65,14 +74,16 @@ Code: `src/Overlay/PanelConfig.cpp` (`BuildAppearanceArea`, registered from
 | Row id | Config key (global.json `overlay`) | Default | Meaning |
 | --- | --- | --- | --- |
 | `overlay.accent_hue` (Theme) | `accent_hue` | 218 | Hue-only accent picker, 0-360 deg; every accent token is regenerated from it. |
-| `overlay.display_scale` (Theme) | `display_scale` | 1.0 | Whole-overlay size, 0.5-2.0x, applied on release. |
+| `overlay.display_scale` (Theme) | `ui_scale` | 1.0 | Whole-overlay size on top of the automatic scale, 0.5-2.0x, applied on release. |
+| `overlay.animations` (Theme) | `animations` | full | Full / Reduced (short fades only) / Off, over every animation of the overlay and the toasts. |
+| `overlay.peek` (Theme) | `peek` | on | See the game while adjusting: [peek.md](peek.md). |
 | `overlay.outside_margin` (Theme) | `outside_margin` | 7.5 | Space between the Shell window and the screen edge, per side, in % of the surface, 0-25 (step 0.5), applied on release. Slab fraction = 1 - 2 x margin / 100. |
 | `overlay.background_blur` (Backdrop) | `background_blur` | 1.0 | Blur of the game behind the open overlay. |
 | `overlay.background_darkening` (Backdrop) | `background_darkening` | 0.8 | Dimming of the game behind the overlay. |
 | `overlay.window_opacity` (Transparency) | `window_opacity` | 0.95 | See-through-ness of the Shell slab and Inspector, 0.3-1. Text is never dimmed. |
 | `overlay.opacity_notifications` (Transparency) | `opacity_notifications` | 0.9 | Toast opacity, 0.3-1. |
 | `overlay.startup_announce` (Startup) | `startup_announce_enabled` | on | The launch toast; takes effect next start. |
-| `overlay.notification_scale` (Notifications) | `notification_scale` | 1.0 | Toast size, 0.5-2.0x. |
+| `overlay.notification_scale` (Notifications) | `toast_scale` | 1.0 | Toast size on top of the automatic scale, 0.5-2.0x. |
 
 A *Diagnostics* group adds three read-only facts: *Routing* (always "global.json"),
 *Font atlas* (`fonts::BuiltScale()`), and *Config location* (`config::ConfigRoot()`).

@@ -1,4 +1,5 @@
 #include "Registry.h"
+#include "AutoScale.h"   // IsFiniteBits()
 #include "Tokens.h"   // Approach() -- StepRailAccordionAnim()'s own motion, I7
 
 #include <algorithm>
@@ -344,6 +345,13 @@ namespace gamescope::ui
 	void SetPointerDragActive( bool bActive ) { s_bPointerDragActive = bActive; }
 	bool IsPointerDragActive()                { return s_bPointerDragActive; }
 
+	namespace
+	{
+		thread_local int s_nResetting = 0;
+		struct ResetScope { ResetScope() { s_nResetting++; } ~ResetScope() { s_nResetting--; } };
+	}
+	bool IsResetting() { return s_nResetting > 0; }
+
 	// ---- Step()'s quantisation -------------------------------------------
 	// The user, 2026-08-24: "Add sensible step sizes for all sliders, so they
 	// have up to 100 individual positions. It should allow, to set even values
@@ -609,6 +617,7 @@ namespace gamescope::ui
 
 	void Parameter::ResetToDefault() const
 	{
+		const ResetScope scope;
 		if ( HasDefault() && m_Bind.IsBound() )
 			m_Bind.Set( m_Default );
 	}
@@ -664,6 +673,7 @@ namespace gamescope::ui
 		// so the player never sees a "reset" that silently does nothing.
 		if ( IsLaunchLocked() )
 			return;
+		const ResetScope scope;
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			m_Bind.Set( m_Default );
 		if ( !std::holds_alternative<std::monostate>( m_DefaultB ) && m_BindB.IsBound() )
@@ -879,6 +889,37 @@ namespace gamescope::ui
 	Area &Area::AvailableWhen( std::function<bool()> fn )    { m_Available = std::move( fn ); return *this; }
 	Area &Area::Badge( std::function<std::string()> fn )     { m_Badge = std::move( fn ); return *this; }
 	Area &Area::WarnWhen( std::function<bool()> fn )         { m_Warn = std::move( fn ); return *this; }
+
+	const Entry *Area::MainEntry() const
+	{
+		if ( !m_sMainSwitch.empty() )
+			for ( size_t i = 0; i < EntryCount(); i++ )
+				if ( EntryAt( i ).Id() == m_sMainSwitch )
+					return &EntryAt( i );
+		return nullptr;
+	}
+
+	Area::OnOff Area::State() const
+	{
+		if ( const Entry *pMain = MainEntry() )
+		{
+			const Value v = pMain->Binding().Get();
+			if ( const bool *p = std::get_if<bool>( &v ) )
+				return *p ? OnOff::On : OnOff::Off;
+		}
+		return !m_OnState ? OnOff::NoState : m_OnState() ? OnOff::On : OnOff::Off;
+	}
+
+	bool Area::ToggleMain() const
+	{
+		const Entry *pMain = MainEntry();
+		if ( !pMain || pMain->IsLaunchLocked() || !pMain->DisabledReason().empty() )
+			return false;
+		pMain->Binding().Set( Value{ State() != OnOff::On } );
+		return true;
+	}
+
+	bool Entry::IsSeenInGame() const { return m_SeenInGame ? *m_SeenInGame : m_pArea && m_pArea->IsSeenInGame(); }
 
 	// A content body and registered rows are the CORRECT shape together --
 	// Log's filter bank and text filter are what make its lines usable, so
@@ -1523,7 +1564,7 @@ namespace gamescope::ui
 
 	std::optional<Value> NumberFromConsole( double flTyped, bool bInt, bool bHasRange, float flLo, float flHi )
 	{
-		if ( !std::isfinite( flTyped ) )
+		if ( !IsFiniteBits( flTyped ) )
 			return std::nullopt;
 		if ( bHasRange )
 			flTyped = std::clamp( flTyped, (double)flLo, (double)flHi );
