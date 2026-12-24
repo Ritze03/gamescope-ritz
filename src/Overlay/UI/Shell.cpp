@@ -5678,6 +5678,14 @@ namespace gamescope::ui::shell
 				y += Px( tok::kM );
 			}
 
+			// The area's picture (Area::Picture), where nothing is selected yet.
+			if ( pArea->PictureOf() != PictureKind::Nothing )
+			{
+				const ImVec2 sz = overlay::Pictures_Size( pArea->PictureOf(), rcIn.Width() );
+				overlay::Pictures_Draw( pArea->PictureOf(), ImRect( rcIn.x0, y, rcIn.x0 + sz.x, y + sz.y ) );
+				y += sz.y + Px( tok::kM );
+			}
+
 			// The area's Inspector-only verbs (Entry::InspectorVerb), here so
 			// they are reachable on the page an area opens on. Keyboard focus
 			// in the Overview fires the first shown one (see the key handler).
@@ -8719,5 +8727,6 @@ namespace gamescope::ui::shell
 			ImGui::End();
 			ImGui::PopStyleVar( 2 );
 		}
+		overlay::Pictures_DrawTestSheet();
 	}
 }

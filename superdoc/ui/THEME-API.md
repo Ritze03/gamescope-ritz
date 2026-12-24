@@ -154,15 +154,59 @@ into any rectangle. No draw callbacks from panel files (the [styling guide](STYL
 rule). A new picture is an enumerator in `UI/Registry.h` and a case in both functions:
 
 ```cpp
-enum class PictureKind : uint8_t { ..., Upscaling };           // Registry.h
-case PictureKind::Upscaling: return ImVec2( flWidth, Px( 96.0f ) );   // Pictures_Size()
-case PictureKind::Upscaling: DrawUpscaling( rc ); break;             // Pictures_Draw()
-a.Choice( "display.filter", ... ).Picture( ui::PictureKind::Upscaling );   // the declaration
-const ImVec2 sz = overlay::Pictures_Size( entry.PictureOf(), flWidth );    // a design's painter
+enum class PictureKind : uint8_t { ..., MyThing };                    // Registry.h
+case PictureKind::MyThing: return ImVec2( flWidth, Px( 96.0f ) );     // Pictures_Size()
+case PictureKind::MyThing: pic::DrawMyThing( rc ); break;             // Pictures_Draw()
+a.Choice( "my.row", ... ).Picture( ui::PictureKind::MyThing );        // one row
+a.Picture( ui::PictureKind::MyThing, true );    // the area; true = also every row without its own
+const ImVec2 sz = overlay::Pictures_Size( entry.PictureOf(), flWidth );   // a design's painter
+overlay::Pictures_Draw( ui::PictureKind::Delay, rcCard );             // or anywhere, any size
 ```
 
-Colour roles and `Px()` only; the size must not depend on whether there is data yet. Today's Shell
-draws a row's picture above its VALUES; `Area::PictureOf()` has no place there yet.
+The declared size does not depend on whether there is data yet. Today's Shell draws a row's
+picture above its VALUES and an area's (`Area::PictureOf()`) in the Overview, the Inspector with
+nothing selected.
+
+| `PictureKind` | Shows | Data | Works from | Good at |
+| --- | --- | --- | --- | --- |
+| `Delay` | the latency monitor: measured total as a large number, bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
+| `DelayLine` | the same in one line: bar, total, estimate | same | 60 x 16 | a page's edge |
+| `LiveCompare` | the running game without and with the Shaders effects, divider to drag (double click: middle) | live picture, whole | 200 x 120 | 16:9 plus a caption line |
+| `SharpCompare` | the same in real pixels, middle of the game | live picture, crop (at most 640 x 400) | 200 x 120 | 640 x 420 |
+| `Crosshair` | the real crosshair enlarged by a whole factor, over the game or a dark and bright test ground | `Crosshair_Pixels()` | 160 x 100 | any |
+| `Zoom` | shape, size and factor to scale; the inner outline is what gets enlarged | settings, live picture | 200 x 120 | 16:9 plus a line |
+| `Cursor` | the pointer in real size and enlarged on dark and bright; below 130 high without the row of all shapes | `PointerShapes()` | 200 x 100 | 480 x 260 |
+| `FrameGen` | timeline: game frames, real and generated frames on screen, the hold | settings; rate and hold from the pacer while it generates | 240 x 110 | 480 x 200 and wider |
+| `FrameTiming` | game frames meeting refreshes with the limit, VRR, V-Sync or tearing; skipped frames hollow | settings, the game's median frame time | 240 x 100 | 480 x 180 and wider |
+| `MotionBlur` | the averaged moments and their weights | settings, the game's rate | 240 x 100 | 480 x 180 |
+| `Scaling` | the game's picture inside the output; dashed: its own size, or what Fill cuts off | `ComputeScalerRatios()`, live picture | 200 x 120 | 16:9 plus a line |
+| `AudioCurve` | loudness out for loudness in | settings (static, no live point) | 240 x 140 | 420 x 260 |
+| `HdrCurve` | how bright regular and HDR content is shown, in nits | colour management | 240 x 150 | 420 x 260 |
+| `NullBinds` | hand and game while two opposite keys are held; hatched: the random part | settings | 240 x 110 | 420 x 200 |
+| `Autoclicker` | the click train | settings | 160 x 60 | 420 x 110 |
+| `TrueSens` | mouse way for one turn: Low, High, this game without and with the multiplier | True Sens values | 240 x 110 | 420 x 160 |
+| `ToastPlacement` | where notifications appear, to scale | settings, live picture | 160 x 100 | 16:9 plus a line |
+| `Hud` | the HUD as configured ([hud-styles.md](../features/hud-styles.md)); a placement row draws itself on `AnchorPicture()` instead | HUD settings | 200 x 90 | row width |
+| `AdaptiveBrightness`, `UiBox` | the brightness strip, the UI-protection box | own | 240 x 153 | row width |
+
+Rules they follow, for a new one too:
+
+- `src/Overlay/PicturesKit.h` has the shared strokes: ground, caption, legend box, hatching,
+  dashes, arrow, large number. Its three constants (`kGround`, `kRound`, `kNumberScale`) and the
+  colour roles are all a theme has to touch. The arithmetic is in `PictureMath.h`, with unit tests.
+- **Hatching means estimate**, solid means measured. Nothing measured and estimated is added up;
+  `Explain()` decides what is what.
+- A picture computed from settings says **"Schematic"** in its caption, and an assumed rate says
+  "e.g.". `Why:` evenly spaced marks look like a recording and would be taken for one.
+- Delay values freeze when the menu opens. `Pictures_PlayEnded()` notes the settings of that
+  moment; what was changed since is marked, and the total says it is from before the change.
+- Something switched off is drawn dimmed with "Off." in front, not hidden.
+- `config::LiveSettings()` is the settings to read every frame: a reference, rebuilt only after a
+  write. Never write it back; panels keep using `ResolvedSettings()`.
+- Nothing is computed, copied or allocated for a picture that is not drawn.
+
+To look at them at any size: `gamescopectl overlay_e2_picture "<number>|all <w> <h>"` over the open
+menu (numbers are the enumerators in order, `off` clears).
 
 ## 9. The live game picture
 
@@ -176,6 +220,9 @@ if ( p.bReady )
 else
 	Label( rc, TypeRole::Meta, Col( Role::TextMeta ), p.pszReason );
 ```
+
+`LiveView_DrawCompare( rc, fl, LiveSource::Crop )` is the same in real pixels. Both return where the
+picture landed, for a divider of your own; `PictureKind::LiveCompare` has one already.
 
 Call it in every frame the picture is shown; when the calls stop, so does the copying.
 

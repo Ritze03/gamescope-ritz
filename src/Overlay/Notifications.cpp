@@ -1102,6 +1102,7 @@ namespace gamescope::Notifications
 					s_GlobalOverlay.notification_placement = ComposePlacement( nVert, nHoriz );
 					PersistPlacement();
 				} ) )
+			.Picture( ui::PictureKind::ToastPlacement )
 			.Help( "Which corner or edge toast notifications appear at. Always global -- shared by "
 			       "every game, even one with its own config override, because a toast's position "
 			       "is a property of the screen rather than of the game." )

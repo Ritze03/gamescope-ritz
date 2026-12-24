@@ -114,6 +114,7 @@
 #include "Overlay/NullBinds.h"
 #include "Overlay/TrueSens.h"
 #include "Overlay/Notifications.h"
+#include "Overlay/Pictures.h"
 #include "Overlay/SteamOverlay.h"
 #include "FrameGen/AtRefreshExtra.h"
 #include "FrameGen/FrameGenCapture.h"
@@ -3576,7 +3577,10 @@ paint_all( global_focus_t *pFocus, bool async )
 		const int nLayersBeforeMenu = frameInfo.layers.count();
 		gamescope::SettingsOverlay_AddLayer( &frameInfo );
 		if ( frameInfo.layers.count() > nLayersBeforeMenu )
-			delayprofile::Global().Overlay( profile.ulStart );
+		{
+			if ( delayprofile::Global().Overlay( profile.ulStart ) )
+				gamescope::overlay::Pictures_PlayEnded();
+		}
 	}
 
 	for (uint32_t i = 0; i < EOTF_Count; i++)

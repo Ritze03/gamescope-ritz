@@ -419,17 +419,21 @@ namespace gamescope
 			pDrawList->Flags = savedFlags;
 		}
 
-		// Apply Scaling ON: the crosshair Build() at the GAME's resolution,
-		// rasterised at that resolution (its own bounding box + 1 texel
-		// margin), then stretched to the output by a CPU bilinear resample
-		// at the game's per-axis scale (crosshair::ResampleToOutput). The
-		// result is held in s_Out for Crosshair_RecordUpload() to copy into
-		// the HUD texture; nothing is drawn through ImGui. Always succeeds
-		// (the copy may still be skipped later if the staging buffer
-		// cannot be made -- then the crosshair is simply absent for that
-		// frame, and an error is logged once).
-		void ComputeRasterPath( const config::CrosshairSettings &c, const crosshair::Style &st,
-		                        const CrosshairFrame &frame, const crosshair::HideState &hs )
+		crosshair::Style StyleOf( const config::CrosshairSettings &c )
+		{
+			crosshair::Style st;
+			st.bLine = c.line_enabled;
+			st.flLength = (float)c.line_length;
+			st.flWidth = (float)c.line_width;
+			st.flGap = (float)c.line_gap;
+			st.bDot = c.dot_enabled;
+			st.flDotSize = (float)c.dot_size;
+			st.bOutline = c.outline_enabled;
+			st.flOutlineWidth = (float)c.outline_width;
+			return st;
+		}
+
+		RasterKey KeyOf( const config::CrosshairSettings &c, const CrosshairFrame &frame, const crosshair::HideState &hs )
 		{
 			RasterKey key;
 			key.bLine = c.line_enabled; key.bDot = c.dot_enabled; key.bOutline = c.outline_enabled;
@@ -442,30 +446,51 @@ namespace gamescope
 			key.flCenterX = frame.flCenterX; key.flCenterY = frame.flCenterY;
 			key.flScaleX = frame.flGamePixelScaleX; key.flScaleY = frame.flGamePixelScaleY;
 			key.bReserveInvertMarker = frame.bReserveInvertMarker;
+			return key;
+		}
 
+		crosshair::OutputRaster BuildRaster( const config::CrosshairSettings &c, const crosshair::Style &st,
+		                                     const CrosshairFrame &frame, const crosshair::HideState &hs )
+		{
+			// Rebuild: the exact drawing code, in game pixels, at the
+			// configured opacity times the hide fade -- exactly the
+			// alpha the pixel path would give PackColor().
+			const crosshair::Frame gf = crosshair::GameFrame( frame.uGameWidth, frame.uGameHeight );
+			crosshair::HideState hsRaster = hs;
+			hsRaster.flAlpha = 1.0f;
+			const crosshair::Shape shape = crosshair::Build( st, gf, hsRaster );
+			const crosshair::IRect texRect = crosshair::RasterRect( shape );
+			const float flFade = std::clamp( hs.flAlpha, 0.0f, 1.0f );
+			const std::vector<crosshair::Argb> gamePx = crosshair::Rasterize( shape, texRect,
+				crosshair::PackArgb( ReserveInvertMarker( c.outline_color, frame.bReserveInvertMarker ), ( c.outline_enabled ? c.outline_opacity : 0.0f ) * flFade ),
+				crosshair::PackArgb( ReserveInvertMarker( c.line_color, frame.bReserveInvertMarker ), c.line_opacity * flFade ),
+				crosshair::PackArgb( ReserveInvertMarker( c.dot_color, frame.bReserveInvertMarker ), c.dot_opacity * flFade ) );
+
+			crosshair::Frame fr;
+			fr.flCenterX = frame.flCenterX;
+			fr.flCenterY = frame.flCenterY;
+			fr.flScaleX = frame.flGamePixelScaleX;
+			fr.flScaleY = frame.flGamePixelScaleY;
+			return texRect.Empty() ? crosshair::OutputRaster{}
+			                        : crosshair::ResampleToOutput( gamePx, texRect, frame.uGameWidth, frame.uGameHeight, fr );
+		}
+
+		// Apply Scaling ON: the crosshair Build() at the GAME's resolution,
+		// rasterised at that resolution (its own bounding box + 1 texel
+		// margin), then stretched to the output by a CPU bilinear resample
+		// at the game's per-axis scale (crosshair::ResampleToOutput). The
+		// result is held in s_Out for Crosshair_RecordUpload() to copy into
+		// the HUD texture; nothing is drawn through ImGui. Always succeeds
+		// (the copy may still be skipped later if the staging buffer
+		// cannot be made -- then the crosshair is simply absent for that
+		// frame, and an error is logged once).
+		void ComputeRasterPath( const config::CrosshairSettings &c, const crosshair::Style &st,
+		                        const CrosshairFrame &frame, const crosshair::HideState &hs )
+		{
+			const RasterKey key = KeyOf( c, frame, hs );
 			if ( !s_bRasterValid || !( key == s_RasterKey ) )
 			{
-				// Rebuild: the exact drawing code, in game pixels, at the
-				// configured opacity times the hide fade -- exactly the
-				// alpha the pixel path would give PackColor().
-				const crosshair::Frame gf = crosshair::GameFrame( frame.uGameWidth, frame.uGameHeight );
-				crosshair::HideState hsRaster = hs;
-				hsRaster.flAlpha = 1.0f;
-				const crosshair::Shape shape = crosshair::Build( st, gf, hsRaster );
-				const crosshair::IRect texRect = crosshair::RasterRect( shape );
-				const float flFade = std::clamp( hs.flAlpha, 0.0f, 1.0f );
-				const std::vector<crosshair::Argb> gamePx = crosshair::Rasterize( shape, texRect,
-					crosshair::PackArgb( ReserveInvertMarker( c.outline_color, frame.bReserveInvertMarker ), ( c.outline_enabled ? c.outline_opacity : 0.0f ) * flFade ),
-					crosshair::PackArgb( ReserveInvertMarker( c.line_color, frame.bReserveInvertMarker ), c.line_opacity * flFade ),
-					crosshair::PackArgb( ReserveInvertMarker( c.dot_color, frame.bReserveInvertMarker ), c.dot_opacity * flFade ) );
-
-				crosshair::Frame fr;
-				fr.flCenterX = frame.flCenterX;
-				fr.flCenterY = frame.flCenterY;
-				fr.flScaleX = frame.flGamePixelScaleX;
-				fr.flScaleY = frame.flGamePixelScaleY;
-				s_Out = texRect.Empty() ? crosshair::OutputRaster{}
-				                        : crosshair::ResampleToOutput( gamePx, texRect, frame.uGameWidth, frame.uGameHeight, fr );
+				s_Out = BuildRaster( c, st, frame, hs );
 				s_RasterKey = key;
 				s_bRasterValid = true;
 				s_ulOutGeneration++;
@@ -518,15 +543,7 @@ namespace gamescope
 		if ( hs.flAlpha <= 0.0f )
 			return bAnimating;
 
-		crosshair::Style st;
-		st.bLine = c.line_enabled;
-		st.flLength = (float)c.line_length;
-		st.flWidth = (float)c.line_width;
-		st.flGap = (float)c.line_gap;
-		st.bDot = c.dot_enabled;
-		st.flDotSize = (float)c.dot_size;
-		st.bOutline = c.outline_enabled;
-		st.flOutlineWidth = (float)c.outline_width;
+		const crosshair::Style st = StyleOf( c );
 
 		// Apply Scaling on, and the game's size known: the raster path --
 		// crisp at game resolution, stretched linearly with the game, and
@@ -547,6 +564,62 @@ namespace gamescope
 		fr.flScaleY = c.apply_scaling ? frame.flGamePixelScaleY : 1.0f;
 		DrawPixelPath( pDrawList, c, st, fr, hs, frame.bReserveInvertMarker );
 		return bAnimating;
+	}
+
+	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame )
+	{
+		EnsureConfigLoaded();
+		const config::CrosshairSettings &c = s_Settings.crosshair;
+		static CrosshairPixels s_Pixels;
+		static RasterKey s_Key;
+		static bool s_bScaled = false, s_bValid = false;
+		const RasterKey key = KeyOf( c, frame, {} );
+		const bool bScaled = c.apply_scaling && frame.uGameWidth > 0 && frame.uGameHeight > 0;
+		if ( s_bValid && key == s_Key && bScaled == s_bScaled )
+			return s_Pixels;
+		s_Key = key;
+		s_bScaled = bScaled;
+		s_bValid = true;
+		s_Pixels = {};
+
+		const auto Add = []( const crosshair::IRect &r, ImU32 col )
+		{
+			if ( r.Empty() || ( col & IM_COL32_A_MASK ) == 0 )
+				return;
+			crosshair::IRect &b = s_Pixels.bounds;
+			b = s_Pixels.rects.empty() ? r : crosshair::IRect{ std::min( b.x0, r.x0 ), std::min( b.y0, r.y0 ), std::max( b.x1, r.x1 ), std::max( b.y1, r.y1 ) };
+			s_Pixels.rects.push_back( { r, col } );
+		};
+		const crosshair::Style st = StyleOf( c );
+		if ( bScaled )
+		{
+			// Runs of equal texels, one rect each.
+			const crosshair::OutputRaster out = BuildRaster( c, st, frame, {} );
+			const int w = out.rect.x1 - out.rect.x0;
+			for ( int y = out.rect.y0; !out.Empty() && y < out.rect.y1; y++ )
+				for ( int x = 0, n = 1; x < w; x += n, n = 1 )
+				{
+					const crosshair::Argb *pRow = &out.px[ (size_t)( y - out.rect.y0 ) * (size_t)w ];
+					while ( x + n < w && pRow[ x + n ] == pRow[ x ] )
+						n++;
+					Add( { out.rect.x0 + x, y, out.rect.x0 + x + n, y + 1 }, PackColor( (int)( pRow[ x ] & 0xFFFFFF ), (float)( pRow[ x ] >> 24 ) / 255.0f ) );
+				}
+			return s_Pixels;
+		}
+		crosshair::Frame fr;
+		fr.flCenterX = frame.flCenterX;
+		fr.flCenterY = frame.flCenterY;
+		fr.flScaleX = c.apply_scaling ? frame.flGamePixelScaleX : 1.0f;
+		fr.flScaleY = c.apply_scaling ? frame.flGamePixelScaleY : 1.0f;
+		const crosshair::Shape shape = crosshair::Build( st, fr, {} );
+		if ( c.outline_enabled )
+			for ( const crosshair::IRect &r : shape.outline )
+				Add( r, PackColor( c.outline_color, c.outline_opacity ) );
+		for ( const crosshair::IRect &r : shape.lines )
+			Add( r, PackColor( c.line_color, c.line_opacity ) );
+		for ( const crosshair::IRect &r : shape.dot )
+			Add( r, PackColor( c.dot_color, c.dot_opacity ) );
+		return s_Pixels;
 	}
 
 	uint64_t Crosshair_RasterGeneration()
@@ -661,6 +734,7 @@ namespace gamescope
 	void Crosshair_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.crosshair", "Crosshair", ui::Section::System );
+		a.Picture( ui::PictureKind::Crosshair, true );
 		a.MainSwitch( "crosshair.enabled" );
 		a.SeenInGame();
 

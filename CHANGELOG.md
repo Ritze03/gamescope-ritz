@@ -19,6 +19,12 @@ All notable user-facing changes, newest first. Categories:
 - **Animations**: a new choice in Appearance: Full, Reduced or Off.
 - **Live shader comparison**: Shaders > Preview shows the running game without and with the
   effects, right inside the menu.
+- **Delay monitor**: the Compatibility page opens with a picture of how much delay is added in
+  total and by which feature, with estimates kept apart.
+- **Pictures for settings**: scaling, the frame limiter, frame generation, motion blur,
+  the crosshair, zoom, cursor, HDR, audio effects and more now show what they do.
+- **Comparison divider**: drag the line in the Shaders picture to compare; the Sharpener
+  shows real pixels.
 - **HUD styles**: the HUD can now be a slim strip or a small panel instead of just the
   number, with 1% low, frame time and graph, CPU, GPU, power and memory.
 - **HUD placement**: place the HUD on a small picture of your screen, by clicking a spot

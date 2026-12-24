@@ -298,6 +298,7 @@ namespace gamescope
 	void Autoclicker_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.autoclicker", "Autoclicker", ui::Section::System );
+		a.Picture( ui::PictureKind::Autoclicker, true );
 		a.MainSwitch( "autoclicker.enabled" );
 
 		a.Keywords( "autoclicker auto click clicker turbo rapid fire spam macro cps" );

@@ -135,6 +135,7 @@ namespace gamescope
 	void PanelCursor_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "setup.cursor", "Cursor", ui::Section::Setup );
+		a.Picture( ui::PictureKind::Cursor, true );
 		a.Keywords( "cursor pointer mouse arrow shape size outline colour color design" );
 		a.Summary( []{
 			EnsureConfigLoaded();

@@ -158,7 +158,8 @@ steamcompmgr loop described below.
   `NativeEffectsState_t g_nativeEffects` state (`src/rendervulkan.hpp`) and pre-pass in
   `vulkan_composite()`, panel `src/Overlay/PanelShaders.cpp`
   (`PanelShaders_RegisterArea`), live preview `EffectPreview.{h,cpp}`
-  (drawn through `Pictures.cpp`), live game picture `LiveView.{h,cpp}`. See
+  (drawn through `Pictures.cpp`, like every explaining picture:
+  `Pictures{Delay,Game,Timing,Other}.cpp`, `PicturesKit.h`, `PictureMath.h`), live game picture `LiveView.{h,cpp}`. See
   [shader-effects](../features/shader-effects.md).
 - **Frame limiter and refresh** — `g_nSteamCompMgrTargetFPS` in `src/steamcompmgr.cpp`
   holds commits to the vblank grid; `src/LimiterPace.h` decides when the WSI layer paces

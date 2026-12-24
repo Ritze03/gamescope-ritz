@@ -593,6 +593,7 @@ namespace gamescope
 	void PanelFrameGen_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.framegen", "Frame generation", ui::Section::Display );
+		a.Picture( ui::PictureKind::FrameGen );
 		a.MainSwitch( "framegen.enabled" );
 		a.SeenInGame();
 
@@ -631,6 +632,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return ModeChoice( s_Settings.framegen ); },
 				[]( int n ) { EnsureConfigLoaded(); SetModeChoice( s_Settings.framegen, n ); PersistAndPush(); } ),
 			kModeOptions, std::size( kModeOptions ) )
+			.Picture( ui::PictureKind::FrameGen )
 			.Help( "How many frames are shown per game frame, 2× to 8× the game's rate, or aim at "
 			       "a Target fps. It keeps generating until the game reaches your refresh rate (or "
 			       "the target); a multiplier your display cannot show just fills every refresh. "
@@ -643,6 +645,7 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.target_fps; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.target_fps = NormalizeTarget( n ); PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::FrameGen )
 			.Help( "The frame rate to aim for in Target fps mode. The number of generated frames "
 			       "follows the game's frame times on every frame: if the game drops from 120 to "
 			       "100 fps with a target of 240, it generates more per game frame at once. 0 "
@@ -660,6 +663,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.priority, kPriorityKeys, 2, 1 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.priority = kPriorityKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
 			kPriorityOptions, std::size( kPriorityOptions ) )
+			.Picture( ui::PictureKind::FrameGen )
 			.Help( "Low latency adds the least delay, but motion can stutter when the game's "
 			       "frame times jitter. Smoothness spaces the frames perfectly evenly and adds "
 			       "about one game frame of delay." )

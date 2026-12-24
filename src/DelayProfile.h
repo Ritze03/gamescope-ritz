@@ -177,13 +177,16 @@ namespace delayprofile
 	{
 	public:
 		// The menu or launcher is in the picture being painted: values freeze.
-		void Overlay( uint64_t ulNow )
+		// True on the first menu paint after play: the values are now what the picture keeps.
+		bool Overlay( uint64_t ulNow )
 		{
 			std::scoped_lock lock( m_Mutex );
 			m_ulFrozenUntil = ulNow + kOverlayHold;
+			const bool bFirst = !m_bNewStretch;
 			m_bNewStretch = true;
 			for ( Mean *p : { &m_Wait, &m_Draw, &m_Host, &m_Arrival, &m_Gpu, &m_Search, &m_Effects, &m_Hold, &m_Blur } )
 				p->Drop();
+			return bFirst;
 		}
 
 		void Note( const Paint &p )

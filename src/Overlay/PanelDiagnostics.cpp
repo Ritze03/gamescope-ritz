@@ -213,6 +213,7 @@ namespace gamescope
 		// Labelled "Compatibility" since 2026-11-08; the id stays, as About kept
 		// system.changelog.
 		ui::Area &a = reg.Add( "system.diagnostics", "Compatibility", ui::Section::System );
+		a.Picture( ui::PictureKind::Delay );
 
 		a.Keywords( "compatibility environment desktop gpu recommended detect machine "
 		            "diagnostics check hyprland gnome kde direct scanout direct_scanout hyprctl frames "

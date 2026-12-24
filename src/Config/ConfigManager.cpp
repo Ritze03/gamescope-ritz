@@ -3025,6 +3025,27 @@ namespace gamescope::config
         return s;
     }
 
+    uint64_t LiveSettingsSeq()
+    {
+        SessionProfile();
+        EnsureGlobalLoaded();
+        // The two counters only ever grow, so their sum changes with either.
+        return s_ulMutationSeq + ConfigGeneration();
+    }
+
+    const Settings &LiveSettings()
+    {
+        static Settings s_Live;
+        static uint64_t s_ulSeq = 0;
+        if ( const uint64_t ulSeq = LiveSettingsSeq(); ulSeq != s_ulSeq )
+        {
+            s_Live = ProfileSettingsNow( SessionProfile() ).value_or( Settings{} );
+            s_Live.overlay = s_Overlay;
+            s_ulSeq = LiveSettingsSeq();
+        }
+        return s_Live;
+    }
+
     bool SelectProfile( std::string_view svSanitizedName )
     {
         EnsureGlobalLoaded();

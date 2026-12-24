@@ -201,6 +201,7 @@ namespace gamescope
 	void TrueSens_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.true_sens", "True Sens", ui::Section::System );
+		a.Picture( ui::PictureKind::TrueSens );
 		a.MainSwitch( "true_sens.enabled" );
 
 		a.Keywords( "true sens sensitivity mouse dpi 360 cm per 360 edpi calibrate calibration "

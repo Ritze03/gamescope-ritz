@@ -2551,6 +2551,7 @@ namespace gamescope
 	void FpsDisplay_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.hud", "HUD", ui::Section::System );
+		a.Picture( ui::PictureKind::Hud );
 		a.MainSwitch( "hud.enabled" );
 		a.SeenInGame();
 

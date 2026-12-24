@@ -919,6 +919,11 @@ namespace gamescope::ui
 		return true;
 	}
 
+	PictureKind Entry::PictureOf() const
+	{
+		return m_ePicture != PictureKind::Nothing || !m_pArea ? m_ePicture : m_pArea->RowPicture();
+	}
+
 	bool Entry::IsSeenInGame() const { return m_SeenInGame ? *m_SeenInGame : m_pArea && m_pArea->IsSeenInGame(); }
 
 	// A content body and registered rows are the CORRECT shape together --

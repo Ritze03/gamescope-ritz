@@ -92,3 +92,14 @@ The effects timer was already always on while effects are.
 added. The page's own values come from it. The game's frame times are a separate ring,
 `src/FrameTimes.h`, filled in `commit_t::Signal()` with or without the HUD, also while the menu is
 open. Both: [THEME-API.md](../ui/THEME-API.md).
+
+## The latency monitor picture
+
+`ui::PictureKind::Delay` (`src/Overlay/PicturesDelay.cpp`, 2026-12-24) shows the same numbers as
+one picture, in the Compatibility area's Overview: total, bar, modules, history; `DelayLine` is its
+one-line version. It draws what `Explain()` says and nothing else: solid is measured, hatched with
+"~" is an estimate and stands beside the total, a module in the shared pass has no number.
+A setting changed while the menu is open is not in the frozen values yet: the module is marked
+"changed, play to measure" and the total says it is from before the change (`Profiler::Overlay()`
+returns true on the first menu paint after play, when the settings are noted). `Why:` turning a
+module off and still seeing its time reads as "it does nothing".

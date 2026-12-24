@@ -75,6 +75,17 @@ namespace gamescope
 	// to a custom size, which wins whether or not the game has committed.
 	crosshair::ScaleRef Crosshair_ScaleReference( uint32_t uGameW, uint32_t uGameH );
 
+	// The crosshair as it would be drawn in `frame`, output pixel by output pixel: rects in
+	// drawing order, colours as ImU32, no hide animation, also while it is off. For the menu's
+	// picture; steamcompmgr thread, cached until a setting or the frame changes.
+	struct CrosshairPixels
+	{
+		struct Rect { crosshair::IRect rc; uint32_t col; };
+		std::vector<Rect> rects;
+		crosshair::IRect bounds;
+	};
+	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame );
+
 	// Draws the crosshair for this frame into `pDrawList` (the HUD's
 	// background draw list). Returns true while the right-click hide
 	// animation is still moving, so the caller keeps forcing repaints; a

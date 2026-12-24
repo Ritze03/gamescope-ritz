@@ -32,7 +32,8 @@ namespace gamescope::overlay
 
 	// Ready-made: the whole frame fitted into rc (bars where the shapes differ), left of
 	// flSplit (0..1) without the effects and right of it with them; 0 = all with, 1 = all without.
-	void LiveView_DrawCompare( const ImRect &rc, float flSplit );
+	// Crop is drawn in real pixels, centred, cut to rc. Returns where the picture is.
+	ImRect LiveView_DrawCompare( const ImRect &rc, float flSplit, LiveSource eSource = LiveSource::Whole );
 
 	// The frame builder: a picture is being shown, so frames are needed even in a still game.
 	bool LiveView_WantsFrame();

@@ -649,6 +649,7 @@ namespace gamescope
 	static void RegisterGeneral( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.general", "General", ui::Section::Display );
+		a.Picture( ui::PictureKind::FrameTiming );
 		a.Keywords( "general quick toggle vrr adaptive sync freesync gsync tearing "
 		            "maximize fullscreen nested window low latency wake-up wakeup vblank lead auto vsync v-sync" );
 		a.Summary( []{
@@ -671,6 +672,7 @@ namespace gamescope
 						[ b ] { cv_adaptive_sync = b; } );
 				} ) )
 			.Key( "gamescope.vrr_enabled" )
+			.Picture( ui::PictureKind::FrameTiming )
 			.Help( "Matches your screen's refresh rate to the game so motion looks smoother with "
 			       "less stutter. Needs a screen and cable that support VRR (FreeSync or G-Sync)." )
 			.Default( false )
@@ -687,6 +689,7 @@ namespace gamescope
 						[ b ] { cv_tearing_enabled = b; } );
 				} ) )
 			.Key( "gamescope.tearing_enabled" )
+			.Picture( ui::PictureKind::FrameTiming )
 			.Help( "Shows new frames the instant they're ready instead of waiting for the screen. "
 			       "Feels more responsive, but fast camera movement can show a faint horizontal line." )
 			.Default( false )
@@ -706,6 +709,7 @@ namespace gamescope
 						[ b ] { cv_ritz_auto_vsync = b; } );
 				} ) )
 			.Key( "gamescope.auto_vsync" )
+			.Picture( ui::PictureKind::FrameTiming )
 			.Help( "Limits the game, and frame generation's output, to the refresh rate while frames "
 			       "faster than that cannot be shown, which removes stutter from frames that would be "
 			       "thrown away. No limit while frames can really be shown faster (tearing). Only when "
@@ -805,6 +809,7 @@ namespace gamescope
 	static void RegisterUpscaling( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.upscaling", "Upscaling", ui::Section::Display );
+		a.Picture( ui::PictureKind::Scaling, true );
 		a.SeenInGame();
 		a.Keywords( "upscale scaling resample filter fsr nis sharpen scaler aspect" );
 		a.Summary( []{
@@ -1660,6 +1665,7 @@ namespace gamescope
 	static void RegisterResolution( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.resolution", "Resolution", ui::Section::Display );
+		a.Picture( ui::PictureKind::Scaling, true );
 		a.Keywords( "resolution render internal nested game size width height refresh hz hertz "
 		            "window output xrandr mode aspect ratio 1080p 1440p 4k 720p" );
 		a.Summary( ResolutionSummary );
@@ -1878,6 +1884,7 @@ namespace gamescope
 	static void RegisterFrameLimiter( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.frame_limiter", "Frame limiter", ui::Section::Display );
+		a.Picture( ui::PictureKind::FrameTiming );
 		a.OnState( []{ return Cfg().gamescope.fps_limit != 0; } );
 		a.Keywords( "fps frame rate cap limiter throttle" );
 		a.Summary( []{
@@ -1907,6 +1914,7 @@ namespace gamescope
 				[]{ return Cfg().gamescope.fps_limit; },
 				[]( int n ) { SetFpsLimit( n ); } ) )
 			.Key( "gamescope.fps_limit" )
+			.Picture( ui::PictureKind::FrameTiming )
 			.Help( "Limits how many frames per second the game can show. Stepping down from 10 "
 			       "jumps straight to Unlimited -- the overlay itself gets too slow below that." )
 			.Range( 0.0f, (float)kMaxFpsLimit )
@@ -2020,6 +2028,7 @@ namespace gamescope
 	static void RegisterHdr( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.hdr", "HDR", ui::Section::Display );
+		a.Picture( ui::PictureKind::HdrCurve, true );
 		a.MainSwitch( "display.hdr_enabled" );
 		a.SeenInGame();
 		a.Keywords( "hdr pq bt2020 wide gamut tonemap sdr brightness nits gain" );

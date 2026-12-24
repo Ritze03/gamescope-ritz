@@ -300,6 +300,7 @@ namespace gamescope
 	void NullBinds_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.null_binds", "Null binds", ui::Section::System );
+		a.Picture( ui::PictureKind::NullBinds, true );
 		a.MainSwitch( "null_binds.enabled" );
 
 		a.Keywords( "null binds snap tap socd wasd strafe counter strafe anti cheat "

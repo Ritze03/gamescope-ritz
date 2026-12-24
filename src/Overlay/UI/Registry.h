@@ -445,6 +445,23 @@ namespace gamescope::ui
 		UiBox,                // the game's pixels under the UI-protection box (UiBoxPreview.cpp)
 		LiveCompare,          // the running game, left without and right with the Shaders effects
 		Hud,                  // the HUD as configured (HudPreview.h)
+		SharpCompare,         // the middle of the game in real pixels, without and with the effects
+		Delay,                // the latency monitor: what gamescope and its modules add
+		DelayLine,            // the same in one line
+		Crosshair,            // the real crosshair, enlarged
+		Zoom,                 // the zoom's shape, size and factor over the game
+		Cursor,               // the pointer in real size and enlarged, and every shape
+		FrameGen,             // timeline: real and generated frames, and the hold
+		FrameTiming,          // game frames meeting refreshes: limit, VRR, V-Sync, tearing
+		MotionBlur,           // which moments a picture averages
+		Scaling,              // the game's picture inside the output, to scale
+		AudioCurve,           // the loudness curve
+		HdrCurve,             // how bright regular and HDR content is shown
+		NullBinds,            // hand and game when two opposite keys are held
+		Autoclicker,          // the click train
+		TrueSens,             // mouse way for one turn: Low, High, this game
+		ToastPlacement,       // where notifications appear, to scale
+		Count
 	};
 
 	// =====================================================================
@@ -688,7 +705,7 @@ namespace gamescope::ui
 		// here would be a general-purpose custom-draw escape hatch, which is
 		// precisely the door SPEC §5.2's laws exist to keep shut.
 		Entry &Picture( PictureKind eKind ) { m_ePicture = eKind; return *this; }
-		PictureKind PictureOf() const { return m_ePicture; }
+		PictureKind PictureOf() const;   // its own, else its area's when that is for the rows too
 
 		// The effect of this row can (or cannot) be judged in the game's picture, see
 		// Area::SeenInGame(). Unset = as the area says. Its Params follow it.
@@ -1066,7 +1083,9 @@ namespace gamescope::ui
 
 		// The picture that explains this area (PictureKind). Today's Shell draws only
 		// the rows' pictures; a theme may give the area's a place of its own.
-		Area &Picture( PictureKind eKind ) { m_ePicture = eKind; return *this; }
+		// bRows: also the picture of every row that has none of its own (all of them change it).
+		Area &Picture( PictureKind eKind, bool bRows = false ) { m_ePicture = eKind; m_bRowPicture = bRows; return *this; }
+		PictureKind RowPicture() const { return m_bRowPicture ? m_ePicture : PictureKind::Nothing; }
 		PictureKind PictureOf() const { return m_ePicture; }
 
 		// ---- the layer badge (P3b) ---------------------------------------
@@ -1340,6 +1359,7 @@ namespace gamescope::ui
 		std::function<bool()>        m_OnState;
 		bool                         m_bSeenInGame = false;
 		PictureKind                  m_ePicture = PictureKind::Nothing;
+		bool                         m_bRowPicture = false;
 		std::function<std::string()> m_Badge;
 		std::function<bool()>        m_Available;
 		std::function<std::vector<ContentLine>()> m_Content;  // content areas -- see Content()

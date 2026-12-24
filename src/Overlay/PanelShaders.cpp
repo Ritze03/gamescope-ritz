@@ -451,6 +451,7 @@ namespace gamescope
 	void PanelShaders_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.shaders", "Shaders", ui::Section::Display );
+		a.Picture( ui::PictureKind::LiveCompare );
 		a.Keywords( "shader effect vibrancy color boost colour vibrance saturation sharpen antialiasing adaptive brightness gamma contrast "
 		            "exposure shadow control lift darkness bloom glow local tone" );
 		static const auto EffectsOn = []{
@@ -604,6 +605,7 @@ namespace gamescope
 				[]{ return Cfg().reshade.sharpener.enabled; },
 				[]( bool b ) { SetSharpenerEnabled( b ); } ) )
 			.Key( "reshade.sharpener.enabled" )
+			.Picture( ui::PictureKind::SharpCompare )
 			.Help( "Smooths jagged edges, then sharpens the picture and brings out surface detail. "
 			       "Works with any Filter. FSR and NIS add sharpening of their own: turn their "
 			       "Sharpness down to 0 % while you use this, or the picture is sharpened twice. "
@@ -678,6 +680,7 @@ namespace gamescope
 				[]{ return Cfg().reshade.pre_sharpen.enabled; },
 				[]( bool b ) { SetPreSharpenEnabled( b ); } ) )
 			.Key( "reshade.pre_sharpen.enabled" )
+			.Picture( ui::PictureKind::SharpCompare )
 			.Help( "Sharpens the picture before it's resized, so it works with any Filter -- unlike "
 			       "the Upscaling area's Sharpness, which only works with FSR or NIS. Turning this "
 			       "on turns Sharpener off." )

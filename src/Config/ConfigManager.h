@@ -105,6 +105,11 @@ namespace gamescope::config
     // of the last write to it if this process wrote it, else a disk read.
     // `overlay` is filled from global.json's mirror so the struct is whole.
     Settings ResolvedSettings();
+    // The same values to look at, never to edit and write back: no copy per call, rebuilt only
+    // after something was written. For what draws every frame. steamcompmgr thread; the
+    // reference stays valid. LiveSettingsSeq() changes whenever LiveSettings() may have.
+    const Settings &LiveSettings();
+    uint64_t LiveSettingsSeq();
 
     // The framegen settings the interpolator is handed: `f` itself while `f.expert` is on, else a copy whose 15 expert
     // values (learned_*, v3_*, search_*, pyramid_min_side) are the defaults. The one place that rule lives; stored values
