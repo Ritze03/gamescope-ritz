@@ -225,18 +225,7 @@ namespace gamescope
 		            "licence license licences licenses legal copyright attribution "
 		            "credits open source third party ofl mit bsd geist font imgui "
 		            "reshade sol2 stb glm" );
-		// All three identity facts, because none substitutes for another: the
-		// version says what this fork calls itself, the base commit says what
-		// it is a fork OF, and the date says which build of it you are
-		// running. Two of the three cannot answer "is my bug already fixed".
-		a.Summary( []
-		{
-			char sz[ 128 ];
-			std::snprintf( sz, sizeof( sz ), "%s  ·  %s  ·  %s",
-				RitzVersionLine().c_str(), BaseVersionLine().c_str(),
-				RitzDateLine().c_str() );
-			return std::string( sz );
-		} );
+		a.Summary( []{ return "Built on " + RitzDateLine(); } );
 
 		// ---- Version ----------------------------------------------------
 		a.Group( "Version" );
@@ -268,7 +257,7 @@ namespace gamescope
 				return ui::Fact{ "reported", k_szGamescopeVersion };
 			} );
 
-		a.Facts( "changelog.ritz", "gamescope-ritz", []{ return RitzVersionLine(); } )
+		a.Facts( "changelog.ritz", "Gamescope-Ritz", []{ return RitzVersionLine(); } )
 			.Brief( "Date of the newest entry below" )
 			.Short( "The date of the newest entry below." )
 			.Help( "This fork's own version. It is DERIVED at build time from the newest "

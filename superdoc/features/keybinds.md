@@ -304,7 +304,7 @@ needs the other:
 
 1. **`Ctrl+Alt+Shift+O` always opens the settings.** It is not an action, it
    cannot be rebound, and it is refused as a value for any action. It is shown
-   in the Keybinds area's own "If you get stuck" group, as a read-only row —
+   in the Keybinds area's own "Recovery" group, as a read-only row —
    read-only *because* a row that could be edited could be edited into
    uselessness, which is the failure it exists to prevent.
 2. **`gamescopectl ritz_keybinds_reset`** puts every action back on its
@@ -395,6 +395,19 @@ which then also works with the right-hand keys. A captured chord that is
 `Why the exception:` a modifier *in* a chord is a modifier, and either hand is
 fine. A modifier that *is* the chord is a specific key, and which hand matters
 enormously — a lone `Shift` tap would fire every time the player crouches.
+
+## The keyboard picture (2026-12-25)
+
+`KeyboardLayout.{h,cpp}` gives the picture of the keyboard its data: for the keys whose label depends on
+the layout (`TLDE`, `AE01`..`AB10`, `BKSL`, `LSGT`) the first symbol of level 0 as text, a dead key as its
+accent, letters in capitals (not in the number row), plus the symbol itself, which is what a chord names. It
+is read from `wlserver.keymap_normal`, the keymap the keybinds are matched with, for the active one of several
+layouts (`wlserver_keyboard_layout_index()`); `CurrentKeyboardLayout()` (compositor thread) keeps it until one
+of them changes. `Why from xkb:` every layout works, there is no list of layouts in the program.
+
+The shape of the keyboard cannot be read from anywhere: `overlay.keyboard_shape` (`auto` / `ansi` / `iso`,
+global, Settings > System) sets it. Auto is ANSI when the first layout of `XKB_DEFAULT_LAYOUT` is `us`, `pl`,
+`kr`, `cn`, `th` or `il` (unset = `us`, as xkb does), else ISO. Tests: `tests/test_keyboard_layout.cpp`.
 
 ## Live application
 

@@ -408,6 +408,8 @@ namespace gamescope
 		// PanelKeybinds_ChordRow() gives both the one binding -- so it is
 		// shared by every profile even though the rest of this area is not.
 		PanelKeybinds_ChordRow( a, "zoom.bind", "Zoom key", keybinds::Action::Zoom )
+			.Brief( "The key that zooms in" )
+			.Short( "Works while other keys are held, and can be a mouse button." )
 			.Help( "The key or mouse button that zooms. Click it, then press the new key; mouse "
 			       "buttons are LMB, RMB, MMB, Mouse4 and Mouse5. Shared by every profile, and "
 			       "also listed under Keybinds." )

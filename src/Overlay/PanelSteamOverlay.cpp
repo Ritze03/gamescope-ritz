@@ -16,7 +16,7 @@ namespace gamescope
 		a.MainSwitch( "overlay.steam_overlay_control" );
 
 		a.Keywords( "steam overlay dummy window shift tab lag notifications control enable" );
-		a.Summary( []{ return std::string( SteamOverlay_Control() ? "Own window" : "Inside the game" ); } );
+		a.Summary( []{ return std::string( SteamOverlay_Control() ? "A window of its own carries the Steam overlay" : "The Steam overlay stays inside the game" ); } );
 
 		// Limitation note, always visible so it is read BEFORE control is turned on. The
 		// user asked for the GUI text to say what does not work but NOT why. The why (owner's

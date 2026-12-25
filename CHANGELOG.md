@@ -23,6 +23,9 @@ All notable user-facing changes, newest first. Categories:
   and on without losing their level.
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
 - **Cursor**: a switch for the custom cursor, and a new shape, Soft, with round corners.
+- **Menu look**: new settings for compact pages, separator lines, open categories and
+  how you pick a colour.
+- **Keyboard shape**: choose ANSI or ISO for the keyboard picture, or leave it on Auto.
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.
@@ -44,6 +47,8 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing, and
   fine tuning sits under Expert settings.
 - **HUD**: one Margin setting for both edges instead of two.
+- **Pages of the menu**: the line under each page's name now says in plain words what is
+  going on.
 
 ## 2026-12-24
 

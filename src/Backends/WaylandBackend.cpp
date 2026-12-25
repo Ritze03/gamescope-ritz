@@ -4408,6 +4408,12 @@ namespace gamescope
     // "not applicable" when this isn't even the running backend, so the
     // fact reads as "not this backend" rather than implying a request that
     // was never made on it.
+    bool WaylandBackend_KeyboardGrabUnsupported()
+    {
+        CWaylandBackend *pBackend = dynamic_cast<CWaylandBackend *>( GetBackend() );
+        return pBackend && pBackend->GetKeyboardGrabStatus() == CWaylandBackend::KeyboardGrabStatus::Unsupported;
+    }
+
     const char *WaylandBackend_GetKeyboardGrabStatus()
     {
         CWaylandBackend *pWaylandBackend = dynamic_cast<CWaylandBackend *>( GetBackend() );
