@@ -69,7 +69,7 @@ namespace gamescope::ui::shell
 		kit::Dl()->AddRectFilled( rc.Min, rc.Max, kit::Mix( colOff, colOn, t ), flR );
 		const float x = ImLerp( rc.Min.x + flR, rc.Max.x - flR, t );
 		kit::Dl()->AddCircleFilled( ImVec2( x, rc.GetCenter().y ), d * 0.5f,
-			kit::Mix( Soft( White( 0.92f ), bDead ), Soft( Col( Role::Ink ), bDead, 0.7f ), t ) );
+			kit::Mix( Soft( White( 0.92f ), bDead ), Col( Role::Ink ), t ) );
 		return h.bPressed;
 	}
 
@@ -516,12 +516,15 @@ namespace gamescope::ui::shell
 		const float flR = u( rc.GetWidth() > u( 60.0f ) ? 8.0f : 5.0f );
 		const Entry *pA = e.AlphaRow();
 		const float a = pA ? AsFloat( pA->Binding().Get() ) : 1.0f;
+		const int n = AsInt( e.Binding().Get() );
+		// Blended here, so that it can be made paler as a whole.
+		const auto On = [ & ]( ImU32 colUnder ) { return kit::Mix( colUnder, IM_COL32( ( n >> 16 ) & 255, ( n >> 8 ) & 255, n & 255, 255 ), ImSaturate( a ) ); };
 		ImDrawList *pDl = kit::Dl();
 		const int nVtx = pDl->VtxBuffer.Size;
+		pDl->AddRectFilled( rc.Min, rc.Max, On( IM_COL32( 73, 78, 86, 255 ) ), flR );
 		if ( a < 1.0f )
 		{
 			// A see-through colour lies on a checkerboard.
-			pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( 73, 78, 86, 255 ), flR );
 			const float q = ImMax( 2.0f, ur( 5.0f ) );
 			ImGui::PushClipRect( kit::Inset( rc, 1.0f, 1.0f ).Min, kit::Inset( rc, 1.0f, 1.0f ).Max, true );
 			for ( int j = 0; rc.Min.y + (float)j * q < rc.Max.y; j++ )
@@ -530,12 +533,10 @@ namespace gamescope::ui::shell
 					const ImVec2 a( rc.Min.x + (float)i * q, rc.Min.y + (float)j * q ), b( ImMin( a.x + q, rc.Max.x ), ImMin( a.y + q, rc.Max.y ) );
 					const bool bCorner = ( a.x < rc.Min.x + flR || b.x > rc.Max.x - flR ) && ( a.y < rc.Min.y + flR || b.y > rc.Max.y - flR );
 					if ( !bCorner )
-						pDl->AddRectFilled( a, b, IM_COL32( 125, 130, 138, 255 ) );
+						pDl->AddRectFilled( a, b, On( IM_COL32( 125, 130, 138, 255 ) ) );
 				}
 			ImGui::PopClipRect();
 		}
-		const int n = AsInt( e.Binding().Get() );
-		pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( ( n >> 16 ) & 255, ( n >> 8 ) & 255, n & 255, (int)std::lround( ImSaturate( a ) * 255.0f ) ), flR );
 		const float hv = kit::Hover( h.id, h.bHover );
 		kit::Ring( rc, flR, White( 0.22f + 0.40f * hv ), u( 1.0f + 0.5f * hv ) );
 		if ( bDead )
@@ -900,13 +901,15 @@ namespace gamescope::ui::shell
 			if ( opts.size() > 2 && !bDead )
 				return DropButton( r, s, x1 + u( 2.0f ), cy, at, false, true );
 			const float w = std::ceil( W( TypeRole::Control, s.c_str() ) );
-			const ImRect rc( x1 - w - u( 14.0f ), std::round( cy ) - ur( 15.0f ), x1 + u( 2.0f ), std::round( cy ) + ur( 15.0f ) );
+			// Greyed it is only text, without the room of a button around it.
+			const float flPad = bDead ? 0.0f : 8.0f, flOut = bDead ? 0.0f : 2.0f;
+			const ImRect rc( x1 - w - u( 2.0f * flPad - flOut ), std::round( cy ) - ur( 15.0f ), x1 + u( flOut ), std::round( cy ) + ur( 15.0f ) );
 			ImGui::PushID( r.Id().c_str() );
 			const Hit h = Press( "pair", rc, !bDead && opts.size() == 2 );
 			ImGui::PopID();
 			const float hv = kit::Hover( h.id, h.bHover );
 			Fill( rc, Dim( Col( Role::Field2 ), hv ), 8.0f );
-			DrawText( ImRect( rc.Min.x + u( 8.0f ), rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::Control, Soft( kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), bDead, kDeadText ), s.c_str() );
+			DrawText( ImRect( rc.Min.x + u( flPad ), rc.Min.y, rc.Max.x + 1.0f, rc.Max.y ), TypeRole::Control, Soft( kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), bDead, kDeadText ), s.c_str() );
 			if ( opts.size() == 2 )
 			{
 				const Option &o = opts[ opts[ 0 ].nValue == AsInt( r.Bind().Get() ) ? 1 : 0 ];
@@ -918,7 +921,7 @@ namespace gamescope::ui::shell
 					Commit( r, Value{ o.nValue } );
 				}
 			}
-			return rc.Min.x + u( 8.0f );
+			return rc.Min.x + u( flPad );
 		}
 
 		float FactAt( const std::string &s, float x1, float cy, float flMax, bool bDead, bool bWarn = false )

@@ -64,6 +64,11 @@ image ready for presentation.
   fixed-function blending — compute shaders let it skip render-pass/pipeline-barrier
   overhead it doesn't need, and a dedicated compute queue can run alongside a game's
   own graphics queue instead of contending with it.
+- **Wide blur (2026-12-25).** Above `kMaxBlurRadius` the two blur passes work on a quarter of the width
+  and height (`src/shaders/blur.h:wide_blur()`), kept in the corner of the same intermediate picture.
+  *Why:* the settings overlay blurs with a sigma of 22 px, beyond the fixed tables, and a full-size
+  kernel of that reach would cost more than twice as many reads per pixel; nothing fine is left that
+  the smaller picture could lose.
 - Client buffer commits are turned into sampleable Vulkan textures by `src/commit.cpp`;
   textures created from a given `wlr_buffer` are cached so a buffer committed once but
   referenced by multiple frames (e.g. while paused) doesn't get re-imported — see

@@ -69,6 +69,7 @@ peek::Hold();                              // the right button drags a slider of
 peek::Look();                              // nothing stays: V, or a pressed picture
 const float fl = peek::Amount();           // 0 menu .. 1 only the game and the row
 a.SeenInGame();   entry.SeenInGame( false );   // registry markers: area, row
+entry.BigSlider();                             // a sub-row drawn with the large slider in the right column
 ```
 
 Everything not inside a `Row` or `Keep` fades without knowing about it.

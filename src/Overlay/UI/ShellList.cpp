@@ -110,7 +110,7 @@ namespace gamescope::ui::shell
 			if ( bDraw && bBare )
 			{
 				DrawText( ImRect( x1 - ( x1 - x0 ) * 0.4f, y, x1 + 1.0f, y + h ), TypeRole::Fact, Col( Role::TextBody ), sFact.c_str(), TextAlign::Right );
-				DrawText( ImRect( x0, y, x1, y + h ), TypeRole::Meta, Col( Role::TextBody ), ( (char)std::toupper( pszHint[ 0 ] ) + std::string( pszHint + 1 ) ).c_str() );
+				DrawText( ImRect( x0, y, x1, y + h ), TypeRole::Meta, Dim( Col( Role::TextBody ), bDead ? 0.60f : 1.0f ), ( (char)std::toupper( pszHint[ 0 ] ) + std::string( pszHint + 1 ) ).c_str() );
 			}
 			else if ( bDraw )
 			{
@@ -119,7 +119,7 @@ namespace gamescope::ui::shell
 				if ( w > 0.0f )
 					DrawText( ImRect( x1 - w - 1.0f, y, x1 + 1.0f, y + h ), TypeRole::Fact, Col( Role::TextBody ), sFact.c_str(), TextAlign::Right );
 				if ( pszHint && x + u( 10.0f ) + W( TypeRole::Meta, pszHint ) < x1 - w - u( 12.0f ) )
-					DrawText( ImRect( x + u( 10.0f ), y, x1 - w, y + h ), TypeRole::Meta, Col( Role::TextBody ), pszHint );
+					DrawText( ImRect( x + u( 10.0f ), y, x1 - w, y + h ), TypeRole::Meta, Dim( Col( Role::TextBody ), bDead ? 0.60f : 1.0f ), pszHint );
 			}
 			return h + ( bBare ? ur( 6.0f ) : 0.0f );
 		}
@@ -623,7 +623,7 @@ namespace gamescope::ui::shell
 					if ( p->Title() == c.sName && p->GetRowStyle() != RowStyle::Plain )
 						MarkAt( *p, p, x + u( 5.0f ), y, false );
 			if ( !sLine.empty() )
-				DrawText( ImRect( x0, cy + u( 1.5f ), x1, cy + u( 19.5f ) ), TypeRole::Meta, Dim( Col( bWarn ? Role::WarnText : Role::TextBody ), bDead ? 0.60f : 1.0f ), sLine.c_str() );
+				DrawText( ImRect( x0, cy + u( 0.5f ), x1, cy + u( 18.5f ) ), TypeRole::Meta, Dim( Col( bWarn ? Role::WarnText : Role::TextBody ), bDead ? 0.60f : 1.0f ), sLine.c_str() );
 			return h + 2.0f * flM;
 		}
 

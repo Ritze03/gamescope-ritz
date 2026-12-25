@@ -44,12 +44,12 @@ static const uint32_t g_zposOverlay = 3;
 static const uint32_t g_zposCursor = 4;
 static const uint32_t g_zposMuraCorrection = 5;
 // FPS display (M4): its own always-drawn HUD layer -- independent of
-// g_zposSettingsOverlay below so it stays visible whether or not the
-// settings panel itself is open (see SPEC.md Feature 3's lifetime note: the
-// two have separate visibility flags by design). Sits above the cursor and
+// g_zposSettingsOverlay below, with its own visibility flag. Since
+// 2026-12-25 it is not drawn behind the open menu, unless the menu is out of
+// the way (SettingsOverlay_Covers()); the Launcher leaves it. Sits above the cursor and
 // mura-correction layers but, per the 2026-09-03 reorder (see paint_all()'s
 // comment in steamcompmgr.cpp), BELOW the settings overlay -- the user
-// wants the HUD readable but not drawn over the settings panel/Shell.
+// wants the HUD not drawn over the settings panel/Shell.
 static const uint32_t g_zposFpsDisplay = 6;
 // Toast notifications: above the FPS HUD -- a toast confirming an action
 // (e.g. a config profile applied from inside the settings panel) must stay

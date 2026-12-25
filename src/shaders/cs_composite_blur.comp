@@ -45,7 +45,7 @@ void main() {
     // gaussian_blur() re-run at the fixed point (every invocation would
     // redo the same work for the same answer).
     if (c_layerCount > 0 && u_hasInvertSample != 0u) {
-        vec3 invertSample = clamp(textureLod(s_samplers[VKR_BLUR_EXTRA_SLOT], u_invertSamplePos, 0.0f).rgb, 0.0f, 1.0f);
+        vec3 invertSample = clamp(textureLod(s_samplers[VKR_BLUR_EXTRA_SLOT], u_blur_radius > c_wideBlurRadius ? u_invertSamplePos / c_wideBlurShrink : u_invertSamplePos, 0.0f).rgb, 0.0f, 1.0f);
         g_hudInvertColor = InvertEncodedSample(invertSample);
     }
 

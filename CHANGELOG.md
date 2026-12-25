@@ -72,6 +72,9 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing,
   and fine tuning sits under Expert settings.
 - **HUD**: one Margin setting for both edges instead of two.
+- **HUD and crosshair**: hidden behind the open menu; they come back while you look at
+  the game with V or a picture.
+- **Backdrop blur**: stronger at the same setting, so the text is easier to read.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 
 ## 2026-12-24
