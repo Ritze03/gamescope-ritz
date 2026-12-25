@@ -288,23 +288,6 @@ TEST_CASE( "glyphs: tab and newline are not glyphs", "[overlay_ui]" )
 // =========================================================================
 //  The taxonomy's derived decisions
 // =========================================================================
-TEST_CASE( "kind: the value column is decided by the kind, never the caller", "[overlay_ui]" )
-{
-	// SPEC §2.3's table. A control that displays its own value must never
-	// duplicate it in the value column.
-	STATIC_REQUIRE( ui::UsesValueColumn( ui::Kind::Switch ) );
-	STATIC_REQUIRE( ui::UsesValueColumn( ui::Kind::Slider ) );
-	STATIC_REQUIRE( ui::UsesValueColumn( ui::Kind::Stepper ) );
-	STATIC_REQUIRE( ui::UsesValueColumn( ui::Kind::Meter ) );
-	STATIC_REQUIRE( ui::UsesValueColumn( ui::Kind::Composite ) );
-
-	STATIC_REQUIRE_FALSE( ui::UsesValueColumn( ui::Kind::Choice ) );
-	STATIC_REQUIRE_FALSE( ui::UsesValueColumn( ui::Kind::Text ) );
-	STATIC_REQUIRE_FALSE( ui::UsesValueColumn( ui::Kind::Bank ) );
-	STATIC_REQUIRE_FALSE( ui::UsesValueColumn( ui::Kind::Facts ) );
-	STATIC_REQUIRE_FALSE( ui::UsesValueColumn( ui::Kind::Action ) );
-}
-
 TEST_CASE( "kind: read-only is a property of the kind, not a flag", "[overlay_ui]" )
 {
 	// SPEC §5.1: selecting a Facts, Meter or Graph row opens Details, and its
@@ -891,8 +874,6 @@ TEST_CASE( "param: the kind follows from the declaration, never from a name", "[
 
 	// And a Slider uses the value column while a Choice does not -- the same
 	// the-kind-decides-it rule an Entry obeys (SPEC §2.3).
-	REQUIRE( pSlider.UsesValue() );
-	REQUIRE_FALSE( pChoice.UsesValue() );
 
 	ui::LawRecorder rec;
 	REQUIRE( reg.SelfTest() == 0 );
@@ -2688,17 +2669,9 @@ TEST_CASE( "listbox: Shift range select (anchor, replace, Ctrl+Shift add, exclus
 // =========================================================================
 //  Note -- read-only running text over a fixed number of lines (2026-11-25)
 // =========================================================================
-namespace
-{
-	// One unit per byte: the tests' measure, so a width is a character count.
-	const std::function<float( const std::string & )> kCharMeasure =
-		[]( const std::string &s ) { return (float)s.size(); };
-}
-
 TEST_CASE( "note: registered like a row, read-only, text re-read on every ask", "[overlay_ui][note]" )
 {
 	STATIC_REQUIRE( ui::IsReadOnly( ui::Kind::Note ) );
-	STATIC_REQUIRE_FALSE( ui::UsesValueColumn( ui::Kind::Note ) );
 
 	ui::Registry reg;
 	ui::LawRecorder rec;
@@ -2713,7 +2686,6 @@ TEST_CASE( "note: registered like a row, read-only, text re-read on every ask", 
 	REQUIRE( n.GetKind() == ui::Kind::Note );
 	REQUIRE( n.IsNote() );
 	REQUIRE( n.ReadOnly() );
-	REQUIRE_FALSE( n.UsesValue() );
 	REQUIRE( std::string( ui::KindName( n.GetKind() ) ) == "note" );
 	REQUIRE_FALSE( n.Binding().IsBound() );
 
@@ -2772,69 +2744,6 @@ TEST_CASE( "note: the palette never lists it", "[overlay_ui][note]" )
 	REQUIRE_FALSE( hits.empty() );
 	for ( const ui::PaletteItem &it : hits )
 		REQUIRE( it.sId != "test.tipnote" );
-}
-
-TEST_CASE( "note wrap: greedy word wrap to the width", "[overlay_ui][note]" )
-{
-	const ui::NoteWrap w = ui::WrapNote( "aaa bbb ccc ddd", 7.0f, kCharMeasure, 4 );
-	REQUIRE_FALSE( w.truncated );
-	REQUIRE( w.lines == std::vector<std::string>{ "aaa bbb", "ccc ddd" } );
-
-	REQUIRE( ui::WrapNote( "short", 40.0f, kCharMeasure, 2 ).lines == std::vector<std::string>{ "short" } );
-}
-
-TEST_CASE( "note wrap: empty text has no lines, a hard break splits", "[overlay_ui][note]" )
-{
-	const ui::NoteWrap e = ui::WrapNote( "", 10.0f, kCharMeasure, 3 );
-	REQUIRE( e.lines.empty() );
-	REQUIRE_FALSE( e.truncated );
-
-	const ui::NoteWrap h = ui::WrapNote( "one\ntwo", 20.0f, kCharMeasure, 3 );
-	REQUIRE( h.lines == std::vector<std::string>{ "one", "two" } );
-}
-
-TEST_CASE( "note wrap: more than the reserved lines ends in an ellipsis", "[overlay_ui][note]" )
-{
-	const ui::NoteWrap w = ui::WrapNote( "aaa bbb ccc ddd eee fff", 7.0f, kCharMeasure, 2 );
-	REQUIRE( w.truncated );
-	REQUIRE( w.lines.size() == 2 );
-	REQUIRE( w.lines[ 0 ] == "aaa bbb" );
-	REQUIRE( w.lines[ 1 ] == "ccc..." );   // "ccc ddd..." would be 10 wide: cut at a word
-	for ( const std::string &l : w.lines )
-		REQUIRE( l.size() <= 7 );
-
-	// Exactly the reserved number of lines is not a truncation.
-	REQUIRE_FALSE( ui::WrapNote( "aaa bbb ccc ddd", 7.0f, kCharMeasure, 2 ).truncated );
-	// One reserved line: the single line ends in the ellipsis.
-	const ui::NoteWrap one = ui::WrapNote( "aaa bbb ccc", 8.0f, kCharMeasure, 1 );
-	REQUIRE( one.truncated );
-	REQUIRE( one.lines == std::vector<std::string>{ "aaa..." } );
-}
-
-TEST_CASE( "note wrap: a word wider than the line is cut by characters; width zero is truncated",
-           "[overlay_ui][note]" )
-{
-	const ui::NoteWrap w = ui::WrapNote( "abcdefghij", 4.0f, kCharMeasure, 5 );
-	REQUIRE_FALSE( w.truncated );
-	REQUIRE( w.lines == std::vector<std::string>{ "abcd", "efgh", "ij" } );
-
-	const ui::NoteWrap z = ui::WrapNote( "text", 0.0f, kCharMeasure, 2 );
-	REQUIRE( z.lines.empty() );
-	REQUIRE( z.truncated );
-}
-
-TEST_CASE( "note wrap: multi-byte characters are never cut in the middle", "[overlay_ui][note]" )
-{
-	// Four 2-byte code points; a measure counting code points, width 2.
-	const std::function<float( const std::string & )> fnCp = []( const std::string &s )
-	{
-		float n = 0;
-		for ( unsigned char c : s )
-			n += ( c & 0xC0 ) != 0x80 ? 1.0f : 0.0f;
-		return n;
-	};
-	const ui::NoteWrap w = ui::WrapNote( "\xC3\xA4\xC3\xA4\xC3\xA4\xC3\xA4", 2.0f, fnCp, 5 );
-	REQUIRE( w.lines == std::vector<std::string>{ "\xC3\xA4\xC3\xA4", "\xC3\xA4\xC3\xA4" } );
 }
 
 // The Steam Overlay area's pattern (PanelSteamOverlay.cpp, not linked into this binary): a

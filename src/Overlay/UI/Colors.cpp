@@ -10,7 +10,6 @@ namespace gamescope::ui
 	namespace
 	{
 		// Fixed on purpose: they mean the same with every accent.
-		constexpr ImU32 kOk     = IM_COL32( 0x7F, 0xD6, 0xA4, 255 );
 		constexpr ImU32 kWarn   = IM_COL32( 0xE8, 0xB4, 0x5A, 255 );
 		constexpr ImU32 kDanger = IM_COL32( 0xE5, 0x70, 0x7A, 255 );
 
@@ -94,7 +93,6 @@ namespace gamescope::ui
 		switch ( eRole )
 		{
 			case Role::Surface:          return Tint( 0.195f, 0.028f, pal::WindowOpacity() );
-			case Role::SurfaceRail:      return IM_COL32( 0, 0, 0, 0 );
 			case Role::SurfaceInspector:
 			case Role::Card:             return Tint( 0.88f, 0.045f, 0.095f );
 			case Role::SurfaceRaised:
@@ -109,16 +107,12 @@ namespace gamescope::ui
 			case Role::PanePlate:        return pal::Black( 0.66f );
 
 			case Role::Rim:              return pal::White( 0.05f );
-			case Role::Line:
-			case Role::LineRegion:       return pal::White( 0.085f );
+			case Role::Line:             return pal::White( 0.085f );
 			case Role::LineControl:      return pal::White( 0.40f );
 			case Role::TrackOff:         return pal::White( 0.28f );
 
-			case Role::TextPrimary:
-			case Role::TextLabel:        return Hued( 0.985f, 0.004f, 0.0f, 0.97f );
-			case Role::TextBody:
-			case Role::TextSegInactive:
-			case Role::TextStepGlyph:    return Hued( 0.985f, 0.006f, 0.0f, TextLift() >= 2 ? 0.97f : 0.76f );
+			case Role::TextPrimary:      return Hued( 0.985f, 0.004f, 0.0f, 0.97f );
+			case Role::TextBody:         return Hued( 0.985f, 0.006f, 0.0f, TextLift() >= 2 ? 0.97f : 0.76f );
 			case Role::TextMeta:         return Hued( 0.985f, 0.006f, 0.0f, TextLift() >= 1 ? 0.76f : 0.64f );
 			case Role::TextKnobOff:      return pal::White( 0.92f );
 			case Role::OnPane:           return Pane( 0.96f );
@@ -126,10 +120,7 @@ namespace gamescope::ui
 			case Role::OnPane3:          return Pane( 0.58f );
 
 			case Role::AccentBase:
-			case Role::AccentValue:
-			case Role::AccentText:
-			case Role::AccentIcon:
-			case Role::AccentGradHi:     return pal::kAccent;
+			case Role::AccentText:       return pal::kAccent;
 			case Role::AccentHi:         return Hued( 0.89f, 0.7f * C );
 			case Role::AccentSeg:        return pal::Accent( 0.24f );
 			case Role::Ink:
@@ -148,7 +139,6 @@ namespace gamescope::ui
 			case Role::DelayMotionBlur:  return Hued( 0.76f, 1.15f * C, 178.0f );
 			case Role::DelaySaved:       return pal::White( 0.42f );
 
-			case Role::Ok:               return kOk;
 			case Role::Warn:
 			case Role::WarnText:         return kWarn;
 			case Role::Danger:           return kDanger;

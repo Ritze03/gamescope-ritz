@@ -1,4 +1,4 @@
-// CommandPalette.h -- Ctrl+K over every registered Entry AND every Param.
+// CommandPalette.h -- Ctrl+F over every registered Entry AND every Param.
 //
 // SPEC §5.2's searchability guarantee, §8.2's key table, and API.md §10.
 // Direction B contributed the idea and the scorer; this is that scorer over

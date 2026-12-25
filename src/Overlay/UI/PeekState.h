@@ -1,6 +1,6 @@
 // PeekState.h -- when the menu clears so that the game can be seen: while the right button holds a
 // slider whose effect is visible in the game (its row stays), while V is held, and while the picture is
-// pressed. No ImGui; UI/Peek.cpp feeds it, tests/test_overlay_ui.cpp tests it.
+// pressed. No ImGui; UI/Peek.cpp feeds it, tests/test_theme_api.cpp tests it.
 #pragma once
 
 #include <algorithm>

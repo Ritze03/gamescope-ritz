@@ -60,8 +60,6 @@ namespace gamescope::ui
 			/* HeroWord      */ { Family::Sans, 500, 17.0f, 15.0f, -0.020f },
 			/* Dialog        */ { Family::Sans, 500, 21.0f, 21.0f, -0.016f },
 			/* Query         */ { Family::Sans, 400, 23.0f, 23.0f, -0.015f },
-			/* Number        */ { Family::Sans, 500, 72.0f, 52.0f, -0.040f, true },
-			/* NumberSmall   */ { Family::Sans, 500, 52.0f, 40.0f, -0.040f, true },
 			/* Title         */ { Family::Sans, 500, 14.0f, 13.5f,  0.0f },
 			/* Section       */ { Family::Sans, 500, 13.0f, 12.5f,  0.0f },
 		};

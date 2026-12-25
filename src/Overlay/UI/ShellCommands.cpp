@@ -211,7 +211,7 @@ namespace gamescope::ui::shell
 		ConCommand cc_overlay_e2_key(
 			"overlay_e2_key",
 			"Send a REAL key event to the overlay: overlay_e2_key <chord> [chord...]. "
-			"Chords are like \"ctrl+k\", \"shift+slash\", \"down\". It appends to the overlay's own "
+			"Chords are like \"ctrl+f\", \"shift+slash\", \"down\". It appends to the overlay's own "
 			"input queue -- the same one wlserver_dispatch_key() writes to -- so the key is "
 			"processed by the identical path a physical press takes, and it cannot reach any "
 			"window, client or seat outside this overlay. Through gamescopectl the chords must be "
@@ -343,7 +343,7 @@ namespace gamescope::ui::shell
 		{
 			if ( args.size() < 2 )
 			{
-				console_log.infof( "overlay_e2_key <chord> [chord...]  e.g. \"ctrl+k\", \"down down enter\"" );
+				console_log.infof( "overlay_e2_key <chord> [chord...]  e.g. \"ctrl+f\", \"down down enter\"" );
 				console_log.infof( "  modifiers: ctrl shift alt   keys: a-z 0-9 up down left right" );
 				console_log.infof( "             enter space esc tab backspace slash question" );
 				return;

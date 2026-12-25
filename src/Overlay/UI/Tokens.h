@@ -1,27 +1,5 @@
-// E2 design tokens -- the geometry, spacing and type half.
-//
-// Source of truth: superdoc/planning/redesign/round-2/e2-inspector-plus/SPEC.md
-// (§2.5 spacing, §3.0 the one control height, §7.6 type roles) and its
-// companion mockup index.html, whose `:root` block is the same table in CSS
-// custom properties. Where the two disagree the mockup wins, per the design
-// brief; every such call is recorded in a comment at the value.
-//
-// Two rules this header exists to enforce:
-//
-//   1. NO MAGIC NUMBERS AT CALL SITES. A number that means the same thing in
-//      two places is one token here. Nothing in UI/ may spell a pixel value
-//      inline; Lane.cpp, Row.cpp and Controls.cpp read everything from below.
-//
-//   2. A DERIVED VALUE IS DERIVED, NOT RESTATED. Where SPEC.md prints both a
-//      quantity and its derivation (the switch knob is `swH - 4`, its travel
-//      is `swW - swK - 4`), only the derivation appears here. That is the
-//      same discipline the slider handle uses at the other end of the kit
-//      (Controls.cpp's SliderTrack()): one variable, never two kept in step.
-//
-// Deliberately free of imgui.h and of Overlay/Palette.h, so the pure
-// arithmetic built on it (Lane.cpp) is unit-testable without an ImGui context
-// or the overlay's live-theme globals. Colour roles -- which do need both --
-// live next door in UI/Colors.h.
+// Tokens.h -- the scale, the type roles and the durations of the menu. No ImGui and no Palette.h, so
+// what is built on it can be tested without a window. Colours: Colors.h, where things stand: Frame.h.
 #pragma once
 
 #include <algorithm>
@@ -30,28 +8,14 @@
 
 namespace gamescope::ui
 {
-	// ---- display_scale ----------------------------------------------------
-	// The kit reads the user's OverlaySettings::display_scale through this one
-	// accessor rather than calling gamescope::palette::DisplayScale() from
-	// every file.
-	//
-	// Why the indirection: palette::DisplayScale() reads palette::g_LiveTheme,
-	// which is *defined in Chrome.cpp*. Binding the kit to it directly would
-	// drag the whole legacy chrome translation unit into anything that wants a
-	// row height -- including the unit tests. The shell (P2) pushes the live
-	// value in once per frame with SetScale(); everything downstream reads
-	// Scale(). One reader of display_scale in the whole kit, and a scale a test
-	// can set.
+	// Screen px per base unit; the menu sets it once per frame (Shell.cpp), tests set their own.
 	void  SetScale( float flScale );
 	float Scale();
 
-	// Base units -> physical pixels. "Base" means px at display_scale 1.0,
-	// which is the unit SPEC.md and index.html are both authored in.
+	// Base units (1 = 1 px at 1080p and UI scale 1) to screen px.
 	inline float Px( float flBase ) { return flBase * Scale(); }
 
-	// SPEC §8.3: "Every hairline is max(1, floor(1 x scale))" -- 1px from 0.5x
-	// to 1.99x, 2px at 2.0x, so a rule never vanishes at 0.5x nor thickens into
-	// a border at 2.0x. Never Px(1).
+	// A rule: 1 px up to 1.99x, then 2. Never Px( 1 ), which vanishes at 0.5x.
 	inline float Hairline() { return std::max( 1.0f, std::floor( Scale() ) ); }
 
 	namespace tok
@@ -63,10 +27,7 @@ namespace gamescope::ui
 
 		inline constexpr float kXS  = 4.0f;
 		inline constexpr float kS   = 8.0f;
-		inline constexpr float kM   = 12.0f;
-		inline constexpr float kL   = 16.0f;
 		inline constexpr float kXL  = 24.0f;
-		inline constexpr float kXXL = 32.0f;
 	}
 
 	// ---- Type roles --------------------------------------------------------
@@ -105,8 +66,6 @@ namespace gamescope::ui
 		HeroWord,   // the same when it is a word
 		Dialog,     // dialog titles
 		Query,      // search input
-		Number,     // the delay on Compatibility
-		NumberSmall,// the delay on General
 		Title,      // short heads (dialog panes, small captions): Group's look, smaller
 		Section,
 		Count,
@@ -125,7 +84,7 @@ namespace gamescope::ui
 	// The whole table, one row per role. Tokens.cpp.
 	const TypeSpec &Type( TypeRole eRole );
 
-	// A small window (Layout.h's Frame decides) takes the second size column.
+	// A small window (Frame.h decides) takes the second size column.
 	// Set once per frame next to SetScale().
 	void SetCompact( bool bCompact );
 	bool Compact();
@@ -139,8 +98,8 @@ namespace gamescope::ui
 		return Px( ( Compact() ? t.flCompact : t.flSize ) * kEmToFont );
 	}
 
-	// ---- Motion (SPEC §8.4) ----------------------------------------------
-	// Three durations, one easing, lerped against io.DeltaTime.
+	// ---- Motion ----------------------------------------------
+	// One easing, 1 - (1 - t)^3.
 	namespace tok
 	{
 		inline constexpr float kDurState   = 0.090f; // hover
@@ -152,7 +111,6 @@ namespace gamescope::ui
 		inline constexpr float kDurSurface = 0.240f; // opening the menu, a value gliding
 	}
 
-	// SPEC §8.4's single easing: 1 - (1 - t)^3.
 	inline float Ease( float t )
 	{
 		t = std::clamp( t, 0.0f, 1.0f );

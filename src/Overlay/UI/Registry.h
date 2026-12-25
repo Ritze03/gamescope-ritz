@@ -202,27 +202,6 @@ namespace gamescope::ui
 	// How many lines a Note may reserve at most (Entry::Lines() clamps to it).
 	inline constexpr int kNoteMaxLines = 8;
 
-	// The line pitch of a Note's text, base units. A Note of n lines is as tall as
-	// one 44-unit row plus (n - 1) of these, so Lines( 1 ) is exactly a row
-	// and every further line costs one text line, not another 44.
-	namespace notemetrics
-	{
-		inline constexpr float kLineH = 22.0f;
-	}
-
-	// A Note's text broken into lines for a width, pure and ImGui-free (the shell
-	// passes a font measure; a test passes character counts). Greedy word wrap,
-	// a '\n' is a hard break, a word wider than the width is cut by characters.
-	// More than `nMaxLines` lines: the text is cut and the LAST line ends in
-	// "..." (cut at a word where it can), `truncated` is set. Empty text: no lines.
-	struct NoteWrap
-	{
-		std::vector<std::string> lines;
-		bool                     truncated = false;
-	};
-	NoteWrap WrapNote( const std::string &sText, float flWidth,
-	                   const std::function<float( const std::string & )> &fnMeasure, int nMaxLines );
-
 	// List (2026-09-06): the Profiles area's tall list of saved profiles
 	// with its verb strip (Create / Copy / Edit / Delete) underneath. Its
 	// band spans the WHOLE row width, label column included -- the one
@@ -234,26 +213,6 @@ namespace gamescope::ui
 	// string a call site passes, so the grid cannot be told a kind that is
 	// not the one the registration actually has.
 	const char *KindName( Kind eKind );
-
-	// SPEC §2.3's table, as a function, "which the helper decides from the
-	// control kind, never the caller". A control that can display its own
-	// value must never duplicate it in the value column.
-	constexpr bool UsesValueColumn( Kind eKind )
-	{
-		switch ( eKind )
-		{
-			case Kind::Switch: case Kind::Slider: case Kind::Stepper:
-			case Kind::Meter:  case Kind::Composite:
-				return true;
-			// Choice (segmented cell / dropdown value), Text (the field), Bank
-			// (the lit chips) all self-display. Facts' summary is a string in
-			// the control zone, not a value. Action has no value.
-			case Kind::Choice: case Kind::Text: case Kind::Bank:
-			case Kind::Action: case Kind::Facts: case Kind::Note:
-				return false;
-		}
-		return false;
-	}
 
 	// SPEC §5.1: a read-only kind opens the Inspector in Details and its
 	// CONFIGURE cell reads `ro`. Not a flag anyone sets.
@@ -409,7 +368,6 @@ namespace gamescope::ui
 		float StepSize() const           { return m_flStep; }
 		const std::string &Unit() const  { return m_sUnit; }
 		const std::string &ZeroWord() const { return m_sZeroMeans; }
-		bool  UsesValue() const          { return UsesValueColumn( m_eKind ); }
 
 		// A Param's fluent surface has no .Dropdown() (API.md's "strict
 		// subset" of Entry's -- see this class's own header comment): always
@@ -997,7 +955,6 @@ namespace gamescope::ui
 		const std::pair<std::string, std::function<Fact()>> &LiveAt( size_t i ) const { return m_Lives[ i ]; }
 
 		bool ReadOnly() const;
-		bool UsesValue() const { return UsesValueColumn( m_eKind ); }
 
 		// ---- read side, for the shell -----------------------------------
 		// The shell renders a registration; these are how it reads one.
@@ -1827,39 +1784,6 @@ namespace gamescope::ui
 	// area gets when it reaches the rail at all.
 	RailGroup RailGroupForId( const std::string &sAreaId );
 	inline RailGroup RailGroupFor( const Area &area ) { return RailGroupForId( area.Id() ); }
-
-	// =====================================================================
-	//  The rail accordion (2026-09-27, I2 -- D2/D6)
-	// =====================================================================
-	// The user, dictating the request this implements: "make the categories
-	// that we have now look like tabs and when one of them is pressed, it
-	// extends the options for the category like tabs below it." Only one
-	// group open at a time; opening a group closes the others; the group
-	// does not have to stay open (clicking it again collapses it, and
-	// RailGroup::Nothing -- "every group closed" -- is a legal state).
-	//
-	// WHY THIS IS HERE AND NOT IN Shell.cpp, same reason RailOrder() is
-	// (see that table's own comment): the test binary that has to pin this
-	// rule links no ImGui and no Shell.cpp, so a rule that lived only in
-	// DrawRail() could not be pinned by a plain unit test. This is genuinely
-	// UI interaction state, not registration -- but it is PURE state, no
-	// ImGui, no registry instance required, so it belongs beside the other
-	// rail presentation logic rather than forcing a fourth file into scope.
-	//
-	// WHY "select an area -> open its group" HAS NO WRAPPER HERE: it is
-	// exactly RailGroupForId( sAreaId ) -- already declared, already tested
-	// above. Shell.cpp's own SetSelectedArea() helper (the one place every
-	// one of its selection-changing call sites routes through) calls that
-	// directly; a same-named forwarding function here would be a second
-	// name for one fact.
-
-	// A press on a group's OWN header. Closes it if it was the open one,
-	// opens it (implicitly closing whatever else was open, since there is
-	// only ever one RailGroup value) otherwise.
-	inline RailGroup AccordionOnHeaderClicked( RailGroup eCurrentlyOpen, RailGroup eClicked )
-	{
-		return ( eCurrentlyOpen == eClicked ) ? RailGroup::Nothing : eClicked;
-	}
 
 	// =====================================================================
 	//  Adjustable -- "step this declaration's value by one"

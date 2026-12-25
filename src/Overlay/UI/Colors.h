@@ -24,7 +24,6 @@ namespace gamescope::ui
 	{
 		// Grounds
 		Surface,          // the window; its alpha is window_opacity
-		SurfaceRail,      // nothing: the rail lies on the window
 		SurfaceInspector, // = Card
 		SurfaceRaised,    // = Field1
 		Card,             // every card, the right column too
@@ -41,16 +40,12 @@ namespace gamescope::ui
 		// Lines
 		Rim,              // the 1 px outline of window, cards, floating things. The only outline there is
 		Line,             // between two rows
-		LineRegion,       // = Line
 		LineControl,      // tick boxes, radio dots
 		TrackOff,         // slider and meter track
 
 		// Text
 		TextPrimary,      // names, labels, values
-		TextLabel,        // = TextPrimary
 		TextBody,         // help, one-line explanations, read-only values
-		TextSegInactive,  // = TextBody
-		TextStepGlyph,    // = TextBody
 		TextMeta,         // config keys, chevrons
 		TextKnobOff,      // switch knob, off
 		OnPane,           // text on drawings
@@ -60,10 +55,7 @@ namespace gamescope::ui
 		// Accent
 		AccentBase,       // switch on, slider fill, dots, links, the heart of a lit icon
 		AccentHi,         // hover and drag of what is AccentBase
-		AccentValue,      // = AccentBase
 		AccentText,       // = AccentBase
-		AccentIcon,       // = AccentBase
-		AccentGradHi,     // = AccentBase
 		AccentSeg,        // GROUND of the chosen option; its text is TextPrimary
 		Ink,              // text and marks on AccentBase and on the delay colours
 		AccentKnob,       // = Ink
@@ -83,7 +75,6 @@ namespace gamescope::ui
 		DelaySaved,
 
 		// Fixed
-		Ok,
 		Warn,
 		WarnText,
 		Danger,
