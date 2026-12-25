@@ -680,6 +680,10 @@ namespace gamescope::ui
 		bool Checkbox( const RowCtx &row, const char *pszId, CheckState *peState,
 		               bool bDisabled = false );
 
+		// Once per frame, before anything is drawn: is something being dragged, and if not, do what was
+		// put off until the button is up.
+		void PublishDragStateAndFlush();
+
 		// ---- clipboard (read AND write) -----------------------------------
 		// The shell cannot link steamcompmgr.cpp's clipboard in a unit test, so
 		// both directions go through hooks installed once by Shell.cpp

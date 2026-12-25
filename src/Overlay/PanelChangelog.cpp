@@ -207,6 +207,8 @@ namespace gamescope
 		}
 	}
 
+	std::string PanelChangelog_Version() { return RitzVersionLine(); }
+
 	void PanelChangelog_RegisterArea( ui::Registry &reg )
 	{
 		// THE ID STAYS system.changelog THOUGH THE LABEL IS NOW "About"

@@ -41,6 +41,7 @@
 
 #include "SettingsOverlay.h"
 #include "CursorPolicy.h"
+#include "Overlay/UI/Kit.h"
 #include "Overlay/UI/Peek.h"
 #include "Overlay/LiveView.h"
 #include "Overlay/CursorArt.h"
@@ -676,42 +677,18 @@ namespace gamescope
 	// SettingsOverlay_AddLayer() for why this exists and when it runs.
 	static bool s_bWarmedUp = false;
 
-	// The hidden glyph pass for THIS context: every (face, size) pair the
-	// shell and the startup announcement draw text with, so a later real
-	// frame finds its glyphs already baked and uploaded (Fonts.h's
-	// WarmGlyphs()). The pairs are the union of the two role->face maps the
-	// kit has -- Controls.cpp's FaceFor() (Section -> SegmentLabel) and
-	// Shell.cpp's FontFor() (Section -> Meta) -- at Controls.cpp's
-	// RasterSize(TypeSizePx(role)), plus the "loaded" painter's own
-	// (LoadedEvent.h). Both maps are file-local where they live; duplicating six
-	// lines here is cheaper than exporting either, and a pair that drifts
-	// costs one lazy bake on first use, not a wrong draw. Rare sizes drawn
-	// nowhere else (a widget's own one-off) stay lazy on purpose.
+	// The hidden glyph pass for THIS context: every text role at the size it has now, plus the
+	// "loaded" painter's own (LoadedEvent.h), so a later real frame finds its glyphs already
+	// baked and uploaded (Fonts.h's WarmGlyphs()).
 	static void DrawGlyphWarmUp()
 	{
-		using gamescope::fonts::Style;
 		using gamescope::ui::TypeRole;
 
 		ImDrawList *pDrawList = ImGui::GetBackgroundDrawList();
 		const float flWrapWidth = ImGui::GetIO().DisplaySize.x;
 
-		auto SizeFor = []( TypeRole eRole )
-		{
-			return gamescope::fonts::RasterSize( gamescope::ui::TypeSizePx( eRole ) );
-		};
-
-		struct Pair { Style eStyle; float flSizePx; };
-		const Pair pairs[] = {
-			{ Style::Title,        SizeFor( TypeRole::Title ) },
-			{ Style::SegmentLabel, SizeFor( TypeRole::Section ) }, // Controls.cpp FaceFor()
-			{ Style::Meta,         SizeFor( TypeRole::Section ) }, // Shell.cpp FontFor()
-			{ Style::Label,        SizeFor( TypeRole::Label ) },
-			{ Style::Label,        SizeFor( TypeRole::Body ) },
-			{ Style::Value,        SizeFor( TypeRole::Value ) },
-			{ Style::Meta,         SizeFor( TypeRole::Meta ) },
-		};
-		for ( const Pair &p : pairs )
-			gamescope::fonts::WarmGlyphs( pDrawList, gamescope::fonts::Get( p.eStyle ), p.flSizePx, flWrapWidth );
+		for ( int i = 0; i < (int)TypeRole::Count; i++ )
+			gamescope::fonts::WarmGlyphs( pDrawList, gamescope::ui::FontOf( (TypeRole)i ), gamescope::ui::FontSizeOf( (TypeRole)i ), flWrapWidth );
 
 		if ( const auto Warm = GetLoadedPainter().WarmGlyphs; Warm && s_bStartupAnnounceEnabled )
 			Warm( pDrawList, flWrapWidth, gamescope::palette::AutoScale() );
@@ -1050,7 +1027,10 @@ namespace gamescope
 
 		const bool bDrawPanels = s_flCurrentAlpha > 0.0f;
 		if ( !bDrawPanels )
+		{
 			ui::peek::Reset();
+			ui::kit::Forget();
+		}
 		if ( !bDrawPanels && !bStartupAnnounceActive )
 			return;
 
@@ -1187,7 +1167,8 @@ namespace gamescope
 
 		ImGui::Render();
 		ui::peek::FadeDrawData( ImGui::GetDrawData() );
-		if ( ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame() )
+		ui::kit::ApplyFades( ImGui::GetDrawData() );
+		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame() )
 			RequestRepaint();
 
 		if ( !RenderAndSubmit() )

@@ -561,7 +561,6 @@ src = [
   'Overlay/SteamOverlay.cpp',
   'Overlay/ChangelogParse.cpp',
   # E2 overlay kit (superdoc/planning/redesign/round-2/e2-inspector-plus).
-  # Phase 1: foundation only -- nothing here is called by the running UI yet.
   'Overlay/UI/Tokens.cpp',
   'Overlay/UI/Colors.cpp',
   'Overlay/UI/Lane.cpp',
@@ -573,7 +572,15 @@ src = [
   'Overlay/UI/Controls.cpp',
   'Overlay/UI/Kit.cpp',
   'Overlay/UI/Layout.cpp',
+  'Overlay/UI/Frame.cpp',
   'Overlay/UI/Shell.cpp',
+  'Overlay/UI/ShellCommands.cpp',
+  'Overlay/UI/ShellControl.cpp',
+  'Overlay/UI/ShellFrame.cpp',
+  'Overlay/UI/ShellList.cpp',
+  'Overlay/UI/ShellPicker.cpp',
+  'Overlay/UI/ShellSearch.cpp',
+  'Overlay/UI/ShellSide.cpp',
   'backend.cpp',
   'x11cursor.cpp',
   'InputEmulation.cpp',

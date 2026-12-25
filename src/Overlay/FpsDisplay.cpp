@@ -2548,6 +2548,52 @@ namespace gamescope
 		}
 	}
 
+	ImVec2 overlay::HudPreview_At( ImDrawList *pDrawList, ImVec2 vAt, float flScale, int nStyle, float flAlpha )
+	{
+		EnsureConfigLoaded();
+		config::FpsDisplaySettings &cfg = s_Settings.fps_display;
+		const std::string sStyle = cfg.style;
+		if ( nStyle >= 0 )
+			cfg.style = hudstyle::ToString( nStyle );
+		const bool bLive = s_nForcedFps < 0 && s_nLastShownFps > 0;
+		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastShownFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
+		if ( cfg.color_mode == "inverted" )
+			L.textColor = gamescope::palette::Text( 1.0f );
+		const ImVec4 clip( pDrawList->GetClipRectMin().x, pDrawList->GetClipRectMin().y, pDrawList->GetClipRectMax().x, pDrawList->GetClipRectMax().y );
+		// ImGui drops text outside the clip rectangle while it is added, before it is moved into place.
+		if ( flAlpha > 0.0f )
+			pDrawList->PushClipRect( ImVec2( -1e5f, -1e5f ), ImVec2( 1e5f, 1e5f ) );
+		const int nFirstCmd = pDrawList->CmdBuffer.Size - 1, nFirst = pDrawList->VtxBuffer.Size;
+		ImVec2 size;
+		if ( hudstyle::FromString( cfg.style ) == hudstyle::Style::Number )
+		{
+			size = ImVec2( L.flContentWidth, L.flContentHeight );
+			if ( flAlpha > 0.0f )
+				DrawFpsModuleContent( pDrawList, ImVec2( 0.0f, 0.0f ), size, L );
+		}
+		else
+		{
+			const hudstyle::Hud hud( cfg, StyledValues( L, !bLive ), 0 );
+			size = hud.Size();
+			if ( flAlpha > 0.0f )
+				hud.Draw( pDrawList, ImVec2( 0.0f, 0.0f ) );
+		}
+		cfg.style = sStyle;
+		if ( flAlpha <= 0.0f )
+			return size;
+		for ( int i = nFirst; i < pDrawList->VtxBuffer.Size; i++ )
+		{
+			ImDrawVert &v = pDrawList->VtxBuffer[i];
+			v.pos = ImVec2( vAt.x + v.pos.x * flScale, vAt.y + v.pos.y * flScale );
+			v.col = ui::Dim( v.col, flAlpha );
+		}
+		for ( int i = nFirstCmd; i < pDrawList->CmdBuffer.Size; i++ )
+			if ( pDrawList->CmdBuffer[i].ClipRect.x <= -1e5f )
+				pDrawList->CmdBuffer[i].ClipRect = clip;
+		pDrawList->PopClipRect();
+		return size;
+	}
+
 	void FpsDisplay_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.hud", "HUD", ui::Section::System );
