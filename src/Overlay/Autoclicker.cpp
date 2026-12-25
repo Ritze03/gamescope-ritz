@@ -320,6 +320,7 @@ namespace gamescope
 		a.Group( "Autoclicker" );
 
 		a.Switch( "autoclicker.enabled", "Enable autoclicker", AUTOCLICKER_BIND( bool, enabled ) )
+			.Short( "Clicks for you while you use its key. The game sees normal clicks." )
 			.Help( "Holds down a mouse button for you, over and over, while the autoclicker key "
 			       "is held (or toggled). The clicks go to the game exactly as real ones do. The "
 			       "key is set just below." )
@@ -336,6 +337,8 @@ namespace gamescope
 			.Keywords( "autoclicker key bind keybind hotkey chord button mouse4 rebind" );
 
 		a.Slider( "autoclicker.cps", "Clicks per second", AUTOCLICKER_BIND( int, cps ) )
+			.Brief( "How fast it clicks" )
+			.Short( "Every click holds the button for half of its time, so games notice it." )
 			.Help( "How many clicks a second. Each click holds the button down for half that "
 			       "time, so a game that reads the button rather than the click still sees it. "
 			       "Very high rates are paced as closely as the system allows." )
@@ -349,6 +352,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.autoclicker.mode == "toggle" ? 1 : 0; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.autoclicker.mode = n == 1 ? "toggle" : "hold"; PersistAndRepaint(); } ),
 			kModeOptions, std::size( kModeOptions ) )
+			.Brief( "Hold the key, or press it once" )
 			.Help( "Hold: clicking for as long as the key is down. Toggle: one press starts, "
 			       "the next stops." )
 			.Default( 0 )
@@ -360,6 +364,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return ButtonToInt( s_Settings.autoclicker.button ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.autoclicker.button = kButtonKeys[ std::clamp( n, 0, 2 ) ]; PersistAndRepaint(); } ),
 			kButtonOptions, std::size( kButtonOptions ) )
+			.Brief( "The button the game receives" )
+			.Short( "The button the game gets. It need not be the key that starts it." )
 			.Help( "Which mouse button is clicked. This is the button the GAME receives; it does "
 			       "not have to be the key that starts the autoclicker." )
 			.Default( 0 )

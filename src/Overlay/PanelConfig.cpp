@@ -1449,6 +1449,8 @@ namespace gamescope
 				.ListAction( "Delete", OpenDelete, /* bDanger */ true, DeleteReason )
 				.ListActionRow2( "Export", OpenExport )
 				.ListActionRow2( "Import", OpenImport )
+				.Short( "Click a profile to use it. Every change is saved into it at once. Create, Copy, "
+				        "Edit, Delete and Export act on the chosen one, Import adds pasted settings." )
 				.Help( "Every saved profile. Selecting one loads it and makes it this game's profile -- "
 				       "every change you make afterwards is saved straight into it. Game profiles are "
 				       "marked [Game] and may inherit a general profile's values. Create, Copy, Edit, Delete "
@@ -1485,6 +1487,9 @@ namespace gamescope
 					// handful of words -- exactly ui-design-guide.md's
 					// Dropdown-vs-segmented rule for when to force this.
 					.Dropdown()
+					.Brief( "Where all other values come from" )
+					.Short( "Only what you change here is stored, everything else follows this profile. None "
+					        "keeps a full copy." )
 					.Help( "The general profile this game profile takes its values from. Only what you "
 					       "change here is stored in this profile; everything else follows the parent as "
 					       "it changes. None makes it stand alone with a full copy of the values." )
@@ -1501,39 +1506,13 @@ namespace gamescope
 						QueueGeneralSave();
 						s_nListDirty++;
 					} ) )
+				.Brief( "Hides the profiles of other games" )
+				.Short( "On: general profiles and this game's own. Off: every game's." )
 				.Help( "On, the list shows only general profiles and this game's own. Off, it shows "
 				       "every game's profiles too." )
 				.Key( "overlay.profiles_filter_other_games" )
 				.Default( config::OverlaySettings{}.profiles_filter_other_games )
 				.Keywords( "filter game profiles show hide other games list" );
-
-			a.Group( "Status" );
-			a.Facts( "profiles.status", "Status",
-				[]{
-					return panelconfig::StatusSummary( SessionMeta(), config::SessionGameName(),
-						config::SessionAppId(), config::SessionProfileOverride() );
-				} )
-				.Help( "Which profile every change is saved into right now, what it inherits, and "
-				       "which game this session belongs to." )
-				.Keywords( "status editing session inherits launch option game" )
-				.Live( "summary", []{
-					return ui::Fact{ "status", panelconfig::StatusLong( SessionMeta(), config::SessionGameName(),
-						config::SessionAppId(), config::SessionProfileOverride() ) };
-				} )
-				.Live( "editing", []{
-					return ui::Fact{ "editing", panelconfig::ListLabel( SessionMeta() ) + " (" + config::SessionProfile() + ".json)" };
-				} )
-				.Live( "inherits", []{
-					const std::optional<std::string> oParent = config::SessionProfileParent();
-					return ui::Fact{ "inherits", oParent ? *oParent : std::string( "nothing -- a standalone profile" ) };
-				} )
-				.Live( "launch", []{
-					const std::optional<std::string> &oOverride = config::SessionProfileOverride();
-					return ui::Fact{ "launch option", oOverride ? *oOverride + " (this session only)" : std::string( "none" ) };
-				} )
-				.Live( "game", []{
-					return ui::Fact{ "game", panelconfig::GameStatusFact( config::SessionGameName(), config::SessionAppId() ) };
-				} );
 		}
 
 		// ---- Appearance -------------------------------------------------
@@ -1592,6 +1571,9 @@ namespace gamescope
 						// the rest of the overlay, follow the drag.
 						QueueGeneralSave();
 					} ) )
+				.Picture( ui::PictureKind::Menu )
+				.Brief( "For all that is on" )
+				.Short( "Colours everything that is on. Any colour stays easy to read." )
 				.Help( "Changes the overlay's accent colour -- sliders, toggles and highlights all "
 				       "follow it. Pick any colour; it's always kept easy to read." )
 				.Key( "overlay.accent_hue" )
@@ -1644,9 +1626,13 @@ namespace gamescope
 						}
 						ApplyDisplayScale();
 					} ) )
-				.Help( "Makes the whole overlay, including its text, bigger or smaller. Turn it up if "
-				       "things are hard to read, or down to fit more on screen. 1.00x already "
-				       "follows the size of your screen." )
+				.Picture( ui::PictureKind::Menu )
+				.Brief( "Text and controls here" )
+				.Short( "Text and controls in this menu, the window keeps its size. 1.00x already follows "
+				        "the size of your screen." )
+				.Help( "Makes the text and controls in this menu bigger or smaller. The window keeps its "
+				       "size. Turn it up if things are hard to read, or down to fit more on screen. 1.00x "
+				       "already follows the size of your screen." )
 				.Key( "overlay.ui_scale" )
 				.Range( 0.5f, 2.0f )
 				.Step( 0.05f )       // 31 positions: 0.50x, 0.55x, ... 2.00x
@@ -1671,6 +1657,9 @@ namespace gamescope
 						QueueGeneralSave();
 					} ),
 				kAnimations, std::size( kAnimations ) )
+				.Picture( ui::PictureKind::Live )
+				.Brief( "How much this menu moves" )
+				.Short( "Reduced keeps short fades, nothing slides or grows. Off switches at once." )
 				.Help( "How much the overlay moves. Reduced keeps short fades and drops everything that "
 				       "slides or grows; Off switches at once." )
 				.Default( (int)ui::Animations::Full )
@@ -1696,6 +1685,8 @@ namespace gamescope
 						}
 						QueueGeneralSave();
 					} ) )
+				.Brief( "Around this window" )
+				.Short( "The space around this window. 0 % fills the screen." )
 				.Help( "How much space is left between the settings window and the edge of the "
 				       "screen, on each side. 0% fills the screen." )
 				.Range( 0.0f, 25.0f )
@@ -1715,6 +1706,8 @@ namespace gamescope
 
 			a.Slider( "overlay.background_blur", "Backdrop blur",
 				BindOverlayFloat( &config::OverlaySettings::background_blur ) )
+				.Brief( "The game behind it" )
+				.Short( "Higher makes the game behind this window harder to see." )
 				.Help( "Blurs the game behind the overlay while it's open. Higher makes the game "
 				       "harder to see." )
 				.Range( 0.0f, 1.0f )
@@ -1724,6 +1717,8 @@ namespace gamescope
 
 			a.Slider( "overlay.background_darkening", "Backdrop darkening",
 				BindOverlayFloat( &config::OverlaySettings::background_darkening ) )
+				.Brief( "The game behind it" )
+				.Short( "Higher makes the text easier to read." )
 				.Help( "Dims the game behind the overlay while it's open. Turn it up to make the "
 				       "overlay's text easier to read." )
 				.Range( 0.0f, 1.0f )
@@ -1745,6 +1740,8 @@ namespace gamescope
 			// Inspector fill, via palette::WindowOpacity().
 			a.Slider( "overlay.window_opacity", "Window transparency",
 				BindOverlayFloat( &config::OverlaySettings::window_opacity ) )
+				.Brief( "How solid this window is" )
+				.Short( "Lower shows more of the game behind this window." )
 				.Help( "How see-through the settings window is. Lower it to see more of the game "
 				       "behind it." )
 				.Range( 0.3f, 1.0f )
@@ -1754,6 +1751,8 @@ namespace gamescope
 
 			a.Slider( "overlay.opacity_notifications", "Notifications",
 				BindOverlayFloat( &config::OverlaySettings::opacity_notifications ) )
+				.Picture( ui::PictureKind::ToastPlacement )
+				.Brief( "How solid messages are" )
 				.Help( "How see-through pop-up notifications are." )
 				.Range( 0.3f, 1.0f )
 				.Step( 0.05f )       // 15 positions; every alpha default is on the grid
@@ -1783,9 +1782,13 @@ namespace gamescope
 						s_GeneralSettings.overlay.startup_announce_enabled = b;
 						QueueGeneralSave();
 					} ) )
-				.Help( "Plays a brief animated toast naming gamescope-ritz, with the Ctrl+Shift+O "
-				       "hint, when it starts. Takes effect the next time it starts, not this "
-				       "session -- always global." )
+				.Picture( ui::PictureKind::Live )
+				.Brief( "Shows how to open this menu" )
+				.Short( "Shows for a moment how to open this menu. Counts from the next start, for all "
+				        "games." )
+				.Help( "Plays a brief animated toast naming Gamescope-Ritz, with the Ctrl+Shift+O hint, "
+				       "when it starts. Takes effect the next time it starts, not this session -- always "
+				       "global." )
 				.Key( "overlay.startup_announce_enabled" )
 				.Default( config::OverlaySettings{}.startup_announce_enabled )
 				.Keywords( "startup announce announcement toast splash launch hint" );
@@ -1815,6 +1818,9 @@ namespace gamescope
 							s_GeneralSettings.overlay.notification_scale, palette::AutoScale() ); },
 					[]( float fl ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.toast_scale = fl; QueueGeneralSave(); } ) )
 				.Key( "overlay.toast_scale" )
+				.Picture( ui::PictureKind::ToastPlacement )
+				.Brief( "Size of messages" )
+				.Short( "Only the messages, not the rest of the menu." )
 				.Help( "Makes pop-up notifications bigger or smaller, without changing the size of "
 				       "the rest of the overlay." )
 				.Range( 0.5f, 2.0f )
@@ -1828,65 +1834,6 @@ namespace gamescope
 			// Notifications.h's RegisterRows() comment.
 			gamescope::Notifications::RegisterRows( a );
 
-			a.Group( "Diagnostics" );
-
-			// requests-2026-09-07 item 10: this used to be ONE Facts row
-			// bundling three genuinely different topics (write routing, the
-			// font atlas' live bake scale, and the on-disk config path)
-			// under a single generic "Appearance" title. Split into three
-			// named rows -- the same convention PanelChangelog.cpp already
-			// uses for its own three Facts rows (gamescope / gamescope-ritz
-			// / Changelog) -- so each summary line says what it is about
-			// instead of three unrelated facts sharing one label. No new
-			// information: same three Live() facts as before, just given
-			// their own row and title apiece.
-			//
-			// This also happens to be why the area regressed to one column
-			// during the same day's transparency work (`6d62695`): the
-			// column ladder is driven purely by row COUNT (Layout.cpp's
-			// Solve(), `ceil(EntryCount / kRowsPerColumn)`, kRowsPerColumn
-			// == 12 -- there is no per-area column override), and that
-			// commit's three-sliders-into-one simplification dropped this
-			// area from 13 rows to 11, crossing under the 12-row threshold
-			// for a second column. Splitting this one Facts row into three
-			// restores 13 -- the fix earns its own keep on clarity grounds
-			// above, and the column count follows from it rather than the
-			// other way around.
-			a.Facts( "overlay.appearance_routing_facts", "Routing",
-				[]{
-					return std::string( "global.json always" );
-				} )
-				.Help( "Shows where these appearance settings are saved." )
-				.Keywords( "appearance diagnostics global routing" )
-				.Live( "routing", []{
-					return ui::Fact{ "written to",
-						"global.json always -- overlay appearance is process-level, so a per-game "
-						"override does not apply to it" };
-				} );
-
-			a.Facts( "overlay.appearance_atlas_facts", "Font atlas",
-				[]{
-					char sz[ 48 ];
-					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
-					return std::string( sz );
-				} )
-				.Help( "Shows the scale the overlay's font atlas is currently baked at." )
-				.Keywords( "appearance diagnostics atlas font scale" )
-				.Live( "atlas", []{
-					char sz[ 48 ];
-					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
-					return ui::Fact{ "font atlas baked at", sz };
-				} );
-
-			a.Facts( "overlay.appearance_root_facts", "Config location",
-				[]{
-					return config::ConfigRoot();
-				} )
-				.Help( "Shows the directory these appearance settings are read from and written to." )
-				.Keywords( "appearance diagnostics config directory root path" )
-				.Live( "root", []{
-					return ui::Fact{ "config directory", config::ConfigRoot() };
-				} );
 		}
 	}
 
@@ -1944,6 +1891,7 @@ namespace gamescope
 
 		// ---- Profiles ------------------------------------------------
 		ui::Area &profiles = reg.Add( "setup.profiles", "Profiles", ui::Section::Setup );
+		profiles.Picture( ui::PictureKind::Live, true );
 		profiles.Keywords( "profile preset game general inherits create copy edit delete named config per-game" );
 		profiles.Summary( []{ return "editing " + SessionBadge(); } );
 		profiles.Rebuilds( ProfilesHash, BuildProfilesArea );
@@ -1951,6 +1899,7 @@ namespace gamescope
 		// ---- Appearance ----------------------------------------------
 		// Not dynamic -- its row set is fixed. Built once, here.
 		ui::Area &appearance = reg.Add( "setup.appearance", "Appearance", ui::Section::Setup );
+		appearance.Picture( ui::PictureKind::Window, true );
 		appearance.Keywords( "appearance theme accent hue scale opacity backdrop blur notification" );
 		appearance.Summary( []{
 			EnsureGeneralSettingsLoaded();
@@ -1963,5 +1912,87 @@ namespace gamescope
 		// routing rule the session cannot express.
 		appearance.Badge( []{ return std::string( "global only" ); } );
 		BuildAppearanceArea( appearance );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "profiles.status", "Profile",
+				[]{
+					return panelconfig::StatusSummary( SessionMeta(), config::SessionGameName(),
+						config::SessionAppId(), config::SessionProfileOverride() );
+				} )
+				.Brief( "Where changes are saved" )
+				.Short( "Where every change is saved." )
+				.Help( "Which profile every change is saved into right now, what it inherits, and "
+				       "which game this session belongs to." )
+				.Keywords( "status editing session inherits launch option game" )
+				.Live( "summary", []{
+					return ui::Fact{ "status", panelconfig::StatusLong( SessionMeta(), config::SessionGameName(),
+						config::SessionAppId(), config::SessionProfileOverride() ) };
+				} )
+				.Live( "editing", []{
+					return ui::Fact{ "editing", panelconfig::ListLabel( SessionMeta() ) + " (" + config::SessionProfile() + ".json)" };
+				} )
+				.Live( "inherits", []{
+					const std::optional<std::string> oParent = config::SessionProfileParent();
+					return ui::Fact{ "inherits", oParent ? *oParent : std::string( "nothing -- a standalone profile" ) };
+				} )
+				.Live( "launch", []{
+					const std::optional<std::string> &oOverride = config::SessionProfileOverride();
+					return ui::Fact{ "launch option", oOverride ? *oOverride + " (this session only)" : std::string( "none" ) };
+				} )
+				.Live( "game", []{
+					return ui::Fact{ "game", panelconfig::GameStatusFact( config::SessionGameName(), config::SessionAppId() ) };
+				} );
+		} );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "overlay.appearance_routing_facts", "Menu layer",
+				[]{
+					return std::string( "global.json always" );
+				} )
+				.Brief( "Where these settings are saved" )
+				.Help( "Shows where these appearance settings are saved." )
+				.Keywords( "appearance diagnostics global routing" )
+				.Live( "routing", []{
+					return ui::Fact{ "written to",
+						"global.json always -- overlay appearance is process-level, so a per-game "
+						"override does not apply to it" };
+				} );
+		} );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "overlay.appearance_atlas_facts", "Font atlas",
+				[]{
+					char sz[ 48 ];
+					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
+					return std::string( sz );
+				} )
+				.Brief( "Size of the font picture" )
+				.Short( "The size the font is prepared at." )
+				.Help( "Shows the scale the overlay's font atlas is currently baked at." )
+				.Keywords( "appearance diagnostics atlas font scale" )
+				.Live( "atlas", []{
+					char sz[ 48 ];
+					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
+					return ui::Fact{ "font atlas baked at", sz };
+				} );
+		} );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "overlay.appearance_root_facts", "Config location",
+				[]{
+					return config::ConfigRoot();
+				} )
+				.Brief( "The folder of the settings" )
+				.Short( "The folder these settings are saved in." )
+				.Help( "Shows the directory these appearance settings are read from and written to." )
+				.Keywords( "appearance diagnostics config directory root path" )
+				.Live( "root", []{
+					return ui::Fact{ "config directory", config::ConfigRoot() };
+				} );
+		} );
 	}
 }

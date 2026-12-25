@@ -1492,6 +1492,8 @@ namespace gamescope::ui::shell
 			}
 			console_log.infof( "#end\t%zu areas\t%zu entries\t%zu params",
 				Reg().AreaCount(), nEntries, nParams );
+			for ( const std::string &s : DescribePages( Reg() ) )
+				console_log.infof( "%s", s.c_str() );
 		}
 
 		// =================================================================

@@ -739,6 +739,23 @@ namespace gamescope::ui
 
 	bool Area::MainIsOff() const { return m_bMainGreys && State() == OnOff::Off; }
 
+	void Registry::Report( std::function<void( Area & )> fnRegister )
+	{
+		if ( m_pReportArea )
+			fnRegister( *m_pReportArea );
+		else
+			m_Reports.push_back( std::move( fnRegister ) );
+	}
+
+	void Registry::ReportsGoTo( Area &area, const char *pszGroup )
+	{
+		area.Group( pszGroup );
+		m_pReportArea = &area;
+		for ( const auto &fn : m_Reports )
+			fn( area );
+		m_Reports.clear();
+	}
+
 	const Entry *Registry::FindHiddenEntry( const std::string &sId ) const
 	{
 		for ( const auto &pArea : m_Areas )
@@ -2010,5 +2027,57 @@ namespace gamescope::ui
 			static Parameter s_Sink;
 			return s_Sink;
 		}
+	}
+
+	std::vector<std::string> DescribePages( const Registry &reg )
+	{
+		std::vector<std::string> out;
+		const auto Cells = [ & ]( std::initializer_list<std::string> cells )
+		{
+			std::string s;
+			for ( std::string c : cells )
+			{
+				std::replace_if( c.begin(), c.end(), []( char ch ) { return ch == '\t' || ch == '\n'; }, ' ' );
+				s += ( s.empty() ? "" : "\t" ) + ( c.empty() ? std::string( "-" ) : c );
+			}
+			out.push_back( std::move( s ) );
+		};
+		const auto Notes = []( const std::vector<Option> &opts )
+		{
+			std::string s;
+			for ( const Option &o : opts )
+				s += ( s.empty() ? "" : "|" ) + std::string( o.pszLabel ? o.pszLabel : "" )
+				   + ( o.pszNote ? std::string( "=" ) + o.pszNote : "" );
+			return s;
+		};
+		const auto Row = [ & ]( const Entry &e, const char *pszShown )
+		{
+			Cells( { "#row", e.Id(), pszShown, e.Title(), e.PartOfId(), std::to_string( (int)e.GetKind() ),
+			         std::to_string( (int)e.PictureOf() ), std::to_string( (int)e.GetRowStyle() ), e.LeadsToId(),
+			         e.DisabledReason(), Notes( e.Options() ), e.BriefText(), e.ShortText(), e.HelpText() } );
+			for ( size_t i = 0; i < e.ParamCount(); i++ )
+			{
+				const Parameter &p = e.ParamAt( i );
+				Cells( { "#row", p.Id(), pszShown, p.Title(), e.Id(), std::to_string( (int)p.GetKind() ), "0", "0", "",
+				         p.DisabledReason(), Notes( p.Options() ), p.DeclaredBrief(), p.ShortText(), p.HelpText() } );
+			}
+		};
+		for ( size_t a = 0; a < reg.AreaCount(); a++ )
+		{
+			const Area &area = reg.AreaAt( a );
+			Cells( { "#area", area.Id(), area.Title(), area.SummaryText(), area.TagText(), area.UnknownCardId() } );
+			for ( const CardView &c : area.Cards() )
+			{
+				std::string sIds;
+				for ( const Entry *p : c.rows )
+					sIds += ( sIds.empty() ? "" : " " ) + p->Id();
+				Cells( { "#card", area.Id(), c.sName, c.pDecl ? c.pDecl->CaptionText() : "", std::to_string( c.nColumn ),
+				         c.pHead ? c.pHead->Id() : "", sIds } );
+			}
+			for ( size_t i = 0; i < area.EntryCount(); i++ )
+				Row( area.EntryAt( i ), "shown" );
+			area.ForEachHidden( [ & ]( const Entry &e ) { Row( e, "hidden" ); } );
+		}
+		return out;
 	}
 }

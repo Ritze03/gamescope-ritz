@@ -593,7 +593,7 @@ namespace gamescope
 	void PanelFrameGen_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.framegen", "Frame generation", ui::Section::Display );
-		a.Picture( ui::PictureKind::FrameGen );
+		a.Picture( ui::PictureKind::FrameGen, true );
 		a.MainSwitch( "framegen.enabled" );
 		a.SeenInGame();
 
@@ -622,6 +622,9 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.enabled; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.enabled = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Short( "Makes extra frames between the game's own. Adds delay, so it is not for fast "
+			        "shooters." )
 			.Help( "Generates extra frames between the game's own frames. Adds delay, so it is "
 			       "not suited to twitch shooters." )
 			.Default( false )
@@ -632,11 +635,14 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return ModeChoice( s_Settings.framegen ); },
 				[]( int n ) { EnsureConfigLoaded(); SetModeChoice( s_Settings.framegen, n ); PersistAndPush(); } ),
 			kModeOptions, std::size( kModeOptions ) )
-			.Picture( ui::PictureKind::FrameGen )
-			.Help( "How many frames are shown per game frame, 2× to 8× the game's rate, or aim at "
-			       "a Target fps. It keeps generating until the game reaches your refresh rate (or "
-			       "the target); a multiplier your display cannot show just fills every refresh. "
-			       "The Frame limiter caps the game and this multiplies the capped rate." )
+			.Short( "How many frames you see per frame of the game, or with Dynamic as many as the "
+			        "Target fps needs. It stops when the game reaches your refresh rate. A frame "
+			        "limit holds the game, this multiplies the result." )
+			.Help( "How many frames are shown per game frame, 2× to 8× the game's rate, or with "
+			       "Dynamic as many as the Target fps needs. It keeps generating until the game "
+			       "reaches your refresh rate (or the target); a multiplier your display cannot show "
+			       "just fills every refresh. The Frame limiter caps the game and this multiplies the "
+			       "capped rate." )
 			.Default( kTargetChoice )
 			.Keywords( "frame generation framegen fg multiplier 2x 3x 4x 5x 6x 7x 8x double triple quadruple target fps dynamic interpolation" )
 			.DisabledUnless( On, "frame generation is off" );
@@ -645,13 +651,15 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.target_fps; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.target_fps = NormalizeTarget( n ); PersistAndPush(); } ) )
-			.Picture( ui::PictureKind::FrameGen )
-			.Help( "The frame rate to aim for in Target fps mode. The number of generated frames "
-			       "follows the game's frame times on every frame: if the game drops from 120 to "
-			       "100 fps with a target of 240, it generates more per game frame at once. 0 "
-			       "aims at your display's refresh rate. A target above the refresh rate only takes "
-			       "effect where frames faster than the refresh can be shown (a desktop window, or "
-			       "tearing); on a normal display the refresh rate is the limit." )
+			.Brief( "Rate to aim for" )
+			.Short( "The frame rate to aim for. 0 means the refresh rate of your screen. More than "
+			        "that only helps in a window or with tearing." )
+			.Help( "The frame rate to aim for with Dynamic. The number of generated frames follows "
+			       "the game's frame times on every frame: if the game drops from 120 to 100 fps with "
+			       "a target of 240, it generates more per game frame at once. 0 aims at your "
+			       "display's refresh rate. A target above the refresh rate only takes effect where "
+			       "frames faster than the refresh can be shown (a desktop window, or tearing); on a "
+			       "normal display the refresh rate is the limit." )
 			.Range( 0.0f, 1000.0f ).Step( 5.0f ).Unit( "fps" )
 			.ZeroMeans( "Display refresh" )
 			.Default( 0 )
@@ -663,7 +671,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.priority, kPriorityKeys, 2, 1 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.priority = kPriorityKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
 			kPriorityOptions, std::size( kPriorityOptions ) )
-			.Picture( ui::PictureKind::FrameGen )
+			.Short( "Low latency adds the least delay but can stutter when the game runs unevenly. "
+			        "Smoothness spaces all frames evenly and costs about one game frame of delay." )
 			.Help( "Low latency adds the least delay, but motion can stutter when the game's "
 			       "frame times jitter. Smoothness spaces the frames perfectly evenly and adds "
 			       "about one game frame of delay." )
@@ -677,32 +686,35 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.motion_version, kMotionKeys, 9, 0 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.motion_version = kMotionKeys[ ClampIdx( n, 8 ) ]; PersistAndPush(); } ),
 			kMotionOptions, std::size( kMotionOptions ) )
-			.Help( "V2 is a newer, experimental way of making the in-between frames: it bends "
-			       "the picture along the motion and stretches it over gaps instead of falling "
-			       "back to the real frame spot by spot, and it is cheaper on the GPU. The delay "
-			       "is the same as V1. It works in every game format, HDR and 10-bit included; "
-			       "a GPU without the shader features it needs stays on V1 (the Status line "
-			       "says why). Switching shows real frames for an instant. Motion blur follows "
-			       "this and Quality unless you turn off its \"Use Frame generation's settings\" "
-			       "switch; then, while Motion blur is on, its own two settings are used instead. "
-			       "V3: most fluid; smears where it is unsure; costs about three times V1. "
-			       "V3 Hybrid: Motion version 3 with a learned blend (experimental). "
-			       "V3.5 (experimental): V3 with improved motion detection: smoother, connected motion, "
-			       "fewer wrong vectors on flat surfaces, camera turns and zooms; about 0.5 ms more per "
-			       "frame pair at 1080p. V3.5 Hybrid: V3.5 with the learned blend. The first switch to either "
-			       "may stall for a moment. "
-			       "V4 (experimental): a new way of finding the motion, with V3's picture generation on "
-			       "top; about a third less GPU time than V3.5 at 2x on Quality. V4 Hybrid: "
-			       "V4 with the learned blend. The first switch to either may stall for a moment. Where V4 "
-			       "cannot run, V3 runs instead and the Status line says so. "
-			       "Learned is an experimental, opt-in estimator: a small neural network finds the "
-			       "motion instead of V1's search, then V1 makes the picture. It costs several "
-			       "times V1's GPU time (1080p 2x on an RX 7900 XTX: about 1.4 ms, "
-			       "V1 0.3 ms) and always works at Quality's resolution, so the "
-			       "Quality row's Performance is ignored. Static HUD text over moving scenery can "
-			       "still get a little torn; the Zero-motion test (shown with Expert settings on) fixes most of it. Two "
-			       "identical frames are left alone. If it cannot run the Status line says why and "
-			       "V1 runs." )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Which method makes them" )
+			.Short( "How the frames in between are made. Switching shows real frames for an instant. "
+			        "V3.5, V4, the hybrids and Learned are experimental." )
+			.Help( "V2 is a newer, experimental way of making the in-between frames: it bends the "
+			       "picture along the motion and stretches it over gaps instead of falling back to "
+			       "the real frame spot by spot, and it is cheaper on the GPU. The delay is the same "
+			       "as V1. It works in every game format, HDR and 10-bit included; a GPU without the "
+			       "shader features it needs stays on V1 (the Status line says why). Switching shows "
+			       "real frames for an instant. Motion blur follows this and Quality unless you turn "
+			       "off its \"Use Frame generation's settings\" switch; then, while Motion blur is "
+			       "on, its own two settings are used instead. V3: fills areas that one of the two "
+			       "frames hides and never keeps patches of a real frame; smears where it is unsure; "
+			       "costs about three times V1. V3 Hybrid: Motion version 3 with a learned blend "
+			       "(experimental). V3.5 (experimental): V3 with improved motion detection: smoother, "
+			       "connected motion, fewer wrong vectors on flat surfaces, camera turns and zooms; "
+			       "about 0.5 ms more per frame pair at 1080p. V3.5 Hybrid: V3.5 with the learned "
+			       "blend. The first switch to either may stall for a moment. V4 (experimental): a "
+			       "new way of finding the motion, with V3's picture generation on top; about a third "
+			       "less GPU time than V3.5 at 2x on Quality. V4 Hybrid: V4 with the learned blend. "
+			       "The first switch to either may stall for a moment. Where V4 cannot run, V3 runs "
+			       "instead and the Status line says so. Learned is an experimental, opt-in "
+			       "estimator: a small neural network finds the motion instead of V1's search, then "
+			       "V1 makes the picture. It costs several times V1's GPU time (1080p 2x on an RX "
+			       "7900 XTX: about 1.4 ms, V1 0.3 ms) and always works at Quality's resolution, so "
+			       "the Quality row's Performance is ignored. Static HUD text over moving scenery can "
+			       "still get a little torn; the Zero-motion test (shown with Expert settings on) "
+			       "fixes most of it. Two identical frames are left alone. If it cannot run the "
+			       "Status line says why and V1 runs." )
 			.Default( 0 )
 			.Keywords( "frame generation motion version v1 v2 v3 v3.5 v4 v4.0 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" )
 			.DisabledUnless( On, "frame generation is off" );
@@ -712,6 +724,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return std::max( 1, fghost::HybridBlendFromKey( s_Settings.framegen.v3_hybrid_variant ) ) - 1; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.v3_hybrid_variant = fghost::HybridKey( ClampIdx( n, fghost::kHybridBlendMax - 1 ) + 1 ); PersistAndPush(); } ),
 			VariantOptions().data(), VariantOptions().size() )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Smoother, or steadier" )
+			.Short( "Fluidity is sharper but can show double edges. Consistency has fewer of them and "
+			        "is a little softer. Experimental, judge by eye." )
 			.Help( "Fluidity: sharper, can show double contours at edges. Consistency: fewer double "
 			       "contours at edges, a little softer. Both are experimental; judge them by eye. Takes effect at once. "
 			       "Under V3 and V3.5 it has no effect while Detail from one frame is on." )
@@ -726,6 +742,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.quality, kQualityKeys, 2, 0 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.quality = kQualityKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
 			kQualityOptions, std::size( kQualityOptions ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Performance is cheaper" )
+			.Short( "Performance costs roughly half and is a little less clean; thin, fast detail can "
+			        "get lost." )
 			.Help( "Quality is the default look; Performance is cheaper on the GPU and a little "
 			       "less clean. Motion version V1: Performance estimates motion at a quarter "
 			       "resolution and can miss thin, fast detail (roughly 35-50% cheaper; 1440p 2x: "
@@ -745,6 +765,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.expert; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.expert = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Fine tuning of the Motion version" )
+			.Short( "Fine tuning of the chosen Motion version. While it is off the defaults are used, "
+			        "your own values are kept. Point at a name to read what it does." )
 			.Help( "Shows the tuning settings of the selected Motion version. While it is off they are "
 			       "hidden and their defaults are used; your own values are kept and apply again when "
 			       "you turn it back on." )
@@ -755,6 +779,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.debug; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.debug = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::DebugViews )
+			.Brief( "Test views and numbers" )
+			.Short( "Test views and numbers. While it is off all of them are off, your choices are "
+			        "kept." )
 			.Help( "Shows test views and readouts for judging frame generation, in the Debug group "
 			       "at the bottom. Everything in that group is off while this is off; your own "
 			       "choices there are kept and apply again when you turn it back on." )
@@ -773,6 +801,11 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.v3_guard, kGuardKeys, 3, 0 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.v3_guard = kGuardKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
 			kGuardOptions, std::size( kGuardOptions ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Checks the motion of V3" )
+			.Short( "Experimental. Guard lets V2's search correct V3 and removes some large errors. "
+			        "V2 motion removes more, but loses V3's strength in fast motion. Both cost about "
+			        "0.3 ms per real frame. Only with V3." )
 			.Help( "Experiment. Off (default): Motion version 3 alone. Guard: V2's motion search also runs "
 			       "and corrects V3 where V2 matches the two frames clearly better. Reduces some large "
 			       "artifacts (objects held in front of a moving background, frame edges); does not fix a "
@@ -792,6 +825,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.safety, kSafetyKeys, 5, 1 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.safety = kSafetyKeys[ ClampIdx( n, 4 ) ]; PersistAndPush(); } ),
 			kSafetyOptions, std::size( kSafetyOptions ) )
+			.Picture( ui::PictureKind::Ramp )
+			.Brief( "Real frame for bad spots" )
+			.Short( "Where a made frame goes wrong, the real frame shows instead. The level High does "
+			        "it early, Very low late. Off is smoothest, but fast flicks smear." )
 			.Help( "Decides when a pixel the motion estimate got wrong falls back to the real frame. "
 			       "Each level sets the mismatch range (0-255 levels) between fully interpolated and "
 			       "fully real: High 8-28, Default 12-40, Low 16-56, Very low 40-68 (smoothest ramp, ghosts "
@@ -810,6 +847,11 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.hud_protection, kHudKeys, 3, 2 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.hud_protection = kHudKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
 			kHudOptions, std::size( kHudOptions ) )
+			.Picture( ui::PictureKind::UiBox )
+			.Brief( "Keeps fixed text steady" )
+			.Short( "Holds still text, bars and lists steady. The level Strong holds harder, but can "
+			        "keep slow motion near them back. It does not make them exact, UI protection "
+			        "does." )
 			.Help( "A soft bias towards \"stay put\" when frames are generated, so a motionless "
 			       "or see-through HUD wobbles less. It only nudges the motion estimate: it "
 			       "cannot make a HUD pixel-exact (that is UI protection below). Strong "
@@ -828,6 +870,11 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.ui_protection, kUiKeys, 5, 1 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.ui_protection = kUiKeys[ ClampIdx( n, 4 ) ]; PersistAndPush(); } ),
 			kUiOptions, std::size( kUiOptions ) )
+			.Picture( ui::PictureKind::UiBox )
+			.Brief( "Keeps the crosshair exact" )
+			.Short( "Keeps a still crosshair exact, or with Whole screen everything that stands "
+			        "still. The V2 kinds are for thin things like text and lines, not for wide "
+			        "panels. See-through or changing parts cannot be protected." )
 			.Help( "Keeps a still crosshair in the middle of the screen pixel-exact. Crosshair V2 "
 			       "only protects pixels that stay still and stand out from what is behind them, "
 			       "never pastes over moving content and has no fill-in step, so the specks and "
@@ -843,7 +890,6 @@ namespace gamescope
 			       "to see what lies under the box. While Mouse warp is on, Crosshair V2 is used "
 			       "whatever is chosen here (your choice is kept); Whole screen V2 stays as it is." )
 			.Default( 1 )
-			.Picture( ui::PictureKind::UiBox )
 			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" )
 			.DisabledUnless( On, "frame generation is off" );
 
@@ -856,6 +902,10 @@ namespace gamescope
 					s_Settings.framegen.ui_box_height = std::clamp( std::round( fl * 10.0f ) / 10.0f, 0.5f, fghost::kUiBoxMaxTenths / 10.0f );
 					PersistAndPush();
 				} ) )
+			.Picture( ui::PictureKind::UiBox )
+			.Brief( "Where it looks" )
+			.Short( "The square in the middle where the crosshair is looked for, in pixels of the "
+			        "game. It must cover the whole crosshair; a bit more room does no harm." )
 			.Help( "The side of the square in the middle of the screen where frame generation "
 			       "looks for the crosshair, as a share of the game's height. It should cover the "
 			       "crosshair's solid pixels; protection reaches a pixel or two beyond its edge, "
@@ -870,7 +920,6 @@ namespace gamescope
 				GameSize( &uW, &uH );
 				return BoxSizeText( std::holds_alternative<float>( v ) ? std::get<float>( v ) : 2.5f, uW, uH );
 			} )
-			.Picture( ui::PictureKind::UiBox )
 			.Keywords( "frame generation ui protection crosshair box size area percent height pixels specks" )
 			.DisabledUnless( BoxRowUsable, "UI protection or frame generation is off, or Whole screen V2 covers the whole picture" );
 
@@ -881,13 +930,15 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.pause_at_refresh; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.pause_at_refresh = b; PersistAndPush(); } ) )
-			.Help( "Only for the fixed multipliers (2× to 8×); with Target fps this switch has no "
-			       "effect and the target is used as set. On: frame generation stops once "
-			       "the game alone reaches your refresh rate, so the GPU does no pointless work. "
-			       "Off: it keeps generating above your refresh rate (e.g. 800 fps): useful with "
-			       "tearing or in a desktop window, where only the newest frame is shown; it "
-			       "costs GPU time, and on a real display without tearing it cannot go past "
-			       "the refresh rate." )
+			.Brief( "Stops when the game is fast enough" )
+			.Short( "Stops making frames once the game alone reaches your refresh rate. Turn it off "
+			        "with tearing or in a window. Has no effect with Dynamic." )
+			.Help( "Only for the fixed multipliers (2× to 8×); with Dynamic this switch has no effect "
+			       "and the target is used as set. On: frame generation stops once the game alone "
+			       "reaches your refresh rate, so the GPU does no pointless work. Off: it keeps "
+			       "generating above your refresh rate (e.g. 800 fps): useful with tearing or in a "
+			       "desktop window, where only the newest frame is shown; it costs GPU time, and on a "
+			       "real display without tearing it cannot go past the refresh rate." )
 			.Default( true )
 			.Keywords( "frame generation pause refresh rate stop cap limit above uncapped tearing multiplier" )
 			.DisabledUnless( PauseRowUsable, "frame generation is off, or Multiplier is Target fps (the switch has no effect there)" );
@@ -896,6 +947,8 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.pause_when_cursor_visible; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.pause_when_cursor_visible = b; PersistAndPush(); } ) )
+			.Brief( "Keeps menus clean" )
+			.Short( "Shows only real frames while the game shows a mouse cursor, so menus stay clean." )
 			.Help( "Shows the game's real frames while its mouse cursor is visible, so menus and "
 			       "settings screens do not get interpolation artifacts. Generation resumes by "
 			       "itself when the cursor hides again." )
@@ -907,6 +960,9 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.gpu_limit; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.gpu_limit = b; PersistAndPush(); } ) )
+			.Brief( "The game keeps its speed" )
+			.Short( "Makes fewer frames when the graphics card cannot keep up, so the game keeps its "
+			        "speed. Off: always the chosen rate, even if the game gets slower." )
 			.Help( "On: when frame generation takes too much of the GPU it lowers the output rate, "
 			       "and as a last resort shows only real frames, so the game itself keeps its frame "
 			       "rate. Off: always generate at the chosen rate, even if that slows the game down." )
@@ -914,21 +970,25 @@ namespace gamescope
 			.Keywords( "frame generation limit gpu speed cost guard keep up slow lower output rate pass through" )
 			.DisabledUnless( On, "frame generation is off" );
 
-		a.Group( "Status" );
 		a.GroupColumn( 1 );
 
-		a.Facts( "framegen.status", "Status", []
+		reg.Report( []( ui::Area &a )
 		{
-			EnsureConfigLoaded();
-			return StatusLine( s_Settings.framegen, fghost::GetPacingStatus(), fghost::GetRenderStatus() );
-		} )
-			.Help( "What frame generation is doing right now, or why it is passing real frames "
-			       "through: the game already reaching the refresh rate or target, a GPU too slow "
-			       "to keep up, variable refresh, or HDR / 10-bit content. When the GPU is the "
-			       "limit it generates fewer frames before giving up. MangoHud with output timing "
-			       "shows the presented rate; this fork's HUD shows the game rate, the "
-			       "presented rate, or both, per its FPS shown choice (Game / Output / Both)." )
-			.Keywords( "frame generation status fps presented delay latency reason" );
+			a.Facts( "framegen.status", "Frame generation", []
+			{
+				EnsureConfigLoaded();
+				return StatusLine( s_Settings.framegen, fghost::GetPacingStatus(), fghost::GetRenderStatus() );
+			} )
+				.Brief( "What it does right now" )
+				.Short( "What frame generation does right now, or why it shows only real frames." )
+				.Help( "What frame generation is doing right now, or why it is passing real frames "
+				       "through: the game already reaching the refresh rate or target, a GPU too slow "
+				       "to keep up, variable refresh, or HDR / 10-bit content. When the GPU is the "
+				       "limit it generates fewer frames before giving up. MangoHud with output timing "
+				       "shows the presented rate; this fork's HUD shows the game rate, the "
+				       "presented rate, or both, per its FPS shown choice (Game / Output / Both)." )
+				.Keywords( "frame generation status fps presented delay latency reason" );
+		} );
 
 		a.Group( "Learned motion" );
 		a.GroupColumn( 1 );
@@ -938,6 +998,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.learned_half ? 1 : 0; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.learned_half = n == 1; PersistAndPush(); } ),
 			kLearnedPrecOptions, std::size( kLearnedPrecOptions ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Half costs less" )
+			.Short( "Half uses half the memory and about a quarter less time (1.1 instead of 1.4 ms "
+			        "at 1080p), hardly visible." )
 			.Help( "How Learned motion stores its working data. Full is the exact version. Half "
 			       "uses half the memory and about a quarter less GPU time (1080p: about "
 			       "1.1 ms instead of 1.4) for a tiny, hardly visible difference. Motion blur's "
@@ -952,6 +1016,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.learned_zero_test; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.learned_zero_test = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Finds what stands still" )
+			.Short( "Treats a spot as still when that fits as well as the motion the network found. "
+			        "Fixes most dragged text and HUD, for almost no cost." )
 			.Help( "On: wherever keeping a spot still fits the two real frames as well as the "
 			       "network's motion, that spot is treated as not moving. This fixes most of the "
 			       "warped, dragged static text and HUD (money counters, menu titles). It costs "
@@ -966,6 +1034,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.learned_static_guard; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.learned_static_guard = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Keeps still areas still" )
+			.Short( "Still areas show a plain mix of the two real frames and stay clean. Costs about "
+			        "0.05 ms per new frame." )
 			.Help( "On: where both real frames are the same and the motion there is small, the "
 			       "in-between frame shows a plain blend of the two real frames instead of the "
 			       "network's picture, so still areas stay clean. It costs one extra full-screen "
@@ -989,6 +1061,10 @@ namespace gamescope
 					s_Settings.framegen.v3_smear = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.0f, 1.0f );
 					PersistAndPush();
 				} ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Where it is unsure" )
+			.Short( "How strongly unsure spots are smeared along the motion. 0 is sharper, but a "
+			        "wrong spot then shows as a sharp ghost." )
 			.Help( "How strongly the picture is smeared along the motion where the estimate is "
 			       "unsure. 0 does not smear: sharper, but a wrong spot then shows as a sharp ghost. "
 			       "V4 applies it only to spots that clearly failed, and also adds a short blur of "
@@ -1010,6 +1086,10 @@ namespace gamescope
 					s_Settings.framegen.v3_occl_soft = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.25f, 4.0f );
 					PersistAndPush();
 				} ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Edges of hidden areas" )
+			.Short( "How soft the edge is where something hides behind a moving object. Higher is "
+			        "softer." )
 			.Help( "How soft the decision is about areas that one of the two real frames hides "
 			       "(behind a moving object). Higher is a softer, more one-sided transition at the "
 			       "edge of such an area. Used by the V3 and V4 Motion versions." )
@@ -1028,6 +1108,9 @@ namespace gamescope
 					s_Settings.framegen.v3_unsure = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.25f, 4.0f );
 					PersistAndPush();
 				} ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "When a spot counts as unsure" )
+			.Short( "Higher trusts worse matches: less smearing, more risk of wrong spots." )
 			.Help( "How readily a spot counts as unsure. Higher trusts worse matches: less "
 			       "smearing, more risk of wrong spots. Used by the V3 and V4 Motion versions." )
 			.Range( 0.25f, 4.0f ).Step( 0.05f )
@@ -1045,6 +1128,10 @@ namespace gamescope
 					s_Settings.framegen.v3_scene_cut = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.0f, 4.0f );
 					PersistAndPush();
 				} ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "When a cut counts as a cut" )
+			.Short( "Shows a real frame when two frames differ this much. On fast motion that looks "
+			        "like lag. 0 means never." )
 			.Help( "0 = Never (default). Above 0, a real frame is shown instead of generated ones "
 			       "when two frames differ this much; on fast motion that looks like lag. Used by "
 			       "the V3 and V4 Motion versions." )
@@ -1059,6 +1146,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.v3_colour_window; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.v3_colour_window = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Uses colour to find motion" )
+			.Short( "Experimental. Uses colour to find motion. Can sharpen coloured moving things, "
+			        "can break areas next to flat dark ones. +0.05 ms." )
 			.Help( "Experiment: weights the motion search by colour similarity. Can sharpen clearly "
 			       "coloured moving objects; can break areas next to flat dark regions. +0.05 ms." )
 			.Default( false )
@@ -1070,6 +1161,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.v3_detail_split; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.v3_detail_split = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Crisper texture and text" )
+			.Short( "Experimental. Takes fine detail from one frame only: slightly crisper texture "
+			        "and text. +0.06 ms per new frame." )
 			.Help( "Experiment: blends only the coarse picture and takes fine detail from one frame. "
 			       "Slightly crisper texture and text. +0.06 ms per generated frame." )
 			.Default( false )
@@ -1084,6 +1179,10 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.search_radius; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.search_radius = std::clamp( n, 1, 12 ); PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "How far it looks" )
+			.Short( "How far each step of the search looks. More follows faster motion and costs "
+			        "time: 12 instead of 2 can take four times as long." )
 			.Help( "How far the motion search looks around its guess at each step, in pixels of "
 			       "the motion map, 1 to 12. A larger radius follows faster motion between two real "
 			       "frames. Above 6 a wider, slower search runs. Large values cost GPU time and can "
@@ -1100,6 +1199,10 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.search_radius_top; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.search_radius_top = std::clamp( n, 1, 12 ); PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "For the fastest movement" )
+			.Short( "The same for the smallest picture. It sets the fastest motion that can be found. "
+			        "Above 6 it gets slow." )
 			.Help( "The search radius on the smallest, coarsest picture of the motion search, 1 to "
 			       "12. It sets the longest motion that can be found: each finer level doubles it. "
 			       "Defaults 2 and 6 reach about 250 pixels between two real frames at 1080p. Above 6 "
@@ -1117,6 +1220,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return NearestPyramidSide( s_Settings.framegen.pyramid_min_side ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.pyramid_min_side = NearestPyramidSide( n ); PersistAndPush(); } ),
 			kPyramidOptions, std::size( kPyramidOptions ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "The coarsest step" )
+			.Short( "How small the coarsest picture may get. Smaller finds longer motion, costs a "
+			        "little and can match wrongly. Changing it pauses the picture for an instant." )
 			.Help( "How small the coarsest picture of the motion search may get, as the shorter "
 			       "side in pixels of the motion map. A smaller value adds levels: motion can be longer "
 			       "(16 gives 6 levels instead of 4 at 1080p), costs a little more and risks a wrong "
@@ -1138,6 +1245,9 @@ namespace gamescope
 					s_Settings.framegen.search_penalty = std::clamp( std::round( fl * 20.0f ) / 20.0f, 0.0f, 4.0f );
 					PersistAndPush();
 				} ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Prefers calm motion" )
+			.Short( "Higher gives steadier motion on flat surfaces, lower follows small fast detail." )
 			.Help( "What the motion search pays for each step away from its guess. Higher gives "
 			       "steadier motion on flat or repeating surfaces, lower follows small fast detail "
 			       "more freely. 0 to 4 here; a profile file may hold up to 255. Motion versions V1, V2 and Learned, and V3 while Motion guard is on (otherwise V3 ignores it)." )
@@ -1161,6 +1271,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::MouseTurn )
+			.Short( "Turns every shown picture by the mouse movement since the game drew it. Needs V4 "
+			        "or V4 Hybrid and a game that holds the mouse. The Crosshair box must cover the "
+			        "whole crosshair, or its tips turn too." )
 			.Help( "Makes the view react to your mouse sooner: each shown picture is turned "
 			       "by the movement you made since the game drew it. Needs Motion version V4 or V4 Hybrid "
 			       "and a game that has captured the mouse. Move the mouse first so it learns how the game turns. Nothing turns while "
@@ -1177,6 +1291,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.mouse_dynamic, kMouseDynamicKeys, 3, 0 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_dynamic = kMouseDynamicKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
 			kMouseDynamicOptions, std::size( kMouseDynamicOptions ) )
+			.Picture( ui::PictureKind::MouseTurn )
+			.Brief( "Less of it at low fps" )
+			.Short( "Lets the game's frame rate decide: full from 95 fps, nothing at 60 and below. "
+			        "Off: you set Catch-up yourself." )
 			.Help( "Lets the game's own frame rate set how much Mouse warp does: full from 95 FPS, nothing "
 			       "at 60 and below, even steps in between. Off: no fading, you set Catch-up yourself. "
 			       "Catch-up only: only Catch-up fades. Whole effect: the whole turn fades. In both, "
@@ -1191,6 +1309,10 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_catch_up; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_catch_up = std::clamp( n, 0, 100 ); PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::MouseTurn )
+			.Brief( "How far the view runs ahead" )
+			.Short( "100 % follows the mouse at once, 0 % only takes back the delay of frame "
+			        "generation. Lower it if moving enemies lag behind the crosshair." )
 			.Help( "How far the view runs ahead of the game's own picture. 100 %: follows the mouse at "
 			       "once. 0 %: only removes the delay frame generation adds. Lower it if moving enemies "
 			       "seem to lag behind the crosshair. Shown while Dynamic Catch-up is Off." )
@@ -1205,6 +1327,10 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_fov; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_fov = std::clamp( n, fghost::kMouseFovMin, fghost::kMouseFovMax ); PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "As set in the game" )
+			.Short( "The same value as in the game's own settings, mostly 90. A wrong one moves the "
+			        "sides slightly wrong in quick turns." )
 			.Help( "The game's field of view, as the game's own setting shows it (most games: 90). "
 			       "A wrong value makes the sides of the picture move slightly wrong in quick turns." )
 			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f )
@@ -1220,6 +1346,9 @@ namespace gamescope
 			s.bV4 = V4InForce();
 			return s.bOn ? fghost::MouseWarpText( s ) : std::string( "Off" );
 		} )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "What it does right now" )
+			.Short( "Whether it turns the picture. It pauses while this menu is open." )
 			.Help( "Whether Mouse warp is turning the picture. While this overlay is open it is paused; "
 			       "\"learned\" means it already knows how the game turns." )
 			.Keywords( "frame generation mouse warp status learning active paused" )
@@ -1237,6 +1366,9 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return fghost::DebugViewFromKey( s_Settings.framegen.debug_view ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.debug_view = fghost::kDebugViewKeys[ ClampIdx( n, fghost::kDebugViewCount - 1 ) ]; PersistAndPush(); } ),
 			kDebugViewOptions, std::size( kDebugViewOptions ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "What the method sees" )
+			.Short( "Draws a test view onto the made frames. The two UI views need UI protection." )
 			.Help( "Draws a test view onto the generated frames. UI highlighted marks what UI protection "
 			       "treats as UI: magenta is pasted back, cyan is recognised but changed in this frame, the "
 			       "yellow line is the box. UI removed shows the picture with that UI filled in from nearby "
@@ -1255,9 +1387,13 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.debug_only_generated; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.debug_only_generated = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Hides the real frames" )
+			.Short( "Leaves the game's own frames out, to judge the made ones. No change with "
+			        "Smoothness, there every frame is made." )
 			.Help( "Shows only the generated frames and skips the game's own, to judge the generated "
-			       "picture. With Priority Low latency at 2x the picture then updates at half the rate. "
-			       "With Priority Smoothness every shown frame is already a generated one, so this "
+			       "picture. With Pacing Low latency at 2x the picture then updates at half the rate. "
+			       "With Pacing Smoothness every shown frame is already a generated one, so this "
 			       "changes nothing. Shows the game's frames while nothing is being generated." )
 			.Default( false )
 			.Keywords( "frame generation debug only generated frames skip real game frames judge interpolated" )
@@ -1268,6 +1404,9 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.debug_stats; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.debug_stats = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Numbers over the game" )
+			.Short( "Version, frame rates, delay and graphics time in the top left corner." )
 			.Help( "Shows frame generation's numbers in the top left corner: motion version, frame "
 			       "rates, multiplier, delay and GPU time." )
 			.Default( false )

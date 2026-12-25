@@ -5,6 +5,15 @@ The Display > **Frame limiter** area (`display.frame_limiter`, `src/Overlay/Pane
 `src/FpsLimitApply.h` (what is pushed and when) and `g_uLimiterPaceFps`; for Vulkan games the pacing
 itself happens in the WSI layer through `src/LimiterPace.h` ([vk-wsi-layer.md](vk-wsi-layer.md)).
 
+## The switch and the number (2026-12-25)
+
+`display.fps_limit.enabled` is the area's main switch, `display.fps_limit` the number (10 to 480 in
+tens), which stays while the limiter is off. Stored as before: `gamescope.fps_limit`, 0 = no limit;
+beside it `gamescope.fps_limit_kept`, the remembered number (60 when a file has none). `Why:` one
+file is read by older builds too, so the old key keeps its meaning and nothing new is needed to
+read it. "Reset to inherited" on either row drops both keys. The frame budget meter is not on the
+page any more; the picture beside the limit shows it.
+
 ## Frame generation and the Frame limiter
 
 The Frame limiter caps the *game*; [frame generation](frame-generation.md) multiplies the

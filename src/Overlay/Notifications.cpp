@@ -1103,6 +1103,8 @@ namespace gamescope::Notifications
 					PersistPlacement();
 				} ) )
 			.Picture( ui::PictureKind::ToastPlacement )
+			.Brief( "Where messages appear" )
+			.Short( "Where messages appear. The same for every game." )
 			.Help( "Which corner or edge toast notifications appear at. Always global -- shared by "
 			       "every game, even one with its own config override, because a toast's position "
 			       "is a property of the screen rather than of the game." )
@@ -1117,6 +1119,8 @@ namespace gamescope::Notifications
 					s_Settings.notifications.muted = bMuted;
 					PersistMuted();
 				} ) )
+			.Brief( "No messages at all" )
+			.Short( "Shows no messages at all." )
 			.Help( "Silences every toast. Unlike placement above, this follows the usual per-game "
 			       "routing: with Override Global Config on it is saved for this game only." )
 			.Default( false )
@@ -1124,6 +1128,8 @@ namespace gamescope::Notifications
 
 		area.Action( "notifications.test", "Test notification", "send",
 			[]{ Show( "This is a test notification.", Kind::Info ); } )
+			.Brief( "Shows one message right now" )
+			.Short( "Shows one message right now, where it will really appear." )
 			.Help( "Shows one toast right now, so placement can be judged where it actually "
 			       "appears rather than from a diagram." )
 			.DisabledUnless( []{ EnsureConfigLoaded(); return !s_Settings.notifications.muted; },

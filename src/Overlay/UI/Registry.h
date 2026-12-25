@@ -490,6 +490,7 @@ namespace gamescope::ui
 		Envelope,             // how the volume follows a loud moment (Attack, Release)
 		Keyboard,             // keyboard and mouse with the bound keys
 		Menu,                 // this menu in small, from its real layout
+		Window,               // the menu's window over the game: margin, blur, darkening, opacity
 		About,                // the icon, the name and the version
 		Aim,                  // how far the aim moves, without and with zoom
 		RecordSteps,          // the three steps of a True Sens recording
@@ -1595,6 +1596,11 @@ namespace gamescope::ui
 		// Both read the LIVE predicates (not the frame snapshot): the console thread
 		// calls them too, and a hidden row must not be findable at once.
 		const Entry *FindEntry( const std::string &sId ) const;
+		// What a page only reports, nothing one can set, stands in one place for all of them:
+		// Compatibility > Current state. Report() registers such a read-only row from where its
+		// data lives; ReportsGoTo() names the area, before or after, the order does not matter.
+		void Report( std::function<void( Area & )> fnRegister );
+		void ReportsGoTo( Area &area, const char *pszGroup );
 		// Also while it is hidden: for the search (Entry::LeadsTo) and for tests.
 		const Entry *FindHiddenEntry( const std::string &sId ) const;
 		// The row of the page a setting is reached through: itself, or the row it is a part of.
@@ -1695,6 +1701,8 @@ namespace gamescope::ui
 		void ReleaseId( const std::string &sId );
 
 		std::vector<std::unique_ptr<Area>> m_Areas;
+		std::vector<std::function<void( Area & )>> m_Reports;   // waiting for ReportsGoTo()
+		Area *m_pReportArea = nullptr;
 		std::vector<std::string>           m_ClaimedIds;
 	};
 
@@ -2154,4 +2162,8 @@ namespace gamescope::ui
 	// infinity. Why: a slider cannot produce either, so no setter behind one
 	// expects them, and the console used to hand both straight to the config.
 	std::optional<Value> NumberFromConsole( double flTyped, bool bInt, bool bHasRange, float flLo, float flHi );
+
+	// The pages as text for a script (overlay_e2_dump_keys): one "#card" line per card in
+	// page order, one "#row" line per row, part and Param, hidden ones too. Tab separated.
+	std::vector<std::string> DescribePages( const Registry &reg );
 }

@@ -451,7 +451,7 @@ namespace gamescope
 	void PanelShaders_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "image.shaders", "Shaders", ui::Section::Display );
-		a.Picture( ui::PictureKind::LiveCompare );
+		a.Picture( ui::PictureKind::LiveCompare, true );
 		a.Keywords( "shader effect vibrancy color boost colour vibrance saturation sharpen antialiasing adaptive brightness gamma contrast "
 		            "exposure shadow control lift darkness bloom glow local tone" );
 		static const auto EffectsOn = []{
@@ -489,13 +489,16 @@ namespace gamescope
 				[]{ return Cfg().reshade.preview_split; },
 				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.preview_split, b ); } ) )
 			.Key( "reshade.preview_split" )
+			.Picture( ui::PictureKind::SplitPreview )
+			.Brief( "Compare on the real game" )
+			.Short( "The untouched game on the left half, all effects on the right. Only the display "
+			        "is split, the work stays the same. Your own ReShade file is not split." )
 			.Help( "Shows the untouched game on the left half and every effect below on the "
 			       "right half, so you can judge what an effect really does. The whole frame is "
 			       "still processed, only what is displayed differs. A user ReShade .fx file is "
 			       "not included in the split." )
 			.Default( false )
-			.Keywords( "preview split half compare before after side by side" )
-			.Picture( ui::PictureKind::LiveCompare );
+			.Keywords( "preview split half compare before after side by side" );
 
 		// GroupCount, not Group: SPEC §2.5 lets a band carry a `n / m` count
 		// for a switch set, and the shell computes it from the band's own
@@ -518,6 +521,8 @@ namespace gamescope
 				[]{ return Cfg().reshade.saturation.enabled; },
 				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.saturation.enabled, b ); } ) )
 			.Key( "reshade.saturation.enabled" )
+			.Brief( "All colours" )
+			.Short( "Makes dull colours more vivid and leaves vivid ones alone." )
 			.Help( "Makes dull colours more vivid, while leaving already-vivid colours alone." )
 			.Default( false )
 			.Keywords( "saturation vibrancy colour vividness" )
@@ -536,6 +541,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.saturation.protect_skin_tones; },
 					[]( bool b ) { SetEffectEnabled( &Cfg().reshade.saturation.protect_skin_tones, b ); } ) )
 				.Key( "reshade.saturation.protect_skin_tones" )
+				.Short( "Keeps faces from turning orange." )
 				.Help( "Keeps the saturation boost off skin tones, so faces don't turn orange." )
 				.Default( true );
 
@@ -553,6 +559,8 @@ namespace gamescope
 				[]{ return Cfg().reshade.vibrancy.enabled; },
 				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.vibrancy.enabled, b ); } ) )
 			.Key( "reshade.vibrancy.enabled" )
+			.Brief( "Pale colours gain most" )
+			.Short( "Makes strong colours even stronger, greys stay grey." )
 			.Help( "Makes already-punchy colours even punchier, while leaving dull, near-grey "
 			       "colours close to alone." )
 			.Default( false )
@@ -577,6 +585,9 @@ namespace gamescope
 				[]{ return Cfg().reshade.color_boost.enabled; },
 				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.color_boost.enabled, b ); } ) )
 			.Key( "reshade.color_boost.enabled" )
+			.Brief( "More colour, nothing clips" )
+			.Short( "Lifts washed-out colours the most and leaves strong ones alone, so nothing blows "
+			        "out." )
 			.Help( "Makes colours more vibrant: dull, washed-out colours are boosted the most, "
 			       "while colours that are already strong are left alone, so nothing blows out." )
 			.Default( false )
@@ -605,7 +616,10 @@ namespace gamescope
 				[]{ return Cfg().reshade.sharpener.enabled; },
 				[]( bool b ) { SetSharpenerEnabled( b ); } ) )
 			.Key( "reshade.sharpener.enabled" )
-			.Picture( ui::PictureKind::SharpCompare )
+			.Brief( "Crisp, without jaggies" )
+			.Short( "Smooths jagged edges, then sharpens and brings out detail. Works with any "
+			        "Filter. Turn FSR's or NIS's Sharpness down to 0 % while you use it, or the "
+			        "picture is sharpened twice. Turns Pre-Sharpen off." )
 			.Help( "Smooths jagged edges, then sharpens the picture and brings out surface detail. "
 			       "Works with any Filter. FSR and NIS add sharpening of their own: turn their "
 			       "Sharpness down to 0 % while you use this, or the picture is sharpened twice. "
@@ -680,7 +694,8 @@ namespace gamescope
 				[]{ return Cfg().reshade.pre_sharpen.enabled; },
 				[]( bool b ) { SetPreSharpenEnabled( b ); } ) )
 			.Key( "reshade.pre_sharpen.enabled" )
-			.Picture( ui::PictureKind::SharpCompare )
+			.Brief( "Before the picture is resized" )
+			.Short( "Sharpens the picture before it is resized. Works with any Filter." )
 			.Help( "Sharpens the picture before it's resized, so it works with any Filter -- unlike "
 			       "the Upscaling area's Sharpness, which only works with FSR or NIS. Turning this "
 			       "on turns Sharpener off." )
@@ -741,6 +756,9 @@ namespace gamescope
 				[]{ return Cfg().reshade.bloom.enabled; },
 				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.bloom.enabled, b ); } ) )
 			.Key( "reshade.bloom.enabled" )
+			.Brief( "Bright spots glow" )
+			.Short( "A soft glow around bright things, like a camera. For atmosphere, not for clear "
+			        "sight." )
 			.Help( "Adds a soft glow around bright things, the way a camera does -- a look for "
 			       "atmospheric games rather than for competitive clarity. Off by default." )
 			.Default( BloomDefaults{}.enabled )
@@ -751,6 +769,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.bloom.threshold; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.bloom.threshold, f ); } ) )
 				.Key( "reshade.bloom.threshold" )
+				.Short( "How bright something must be to glow. Lower makes more of the picture hazy." )
 				.Help( "How bright something has to be before it glows, and how quickly it "
 				       "picks up once it is. Higher means only the brightest lights glow; "
 				       "lower makes more of the picture hazy." )
@@ -762,6 +781,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.bloom.intensity; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.bloom.intensity, f ); } ) )
 				.Key( "reshade.bloom.intensity" )
+				.Short( "How strong the glow is. Bright areas never turn plain white." )
 				.Help( "How strong the glow is. The glow is blended so it can never blow a "
 				       "bright area out to pure white, however high this goes." )
 				.Range( 0.0f, 2.0f )
@@ -772,6 +792,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.bloom.radius; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.bloom.radius, f ); } ) )
 				.Key( "reshade.bloom.radius" )
+				.Short( "0 is a tight rim of light, 1 a wide soft haze." )
 				.Help( "How far the glow spreads out from a bright area -- a tight halo at 0, a "
 				       "wide soft haze at 1." )
 				.Range( 0.0f, 1.0f )
@@ -793,6 +814,8 @@ namespace gamescope
 				[]{ return Cfg().reshade.shadow_lift.enabled; },
 				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.shadow_lift.enabled, b ); } ) )
 			.Key( "reshade.shadow_lift.enabled" )
+			.Brief( "Brighter shadows" )
+			.Short( "Brightens dark areas so you see more in them. Bright areas stay as they are." )
 			.Help( "Brightens dark areas so detail in dark games is easier to see, while leaving "
 			       "bright areas alone." )
 			.Default( false )
@@ -828,6 +851,9 @@ namespace gamescope
 				[]{ return Cfg().reshade.adaptive_brightness.enabled; },
 				[]( bool b ) { SetAdaptiveBrightnessEnabled( b ); } ) )
 			.Key( "reshade.adaptive_brightness.enabled" )
+			.Brief( "Holds an even brightness" )
+			.Short( "Adjusts the brightness as you play, like your eyes do. Turns Adaptive Gamma and "
+			        "Adaptive Brightness V2 off." )
 			.Help( "Adjusts the picture as you play, like your eyes adjusting. See the Mode param "
 			       "for Whole image vs. Dynamic. Turning this on turns Adaptive Gamma off -- they "
 			       "aim the same mid-tones at the same target." )
@@ -842,11 +868,12 @@ namespace gamescope
 			// below are dragged. See src/Overlay/EffectPreview.cpp.
 			// Declared, not drawn: Registry.h's PictureKind names it and
 			// Shell.cpp decides where and how big it goes.
-			.Picture( ui::PictureKind::AdaptiveBrightness )
 			.Param( "mode", "Mode",
 				ui::AnyBind::Of<int>( GetAbMode, SetAbMode ),
 				kAbModeOptions, std::size( kAbModeOptions ) )
 				.Key( "reshade.adaptive_brightness.mode" )
+				.Short( "Whole image: one brightness for everything. Dynamic: lifts dark scenes and tames "
+				        "bright ones, for very dark or bright maps." )
 				.Help( "Whole image: one brightness gain from the average. Dynamic: lifts dark "
 				       "scenes, tames bright ones and rolls off the highlights so nothing blows "
 				       "out -- for maps that are much darker or brighter than the rest." )
@@ -856,6 +883,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.strength, f ); } ) )
 				.Key( "reshade.adaptive_brightness.strength" )
+				.Short( "From untouched to fully adjusted." )
 				.Help( "How strong the effect is: blends between the untouched picture and the "
 				       "fully adjusted one." )
 				.Range( 0.0f, 1.0f )
@@ -866,6 +894,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.target_luminance; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.target_luminance, f ); } ) )
 				.Key( "reshade.adaptive_brightness.target_luminance" )
+				.Short( "The brightness the picture settles at." )
 				.Help( "Where the picture settles once adjusted -- Whole image aims its average "
 				       "here, Dynamic aims its mid-tones here." )
 				.Range( 0.1f, 0.9f )
@@ -876,6 +905,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.adapt_up_speed; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.adapt_up_speed, f ); } ) )
 				.Key( "reshade.adaptive_brightness.adapt_up_speed" )
+				.Short( "How long it takes after the scene gets brighter. You see it when the scene "
+				        "changes." )
 				.Help( "How long it takes to settle after the scene gets brighter (the picture "
 				       "is dimmed). Shorter reacts faster; longer is calmer." )
 				.Range( 0.1f, 5.0f )
@@ -887,6 +918,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.adapt_down_speed; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.adapt_down_speed, f ); } ) )
 				.Key( "reshade.adaptive_brightness.adapt_down_speed" )
+				.Short( "How long it takes after the scene gets darker. You see it when the scene "
+				        "changes." )
 				.Help( "How long it takes to settle after the scene gets darker (the picture is "
 				       "lifted). Shorter reacts faster; longer is calmer." )
 				.Range( 0.1f, 5.0f )
@@ -898,6 +931,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.min_gain; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.min_gain, f ); } ) )
 				.Key( "reshade.adaptive_brightness.min_gain" )
+				.Short( "How dark it may make the picture. Only acts in bright scenes." )
 				.Help( "How dark the adjustment may make the picture. In Dynamic, also how far "
 				       "the deepest shadows may be pushed down." )
 				.Range( 0.3f, 1.0f )   // widened from 0.5..1.0, 2026-09-07 request
@@ -908,6 +942,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.max_gain; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.max_gain, f ); } ) )
 				.Key( "reshade.adaptive_brightness.max_gain" )
+				.Short( "How bright it may make the picture. 1.0 means it never brightens." )
 				.Help( "How bright the adjustment may make the picture. In Dynamic it caps both "
 				       "the gain and how far the mid-tones may be lifted on top of it, so 1.0 "
 				       "really does mean \"do not brighten\"." )
@@ -925,6 +960,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.local_strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.local_strength, f ); } ) )
 				.Key( "reshade.adaptive_brightness.local_strength" )
+				.Short( "In Dynamic: how much each part of the picture is adjusted by itself, for a dark "
+				        "room with a bright window. 0 is one setting for all." )
 				.Help( "In Dynamic, how much each part of the picture is adjusted for its own "
 				       "brightness rather than the whole frame's -- so a dark room and a bright "
 				       "window can both be readable at once. 0% is one setting for the whole "
@@ -959,6 +996,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness.dark_floor; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.dark_floor, f ); } ) )
 				.Key( "reshade.adaptive_brightness.dark_floor" )
+				.Short( "Scenes darker than this stay dark instead of turning grey. 0 turns this off." )
 				.Help( "Below this scene brightness the effect fades out, so a truly dark scene "
 				       "stays dark instead of being lifted to grey. 0 turns this off." )
 				.Range( 0.0f, 0.5f )
@@ -1003,6 +1041,9 @@ namespace gamescope
 				[]{ return Cfg().reshade.adaptive_gamma.enabled; },
 				[]( bool b ) { SetAdaptiveGammaEnabled( b ); } ) )
 			.Key( "reshade.adaptive_gamma.enabled" )
+			.Brief( "Same goal, nothing clips" )
+			.Short( "Bends the mid-tones towards a target as you play. Black and white stay put, so "
+			        "nothing blows out. Turns the two Adaptive Brightness effects off." )
 			.Help( "Adjusts the picture's contrast as you play by bending the mid-tones toward a "
 			       "target, leaving black and white exactly where they are -- so nothing can blow "
 			       "out. Turning this on turns Adaptive Brightness off." )
@@ -1013,12 +1054,12 @@ namespace gamescope
 			// deliberately the same PictureKind: the two effects are
 			// mutually exclusive, so only one of them can ever be the one
 			// being previewed, and EffectPreview.cpp picks whichever is on.
-			.Picture( ui::PictureKind::AdaptiveBrightness )
 			.Param( "strength", "Strength",
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.adaptive_gamma.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.strength, f ); } ) )
 				.Key( "reshade.adaptive_gamma.strength" )
+				.Short( "From untouched to fully adjusted." )
 				.Help( "How strong the effect is: blends between the untouched picture and the "
 				       "fully adjusted one." )
 				.Range( 0.0f, 1.0f )
@@ -1029,6 +1070,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.target_luminance; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.target_luminance, f ); } ) )
 				.Key( "reshade.adaptive_gamma.target_luminance" )
+				.Short( "Where the middle tones settle. Black and white stay put." )
 				.Help( "Where the picture's mid-tones settle. Higher lifts the whole middle of the "
 				       "picture; black and white stay where they are either way." )
 				.Range( 0.1f, 0.9f )
@@ -1039,6 +1081,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.max_lift; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.max_lift, f ); } ) )
 				.Key( "reshade.adaptive_gamma.max_lift" )
+				.Short( "How far a dark scene may be brightened. 1.0 means not at all." )
 				.Help( "How far the mid-tones may be brightened on a dark scene. 1.0 means \"do not "
 				       "brighten\". Raise it if the Diagnostics line says Max lift is what's "
 				       "stopping Target brightness." )
@@ -1050,6 +1093,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.max_darken; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.max_darken, f ); } ) )
 				.Key( "reshade.adaptive_gamma.max_darken" )
+				.Short( "How far a bright scene may be darkened. 1.0 means not at all. Above 1.5 deep "
+				        "shadows go black. Only acts in bright scenes." )
 				.Help( "How far the mid-tones may be darkened on a bright scene. 1.0 means \"do not "
 				       "darken\". Above about 1.5 the deepest shadows start to go black." )
 				.Range( 1.0f, 4.0f )
@@ -1078,6 +1123,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.adapt_up_speed; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.adapt_up_speed, f ); } ) )
 				.Key( "reshade.adaptive_gamma.adapt_up_speed" )
+				.Short( "How long it takes after the scene gets brighter. You see it when the scene "
+				        "changes." )
 				.Help( "How long it takes to settle after the scene gets brighter (the mid-tones "
 				       "are darkened). Shorter reacts faster; longer is calmer." )
 				.Range( 0.1f, 5.0f )
@@ -1089,6 +1136,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.adapt_down_speed; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.adapt_down_speed, f ); } ) )
 				.Key( "reshade.adaptive_gamma.adapt_down_speed" )
+				.Short( "How long it takes after the scene gets darker. You see it when the scene "
+				        "changes." )
 				.Help( "How long it takes to settle after the scene gets darker (the mid-tones are "
 				       "lifted). Shorter reacts faster; longer is calmer." )
 				.Range( 0.1f, 5.0f )
@@ -1100,6 +1149,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.local_strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.local_strength, f ); } ) )
 				.Key( "reshade.adaptive_gamma.local_strength" )
+				.Short( "How much each part of the picture is adjusted by itself. No effect if the "
+				        "picture is evenly lit." )
 				.Help( "How much each part of the picture is adjusted for its own brightness rather "
 				       "than the whole frame's, so a dark room and a bright window can both be "
 				       "readable. Does nothing on a picture that is evenly lit." )
@@ -1120,6 +1171,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_gamma.dark_floor; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.dark_floor, f ); } ) )
 				.Key( "reshade.adaptive_gamma.dark_floor" )
+				.Short( "Scenes darker than this stay dark instead of turning grey. 0 turns this off." )
 				.Help( "Below this scene brightness the effect fades out, so a truly dark scene "
 				       "stays dark instead of being lifted to grey. 0 turns this off." )
 				.Range( 0.0f, 0.5f )
@@ -1172,6 +1224,9 @@ namespace gamescope
 				[]{ return Cfg().reshade.adaptive_brightness_v2.enabled; },
 				[]( bool b ) { SetAdaptiveV2Enabled( b ); } ) )
 			.Key( "reshade.adaptive_brightness_v2.enabled" )
+			.Brief( "Lifts dark spots" )
+			.Short( "Lifts dark scenes without turning them grey, even almost black ones. Turns "
+			        "Adaptive Brightness and Adaptive Gamma off." )
 			.Help( "A newer take on Adaptive Brightness: lifts dark scenes without ever turning "
 			       "them into flat grey, even on a near-black map. Turning this on turns Adaptive "
 			       "Brightness and Adaptive Gamma off -- all three aim the same mid-tones at the "
@@ -1180,7 +1235,6 @@ namespace gamescope
 			.Keywords( "adaptive brightness v2 shadow lift toe knee gamma dark scene contrast "
 			           "binarise binarize black clarity see enemies pvp" )
 			.DisabledUnless( EffectsUsable, kSdrOnly )
-			.Picture( ui::PictureKind::AdaptiveBrightness )
 			.Param( "shape", "Shape",
 				ui::AnyBind::Of<int>(
 					[]{ return (int)( Cfg().reshade.adaptive_brightness_v2.shape == "knee" ? kV2Knee : kV2Toe ); },
@@ -1191,6 +1245,8 @@ namespace gamescope
 					} ),
 				kV2ShapeOptions, std::size( kV2ShapeOptions ) )
 				.Key( "reshade.adaptive_brightness_v2.shape" )
+				.Short( "Toe presses bright parts together a little, nothing ever blows out. Knee leaves "
+				        "them alone and takes it from the middle tones." )
 				.Help( "Toe compresses highlights a little everywhere, so nothing ever clips. Knee "
 				       "leaves highlights exactly alone and puts the trade in the mid-tones just "
 				       "above the lifted shadows instead -- closer to a monitor's Shadow Boost." )
@@ -1200,6 +1256,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.target_luminance; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.target_luminance, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.target_luminance" )
+				.Short( "The one brightness that never changes. Darker is lifted towards it, brighter is "
+				        "darkened towards it once Darken is on. 0.5 already looks milky." )
 				.Help( "The one brightness this effect leaves EXACTLY alone -- everything darker is "
 				       "lifted toward it, everything brighter is darkened toward it once Darken is on "
 				       "(2026-09-15). Where the CONTENT median is put on a dark scene (black itself is "
@@ -1213,6 +1271,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.max_lift; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.max_lift, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.max_lift" )
+				.Short( "The most a dark spot may be brightened. 1.0 means not at all, 8.0 shows almost "
+				        "everything but with grain on flat walls." )
 				.Help( "The hardest any dark step may be amplified, anywhere in the frame. This is "
 				       "the anti-binarisation guarantee: 1.0 means \"do not lift at all\"; 8.0 makes "
 				       "a 3-code shape readable at the cost of visible dither on flat walls." )
@@ -1224,6 +1284,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.lift; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.lift, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.lift" )
+				.Short( "How much dark shapes are always brightened. This one helps against dark players "
+				        "on a sunny map." )
 				.Help( "The lift that is ALWAYS there, whatever Adaptation says: how much a dark "
 				       "shape on a bright world is raised, on the darker side of Target brightness. "
 				       "The control that fixes a dark player model turning almost invisible on a "
@@ -1241,6 +1303,8 @@ namespace gamescope
 					} ),
 				kV2ModeOptions, std::size( kV2ModeOptions ) )
 				.Key( "reshade.adaptive_brightness_v2.mode" )
+				.Short( "Off: the same lift all the time, the picture never shifts. Scene: dark maps are "
+				        "lifted more as you play." )
 				.Help( "Off: a purely static shadow lift with no exposure movement at all -- the "
 				       "mode to pick if you never want the picture to shift. Scene: a genuinely dark "
 				       "map deepens the lift toward Target brightness as you play." )
@@ -1250,6 +1314,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.adapt_speed; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.adapt_speed, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.adapt_speed" )
+				.Short( "How fast it follows slow changes. Sudden ones, like a flashbang, are followed at "
+				        "once." )
 				.Help( "In Scene mode, how fast a GRADUAL scene change is followed. A flashbang or "
 				       "walking through a door is not gradual -- this effect snaps instantly for "
 				       "those instead of sliding, so there is only one speed to tune here." )
@@ -1262,6 +1328,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.detail; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.detail, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.detail" )
+				.Short( "Texture in brightened parts. 1.0 keeps it, higher adds, 0 flattens it." )
 				.Help( "Texture and outline contrast inside lifted regions. 1.0 preserves it exactly "
 				       "as it was before the lift (Weber contrast, the cue a silhouette needs); "
 				       "higher boosts it, 0 flattens lifted regions to a plain wash." )
@@ -1282,6 +1349,7 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.clarity; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.clarity, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.clarity" )
+				.Short( "Makes outlines stand out without changing the brightness. 0 is off." )
 				.Help( "Makes a silhouette's own outline pop without touching exposure -- a second, "
 				       "finer filter than Detail's, at the scale a limb or a weapon reads at. 0 is "
 				       "off; a hard, already-visible edge is left alone either way, so this cannot "
@@ -1306,6 +1374,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.max_darken; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.max_darken, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.max_darken" )
+				.Short( "The most a bright spot may be darkened. 1.0 means not at all, and Darken then "
+				        "does nothing." )
 				.Help( "The hardest anything above Target may be darkened, anywhere in the frame -- "
 				       "the mirror of Max lift, on the OTHER side of Target. 1.0 means \"do not darken "
 				       "at all\", and this whole row is a no-op, whatever Darken is set to; higher lets "
@@ -1325,6 +1395,8 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.darken; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.darken, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.darken" )
+				.Short( "How much bright areas such as sky are always darkened. Needs Max darken above "
+				        "1.0. 0 is off." )
 				.Help( "The darken that is ALWAYS there, whatever Adaptation says: how much a bright "
 				       "area (sky, a lit wall) is pulled down below its own raw value, once Max darken "
 				       "is raised above 1.0 (like Lift, this needs its own Max slider off the floor to "
@@ -1338,62 +1410,64 @@ namespace gamescope
 				.Step( 0.05f )
 				.Default( V2Defaults{}.darken );
 
-		a.Group( "Diagnostics" );
-
 		// The "effect file" / "compiled" / "loaded from" / "uniforms" rows
 		// that used to live here diagnosed the runtime-compiled .fx drifting
 		// from the binary. The effects are compiled into the binary now
 		// (DECISIONS.md #27), so that failure cannot happen and the rows
 		// lost their consumer; only the SDR gate is left to explain.
-		a.Facts( "image.shaders_facts", "Pipeline", []{
-			return std::string( IsBaseLayerSdr() ? "SDR base layer -- effects available"
-			                                     : "HDR base layer -- effects unavailable" );
-		} )
-			.Help( "Shows whether these effects are currently active. Read-only." )
-			.Keywords( "effect colourspace sdr hdr pipeline" )
-			.Live( "base layer", []{
-				return ui::Fact{ "base layer", IsBaseLayerSdr()
-					? "SDR (linear or sRGB)"
-					: "HDR (scRGB or PQ) -- the SDR-only gate is active" };
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "image.shaders_facts", "Shaders", []{
+				return std::string( IsBaseLayerSdr() ? "SDR base layer -- effects available"
+				                                     : "HDR base layer -- effects unavailable" );
 			} )
-			.Live( "effects", []{
-				return ui::Fact{ "effects", "built into this binary -- nothing is loaded from disk" };
-			} )
-			// PRE-PASS TIMING (NEW 2026-09-14, Stage 0). Every cost figure
-			// this page used to state ("sub-millisecond", "~0.2-0.3ms") was
-			// an ESTIMATE -- vulkan_composite() had no GPU timing until this
-			// pass added a vkCmdWriteTimestamp pair around the whole
-			// pre-pass. -1.0 (vulkan_effects_gpu_us()'s "no measurement")
-			// covers both "the device does not support timestamps" and
-			// "the pre-pass has not run yet", so this reads that once
-			// rather than asking two questions.
-			.Live( "pre-pass", []{
-				const float flUs = vulkan_effects_gpu_us();
-				if ( flUs < 0.0f )
-					return ui::Fact{ "pre-pass", "not measured -- GPU timestamps are unsupported here, or nothing has run yet" };
-				char szLine[64];
-				snprintf( szLine, sizeof( szLine ), "%.2f ms (%.0f us)", flUs / 1000.0f, flUs );
-				return ui::Fact{ "pre-pass", std::string( szLine ) };
-			} )
-			// WHICH LIMIT IS BINDING (2026-09-08). A clamped slider looks
-			// exactly like a working one: the user spent a session moving
-			// Target brightness and Max gain over ranges where the maths
-			// could not respond, because nothing on screen said so. This
-			// names the constraint in the same words `effects_ab_log`
-			// prints, classified by effects_curve.h's ab_dyn_binding() from
-			// the frame the Inspector's preview already captures -- one
-			// classifier, so the panel and a trace cannot disagree. It
-			// describes the FRAME's curve (Local adaptation redistributes
-			// inside these same bounds, it never widens them).
-			// Serves BOTH adaptive effects (Adaptive Gamma, 2026-09-08):
-			// they are mutually exclusive, so exactly one classifier can
-			// apply at a time and the row never has to choose.
-			.Live( "adaptive limit", []{
-				std::string sLine;
-				if ( !gamescope::overlay::AbPreview_BindingLine( sLine ) )
-					sLine = "not measured -- turn Adaptive Brightness or Adaptive Gamma on over an SDR game";
-				return ui::Fact{ "adaptive limit", sLine };
-			} );
+				.Brief( "What the effects work on" )
+				.Help( "Shows whether these effects are currently active. Read-only." )
+				.Keywords( "effect colourspace sdr hdr pipeline" )
+				.Live( "base layer", []{
+					return ui::Fact{ "base layer", IsBaseLayerSdr()
+						? "SDR (linear or sRGB)"
+						: "HDR (scRGB or PQ) -- the SDR-only gate is active" };
+				} )
+				.Live( "effects", []{
+					return ui::Fact{ "effects", "built into this binary -- nothing is loaded from disk" };
+				} )
+				// PRE-PASS TIMING (NEW 2026-09-14, Stage 0). Every cost figure
+				// this page used to state ("sub-millisecond", "~0.2-0.3ms") was
+				// an ESTIMATE -- vulkan_composite() had no GPU timing until this
+				// pass added a vkCmdWriteTimestamp pair around the whole
+				// pre-pass. -1.0 (vulkan_effects_gpu_us()'s "no measurement")
+				// covers both "the device does not support timestamps" and
+				// "the pre-pass has not run yet", so this reads that once
+				// rather than asking two questions.
+				.Live( "pre-pass", []{
+					const float flUs = vulkan_effects_gpu_us();
+					if ( flUs < 0.0f )
+						return ui::Fact{ "pre-pass", "not measured -- GPU timestamps are unsupported here, or nothing has run yet" };
+					char szLine[64];
+					snprintf( szLine, sizeof( szLine ), "%.2f ms (%.0f us)", flUs / 1000.0f, flUs );
+					return ui::Fact{ "pre-pass", std::string( szLine ) };
+				} )
+				// WHICH LIMIT IS BINDING (2026-09-08). A clamped slider looks
+				// exactly like a working one: the user spent a session moving
+				// Target brightness and Max gain over ranges where the maths
+				// could not respond, because nothing on screen said so. This
+				// names the constraint in the same words `effects_ab_log`
+				// prints, classified by effects_curve.h's ab_dyn_binding() from
+				// the frame the Inspector's preview already captures -- one
+				// classifier, so the panel and a trace cannot disagree. It
+				// describes the FRAME's curve (Local adaptation redistributes
+				// inside these same bounds, it never widens them).
+				// Serves BOTH adaptive effects (Adaptive Gamma, 2026-09-08):
+				// they are mutually exclusive, so exactly one classifier can
+				// apply at a time and the row never has to choose.
+				.Live( "adaptive limit", []{
+					std::string sLine;
+					if ( !gamescope::overlay::AbPreview_BindingLine( sLine ) )
+						sLine = "not measured -- turn Adaptive Brightness or Adaptive Gamma on over an SDR game";
+					return ui::Fact{ "adaptive limit", sLine };
+				} );
+		} );
 	}
 
 }
