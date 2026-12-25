@@ -141,8 +141,15 @@ namespace gamescope::ui::shell
 	// The value that is being typed, and where it stands.
 	inline std::string s_sEditing;                      // WhereId()
 	inline std::string s_sEditNext;                     // pressed while another was typed in: that one ends first, and keeps its text
-	inline void StartTyping( const std::string &sWhere ) { ( s_sEditing.empty() ? s_sEditing : s_sEditNext ) = sWhere; }
-	inline void EndTyping() { s_sEditing = std::exchange( s_sEditNext, {} ); }
+	inline bool        s_bEditNew = false;              // the field has not been drawn yet
+	inline void StartTyping( const std::string &sWhere )
+	{
+		if ( !s_sEditing.empty() )
+			s_sEditNext = sWhere;
+		else
+			s_sEditing = sWhere, s_bEditNew = true;
+	}
+	inline void EndTyping() { s_sEditing = std::exchange( s_sEditNext, {} ); s_bEditNew = !s_sEditing.empty(); }
 	inline int         s_nEditSeen = -1;
 	enum class Where : char { List = 'l', Side = 's', Search = 'p' };
 	inline std::string WhereId( const std::string &sId, Where e ) { return (char)e + sId; }

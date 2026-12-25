@@ -45,6 +45,7 @@
 // `Why no keybind:` frame generation is a standing mode of the picture, not a
 // momentary action; the Frame generation switch is the on/off.
 #include "FgStats.h"
+#include "PaneTime.h"
 #include "PanelFrameGen.h"
 
 #include <algorithm>
@@ -692,10 +693,10 @@ namespace gamescope
 			.OptionValue( []( int n )
 			{
 				const fghost::PacingStatus ps = fghost::GetPacingStatus();
-				if ( !ps.valid || ps.gameFps < 1.0f )
-					return std::string();
+				// Off: what it would be at the game's rate, or at the example the pictures use.
+				const float flFps = ps.valid && ps.gameFps >= 1.0f ? ps.gameFps : overlay::panetime::GameRate().flFps;
 				char sz[ 32 ];
-				std::snprintf( sz, sizeof( sz ), "%.1f ms", 1000.0f / ps.gameFps * ( n == 1 ? 1.0f : 0.5f ) );
+				std::snprintf( sz, sizeof( sz ), "%.1f ms", 1000.0f / std::max( 1.0f, flFps ) * ( n == 1 ? 1.0f : 0.5f ) );
 				return std::string( sz );
 			} );
 

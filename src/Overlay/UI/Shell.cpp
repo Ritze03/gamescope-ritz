@@ -508,7 +508,7 @@ namespace gamescope::ui::shell
 		Reg().SnapshotShown();
 		if ( !s_sArmedAction.empty() && ( (float)ImGui::GetTime() - s_flArmedAt > kArmTimeout || !Reg().FindEntry( s_sArmedAction ) ) )
 			s_sArmedAction.clear();
-		if ( !s_sEditing.empty() && s_nEditSeen >= 0 && ImGui::GetFrameCount() - s_nEditSeen > 3 && s_nEditSeen > ImGui::GetFrameCount() - 30 )
+		if ( !s_sEditing.empty() && !s_bEditNew && ImGui::GetFrameCount() - s_nEditSeen > 3 )
 			EndTyping();   // its field is not on the page any more
 
 		const Area *pArea = SelectedArea();

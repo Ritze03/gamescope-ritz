@@ -286,10 +286,8 @@ namespace gamescope::ui::shell
 	{
 		static std::string s_s;
 		static bool s_bWasActive = false;
-		static ImGuiID s_id = 0;
 		const int nFrame = ImGui::GetFrameCount();
-		const bool bNew = nFrame - s_nEditSeen > 1 || s_id != ImGui::GetID( pszId );
-		s_id = ImGui::GetID( pszId );
+		const bool bNew = std::exchange( s_bEditNew, false ) || nFrame - s_nEditSeen > 1;   // a dialog's field only comes and goes
 		s_nEditSeen = nFrame;
 		*pbDone = false;
 		if ( bNew )
@@ -334,7 +332,6 @@ namespace gamescope::ui::shell
 		if ( !bEnter && !bLeft )
 			return false;
 		*pbDone = true;
-		s_id = 0;
 		if ( !bEnter && ImGui::IsKeyPressed( ImGuiKey_Escape ) )
 			return false;
 		*ps = s_s.c_str();

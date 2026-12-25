@@ -806,13 +806,9 @@ namespace gamescope
 			.Keywords( "latency low-latency delay input lag stutter tearing hud frame output" );
 
 		a.Facts( "display.wakeup_lead", "Wake-up lead", []{
-			const gamescope::CVBlankTimer &Timer = GetVBlankTimer();
-			char sz[ 96 ];
-			if ( Timer.GetLastLeadKind() == gamescope::CVBlankTimer::LeadKind::Measured )
-				std::snprintf( sz, sizeof( sz ), "%.1f ms (measured, max draw %.1f ms)",
-					Timer.GetLastLead() / 1e6, Timer.GetRecentMaxDrawTime() / 1e6 );
-			else
-				std::snprintf( sz, sizeof( sz ), "%.1f ms (upstream timing)", Timer.GetLastLead() / 1e6 );
+			// Only the number, as every other readout: the frame generation report on the console has the rest.
+			char sz[ 32 ];
+			std::snprintf( sz, sizeof( sz ), "%.1f ms", GetVBlankTimer().GetLastLead() / 1e6 );
 			return std::string( sz );
 		} )
 			.PartOf( "display.low_latency_wakeup" )

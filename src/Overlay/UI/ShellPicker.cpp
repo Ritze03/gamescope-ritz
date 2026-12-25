@@ -138,7 +138,7 @@ namespace gamescope::ui::shell
 				{
 					char *pEnd = nullptr;
 					const float v = std::strtof( sNew.c_str(), &pEnd );
-					if ( pEnd != sNew.c_str() && std::isfinite( v ) )
+					if ( pEnd != sNew.c_str() && std::isdigit( (unsigned char)sNew[ 0 ] ) )
 					{
 						s.bChanged = true;
 						s.fl = ImSaturate( v / flMax );
