@@ -418,7 +418,7 @@ namespace gamescope::overlay
 		if ( c.debug && c.debug_only_generated )
 		{
 			p.Rect( 0.0f, 0.0f, w, h, Accent( 0.22f ) );
-			p.Label( w - 10.0f, 10.0f, "Only frames made in between", { .a = Align::Right } );
+			p.Label( w - 10.0f, st && w < 460.0f ? 56.0f : 10.0f, "Only frames made in between", { .a = Align::Right } );
 		}
 		if ( st )
 		{
