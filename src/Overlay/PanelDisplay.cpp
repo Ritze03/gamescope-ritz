@@ -942,6 +942,7 @@ namespace gamescope
 			// gamescope's own compiled-in default really is near-maximum
 			// sharpening (main.cpp: g_upscaleFilterSharpness = 2, "0 (max)").
 			.Default( UiPercentFromRawSharpness( 2 ) )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ UiPercentFromRawSharpness( s.gamescope.sharpness ) }; } )
 			.NoEffectWhen( []{ return GameFillsScreen() ? std::string( "The game already fills the screen, so this only sharpens it. The picture shows a smaller game." ) : std::string(); } )
 			.Keywords( "sharpen sharpness rcas cas crisp clarity ringing" )
 			.DisabledUnless( SharpnessApplies,
@@ -982,8 +983,10 @@ namespace gamescope
 		{
 			a.Facts( "display.upscaling_facts", "Scaling", []{
 				if ( g_bSteamIsActiveWindow )
-					return std::string( "overridden while Steam is focused" );
-				return std::string( FilterToString( g_upscaleFilter ) ) + " · " + ScalerToString( g_upscaleScaler );
+					return std::string( "set by Steam" );
+				if ( g_nNestedWidth == (int)g_nOutputWidth && g_nNestedHeight == (int)g_nOutputHeight )
+					return std::string( "no scaling needed" );
+				return std::string( FilterToString( g_upscaleFilter ) ) + ", " + ScalerToString( g_upscaleScaler );
 			} )
 				.Brief( "What is in use right now" )
 				.Short( "The filter and scaler in use right now." )
@@ -1870,6 +1873,7 @@ namespace gamescope
 			.Step( (float)kDimStep )
 			.Unit( "px" )
 			.DefaultFrom( []{ return ui::Value{ ResolutionIsCustom() ? ScreenSize().nWidth : CustomWidth() }; } )   // the screen's; not changed while the shape decides
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.gamescope.nested_width > 0 ? (int)s.gamescope.nested_width : ScreenSize().nWidth }; } )
 			.Keywords( "width custom horizontal pixels" )
 			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
 			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )
@@ -1899,6 +1903,7 @@ namespace gamescope
 			.Step( (float)kDimStep )
 			.Unit( "px" )
 			.DefaultFrom( []{ return ui::Value{ ResolutionIsCustom() ? ScreenSize().nHeight : CustomHeight() }; } )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.gamescope.nested_height > 0 ? (int)s.gamescope.nested_height : ScreenSize().nHeight }; } )
 			.Keywords( "height custom vertical pixels" )
 			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
 			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )
@@ -1966,9 +1971,14 @@ namespace gamescope
 		reg.Report( []( ui::Area &a )
 		{
 			a.Facts( "display.resolution_facts", "Screen", []{
-				return FormatLiveLine( g_nNestedWidth, g_nNestedHeight, ConvertmHzToHz( EffectiveNestedRefreshmHz() ),
-					(int)g_nOutputWidth, (int)g_nOutputHeight, ConvertmHzToHz( g_nOutputRefresh ) );
+				char sz[ 64 ];
+				std::snprintf( sz, sizeof( sz ), "%d \xC3\x97 %d, %d Hz", (int)g_nOutputWidth, (int)g_nOutputHeight, ConvertmHzToHz( g_nOutputRefresh ) );
+				return std::string( sz );
 			} )
+				.Live( "now", []{
+					return ui::Fact{ "", FormatLiveLine( g_nNestedWidth, g_nNestedHeight, ConvertmHzToHz( EffectiveNestedRefreshmHz() ),
+						(int)g_nOutputWidth, (int)g_nOutputHeight, ConvertmHzToHz( g_nOutputRefresh ) ) };
+				} )
 				.Brief( "What the screen really shows" )
 				.Short( "What the game is paced at, and what your screen really shows." )
 				.Help( "Shows the nested resolution and refresh the game is actually being paced at, "
@@ -2144,7 +2154,7 @@ namespace gamescope
 		{
 			a.Facts( "display.limiter_facts", "Frame limiter", []{
 				const int n = Cfg().gamescope.fps_limit;
-				return n == 0 ? std::string( "idle -- no cap" ) : std::to_string( n ) + " fps requested";
+				return n == 0 ? std::string( "not limiting" ) : "pacing at " + std::to_string( n );
 			} )
 				.Brief( "How the limit is applied" )
 				.Short( "The limit you set and how it is applied." )
@@ -2337,12 +2347,11 @@ namespace gamescope
 		{
 			a.Facts( "display.hdr_facts", "HDR signal", []{
 				if ( !g_ColorMgmt.current.appHDRMetadata )
-					return std::string( "no HDR metadata reported" );
+					return std::string( "SDR" );
 				const hdr_metadata_infoframe &info =
 					g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
 				char sz[ 64 ];
-				std::snprintf( sz, sizeof( sz ), "MaxCLL %u · MaxFALL %u nits",
-					(unsigned)info.max_cll, (unsigned)info.max_fall );
+				std::snprintf( sz, sizeof( sz ), "HDR, up to %u nits", (unsigned)info.max_cll );
 				return std::string( sz );
 			} )
 				.Brief( "What the game sends" )

@@ -33,7 +33,10 @@ while text is typed, a dropdown, the search or a dialog is open, or a hotkey is 
   drawing, which remembers the row's range in the draw list. After `ImGui::Render()`,
   `FadeDrawData()` lowers the alpha of every vertex outside the kept ranges. `Why:` no painter has
   to know about it, so a new painter or a redesign cannot forget to fade.
-- The pointer is kept (`peek::Keep`). HUD, crosshair and toasts are other layers and stay.
+- The pointer is kept (`peek::Keep`). Toasts are another layer and stay.
+- **HUD and crosshair come back with it.** Behind the open menu they are not drawn
+  (`shell::Covers()`, `FpsDisplay.cpp`): the menu's picture shows them already, and a live number
+  shining through the window disturbed the text. A peek uncovers them; the Launcher alone never covers them.
 - Blur radius and darkening are multiplied by `1 - Amount()` in `SettingsOverlay.cpp`; at radius 0
   the FSR/NIS flags are left alone, so the real filter runs.
 - Fades: 0.2 s both ways, through `MotionDuration()` (at once with Animations off).

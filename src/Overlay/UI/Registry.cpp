@@ -783,8 +783,9 @@ namespace gamescope::ui
 	}
 
 	Entry &Entry::InspectorSwitch( const char *pszLabel, std::function<bool()> fnGet,
-	                               std::function<void( bool )> fnSet )
+	                               std::function<void( bool )> fnSet, std::function<bool()> fnShown )
 	{
+		m_InspSwitchShown  = std::move( fnShown );
 		m_sInspSwitchLabel = pszLabel ? pszLabel : "";
 		m_InspSwitchGet    = std::move( fnGet );
 		m_InspSwitchSet    = std::move( fnSet );
@@ -1228,10 +1229,88 @@ namespace gamescope::ui
 	// =====================================================================
 	//  Registry
 	// =====================================================================
+	std::optional<Value> ValueFromRaw( Kind eKind, const std::vector<Option> &options, const Value &rowDefault, const ParentRaw &raw )
+	{
+		const auto Num = []( const Value &v ) -> std::optional<float>
+		{
+			if ( const int *p = std::get_if<int>( &v ) )     return (float)*p;
+			if ( const float *p = std::get_if<float>( &v ) ) return *p;
+			return std::nullopt;
+		};
+		const bool bDefault = !std::holds_alternative<std::monostate>( rowDefault );
+		if ( bDefault && raw.parent == raw.def )
+			return rowDefault;
+		if ( eKind == Kind::Switch )
+		{
+			if ( std::holds_alternative<bool>( raw.parent ) )
+				return raw.parent;
+			// Kept in something else ("no limit" is 0, "follows the accent" is null): not the default.
+			if ( const bool *p = std::get_if<bool>( &rowDefault ) )
+				return Value{ !*p };
+			return std::nullopt;
+		}
+		if ( eKind == Kind::Choice )
+		{
+			const auto Plain = []( std::string_view sv )
+			{
+				std::string s;
+				for ( char c : sv )
+					if ( std::isalnum( (unsigned char)c ) )
+						s += (char)std::tolower( (unsigned char)c );
+				return s;
+			};
+			if ( const int *p = std::get_if<int>( &raw.parent ) )
+			{
+				for ( const Option &o : options )
+					if ( o.nValue == *p )
+						return raw.parent;
+				return std::nullopt;
+			}
+			const std::string *p = std::get_if<std::string>( &raw.parent );
+			const std::string sRaw = p ? Plain( *p ) : std::string();
+			if ( sRaw.empty() )
+				return std::nullopt;
+			const Option *pStarts = nullptr;
+			for ( const Option &o : options )
+			{
+				const std::string sLabel = Plain( o.pszLabel ? o.pszLabel : "" );
+				if ( sLabel == sRaw )
+					return Value{ o.nValue };
+				if ( sLabel.starts_with( sRaw ) )
+				{
+					if ( pStarts )
+						return std::nullopt;
+					pStarts = &o;
+				}
+			}
+			return pStarts ? std::optional<Value>( Value{ pStarts->nValue } ) : std::nullopt;
+		}
+		const std::optional<float> oParent = Num( raw.parent ), oDef = Num( raw.def ), oRow = Num( rowDefault );
+		if ( !oParent || ( oDef && oRow && std::fabs( *oDef - *oRow ) > 1e-3f ) )
+			return std::nullopt;
+		return std::holds_alternative<int>( rowDefault ) ? Value{ (int)std::lround( *oParent ) } : raw.parent;
+	}
+
+	std::optional<Value> Registry::ParentValue( const Entry &e ) const
+	{
+		if ( !m_fnRaw )
+			return std::nullopt;
+		const ParentRaw raw = m_fnRaw( KeyOf( e ) );
+		if ( e.m_FromSettings )
+			return raw.pSettings ? std::optional<Value>( e.m_FromSettings( *raw.pSettings ) ) : std::nullopt;
+		return ValueFromRaw( e.GetKind(), e.Options(), e.DefaultValue(), raw );
+	}
+	std::optional<Value> Registry::ParentValue( const Parameter &p ) const
+	{
+		return m_fnRaw ? ValueFromRaw( p.GetKind(), p.Options(), p.DefaultValue(), m_fnRaw( KeyOf( p ) ) ) : std::nullopt;
+	}
+
 	Registry &Registry::Inheritance( std::function<std::string()> fnParent,
 	                                 std::function<InheritState( const std::string & )> fnState,
-	                                 std::function<bool( const std::string & )> fnReset )
+	                                 std::function<bool( const std::string & )> fnReset,
+	                                 std::function<ParentRaw( const std::string & )> fnRaw )
 	{
+		m_fnRaw    = std::move( fnRaw );
 		m_fnParent = std::move( fnParent );
 		m_fnState  = std::move( fnState );
 		m_fnReset  = std::move( fnReset );

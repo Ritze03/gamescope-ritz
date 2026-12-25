@@ -21,6 +21,7 @@
 // directory re-read is the 2026-09-05 "restart to see a new profile" lesson.
 #include "PanelConfig.h"
 
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -39,6 +40,7 @@
 #include "UI/AutoScale.h"
 #include "UI/Registry.h"
 #include "UI/Tokens.h"
+#include "UI/Kit.h"        // Prose()
 #include "UI/Controls.h"   // controls::DeferToRelease(), the modals' atoms
 #include "UI/Colors.h"
 #include "Notifications.h"
@@ -332,15 +334,16 @@ namespace gamescope
 		ui::RowCtx LabeledRow( ui::ModalBodyCtx &ctx, const char *pszLabel )
 		{
 			const ui::RowCtx row = ui::ModalNextRow( ctx );
-			ui::DrawText( row.rc, ui::TypeRole::Label, ui::Col( ui::Role::TextPrimary ), pszLabel );
+			ui::DrawText( row.rc, ui::TypeRole::SideLabel, ui::Col( ui::Role::TextPrimary ), pszLabel );
 			return row;
 		}
 
-		// One line of prose in a modal body -- the Delete prompt, an error.
+		// Prose in a modal body, wrapped -- what Delete will do, an error.
 		void ModalLine( ui::ModalBodyCtx &ctx, const char *pszText, ui::Role eRole )
 		{
-			const ImRect rc = ui::ModalNextBlock( ctx, ui::Px( ui::tok::kControlH ) );
-			ui::DrawText( rc, ui::TypeRole::Body, ui::Col( eRole ), pszText );
+			const auto Draw = [ & ]( ImU32 col ) { return ui::kit::Prose( ImVec2( ctx.rcBody.Min.x, ctx.flCursorY ), ctx.rcBody.GetWidth(), ui::TypeRole::Body, 21.0f, col, pszText ); };
+			Draw( ui::Col( eRole ) );
+			ui::ModalNextBlock( ctx, Draw( 0 ) );
 		}
 
 		enum class FormKind { Create, Copy, Edit };
@@ -384,12 +387,12 @@ namespace gamescope
 			if ( f.bGame )
 			{
 				ui::controls::Text( LabeledRow( ctx, "GameID" ), "gameid", &f.sAppId, &f.bEditingAppId,
-				                    "app id", f.sAppIdError.empty() ? nullptr : f.sAppIdError.c_str() );
+				                    "Type it", f.sAppIdError.empty() ? nullptr : f.sAppIdError.c_str() );
 				if ( !f.sAppIdError.empty() )
 					ModalLine( ctx, f.sAppIdError.c_str(), ui::Role::WarnText );
 			}
-			ui::controls::Text( LabeledRow( ctx, f.eKind == FormKind::Edit ? "Profile name" : "New profile name" ),
-			                    "name", &f.sName, &f.bEditingName, "name",
+			ui::controls::Text( LabeledRow( ctx, f.eKind == FormKind::Edit ? "Profile name" : f.eKind == FormKind::Copy ? "Name of the copy" : "New profile name" ),
+			                    "name", &f.sName, &f.bEditingName, nullptr,
 			                    f.sNameError.empty() ? nullptr : f.sNameError.c_str() );
 			if ( !f.sNameError.empty() )
 				ModalLine( ctx, f.sNameError.c_str(), ui::Role::WarnText );
@@ -500,6 +503,7 @@ namespace gamescope
 			s_Form = Form{};
 			s_Form.eKind    = eKind;
 			s_Form.sSubject = session.name;
+			s_Form.bEditingName = true;   // the name is what the dialog is for: type at once
 			switch ( eKind )
 			{
 				case FormKind::Create:
@@ -509,6 +513,7 @@ namespace gamescope
 				case FormKind::Copy:
 					s_Form.bGame  = session.kind == config::ProfileKind::Game;
 					s_Form.sAppId = !session.app_id.empty() ? session.app_id : ( oAppId ? *oAppId : std::string() );
+					s_Form.sName  = panelconfig::ImportSuggestedName( session.name, s_Profiles.all );
 					break;
 				case FormKind::Edit:
 					s_Form.bGame  = session.kind == config::ProfileKind::Game;
@@ -521,8 +526,8 @@ namespace gamescope
 			switch ( eKind )
 			{
 				case FormKind::Create: spec.sTitle = "Create profile";           spec.sPrimaryLabel = "Create"; break;
-				case FormKind::Copy:   spec.sTitle = "Copy '" + session.name + "'"; spec.sPrimaryLabel = "Copy";   break;
-				case FormKind::Edit:   spec.sTitle = "Edit '" + session.name + "'"; spec.sPrimaryLabel = "Save";   break;
+				case FormKind::Copy:   spec.sTitle = "Copy " + session.name; spec.sPrimaryLabel = "Copy";   break;
+				case FormKind::Edit:   spec.sTitle = "Edit " + session.name; spec.sPrimaryLabel = "Save";   break;
 			}
 			spec.flMinBodyRows = FormRows();
 			spec.fnBody     = DrawFormBody;
@@ -531,8 +536,7 @@ namespace gamescope
 			ui::OpenModal( std::move( spec ) );
 		}
 
-		// Delete: a question, the consequence for its children, and a
-		// danger-tinted primary. The last profile's Delete verb is disabled
+		// Delete: what will be lost, and a danger-tinted primary. The last profile's Delete verb is disabled
 		// before this is ever reached (DeleteBlocker), so the modal never
 		// has to refuse for that reason; a config-layer refusal is still
 		// shown inline.
@@ -544,20 +548,17 @@ namespace gamescope
 				return;
 			EnsureProfilesLoaded();
 			const config::ProfileMeta session = SessionMeta();
-			const size_t nChildren = panelconfig::CountChildren( s_Profiles.all, session.name );
 			s_sDeleteError.clear();
 
 			ui::ModalSpec spec;
-			spec.sTitle         = "Delete '" + session.name + "'?";
+			spec.sTitle         = "Delete " + session.name + "?";
 			spec.sPrimaryLabel  = "Delete";
 			spec.bPrimaryDanger = true;
-			spec.flMinBodyRows  = nChildren ? 2.0f : 1.0f;
-			const std::string sChildren = panelconfig::DeleteChildrenLine( nChildren );
-			spec.fnBody = [ sChildren ]( ui::ModalBodyCtx &ctx )
+			spec.flMinBodyRows  = 1.0f;
+			const std::string sWhat = panelconfig::DeleteText( session, session.inherits.empty() ? 0 : config::OverriddenKeys().size() );
+			spec.fnBody = [ sWhat ]( ui::ModalBodyCtx &ctx )
 			{
-				ModalLine( ctx, "Are you sure?", ui::Role::TextBody );
-				if ( !sChildren.empty() )
-					ModalLine( ctx, sChildren.c_str(), ui::Role::TextMeta );
+				ModalLine( ctx, sWhat.c_str(), ui::Role::TextBody );
 				if ( !s_sDeleteError.empty() )
 					ModalLine( ctx, s_sDeleteError.c_str(), ui::Role::WarnText );
 			};
@@ -669,17 +670,9 @@ namespace gamescope
 			return ClipboardSyncOn() ? 0.0f : 40.0f / ui::tok::kRowH;
 		}
 
-		// How many Meta columns fit `flWidthPx` (Meta is monospaced, so the
-		// wrap is exact).
-		size_t MetaColumns( float flWidthPx )
-		{
-			const float flCh = ui::MeasureText( ui::TypeRole::Meta, "M" ).x;
-			return flCh > 0.0f ? (size_t)std::max( 8.0f, flWidthPx / flCh ) : 40;
-		}
-
 		// The selection tree both dialogs draw into a pane box. Rows: a parent
 		// (checkbox with Off/On/Mixed), its children indented under it, a
-		// child's note muted under its label. `pUsable` null = all usable.
+		// child's note muted behind its label. `pUsable` null = all usable.
 		// The keyboard cursor `nCursor` is the dialog's own (the overlay never
 		// enables ImGui nav): Up/Down/Home/End step it, Space toggles the row
 		// it is on; `bKeys` is false while a text field has the keyboard.
@@ -722,10 +715,8 @@ namespace gamescope
 				{
 					const panelconfig::TreeRow &r = rows[ i ];
 					const pe::ExportGroup *pGroup = r.bParent ? nullptr : &groups[ (size_t)r.nGroup ];
-					const bool bNote = pGroup && !pGroup->note.empty();
-					const float flBoxH = 30.0f;
-					const ImRect rcRow = ui::ModalPaneNextRow( pane, bNote ? flBoxH + 16.0f : flBoxH );
-					ImRect rcHit( rcRow.Min.x, rcRow.Min.y, rcRow.Max.x, rcRow.Min.y + ui::Px( flBoxH ) );
+					const ImRect rcRow = ui::ModalPaneNextRow( pane );
+					ImRect rcHit = rcRow;
 					if ( !r.bParent )
 						rcHit.Min.x += ui::Px( ui::tok::kXL );
 
@@ -743,16 +734,9 @@ namespace gamescope
 					else
 					{
 						ui::controls::CheckState e = panelconfig::TreeChildState( ticked, pGroup->id );
-						bClicked = ui::controls::CheckboxAt( rcHit, szId, &e, pGroup->label.c_str(), !enabled[ i ], bKeyFocus );
+						bClicked = ui::controls::CheckboxAt( rcHit, szId, &e, pGroup->label.c_str(), !enabled[ i ], bKeyFocus, pGroup->note.c_str() );
 						if ( bClicked )
 							panelconfig::TreeClickChild( ticked, pGroup->id, pU );
-						if ( bNote )
-						{
-							const ImRect rcNote( rcHit.Min.x + ui::Px( 36.0f ),
-							                     rcHit.Max.y - ui::Px( 4.0f ), rcRow.Max.x - ui::Px( ui::tok::kS ),
-							                     rcRow.Max.y );
-							ui::DrawText( rcNote, ui::TypeRole::Meta, ui::Col( ui::Role::TextMeta ), pGroup->note.c_str() );
-						}
 					}
 					if ( bClicked )
 					{
@@ -802,10 +786,7 @@ namespace gamescope
 
 		float ExportBodyRows()
 		{
-			float fl = ( 30.0f + 300.0f + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows();
-			if ( s_Export.bOffersInherited )
-				fl += ( ui::tok::kRowH + 40.0f ) / ui::tok::kRowH;
-			return fl;
+			return ( 30.0f + ui::Pick( 300.0f, 230.0f ) + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows() + ( s_Export.bOffersInherited ? 1.0f : 0.0f );
 		}
 
 		void DrawExportBody( ui::ModalBodyCtx &ctx )
@@ -814,7 +795,7 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ true );
 
 			const char *apszTitles[ 2 ] = { "What to export", "Preview" };
-			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, 300.0f );
+			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, ui::Pick( 300.0f, 230.0f ) );
 			if ( DrawSelectionTree( lay.rcBox[ 0 ], "extree", x.ticked, nullptr, x.nCursor,
 			                        !ImGui::IsAnyItemActive() ) )
 				x.bPreviewDirty = true;
@@ -824,10 +805,10 @@ namespace gamescope
 				const ui::RowCtx row = LabeledRow( ctx, "Include inherited values" );
 				if ( ui::controls::Switch( row, "resolved", &x.bResolved ) )
 					x.bPreviewDirty = true;
-				const std::string sParent = x.meta.inherits;
-				MetaLine( ctx, "On: every value is written, so the file works without '" + sParent + "'.",
-				          ui::Role::TextMeta );
-				MetaLine( ctx, "Off: only what this profile changes from '" + sParent + "'.", ui::Role::TextMeta );
+				ImRect rcSay = row.rc;
+				rcSay.Min.x += ui::MeasureText( ui::TypeRole::SideLabel, "Include inherited values" ).x + ui::Px( 12.0f );
+				rcSay.Max.x -= ui::Px( 60.0f );
+				ui::DrawText( rcSay, ui::TypeRole::Meta, ui::Col( ui::Role::TextMeta ), ( "On: the text works without " + x.meta.inherits + ". Off: only what this profile changes." ).c_str() );
 			}
 
 			RefreshExportPreview();
@@ -864,7 +845,7 @@ namespace gamescope
 			s_Export.ticked           = pe::DefaultTicks();
 
 			ui::ModalSpec spec;
-			spec.sTitle            = "Export '" + s_Export.meta.name + "'";
+			spec.sTitle            = "Export " + s_Export.meta.name;
 			spec.sPrimaryLabel     = "Copy to clipboard";
 			spec.flWidthBase = 860.0f;
 			spec.bCloseOnBackdrop  = true;
@@ -904,10 +885,10 @@ namespace gamescope
 			pe::GroupSet         ticked, usable;
 			int                  nCursor = -1;
 
-			std::vector<config::ProfileMeta> existing;   // the destinations after "+ New profile"
+			std::vector<config::ProfileMeta> existing;   // the destinations after "New profile"
 			std::vector<std::string> destLabel, destTag, destSecondary;
 			std::vector<ui::controls::ListBoxItem> destItems;
-			int                  nDest = 0;              // the list's cursor; 0 = "+ New profile"
+			int                  nDest = 0;              // the list's cursor; 0 = "New profile"
 			std::vector<bool>    destSel;                // the selected rows; [0] alone = a new profile
 			ImRect               rcDestList;
 			std::string          sNewName;
@@ -1038,15 +1019,16 @@ namespace gamescope
 		void DrawSourceBox( const ImRect &rcBox )
 		{
 			ImportState &i = s_Import;
-			const float flPad = ui::Px( ui::tok::kS );
+			const float flPad = ui::Px( 12.0f ), flTopPad = ui::Px( 10.0f ), flCtlH = ui::Px( ui::tok::kControlH );
 			const float flXS  = ui::Px( ui::tok::kXS );
-			const float flLineH = ui::Px( 18.0f );
 
-			// The Multiselector, always segmented: a dialog has no dropdown.
+			// The Multiselector, always segmented: a dialog has no dropdown. As wide as its words.
 			{
 				const ui::Option opts[ 2 ] = { { 0, "Paste JSON" }, { 1, "From profile" } };
-				const ImRect rcSeg( rcBox.Min.x + flPad, rcBox.Min.y + flXS,
-				                    rcBox.Max.x - flPad, rcBox.Min.y + flXS + ui::Px( ui::tok::kControlH ) );
+				float w = ui::Px( 6.0f );
+				for ( const ui::Option &o : opts )
+					w += std::ceil( ui::MeasureText( ui::TypeRole::Control, o.pszLabel ).x ) + ui::Px( 22.0f );
+				const ImRect rcSeg( rcBox.Min.x + flPad, rcBox.Min.y + flTopPad, rcBox.Min.x + flPad + std::round( w ), rcBox.Min.y + flTopPad + flCtlH );
 				int nMode = i.nSource;
 				if ( ui::controls::Segmented( rcSeg, "srcmode", &nMode, opts, 2 ) && nMode != i.nSource )
 				{
@@ -1054,8 +1036,7 @@ namespace gamescope
 					ImportSourceChanged();
 				}
 			}
-			const float flHeadH = ui::Px( ui::tok::kControlH ) + flXS * 2.0f;
-			const float flTop   = rcBox.Min.y + flHeadH;
+			const float flTop   = rcBox.Min.y + flTopPad + flCtlH;
 
 			// The message: nothing while blank, the parse error in orange when
 			// invalid, what was recognised when valid.
@@ -1083,28 +1064,17 @@ namespace gamescope
 			}
 
 			const bool  bPaste = i.nSource == 0;
-			const float flChipW = ui::controls::ButtonWidthPx( "Paste" );
-			const float flTextW = rcBox.GetWidth() - flPad * 2.0f - ( bPaste ? flChipW + flPad : 0.0f );
-			const std::vector<std::string> lines = panelconfig::WrapWords( sMsg, MetaColumns( flTextW ) );
-			const size_t nLines = std::min<size_t>( lines.size(), 3 );
-			// Strip height: the chip or the message lines, whichever is taller,
-			// plus padding; none at all for an empty message without the chip.
-			float flStripH = flLineH * (float)nLines;
-			if ( bPaste )
-				flStripH = std::max( flStripH, ui::Px( ui::tok::kControlH ) );
-			if ( flStripH > 0.0f )
-				flStripH += flXS * 2.0f;
+			const auto Say = [ & ]( float y, ImU32 col ) { return ui::kit::Prose( ImVec2( rcBox.Min.x + flPad + ui::Px( 2.0f ), y ), rcBox.GetWidth() - 2.0f * flPad, ui::TypeRole::Meta, 18.0f, col, sMsg.c_str(), 3 ); };
+			// The message takes its lines from the bottom, and nothing when there is none.
+			const float flMsgH = Say( 0.0f, 0 ), flStripH = flMsgH > 0.0f ? flMsgH + flXS * 2.0f : 0.0f;
 			const ImRect rcMain( rcBox.Min.x, flTop, rcBox.Max.x, rcBox.Max.y - flStripH );
-			const ImRect rcStrip( rcBox.Min.x, rcMain.Max.y, rcBox.Max.x, rcBox.Max.y );
 
 			i.rcSrcList = ImRect();
-			float flMsgRight = rcBox.Max.x - flPad;
 			if ( bPaste )
 			{
 				const bool bChanged = ui::controls::TextMultiline( rcMain, "pastejson", &i.sPaste, false,
-					"Paste the exported JSON here", !i.bBlank && !i.parsed.valid );
-				const ImRect rcChip( rcStrip.Max.x - flPad - flChipW, rcStrip.Min.y + flXS,
-				                     rcStrip.Max.x - flPad, rcStrip.Min.y + flXS + ui::Px( ui::tok::kControlH ) );
+					"Paste the exported text here.", !i.bBlank && !i.parsed.valid );
+				const ImRect rcChip( rcBox.Max.x - flPad - ui::controls::ButtonWidthPx( "Paste" ), rcBox.Min.y + flTopPad, rcBox.Max.x - flPad, flTop );
 				bool bPasted = false;
 				if ( ui::controls::Button( rcChip, "pastebtn", "Paste" ) )
 				{
@@ -1113,7 +1083,6 @@ namespace gamescope
 				}
 				if ( bChanged || bPasted )
 					ImportSourceChanged();
-				flMsgRight = rcChip.Min.x - flPad;
 			}
 			else
 			{
@@ -1125,12 +1094,7 @@ namespace gamescope
 					ImportPickSource( nSel );
 			}
 
-			for ( size_t n = 0; n < nLines; ++n )
-			{
-				const float y = rcStrip.Min.y + flXS + flLineH * (float)n;
-				ui::DrawText( ImRect( rcStrip.Min.x + flPad, y, flMsgRight, y + flLineH ),
-				              ui::TypeRole::Meta, ui::Col( eRole ), lines[ n ].c_str() );
-			}
+			Say( rcMain.Max.y + flXS, ui::Col( eRole ) );
 		}
 
 		// Destination (top right): the multi-select list, then a name field
@@ -1138,13 +1102,13 @@ namespace gamescope
 		void DrawDestinationBox( const ImRect &rcBox )
 		{
 			ImportState &i = s_Import;
-			const float flPad   = ui::Px( ui::tok::kS );
+			const float flPad   = ui::Px( 16.0f ), flRowH = ui::Px( 42.0f );
 			const bool  bNew    = ImportIsNew();
 			const std::string sErr = bNew ? ImportNameError() : std::string();
 			const float flNoteH = ui::Px( 18.0f + ui::tok::kXS * 2.0f );
 			// Below the list: the Name row (+ the error line only when there is
 			// one), or one note line.
-			const float flBelow = bNew ? ui::Px( ui::tok::kRowH ) + ( sErr.empty() ? 0.0f : flNoteH ) : flNoteH;
+			const float flBelow = bNew ? flRowH + ui::Px( 8.0f ) + ( sErr.empty() ? 0.0f : flNoteH - ui::Px( 8.0f ) ) : flNoteH;
 			const ImRect rcList( rcBox.Min.x, rcBox.Min.y, rcBox.Max.x, rcBox.Max.y - flBelow );
 			i.rcDestList = rcList;
 
@@ -1158,12 +1122,13 @@ namespace gamescope
 				i.sError.clear();
 			}
 
-			const ImRect rcRow( rcBox.Min.x + flPad, rcList.Max.y, rcBox.Max.x - flPad, rcList.Max.y + ui::Px( ui::tok::kRowH ) );
+			const float flRowY = rcList.Max.y - ui::Px( 6.0f );   // the list keeps free space at its end
+			const ImRect rcRow( rcBox.Min.x + flPad, flRowY, rcBox.Max.x - flPad, flRowY + flRowH );
 			if ( bNew )
 			{
 				const ui::RowCtx row{ rcRow };
 				ui::DrawText( rcRow, ui::TypeRole::Control, ui::Col( ui::Role::TextPrimary ), "Name" );
-				if ( ui::controls::Text( row, "newname", &i.sNewName, &i.bEditingName, "name" ) )
+				if ( ui::controls::Text( row, "newname", &i.sNewName, &i.bEditingName, "Type it" ) )
 				{
 					i.bNameTouched = true;
 					i.bDiffDirty   = true;
@@ -1194,21 +1159,18 @@ namespace gamescope
 			ui::ModalPane pane = ui::ModalPaneBegin( rcBox, "changes" );
 			if ( pane.bOpen )
 			{
-				const float flPad = ui::Px( ui::tok::kS );
-				const size_t nCols = MetaColumns( pane.rcInner.GetWidth() - flPad * 2.0f );
-				auto Lines = [ & ]( const std::string &s, ui::Role eRole, const std::string &sIndent = {} )
+				const float flPad = ui::Px( 14.0f );
+				ui::ModalPaneNextRow( pane, 6.0f );
+				auto Lines = [ & ]( const std::string &s, ui::Role eRole, ui::TypeRole eType = ui::TypeRole::Meta, float flLineH = 18.0f )
 				{
-					for ( const std::string &sLine : panelconfig::WrapWords( s, nCols, sIndent ) )
-					{
-						ImRect rc = ui::ModalPaneNextRow( pane, 18.0f );
-						rc.Min.x += flPad;
-						rc.Max.x -= flPad;
-						ui::DrawText( rc, ui::TypeRole::Meta, ui::Col( eRole ), sLine.c_str() );
-					}
+					const auto Draw = [ & ]( ImVec2 v, ImU32 col ) { return ui::kit::Prose( v, pane.rcInner.GetWidth() - flPad * 2.0f, eType, flLineH, col, s.c_str() ); };
+					const ImRect rc = ui::ModalPaneNextRow( pane, Draw( ImVec2(), 0 ) / ui::Scale() );
+					Draw( ImVec2( rc.Min.x + flPad, rc.Min.y ), ui::Col( eRole ) );
 				};
 
 				if ( !ImportValid() )
-					Lines( "Nothing to show yet.", ui::Role::TextMeta );
+					Lines( i.nSource == 1 ? "Nothing picked yet. Here you see every value that would change, before it does."
+					       : "Nothing pasted yet. Here you see every value that would change, before it does.", ui::Role::TextMeta, ui::TypeRole::Body, ui::Pick( 20.0f, 19.0f ) );
 				else if ( ImportTicks().empty() )
 					Lines( "Tick a group to see what would change.", ui::Role::TextMeta );
 				else
@@ -1242,7 +1204,7 @@ namespace gamescope
 						if ( !bMany )
 							Unknown();
 						for ( size_t n = 0; n < dst.diff.rows.size(); ++n )
-							Lines( panelconfig::DiffLine( dst.diff.rows[ n ], dst.labels[ n ] ), ui::Role::TextBody, "  " );
+							Lines( panelconfig::DiffLine( dst.diff.rows[ n ], dst.labels[ n ] ), ui::Role::TextBody );
 					}
 				}
 			}
@@ -1255,12 +1217,14 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ false );
 
 			const char *apszTop[ 2 ] = { "Source", "Destination" };
-			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, 200.0f );
+			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, 158.0f );
+			ctx.flCursorY = top.rcBox[ 0 ].Max.y;
 			DrawSourceBox( top.rcBox[ 0 ] );
 			DrawDestinationBox( top.rcBox[ 1 ] );
 
 			const char *apszBottom[ 2 ] = { "What to import", "Changes" };
-			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 0.0f, 200.0f );
+			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 0.0f, 158.0f );
+			ctx.flCursorY = bot.rcBox[ 0 ].Max.y;
 			const ImVec2 vMouse = ImGui::GetIO().MousePos;
 			const bool bKeys = !ImGui::IsAnyItemActive() && !i.rcDestList.Contains( vMouse ) &&
 			                   !i.rcSrcList.Contains( vMouse );
@@ -1341,13 +1305,13 @@ namespace gamescope
 			s_Import = ImportState{};
 			ImportState &i = s_Import;
 			i.existing = s_Profiles.all;
-			i.destLabel.push_back( "+ New profile" );
+			i.destLabel.push_back( "New profile" );
 			i.destTag.push_back( {} );
 			i.destSecondary.push_back( {} );
 			for ( const config::ProfileMeta &m : i.existing )
 			{
 				i.destLabel.push_back( panelconfig::ListName( m ) );
-				i.destTag.push_back( panelconfig::ListTag( m ) );
+				i.destTag.push_back( m.kind == config::ProfileKind::Game ? "Game" : "" );
 				i.destSecondary.push_back( panelconfig::ListSecondary( m, {}, false ) );
 			}
 			// Built after the strings are final: the items point into them.
@@ -1356,7 +1320,7 @@ namespace gamescope
 					i.destLabel[ n ].c_str(),
 					i.destTag[ n ].empty() ? nullptr : i.destTag[ n ].c_str(),
 					i.destSecondary[ n ].empty() ? nullptr : i.destSecondary[ n ].c_str() } );
-			// The source list: the same labels, without "+ New profile".
+			// The source list: the same labels, without "New profile".
 			for ( size_t n = 1; n < i.destItems.size(); ++n )
 				i.srcItems.push_back( i.destItems[ n ] );
 			i.destSel.assign( i.destItems.size(), false );
@@ -1368,7 +1332,7 @@ namespace gamescope
 			spec.sPrimaryLabel    = "Import";
 			spec.flWidthBase = 900.0f;
 			spec.bCloseOnBackdrop = true;
-			spec.flMinBodyRows    = ( 30.0f * 2.0f + 200.0f + 200.0f + ui::tok::kS * 2.0f ) / ui::tok::kRowH + ClipboardNoteRows();
+			spec.flMinBodyRows    = ( 30.0f + 158.0f ) * 2.0f / ui::tok::kRowH + ClipboardNoteRows();
 			spec.fnBody           = DrawImportBody;
 			spec.fnPrimaryEnabled = ImportCanPress;
 			spec.fnValidate       = ImportValidate;
@@ -1442,18 +1406,7 @@ namespace gamescope
 				       "and Export act on the selected profile; Import adds pasted settings to a new or an "
 				       "existing profile." )
 				.Keywords( "profile profiles list select load save use apply restore per-game this game "
-				           "override game general create copy edit delete rename inherit inherits export import share clipboard json" )
-				.Live( "count", []{
-					EnsureProfilesLoaded();
-					return ui::Fact{ "profiles", std::to_string( s_Profiles.all.size() ) + " on disk, " +
-						std::to_string( s_Profiles.visible.size() ) + " shown" };
-				} )
-				.Live( "file", []{
-					return ui::Fact{ "file", config::ProfilePath( config::SessionProfile() ) };
-				} )
-				.Live( "dir", []{
-					return ui::Fact{ "profiles directory", config::ProfilesDir() };
-				} );
+				           "override game general create copy edit delete rename inherit inherits export import share clipboard json" );
 
 			// A general profile inherits nothing: the row is hidden, and the search leads to the list.
 			const bool bGame = session.kind == config::ProfileKind::Game;
@@ -1960,6 +1913,20 @@ namespace gamescope
 				if ( bOk )
 					force_repaint();
 				return bOk;
+			},
+			[]( const std::string &sKey )
+			{
+				const auto Raw = []( const nlohmann::json *p ) -> ui::Value
+				{
+					if ( !p || p->is_null() )     return {};
+					if ( p->is_boolean() )        return p->get<bool>();
+					if ( p->is_number_integer() ) return p->get<int>();
+					if ( p->is_number() )         return p->get<float>();
+					if ( p->is_string() )         return p->get<std::string>();
+					return {};
+				};
+				const config::ParentKey k = config::SessionParentKey( sKey );
+				return ui::ParentRaw{ Raw( k.pParent ), Raw( k.pDefault ), config::SessionParentSettings() };
 			} );
 
 		// ---- Profiles ------------------------------------------------
@@ -1991,8 +1958,7 @@ namespace gamescope
 		{
 			a.Facts( "profiles.status", "Profile",
 				[]{
-					return panelconfig::StatusSummary( SessionMeta(), config::SessionGameName(),
-						config::SessionAppId(), config::SessionProfileOverride() );
+					return config::SessionProfile();
 				} )
 				.Brief( "Where changes are saved" )
 				.Short( "Where every change is saved." )
@@ -2010,6 +1976,14 @@ namespace gamescope
 					const std::optional<std::string> oParent = config::SessionProfileParent();
 					return ui::Fact{ "inherits", oParent ? *oParent : std::string( "nothing -- a standalone profile" ) };
 				} )
+				.Live( "count", []{
+					EnsureProfilesLoaded();
+					return ui::Fact{ "profiles", std::to_string( s_Profiles.all.size() ) + " on disk, " +
+						std::to_string( s_Profiles.visible.size() ) + " shown" };
+				} )
+				.Live( "file", []{
+					return ui::Fact{ "file", panelconfig::ShortPath( config::ProfilePath( config::SessionProfile() ), getenv( "HOME" ) ) };
+				} )
 				.Live( "launch", []{
 					const std::optional<std::string> &oOverride = config::SessionProfileOverride();
 					return ui::Fact{ "launch option", oOverride ? *oOverride + " (this session only)" : std::string( "none" ) };
@@ -2023,7 +1997,7 @@ namespace gamescope
 		{
 			a.Facts( "overlay.appearance_routing_facts", "Menu layer",
 				[]{
-					return std::string( "global.json always" );
+					return std::string( "for all games" );
 				} )
 				.Brief( "Where these settings are saved" )
 				.Help( "Shows where these appearance settings are saved." )
@@ -2058,14 +2032,14 @@ namespace gamescope
 		{
 			a.Facts( "overlay.appearance_root_facts", "Config location",
 				[]{
-					return config::ConfigRoot();
+					return panelconfig::ShortPath( config::ConfigRoot(), getenv( "HOME" ) );
 				} )
 				.Brief( "The folder of the settings" )
 				.Short( "The folder these settings are saved in." )
 				.Help( "Shows the directory these appearance settings are read from and written to." )
 				.Keywords( "appearance diagnostics config directory root path" )
 				.Live( "root", []{
-					return ui::Fact{ "config directory", config::ConfigRoot() };
+					return ui::Fact{ "profiles directory", panelconfig::ShortPath( config::ProfilesDir(), getenv( "HOME" ) ) };
 				} );
 		} );
 	}

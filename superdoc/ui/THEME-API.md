@@ -69,6 +69,7 @@ peek::Hold();                              // the right button drags a slider of
 peek::Look();                              // nothing stays: V, or a pressed picture
 const float fl = peek::Amount();           // 0 menu .. 1 only the game and the row
 a.SeenInGame();   entry.SeenInGame( false );   // registry markers: area, row
+entry.BigSlider();                             // a sub-row drawn with the large slider in the right column
 ```
 
 Everything not inside a `Row` or `Keep` fades without knowing about it.
@@ -374,6 +375,9 @@ for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter
   are empty while the page's main switch is off.
 - **`DefaultFrom( fn )`**: a default that is not fixed (the accent of a colour that follows it, the screen's
   size). A reset calls the setter with it; a setter that must store "follow" instead asks `ui::IsResetting()`.
+- **`FromSettings( fn )`**: this row's value in other settings, for "Default has 72 fps". Only needed where the
+  file does not simply hold the row's value (a percentage of a raw level, a switch kept in a word); the rest is
+  read from the stored key (`Registry::ParentValue()`, `ValueFromRaw()`).
 - **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
 - **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now, or that something else decides 
   (Auto V-Sync under Adaptive sync, Filter while the game fills the screen).

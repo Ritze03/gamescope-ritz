@@ -40,6 +40,7 @@
 #include "steamcompmgr.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <atomic>
 #include <cmath>
 #include <string>
@@ -100,7 +101,10 @@ namespace gamescope::ui::shell
 	void OpenPalette()
 	{
 		CloseDrop();
+		if ( s_bPaletteOpen )   // asked for again: what is typed stays
+			return;
 		s_bPaletteOpen = true;
+		s_bPaletteAll = false;
 		if ( !s_bPreserveQueryOnNextOpen.exchange( false, std::memory_order_acq_rel ) )
 			s_sPaletteQuery.clear();
 		s_nPaletteSel = 0;
@@ -124,6 +128,7 @@ namespace gamescope::ui::shell
 			StopHold();
 			ForgetFrame();
 			s_sEditing.clear();
+			s_sEditNext.clear();
 			s_bMore = false;
 			s_bPaletteOpen = false;
 			s_bKeyNav = false;
@@ -147,12 +152,12 @@ namespace gamescope::ui::shell
 		{
 			const std::vector<const Area *> areas = Reg().RailAreas();
 			int nAt = 0;
+			if ( areas.empty() )
+				return;
 			for ( size_t i = 0; i < areas.size(); i++ )
 				if ( areas[ i ]->Id() == s_sSelectedArea )
 					nAt = (int)i;
-			const int nNext = std::clamp( nAt + nDir, 0, (int)areas.size() - 1 );
-			if ( areas.empty() || nNext == nAt )
-				return;
+			const int n = (int)areas.size(), nNext = ( nAt + nDir + n ) % n;   // round at both ends
 			SetSelectedArea( areas[ (size_t)nNext ]->Id() );
 			Select( nullptr );
 		}
@@ -341,7 +346,7 @@ namespace gamescope::ui::shell
 				const int nUp = Down( ImGuiKey_DownArrow, true ) ? 1 : Down( ImGuiKey_UpArrow, true ) ? -1 : 0;
 				s_nPaletteSel = std::clamp( s_nPaletteSel + nUp, 0, nCount - 1 );
 				const std::string sId = items[ (size_t)s_nPaletteSel ].sId;
-				const Ref r = FindRef( sId );
+				const Ref r = items[ (size_t)s_nPaletteSel ].sHiddenId.empty() ? FindRef( sId ) : Ref();   // hidden: its page first
 				const int nDir = Down( ImGuiKey_RightArrow, true ) ? 1 : Down( ImGuiKey_LeftArrow, true ) ? -1 : 0;
 				if ( nDir && r )
 					AdjustValue( r.Adjust(), nDir, io.KeyShift );
@@ -355,15 +360,20 @@ namespace gamescope::ui::shell
 				}
 			}
 			bool bTyped = false;
+			const auto Replace = [] { if ( std::exchange( s_bPaletteAll, false ) ) s_sPaletteQuery.clear(); };
+			if ( io.KeyCtrl && Down( ImGuiKey_A ) )
+				s_bPaletteAll = !s_sPaletteQuery.empty();
 			for ( int i = 0; i < io.InputQueueCharacters.Size; i++ )
 				if ( const ImWchar c = io.InputQueueCharacters[ i ]; c >= 0x20 && c != 0x7F )
 				{
+					Replace();
 					AppendUtf8( s_sPaletteQuery, (unsigned int)c );
 					bTyped = true;
 				}
 			io.InputQueueCharacters.resize( 0 );
 			if ( Down( ImGuiKey_Backspace, true ) )
 			{
+				Replace();
 				io.KeyCtrl ? PopWord( s_sPaletteQuery ) : PopUtf8( s_sPaletteQuery );
 				bTyped = true;
 			}
@@ -377,15 +387,8 @@ namespace gamescope::ui::shell
 		// What the search finds: settings, and pages by their name.
 		std::vector<PaletteItem> Items()
 		{
-			std::vector<PaletteItem> out = Build( Reg(), s_sPaletteQuery ), pages;
-			const std::string sQ = ToLowerAscii( s_sPaletteQuery );
-			for ( const Area *p : Reg().RailAreas() )
-				if ( const size_t n = ToLowerAscii( p->Title() ).find( sQ ); !sQ.empty() && n != std::string::npos )
-					pages.push_back( PaletteItem{ p->Id(), p->Id(), p->Title(), false, n == 0 ? kScoreExact : kScoreTitle } );
-			// A page whose name begins with it stands first, another one behind the names that contain it.
-			for ( const PaletteItem &pg : pages )
-				out.insert( pg.nScore == kScoreExact ? out.begin() : std::find_if( out.begin(), out.end(), []( const PaletteItem &i ) { return i.nScore > kScoreTitle; } ), pg );
-			if ( !sQ.empty() && out.size() > 40 )
+			std::vector<PaletteItem> out = Build( Reg(), s_sPaletteQuery );
+			if ( !s_sPaletteQuery.empty() && out.size() > 40 )
 				out.resize( 40 );
 			return out;
 		}
@@ -393,6 +396,7 @@ namespace gamescope::ui::shell
 
 	// ---- asked for from outside --------------------------------------------------------------------------
 	void RequestPalette()  { s_bPaletteRequested.store( true, std::memory_order_release ); }
+	float Covers( float flMenuAlpha ) { return s_bLauncherOnly ? 0.0f : flMenuAlpha * ( 1.0f - peek::Amount() ); }
 	void RequestLauncher() { s_bLauncherRequested.store( true, std::memory_order_release ); }
 	void RequestArea( const char *pszAreaId ) { s_pszAreaRequested.store( pszAreaId, std::memory_order_release ); }
 	bool AreaActive( const char *pszAreaId ) { return pszAreaId && s_ulActiveAreaHash.load( std::memory_order_acquire ) == AreaHash( pszAreaId ); }
@@ -505,7 +509,7 @@ namespace gamescope::ui::shell
 		if ( !s_sArmedAction.empty() && ( (float)ImGui::GetTime() - s_flArmedAt > kArmTimeout || !Reg().FindEntry( s_sArmedAction ) ) )
 			s_sArmedAction.clear();
 		if ( !s_sEditing.empty() && s_nEditSeen >= 0 && ImGui::GetFrameCount() - s_nEditSeen > 3 && s_nEditSeen > ImGui::GetFrameCount() - 30 )
-			s_sEditing.clear();   // its field is not on the page any more
+			EndTyping();   // its field is not on the page any more
 
 		const Area *pArea = SelectedArea();
 		s_ulActiveAreaHash.store( AreaHash( pArea ? std::string_view( pArea->Id() ) : std::string_view{} ), std::memory_order_release );

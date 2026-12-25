@@ -89,6 +89,10 @@ namespace gamescope::ui::shell
 	// Atomic, readable from any thread.
 	bool LauncherOnlyActive();
 
+	// The same for who draws: true until the launcher has faded out, too. The game behind it is left
+	// alone, no blur and no darkening. Render thread only.
+	bool LauncherAlone();
+
 	// Issue #88: whether the palette is currently open at all -- as the
 	// launcher, or laid over an already-open shell. wlserver reads this to
 	// turn Left Ctrl + Right Shift into a genuine toggle: nothing open means the
@@ -105,6 +109,10 @@ namespace gamescope::ui::shell
 	// there is nothing else on screen to preserve. A request consumed by
 	// Draw() on its own thread, same contract as RequestPalette().
 	void RequestClosePalette();
+
+	// How much of the game's own picture the menu takes, 0 to 1: 0 for the launcher alone and while
+	// the menu is out of the way (Peek.h). Render thread.
+	float Covers( float flMenuAlpha );
 
 	// D25: the overlay was hidden by something OUTSIDE the shell -- the Right
 	// Shift tap, Ctrl+Shift+O, gamescopectl. Drops any launcher state, so the

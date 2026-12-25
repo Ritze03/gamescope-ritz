@@ -61,6 +61,14 @@ namespace gamescope
 			return m.kind == config::ProfileKind::Game ? "[Game] " + m.name : m.name;
 		}
 
+		// "~/.config/..." for a path below the home folder.
+		inline std::string ShortPath( const std::string &s, const char *pszHome )
+		{
+			const std::string_view svHome = pszHome ? pszHome : "";
+			return !svHome.empty() && svHome.back() != '/' && s.starts_with( svHome ) && s.size() > svHome.size() && s[ svHome.size() ] == '/'
+				? "~" + s.substr( svHome.size() ) : s;
+		}
+
 		// The list's tag / label split of ListLabel(): the tag is drawn
 		// muted, the label in the label role.
 		inline std::string ListTag( const config::ProfileMeta &m )
@@ -84,9 +92,8 @@ namespace gamescope
 
 		// The right-aligned, muted secondary text of one line:
 		// "launch option" on the line the `--profile` override selected (it
-		// is what the session edits, but not the assignment); the game's
-		// name on a game profile's line, then "inherits <parent>" when it
-		// inherits -- `Counter-Strike 2 · inherits Comp`, or the game alone.
+		// is what the session edits, but not the assignment); "general", or
+		// "inherits <parent>" on a game profile that inherits, else its game.
 		inline std::string ListSecondary( const config::ProfileMeta &m, std::string_view svSessionProfile,
 		                                  bool bSessionOverride )
 		{
@@ -101,9 +108,10 @@ namespace gamescope
 			};
 			if ( bSessionOverride && m.name == svSessionProfile )
 				Add( "launch option" );
-			Add( GameName( m ) );
-			if ( m.kind == config::ProfileKind::Game && !m.inherits.empty() )
-				Add( "inherits " + m.inherits );
+			if ( m.kind != config::ProfileKind::Game )
+				Add( "general" );
+			else
+				Add( m.inherits.empty() ? GameName( m ) : "inherits " + m.inherits );
 			return s;
 		}
 
@@ -165,14 +173,6 @@ namespace gamescope
 			return 0;
 		}
 
-		inline size_t CountChildren( const std::vector<config::ProfileMeta> &all, std::string_view svParent )
-		{
-			size_t n = 0;
-			for ( const config::ProfileMeta &m : all )
-				if ( m.kind == config::ProfileKind::Game && m.inherits == svParent )
-					++n;
-			return n;
-		}
 
 		// The general profile a NEW game profile inherits from: the one the
 		// session is editing when that is general, else the session's own
@@ -247,13 +247,15 @@ namespace gamescope
 			return nProfiles <= 1 ? "this is the last profile; create another before deleting it" : "";
 		}
 
-		inline std::string DeleteChildrenLine( size_t nChildren )
+		// What deleting it does: nOwn is how many values a game profile sets itself.
+		inline std::string DeleteText( const config::ProfileMeta &m, size_t nOwn )
 		{
-			if ( nChildren == 0 )
-				return {};
-			if ( nChildren == 1 )
-				return "1 profile inherits from it and will keep its values.";
-			return std::to_string( nChildren ) + " profiles inherit from it and will keep its values.";
+			if ( m.kind != config::ProfileKind::Game )
+				return "Its values are lost. Game profiles that inherit from it keep the values they have now.";
+			const std::string sThen = "the game uses Default from then on.";
+			if ( nOwn == 0 )   // it inherits from nothing
+				return "Its values are lost, and " + sThen;
+			return std::to_string( nOwn ) + ( nOwn == 1 ? " value is set only for this game. It is lost, and " : " values are set only for this game. They are lost, and " ) + sThen;
 		}
 
 		// ---- the status row and the badge ---------------------------------------
@@ -717,56 +719,6 @@ namespace gamescope
 		inline std::string DiffLine( const config::profile_export::DiffRow &r, const std::string &sLabel )
 		{
 			return r.group + " / " + sLabel + ": " + ShortValue( r.old_value ) + " -> " + ShortValue( r.new_value );
-		}
-
-		// Greedy word wrap for a monospace column count: a word longer than a
-		// line is split. Never returns an empty list (an empty string is one
-		// empty line). `sIndent` prefixes every line after the first.
-		inline std::vector<std::string> WrapWords( const std::string &s, size_t nCols, std::string sIndent = {} )
-		{
-			std::vector<std::string> out;
-			if ( nCols < 8 )
-				nCols = 8;
-			if ( sIndent.size() + 1 > nCols )
-				sIndent.clear();
-			std::string sCur;
-			auto Avail = [ & ] { return nCols - ( out.empty() ? 0 : sIndent.size() ); };
-			auto Emit = [ & ]
-			{
-				out.push_back( ( out.empty() ? std::string() : sIndent ) + sCur );
-				sCur.clear();
-			};
-			size_t i = 0;
-			while ( i < s.size() )
-			{
-				if ( s[ i ] == ' ' )
-				{
-					++i;
-					continue;
-				}
-				size_t j = i;
-				while ( j < s.size() && s[ j ] != ' ' )
-					++j;
-				std::string sWord = s.substr( i, j - i );
-				i = j;
-				while ( sWord.size() > Avail() )
-				{
-					if ( !sCur.empty() )
-						Emit();
-					const size_t nTake = Avail();
-					sCur = sWord.substr( 0, nTake );
-					sWord.erase( 0, nTake );
-					Emit();
-				}
-				if ( !sCur.empty() && sCur.size() + 1 + sWord.size() > Avail() )
-					Emit();
-				if ( !sCur.empty() )
-					sCur += ' ';
-				sCur += sWord;
-			}
-			if ( !sCur.empty() || out.empty() )
-				Emit();
-			return out;
 		}
 	}
 }

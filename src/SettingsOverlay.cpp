@@ -221,6 +221,9 @@ namespace gamescope
 		"mouse-driven surface; this is the accessibility route to the same controls, and turning it "
 		"off leaves the commands (Esc, the palette, the Inspector shortcuts) working." );
 
+	static float s_flCurrentAlpha = 0.0f;   // the menu's fade, 0 to 1
+	float SettingsOverlay_Covers() { return ui::shell::Covers( s_flCurrentAlpha ); }
+
 	void SettingsOverlay_ToggleVisible()
 	{
 		cv_settings_overlay_visible.SetValue( !cv_settings_overlay_visible.Get() );
@@ -282,19 +285,12 @@ namespace gamescope
 	// no changes to steamcompmgr.cpp, rendervulkan.{hpp,cpp}, or a new shader
 	// needed.
 	//
-	// Radius: BlitPushData_t turns FrameInfo_t::blurRadius into the shader's
-	// u_blur_radius as (blurRadius*2)-1 (rendervulkan.cpp), and blur.h's
-	// gaussian_blur() picks its weight/offset table by thresholding that
-	// value -- u_blur_radius=21 selects the table whose offsets extend to
-	// ~20.4px (the "radius<=21" branch), landing almost exactly on the design
-	// guide's specified blur(20-22px). Solving (blurRadius*2)-1=21 gives
-	// blurRadius=11, so that's the constant used below -- now as the CEILING
-	// of the range OverlaySettings::background_blur (0..1, General tab) maps
-	// onto, rather than a fixed value: background_blur=1.0 reproduces the
-	// original design-matched ~20.4px blur exactly, background_blur=0.0
-	// means no blur pass is requested at all (see the radius computation
-	// below), and everything in between scales linearly.
-	static constexpr int k_nMaxOverlayBlurRadius = 11;
+	// Radius: BlitPushData_t turns FrameInfo_t::blurRadius into the shader's u_blur_radius as
+	// (blurRadius*2)-1, whose Gaussian has a sigma of a third of that. The design blurs with a sigma
+	// of 22 px, so 33 is the ceiling background_blur (0..1) maps onto. Above kMaxBlurRadius blur.h
+	// blurs a quarter-size picture, which costs less than the tables. Until 2026-12-25 this was 11:
+	// "blur(22px)" had been read as a reach of 22 px, and the game stayed recognisable.
+	static constexpr int k_nMaxOverlayBlurRadius = 33;
 
 	// ponytail: this blurs the *entire* base layer uniformly while the
 	// overlay is visible, not a per-window region sampled from directly
@@ -384,7 +380,6 @@ namespace gamescope
 	static bool s_bWasVisible = false;
 	static unsigned int s_uFadeAnchorTimeMs = 0;
 	static float s_flFadeAtAnchor = 0.0f;
-	static float s_flCurrentAlpha = 0.0f;
 
 	static uint64_t s_ulLastFrameTimeNanos = 0;
 
@@ -1297,7 +1292,7 @@ namespace gamescope
 		//
 		// Peek takes the blur and the darkening away with the menu, so that FSR/NIS come
 		// back and the picture is the game's own (UI/Peek.h).
-		const float flBackdrop = s_flCurrentAlpha * ( 1.0f - ui::peek::Amount() );
+		const float flBackdrop = ui::shell::LauncherAlone() ? 0.0f : s_flCurrentAlpha * ( 1.0f - ui::peek::Amount() );
 		const int nOverlayBlurRadius = std::clamp(
 			(int)std::lround( k_nMaxOverlayBlurRadius * g_BackgroundLiveTheme.flBlur * flBackdrop ),
 			0, k_nMaxOverlayBlurRadius );

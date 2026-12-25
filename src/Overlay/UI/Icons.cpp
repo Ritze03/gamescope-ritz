@@ -75,7 +75,7 @@ namespace gamescope::ui
 		{ "image.shaders", 3, {
 			Heart( Fill( { { 10.0f, 4.0f }, { 12.5f, 12.5f }, { 10.0f, 21.0f }, { 7.5f, 12.5f } } ) ),   // a large star from two convex kites
 			Heart( Fill( { { 1.5f, 12.5f }, { 10.0f, 10.0f }, { 18.5f, 12.5f }, { 10.0f, 15.0f } } ) ),
-			Closed( { { 18.5f, 2.5f }, { 19.8f, 6.5f }, { 18.5f, 10.5f }, { 17.2f, 6.5f } } ) } },
+			Closed( { { 18.5f, 2.5f }, { 19.6f, 5.4f }, { 22.5f, 6.5f }, { 19.6f, 7.6f }, { 18.5f, 10.5f }, { 17.4f, 7.6f }, { 14.5f, 6.5f }, { 17.4f, 5.4f } } ) } },
 		{ "image.framegen", 3, {
 			RoundRect( 3.0f, 6.5f, 7.5f, 17.5f, 1.0f ),
 			Heart( Bar( 9.75f, 4.5f, 14.25f, 19.5f ) ),

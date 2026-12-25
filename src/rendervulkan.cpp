@@ -6662,7 +6662,9 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 		int pixelsPerGroup = 8;
 
-		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
+		// A wide blur writes a quarter of the width and height (blur.h, wide_blur()).
+		const int nFirst = pixelsPerGroup * ( frameInfo->blurRadius > (int)kMaxBlurRadius ? 4 : 1 );
+		cmdBuffer->dispatch(div_roundup(currentOutputWidth, nFirst), div_roundup(currentOutputHeight, nFirst));
 
 		bool useSrgbView = frameInfo->layers.get( 0 ).colorspace == GAMESCOPE_APP_TEXTURE_COLORSPACE_LINEAR;
 

@@ -235,7 +235,7 @@ namespace gamescope
 			.Keywords( "source subsystem filter gamescope game stream" );
 
 		static constexpr ui::Option kSeverities[] = {
-			{ 0, "error" }, { 1, "warn" }, { 2, "info" }, { 3, "debug" },
+			{ 0, "error", nullptr, 3 }, { 1, "warn", nullptr, 2 }, { 2, "info", nullptr, 0 }, { 3, "debug", nullptr, 1 },
 		};
 		a.Bank( "log.severity", "Severity",
 			ui::AnyBind::Of<int>(
@@ -317,7 +317,7 @@ namespace gamescope
 		// server, to gamescope's native Wayland clients, and (when nested)
 		// to the host session's clipboard. See
 		// superdoc/features/clipboard-sync.md.
-		a.Action( "log.copy", "Copy to clipboard", "Copy", []
+		a.Action( "log.copy", "Copy to clipboard", "Copy to clipboard", []
 			{
 				std::string sOut;
 				for ( const ui::ContentLine &line : BuildLines() )

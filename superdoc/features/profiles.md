@@ -381,8 +381,8 @@ Captures were taken headless. Top to bottom, exactly the sketch:
    to edge, the one composite that spends the label column). One line per profile
    from `ListProfiles()`: general ones by name, game ones as a muted `[Game]` tag plus
    **the profile's own name** (`ListLabel()`); the muted right-aligned text is the
-   game's title (else its app id) and the parent -- `Counter-Strike 2 · inherits
-   Comp`, or the game alone -- with `launch option` first on the line a `--profile`
+   parent (`inherits Comp`), its game when it follows none, or `general` for a general
+   profile (2026-12-25) -- with `launch option` first on the line a `--profile`
    override selected (`ListSecondary()`). **The label rule** (2026-09-06, user
    feedback verbatim: *"It shows the process/game name. Not the actual profile
    name."*): wherever a profile is named -- list, badge, Status, toasts, modal titles
@@ -412,18 +412,19 @@ Captures were taken headless. Top to bottom, exactly the sketch:
      -- `730 2` -- and stripped of characters a name refuses; empty with no usable
      ID). It follows edits to GameID, goes back to empty when the switch is turned
      off, and is never touched once the user typed something or while the name field
-     has the keyboard. Copy and Edit keep their own prefill. `Why:` the user: *"when
+     has the keyboard. Copy starts with the next free name (`Rust 2`), Edit with the profile's own. `Why:` the user: *"when
      creating a new profile and it's game specific, make the profile name the game ID
      by default. Right now it's just not filled at all by default."* A new game profile inherits the general
      profile in play (`NewGameInherits()`: the session profile when it is general,
      else the session's own parent), so it starts as a clean child storing nothing.
-   - **Copy** (`Copy 'Rust'`): the same fields prefilled from the selected profile;
+   - **Copy** (`Copy Rust`, field `Name of the copy`): the same fields prefilled from the selected profile;
      primary **Copy** -> `CopyProfile()` of its *resolved* values, then selected.
-   - **Edit** (`Edit 'Rust'`): the same fields prefilled from the profile's own
+   - **Edit** (`Edit Rust`): the same fields prefilled from the profile's own
      metadata; primary **Save** -> `EditProfileMeta()` (rename follows every pointer;
      becoming general clears app id and inherits).
-   - **Delete** (`Delete 'Rust'?`): `Are you sure?` and, when it has children, `N
-     profiles inherit from it and will keep its values.`; primary **Delete** is
+   - **Delete** (`Delete Rust?`): what is lost (`panelconfig::DeleteText()`): for a general
+     profile that its children keep their values, for a game profile how many values are set
+     only for this game and that it uses Default from then on; primary **Delete** is
      danger-tinted. The last remaining profile's Delete chip is disabled and the
      Inspector's CONFIGURE page says why (`DeleteBlocker()`): deleting the only profile
      would recreate `Default` from the built-in defaults behind the user's back.
@@ -476,7 +477,10 @@ Captures were taken headless. Top to bottom, exactly the sketch:
   after its label (a press follows the parent again), an inherited one a quiet arrow up if its
   value is not the program's default. The right column says "Comes from the profile Comp", or
   "Set for this game" with **Reset to inherited**, which drops the row's key *and* its parameters' (`ResetKeyToInherited()`,
-  the same scope as `reset`). The key a row resolves to is its `Entry::Key()` /
+  the same scope as `reset`). Wherever a text names what the parent has (right column, list of changes, foot
+  line, the arrow's tip) it is the parent's REAL value, `Registry::ParentText()` over `config::SessionParentKey()`
+  / `SessionParentSettings()`. `Why:` it used to be the program's default, which is wrong as soon as the parent
+  changed that setting itself; a value that cannot be known is not named. The key a row resolves to is its `Entry::Key()` /
   `Parameter::Key()` (`"fps_display.enabled"`), else its registry id when that is
   already a real key (`crosshair.line_length`); a row that resolves to nothing
   (`audio.*`, `cursor.*`, the Log's filter) shows nothing

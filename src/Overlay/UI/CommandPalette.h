@@ -54,12 +54,12 @@ namespace gamescope::ui
 		// the on-disk JSON, so it is the more useful thing to show.
 		std::string sPath;
 
-		// What the name column draws. For a Param this is
-		// "<parent title> > <param title>", so the row says what it belongs
-		// to without a second column.
+		// What the name column draws. For a Param, and for a row that is part of another one, this
+		// is "<parent title>: <its title>", so the row says what it belongs to.
 		std::string sLabel;
 
-		bool bParam = false;
+		bool bParam = false;   // a Param or a part
+		bool bPage = false;    // sId is an area
 
 		int nScore = 0;
 
@@ -74,26 +74,27 @@ namespace gamescope::ui
 	// Score bands, low is better. Named so a test asserts intent rather than
 	// a magic number, and so the ordering between bands is stated once.
 	inline constexpr int kScoreExact    = 0;   // title starts with the query (and the empty query)
-	inline constexpr int kScoreTitle    = 1;   // title contains it
-	inline constexpr int kScoreId       = 2;   // config key contains it
-	inline constexpr int kScoreKeyword  = 3;   // title/key/keywords blob contains it
-	inline constexpr int kScoreFuzzy    = 6;   // characters appear in order
+	inline constexpr int kScoreWord     = 1;   // a word of the title starts with it
+	inline constexpr int kScoreTitle    = 2;   // title contains it
+	inline constexpr int kScoreId       = 3;   // config key contains it
+	inline constexpr int kScoreKeyword  = 4;   // title/key/keywords blob contains it
+	inline constexpr int kScoreFuzzy    = 6;   // three or more characters appear in order in the title
 	inline constexpr int kScoreNoMatch  = -1;  // filtered out
 
 	// The scorer, isolated so it is testable on plain strings.
 	//
 	// `sTitle` and `sId` are matched on their own because a hit in either is
 	// worth more than a hit in the keyword blob; `sHaystack` is the
-	// lowercased title + id + keywords concatenation the last two bands use.
+	// lowercased title + id + keywords concatenation of the keyword band.
 	// All three are expected LOWERCASE -- Build() lowercases once per item
 	// rather than per keystroke.
 	int Score( std::string_view sTitle, std::string_view sId,
 	           std::string_view sHaystack, std::string_view sQueryLower );
 
-	// Every Entry and every Param in the registry, filtered by `sQuery` and
-	// ranked. The sort is STABLE, so items sharing a score keep registration
-	// order -- which is what makes an empty query render the registry in the
-	// order the rail and the sheets already show it.
+	// Every Entry, every Param and every page whose name has it, filtered by `sQuery` and ranked:
+	// by the band; in one band pages first, then rows, then what belongs to a row; then the shorter
+	// name. The sort is STABLE and the areas come in the rail's order, so an empty query lists the
+	// registry as the rail and the pages show it.
 	std::vector<PaletteItem> Build( const Registry &reg, std::string_view sQuery );
 
 	// Case-fold ASCII. The registry's ids and keywords are ASCII by

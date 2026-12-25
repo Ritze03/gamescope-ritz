@@ -399,8 +399,14 @@ namespace gamescope
 			a.Facts( "motion_blur.status", "Motion blur", []
 			{
 				EnsureConfigLoaded();
-				return StatusLine( s_Settings.motion_blur, fghost::GetPacingStatus(), fghost::GetRenderStatus() );
+				const fghost::PacingStatus ps = fghost::GetPacingStatus();
+				return std::string( !s_Settings.motion_blur.enabled ? "off" : ps.valid && ps.blurActive ? "active" : "no blur" );
 			} )
+				.Live( "now", []
+				{
+					EnsureConfigLoaded();
+					return ui::Fact{ "", StatusLine( s_Settings.motion_blur, fghost::GetPacingStatus(), fghost::GetRenderStatus() ) };
+				} )
 				.Brief( "What the blur does right now" )
 				.Short( "How many moments and how long the shutter is, or why there is no blur." )
 				.Help( "What the blur is doing right now: the number of samples and the length of "

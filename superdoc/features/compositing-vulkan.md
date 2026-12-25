@@ -64,6 +64,11 @@ image ready for presentation.
   fixed-function blending — compute shaders let it skip render-pass/pipeline-barrier
   overhead it doesn't need, and a dedicated compute queue can run alongside a game's
   own graphics queue instead of contending with it.
+- **Wide blur (2026-12-25).** Above `kMaxBlurRadius` the two blur passes work on a quarter of the width
+  and height (`src/shaders/blur.h:wide_blur()`), kept in the corner of the same intermediate picture.
+  *Why:* the settings overlay blurs with a sigma of 22 px, beyond the fixed tables, and a full-size
+  kernel of that reach would cost more than twice as many reads per pixel; nothing fine is left that
+  the smaller picture could lose.
 - Client buffer commits are turned into sampleable Vulkan textures by `src/commit.cpp`;
   textures created from a given `wlr_buffer` are cached so a buffer committed once but
   referenced by multiple frames (e.g. while paused) doesn't get re-imported — see
@@ -105,19 +110,18 @@ cursor/base-plane identification) that **must** be kept numerically consistent
 with the push order `paint_all()` (`src/steamcompmgr.cpp`) actually uses, or the
 two silently disagree — see that constants block's own comment.
 
-Bottom-to-top as of 2026-09-03: base plane / override / external overlay /
+Bottom-to-top as of 2026-12-25: base plane / override / external overlay /
 override-window overlay (`g_zposBase`..`g_zposOverlay`) → cursor
 (`g_zposCursor`) → mura correction (`g_zposMuraCorrection`) → FPS HUD
 (`g_zposFpsDisplay`; also carries the [crosshair](crosshair.md), and pushes a
 second `g_zposFpsDisplay` layer sampling the other half of its texture only when
-the HUD's Inverted text colour and the crosshair are both on) → toast
-notifications (`g_zposNotifications`) → settings overlay/Shell
-(`g_zposSettingsOverlay`), topmost of all. *Why:* the user asked
-for the HUD and toasts to sit **beneath** the Shell rather than drawing over
-it — an earlier version pushed the settings overlay first (so it composited
-*under* the HUD and toasts) while its own comment claimed the opposite; both
-the push order and the `g_zpos*` values were corrected together so they can't
-drift apart again.
+the HUD's Inverted text colour and the crosshair are both on) → settings
+overlay/Shell (`g_zposSettingsOverlay`) → toast notifications
+(`g_zposNotifications`), topmost of all. *Why:* the user asked for the HUD to
+sit **beneath** the Shell. Toasts were beneath it too from 2026-09-03 until the
+approved design of 2026-12-25 drew them over the open menu: most of them answer
+something just done in it, so they have to be seen there. Push order and
+`g_zpos*` values change together.
 
 One layer is **not** pushed by `paint_all()` at all: the [zoom](zoom.md)
 (2026-09-14). `vulkan_composite()` inserts it itself as layer 1 of its private

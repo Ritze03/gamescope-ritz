@@ -173,7 +173,9 @@ namespace gamescope::ui::shell
 			cats.back().areas.push_back( pArea );
 		}
 
-		const float hG = ur( f.group ), hA = ur( f.area ), flFoot = ur( c ? 6.0f : 10.0f );
+		// Not rounded: the fractions of many rows add up. Each row lies on whole pixels by itself.
+		const float hG = u( f.group ), hA = u( f.area ), flFoot = u( c ? 6.0f : 10.0f );
+		const auto R = [ & ]( float x0, float y0, float x1, float y1 ) { return ImRect( x0, std::round( y0 ), x1, std::round( y1 ) ); };
 		const auto SubsH = [ & ]( const Cat &g ) { return GroupOpen( g.e ) ? (float)g.areas.size() * hA + flFoot : 0.0f; };
 
 		// Where everything ends up, so that scrolling goes to the right place at once.
@@ -220,7 +222,7 @@ namespace gamescope::ui::shell
 			}
 			ImGui::PushID( (int)g.e );
 			{
-				const ImRect rc( v.X( p ), y, v.X( f.rail - p ), y + hG );
+				const ImRect rc = R( v.X( p ), y, v.X( f.rail - p ), y + hG );
 				const Hit h = Press( "cat", rc );
 				const float hv = kit::Hover( h.id, h.bHover ), t = kit::Glide( h.id ^ 9u, !bOpenG && nAt >= 0 ? 1.0f : 0.0f, tok::kDurState, Motion::Fade );
 				Fill( rc, kit::Mix( Dim( Col( Role::Field1 ), hv ), Col( Role::SelectionRail ), t ), 9.0f );
@@ -247,20 +249,20 @@ namespace gamescope::ui::shell
 			y += hG;
 
 			const ImGuiID idH = ImGui::GetID( "open" );
-			const float flH = std::round( kit::Glide( idH, SubsH( g ), tok::kDurGlide ) );
+			const float flH = kit::Glide( idH, SubsH( g ), tok::kDurGlide );
 			const float flIn1 = kit::Glide( idH ^ 5u, bOpenG ? 1.0f : 0.0f, tok::kDurGlide, Motion::Fade );
-			if ( flH > 0.0f )
+			if ( flH >= 0.5f )
 			{
-				const ImRect rcSubs( v.X( p ), y, v.X( f.rail - p ), y + flH );
+				const ImRect rcSubs = R( v.X( p ), y, v.X( f.rail - p ), y + flH );
 				ImGui::PushClipRect( rcSubs.Min, rcSubs.Max, true );
 				const int nVtx = kit::Dl()->VtxBuffer.Size;
 				if ( bMini )
-					Fill( ImRect( rcSubs.Min.x, y, rcSubs.Max.x, y + (float)g.areas.size() * hA ), Col( Role::Field1 ), 9.0f );
+					Fill( R( rcSubs.Min.x, y, rcSubs.Max.x, y + (float)g.areas.size() * hA ), Col( Role::Field1 ), 9.0f );
 				const float x0 = v.X( p + flIn );
 				if ( nAt >= 0 )
 				{
 					const float yy = y + kit::Glide( idH ^ 3u, (float)nAt * hA, tok::kDurGlide );
-					const ImRect rcHl( x0, yy, rcSubs.Max.x, yy + hA );
+					const ImRect rcHl = R( x0, yy, rcSubs.Max.x, yy + hA );
 					Fill( rcHl, Col( Role::SelectionRail ), 9.0f );
 					if ( s_eFocusRegion == Region::Rail && s_bKeyNav )
 						kit::Ring( rcHl, u( 9.0f ), Col( Role::AccentBase ), u( 1.5f ) );
@@ -269,7 +271,7 @@ namespace gamescope::ui::shell
 				{
 					const Area &a = *g.areas[ i ];
 					const bool bOn = (int)i == nAt;
-					const ImRect rc( x0, y + (float)i * hA, rcSubs.Max.x, y + (float)( i + 1 ) * hA );
+					const ImRect rc = R( x0, y + (float)i * hA, rcSubs.Max.x, y + (float)( i + 1 ) * hA );
 					ImGui::PushID( (int)i );
 					const Hit h = Press( "area", rc );
 					ImGui::PopID();
