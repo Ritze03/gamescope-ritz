@@ -48,7 +48,6 @@ namespace gamescope::ui::shell
 {
 	namespace
 	{
-		Registry *s_pRegistry = nullptr;
 		constexpr float kArmTimeout = 6.0f;   // seconds
 
 		// Asked for from another thread, done in the next frame.
@@ -71,432 +70,32 @@ namespace gamescope::ui::shell
 			}
 			return ul;
 		}
-
-		ConVar<int> cv_overlay_e2_host(
-			"overlay_e2_host", 0,
-			"The menu's right column: 0 always, 1 only with a selected row, 2 never. Same three Ctrl+I cycles." );
-
-		// The one list of areas. The rail's own order is RailOrder().
-		void RegisterAll( Registry &reg )
-		{
-			PanelDisplay_RegisterAreas( reg );
-			PanelShaders_RegisterArea( reg );
-			PanelFrameGen_RegisterArea( reg );
-			PanelMotionBlur_RegisterArea( reg );
-			PanelSystem_RegisterArea( reg );
-			PanelAudio_RegisterArea( reg );
-			FpsDisplay_RegisterArea( reg );
-			Crosshair_RegisterArea( reg );
-			Zoom_RegisterArea( reg );
-			PanelInput_RegisterArea( reg );
-			Autoclicker_RegisterArea( reg );
-			NullBinds_RegisterArea( reg );
-			TrueSens_RegisterArea( reg );
-			PanelDiagnostics_RegisterArea( reg );
-			PanelLog_RegisterArea( reg );
-			PanelChangelog_RegisterArea( reg );
-			PanelConfig_RegisterAreas( reg );
-			PanelCursor_RegisterArea( reg );
-			PanelKeybinds_RegisterArea( reg );
-			PanelSteamOverlay_RegisterArea( reg );
-		}
-
-		const Area *AreaOwning( const Entry *pEntry )
-		{
-			for ( size_t a = 0; pEntry && a < Reg().AreaCount(); ++a )
-				for ( size_t i = 0; i < Reg().AreaAt( a ).EntryCount(); ++i )
-					if ( &Reg().AreaAt( a ).EntryAt( i ) == pEntry )
-						return &Reg().AreaAt( a );
-			return nullptr;
-		}
 	}
 
-	Registry &Reg()
+	// The one list of areas. The rail's own order is RailOrder().
+	void RegisterAll( Registry &reg )
 	{
-		if ( !s_pRegistry )
-		{
-			s_pRegistry = new Registry();
-			RegisterAll( *s_pRegistry );
-			s_pRegistry->SelfTest();
-			if ( s_pRegistry->AreaCount() )
-				SetSelectedArea( s_pRegistry->AreaAt( 0 ).Id() );
-		}
-		return *s_pRegistry;
+		PanelDisplay_RegisterAreas( reg );
+		PanelShaders_RegisterArea( reg );
+		PanelFrameGen_RegisterArea( reg );
+		PanelMotionBlur_RegisterArea( reg );
+		PanelSystem_RegisterArea( reg );
+		PanelAudio_RegisterArea( reg );
+		FpsDisplay_RegisterArea( reg );
+		Crosshair_RegisterArea( reg );
+		Zoom_RegisterArea( reg );
+		PanelInput_RegisterArea( reg );
+		Autoclicker_RegisterArea( reg );
+		NullBinds_RegisterArea( reg );
+		TrueSens_RegisterArea( reg );
+		PanelDiagnostics_RegisterArea( reg );
+		PanelLog_RegisterArea( reg );
+		PanelChangelog_RegisterArea( reg );
+		PanelConfig_RegisterAreas( reg );
+		PanelCursor_RegisterArea( reg );
+		PanelKeybinds_RegisterArea( reg );
+		PanelSteamOverlay_RegisterArea( reg );
 	}
-
-	// ---- one setting ---------------------------------------------------------------------------------
-	std::string Ref::Reason() const
-	{
-		if ( pE )
-			return pE->DisabledReason();
-		const std::string s = pP->DisabledReason();
-		return s.empty() && pP->Owner() ? pP->Owner()->DisabledReason() : s;
-	}
-
-	Ref FindRef( const std::string &sId )
-	{
-		if ( const Entry *p = Reg().FindEntry( sId ) )
-			return p;
-		return Reg().FindParam( sId );
-	}
-
-	int AsInt( const Value &v )
-	{
-		if ( const int *p = std::get_if<int>( &v ) )     return *p;
-		if ( const float *p = std::get_if<float>( &v ) ) return (int)std::lround( *p );
-		if ( const bool *p = std::get_if<bool>( &v ) )   return *p;
-		return 0;
-	}
-	float AsFloat( const Value &v )
-	{
-		const float *p = std::get_if<float>( &v );
-		return p ? *p : (float)AsInt( v );
-	}
-	bool AsBool( const Value &v ) { return AsInt( v ) != 0; }
-
-	const char *AnchorName( int nVert, int nHoriz )
-	{
-		constexpr const char *k[ 3 ][ 3 ] = { { "Top left", "Top", "Top right" }, { "Left", "Middle", "Right" }, { "Bottom left", "Bottom", "Bottom right" } };
-		return k[ std::clamp( nVert, 0, 2 ) ][ std::clamp( nHoriz, 0, 2 ) ];
-	}
-
-	const char *OptionLabel( const Ref &r, int nValue )
-	{
-		for ( const Option &o : r.Options() )
-			if ( o.nValue == nValue && o.pszLabel )
-				return o.pszLabel;
-		return "";
-	}
-
-	std::string ColorCode( const Entry &e, int nRgb, float flAlpha )
-	{
-		char sz[ 16 ];
-		if ( e.AlphaRow() )
-			snprintf( sz, sizeof( sz ), "#%06X%02X", nRgb & 0xFFFFFF, (int)std::lround( std::clamp( flAlpha, 0.0f, 1.0f ) * 255.0f ) );
-		else
-			snprintf( sz, sizeof( sz ), "#%06X", nRgb & 0xFFFFFF );
-		return sz;
-	}
-	std::string ColorCode( const Entry &e )
-	{
-		const Entry *pA = e.AlphaRow();
-		return ColorCode( e, AsInt( e.Binding().Get() ), pA ? AsFloat( pA->Binding().Get() ) : 1.0f );
-	}
-
-	std::string ValueTextOf( const Ref &r, const Value &v )
-	{
-		if ( std::holds_alternative<bool>( v ) )
-			return std::get<bool>( v ) ? "On" : "Off";
-		if ( r.GetKind() == Kind::Choice )
-			return OptionLabel( r, AsInt( v ) );
-		if ( r.GetKind() == Kind::Bank )
-		{
-			std::string s;
-			for ( const Option &o : r.Options() )
-				if ( (uint32_t)AsInt( v ) & ( 1u << (uint32_t)o.nValue ) )
-					s += ( s.empty() ? "" : ", " ) + std::string( o.pszLabel );
-			return s.empty() ? "None" : s;
-		}
-		if ( r.Is( CompositeKind::Hue ) )
-			return std::to_string( AsInt( v ) ) + "°";
-		if ( r.Is( CompositeKind::Color ) )
-			return ColorCode( *r.pE, AsInt( v ), r.pE->AlphaRow() ? AsFloat( r.pE->AlphaRow()->Binding().Get() ) : 1.0f );
-		// 0 can be a word ("Unlimited"); a unit is always appended, never part of the value.
-		if ( !r.ZeroWord().empty() && ( std::holds_alternative<int>( v ) || std::holds_alternative<float>( v ) ) && AsFloat( v ) == 0.0f )
-			return r.ZeroWord();
-		if ( r.pE && r.pE->ValueTextOf() )
-			return r.pE->ValueTextOf()( v );
-		std::string s = ValueToString( v );
-		if ( !s.empty() && !r.Unit().empty() )
-			s += " " + r.Unit();
-		return s;
-	}
-
-	std::string ValueText( const Ref &r )
-	{
-		const Kind k = r.GetKind();
-		if ( r.pE && ( k == Kind::Facts || k == Kind::Note ) )
-			return r.pE->SummaryText();
-		if ( r.pE && k == Kind::Meter )
-		{
-			char sz[ 32 ];
-			snprintf( sz, sizeof( sz ), "%.0f%s", r.pE->Scalar(), r.Unit().c_str() );
-			return sz;
-		}
-		if ( r.Is( CompositeKind::Anchor ) )
-			return AnchorName( AsInt( r.Bind().Get() ), AsInt( r.pE->BindingB().Get() ) );
-		if ( r.Is( CompositeKind::Graph ) || r.Is( CompositeKind::Strip ) )
-			return r.pE->SummaryText();
-		if ( r.Is( CompositeKind::List ) )
-		{
-			const std::vector<ListItem> items = r.pE->ListItems();
-			const int n = AsInt( r.Bind().Get() );
-			return n >= 0 && n < (int)items.size() ? ( items[ (size_t)n ].sTag.empty() ? "" : items[ (size_t)n ].sTag + " " ) + items[ (size_t)n ].sLabel : std::string();
-		}
-		return r.Bind().IsBound() ? ValueTextOf( r, r.Bind().Get() ) : std::string();
-	}
-
-	std::string DefaultText( const Ref &r )
-	{
-		if ( !r.HasDefault() )
-			return {};
-		if ( r.Is( CompositeKind::Anchor ) )
-			return AnchorName( AsInt( r.Default() ), AsInt( r.pE->DefaultValueB() ) );
-		if ( r.Is( CompositeKind::Color ) )
-			if ( const Entry *pA = r.pE->AlphaRow() )
-				return ColorCode( *r.pE, AsInt( r.Default() ), AsFloat( pA->DefaultValue() ) );
-		return ValueTextOf( r, r.Default() );
-	}
-
-	std::string PaletteValueText( const std::string &sId )
-	{
-		const Ref r = FindRef( sId );
-		return !r || r.GetKind() == Kind::Action ? std::string() : ValueText( r );
-	}
-
-	// ---- marks -----------------------------------------------------------------------------------------
-	bool InGameProfile() { return !Reg().InheritedParent().empty(); }
-
-	Mark MarkOf( const Ref &r )
-	{
-		if ( !r.Bind().IsBound() || IsReadOnly( r.GetKind() ) || r.GetKind() == Kind::Action )
-			return Mark::Nothing;
-		const InheritState e = r.pE ? Reg().KeyStateFor( *r.pE ) : Reg().KeyStateFor( *r.pP );
-		if ( e == InheritState::Overridden )
-			return Mark::Own;
-		if ( !r.HasDefault() || r.AtDefault() )
-			return Mark::Nothing;
-		return e == InheritState::Inherited ? Mark::Parent : Mark::Own;
-	}
-
-	const Parameter *Lead( const Entry &e )
-	{
-		if ( e.GetKind() == Kind::Switch )
-			for ( size_t i = 0; i < e.ParamCount(); i++ )
-				if ( const Parameter &p = e.ParamAt( i ); p.IsOnRow() && p.GetKind() == Kind::Slider )
-					return &p;
-		return nullptr;
-	}
-
-	Mark RowMark( const Entry &e )
-	{
-		const Parameter *pL = AsBool( e.Binding().IsBound() ? e.Binding().Get() : Value{} ) ? Lead( e ) : nullptr;
-		const Mark m[] = { MarkOf( &e ), pL ? MarkOf( pL ) : Mark::Nothing, e.AlphaRow() ? MarkOf( e.AlphaRow() ) : Mark::Nothing };
-		for ( Mark w : { Mark::Own, Mark::Parent } )
-			for ( Mark x : m )
-				if ( x == w )
-					return w;
-		return Mark::Nothing;
-	}
-
-	std::string RowDefaultText( const Entry &e )
-	{
-		std::string s = DefaultText( &e );
-		if ( const Parameter *p = Lead( e ); p && p->HasDefault() )
-			s += ( s.empty() ? "" : ", " ) + DefaultText( p );
-		return s;
-	}
-
-	void ResetRow( const Ref &r )
-	{
-		const auto One = []( const Ref &q )
-		{
-			if ( MarkOf( q ) != Mark::Own )
-				return;
-			const InheritState e = q.pE ? Reg().KeyStateFor( *q.pE ) : Reg().KeyStateFor( *q.pP );
-			if ( e == InheritState::Overridden && Reg().ResetKeyToInherited( q.Key() ) )
-				return;
-			q.pE ? q.pE->ResetToDefault() : q.pP->ResetToDefault();
-		};
-		One( r );
-		if ( !r.pE )
-			return;
-		if ( const Parameter *p = Lead( *r.pE ) )
-			One( p );
-		if ( const Entry *p = r.pE->AlphaRow() )
-			One( p );
-	}
-
-	std::vector<Ref> ChangedOn( const Area &area )
-	{
-		std::vector<Ref> out;
-		const auto Add = [ & ]( const Ref &r )
-		{
-			// In a game's profile only what is set for it counts, not what holds for every game.
-			const InheritState e = r.pE ? Reg().KeyStateFor( *r.pE ) : Reg().KeyStateFor( *r.pP );
-			if ( MarkOf( r ) == Mark::Own && ( !InGameProfile() || e == InheritState::Overridden ) )
-				out.push_back( r );
-		};
-		for ( size_t i = 0; i < area.EntryCount(); i++ )
-		{
-			const Entry &e = area.EntryAt( i );
-			Add( &e );
-			for ( size_t p = 0; p < e.ParamCount(); p++ )
-				Add( &e.ParamAt( p ) );
-		}
-		return out;
-	}
-
-	std::vector<Ref> SideRows( const Entry &e )
-	{
-		std::vector<Ref> out;
-		const Parameter *pLead = Lead( e );
-		for ( size_t i = 0; i < e.ParamCount(); i++ )
-			if ( &e.ParamAt( i ) != pLead )
-				out.push_back( &e.ParamAt( i ) );
-		for ( const Entry *p : e.Parts() )
-			out.push_back( p );
-		return out;
-	}
-	bool HasMore( const Entry &e ) { return !SideRows( e ).empty(); }
-
-	// ---- selection ---------------------------------------------------------------------------------------
-	const Area *SelectedArea()
-	{
-		if ( const Area *p = Reg().FindArea( s_sSelectedArea ); p && p->Available() )
-			return p;
-		for ( size_t i = 0; i < Reg().AreaCount(); ++i )
-			if ( Reg().AreaAt( i ).Available() )
-				return &Reg().AreaAt( i );
-		return nullptr;
-	}
-
-	bool GroupOpen( RailGroup e ) { return std::find( s_OpenGroups.begin(), s_OpenGroups.end(), e ) != s_OpenGroups.end(); }
-	void ToggleGroup( RailGroup e )
-	{
-		if ( GroupOpen( e ) )
-			std::erase( s_OpenGroups, e );
-		else
-		{
-			if ( config::LiveSettings().overlay.rail_one_open )
-				s_OpenGroups.clear();
-			s_OpenGroups.push_back( e );
-		}
-	}
-
-	void SetSelectedArea( const std::string &sAreaId )
-	{
-		if ( s_sSelectedArea != sAreaId )
-		{
-			s_sSelectedArea = sAreaId;
-			s_ulSelectedLine = 0;
-			s_flAreaAt = ImGui::GetCurrentContext() ? (float)ImGui::GetTime() : -1.0f;
-		}
-		if ( const RailGroup e = RailGroupForId( sAreaId ); !GroupOpen( e ) )
-			ToggleGroup( e );
-	}
-
-	const Entry *SelectedEntry()
-	{
-		const Area *pArea = s_sSelectedEntry.empty() ? nullptr : SelectedArea();
-		for ( size_t i = 0; pArea && i < pArea->EntryCount(); ++i )
-			if ( pArea->EntryAt( i ).Id() == s_sSelectedEntry )
-				return &pArea->EntryAt( i );
-		return nullptr;
-	}
-
-	void Select( const Entry *pEntry )
-	{
-		const std::string sId = pEntry ? pEntry->Id() : std::string();
-		s_sSelectedFold.clear();
-		if ( !s_sArmedAction.empty() && s_sArmedAction != sId )
-			s_sArmedAction.clear();
-		if ( s_sSelectedEntry == sId )
-			return;
-		s_sSelectedEntry  = sId;
-		s_nInspectorFocus = 0;
-		s_nInlineFocus    = -1;
-		s_nBankChip       = 0;
-		s_bMore           = false;
-		s_flEntryAt       = ImGui::GetCurrentContext() ? (float)ImGui::GetTime() : -1.0f;
-	}
-
-	void GoTo( const std::string &sId )
-	{
-		if ( Reg().FindArea( sId ) )
-		{
-			SetSelectedArea( sId );
-			Select( nullptr );
-			return;
-		}
-		const Ref r = FindRef( sId );
-		if ( !r )
-			return;
-		const Entry *pRow = r.Row();
-		const Area *pArea = AreaOwning( pRow );
-		if ( !pArea )
-			return;
-		SetSelectedArea( pArea->Id() );
-		if ( pRow->IsPart() )
-			if ( const Entry *pTo = Reg().FindEntry( pRow->PartOfId() ) )
-				pRow = pTo;
-		// The page's own switch is no row.
-		if ( pRow == pArea->MainEntry() )
-			return Select( nullptr );
-		for ( const CardView &c : pArea->Cards() )
-			if ( !FoldOpen( *pArea, c ) && std::find( c.rows.begin(), c.rows.end(), pRow ) != c.rows.end() )
-				ToggleFold( *pArea, c );
-		Select( pRow );
-		s_bReveal = true;
-		if ( pRow != r.Row() || r.pP )
-		{
-			const std::vector<Ref> rows = SideRows( *pRow );
-			for ( size_t i = 0; i < rows.size(); i++ )
-				if ( rows[ i ] == r )
-					( Host() == SideHost::Never ? s_nInlineFocus : s_nInspectorFocus ) = (int)i;
-		}
-	}
-
-	void PaletteJump( const std::string &sId )
-	{
-		GoTo( sId );
-		s_bPaletteOpen  = false;
-		s_bLauncherOnly = false;   // the row is in the menu, so show the menu
-		s_eFocusRegion  = Region::Sheet;
-	}
-
-	namespace
-	{
-		std::string FoldKey( const Area &area, const CardView &c ) { return area.Id() + "/" + c.sName; }
-	}
-	bool FoldOpen( const Area &area, const CardView &c )
-	{
-		if ( !c.pDecl || !c.pDecl->CanFold() )
-			return true;
-		const bool bChanged = std::find( s_Folds.begin(), s_Folds.end(), FoldKey( area, c ) ) != s_Folds.end();
-		return c.pDecl->StartsOpen() != bChanged;
-	}
-	void ToggleFold( const Area &area, const CardView &c )
-	{
-		if ( !std::erase( s_Folds, FoldKey( area, c ) ) )
-			s_Folds.push_back( FoldKey( area, c ) );
-	}
-
-	std::vector<ListStop> ListStops( const Area &area )
-	{
-		std::vector<ListStop> out;
-		std::vector<CardView> cards = area.Cards();
-		// As they stand on the page: wide ones, the left column, the right one.
-		std::stable_sort( cards.begin(), cards.end(), []( const CardView &a, const CardView &b )
-		{
-			const auto At = []( const CardView &c ) { return c.pDecl && c.pDecl->IsWide() ? -1 : c.nColumn; };
-			return At( a ) < At( b );
-		} );
-		for ( const CardView &c : cards )
-		{
-			if ( c.pHead )
-				out.push_back( { c.pHead, "" } );
-			else if ( c.pDecl && c.pDecl->CanFold() )
-				out.push_back( { nullptr, c.sName } );
-			if ( FoldOpen( area, c ) )
-				for ( const Entry *p : c.rows )
-					if ( p->GetRowStyle() != RowStyle::Delay )
-						out.push_back( { p, "" } );
-		}
-		return out;
-	}
-
-	SideHost Host() { return (SideHost)std::clamp( cv_overlay_e2_host.Get(), 0, 2 ); }
 
 	void OpenPalette()
 	{
@@ -608,7 +207,7 @@ namespace gamescope::ui::shell
 				return;
 			}
 			if ( io.KeyCtrl && Down( ImGuiKey_I ) )
-				return cv_overlay_e2_host.SetValue( ( (int)Host() + 1 ) % 3 );
+				return SetHost( (SideHost)( ( (int)Host() + 1 ) % 3 ) );
 			if ( io.KeyCtrl && Down( ImGuiKey_LeftArrow, true ) )
 				return StepArea( -1 );
 			if ( io.KeyCtrl && Down( ImGuiKey_RightArrow, true ) )
@@ -947,8 +546,6 @@ namespace gamescope::ui::shell
 			s_bPaletteOpen = false;
 		}
 		DrawModal( rcWin );
-		DismissDropdownOnOutsideClick( rcWin );
-		DrawDropdownPopup( rcWin );
 		DrawPaletteWindow( false, items );
 		DrawDrop();
 		overlay::Pictures_DrawTestSheet();

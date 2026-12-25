@@ -302,9 +302,6 @@ namespace gamescope::ui::shell
 				const Fact f = e.LiveAt( i ).second();
 				if ( f.sLabel.empty() && f.sValue.empty() )
 					continue;
-				// "value\nsentence"
-				const size_t nl = f.sValue.find( '\n' );
-				const std::string sVal = f.sValue.substr( 0, nl ), sText = nl == std::string::npos ? std::string() : f.sValue.substr( nl + 1 );
 				if ( yy > y )
 				{
 					if ( bDraw && config::LiveSettings().overlay.separator_lines )
@@ -316,10 +313,10 @@ namespace gamescope::ui::shell
 				if ( bDraw )
 				{
 					DrawText( ImRect( x0, yy, x1, yy + ur( 20.0f ) ), TypeRole::Value, Col( Role::TextPrimary ), f.sLabel.c_str() );
-					DrawText( ImRect( x0, yy, x1, yy + ur( 20.0f ) ), TypeRole::Value, Col( Role::TextPrimary ), sVal.c_str(), TextAlign::Right );
+					DrawText( ImRect( x0, yy, x1, yy + ur( 20.0f ) ), TypeRole::Value, Col( Role::TextPrimary ), f.sValue.c_str(), TextAlign::Right );
 				}
 				yy += ur( 20.0f );
-				yy += kit::Prose( ImVec2( x0, yy ), x1 - x0, TypeRole::Meta, 18.0f, bDraw ? Col( Role::TextBody ) : 0, sText.c_str() );
+				yy += kit::Prose( ImVec2( x0, yy ), x1 - x0, TypeRole::Meta, 18.0f, bDraw ? Col( Role::TextBody ) : 0, f.sNote.c_str() );
 				yy += ur( 5.0f );
 			}
 			return yy - y;
@@ -1127,6 +1124,8 @@ namespace gamescope::ui::shell
 		auto plan = PlanAll( nCols );
 		if ( nCols == 1 && f.bTwo && !bDoc && !plan.second[ 0 ].bFits )
 			plan = PlanAll( nCols = 2 );
+		if ( nCols == 2 && plan.first[ 1 ].empty() )
+			plan = PlanAll( nCols = 1 );
 
 		float flAll = 0.0f;
 		for ( const Plan &p : plan.second )

@@ -421,7 +421,7 @@ namespace gamescope::overlay
 			g.Cut( x, y + 62.0f, r.sText, w - lw, {} );
 			Link( g, x + w, y + 62.0f, r.pszGo, r.pszGoLabel, psGo );
 		}
-		constexpr float kSaveH = 59.0f;
+		constexpr float kSaveH = 59.0f, kSwitchW = 42.0f, kSwitchH = 24.0f, kSwitchInset = 3.0f, kSwitchKnob = 18.0f, kSwitchTrvl = 18.0f;
 		void SaveRow( const Pen &g0, float x, float y, float w, const dp::Saving &v, int nCause )
 		{
 			if ( !g0.bDraw )
@@ -433,13 +433,13 @@ namespace gamescope::overlay
 				g.Fill( x - 10.0f, y, w + 20.0f, kSaveH, Col( Role::Field1 ), 8.0f );
 			g.Text( x, y + 25.0f, v.pszLabel, { .s = 15.5f, .c = Col( Role::TextPrimary ) } );
 			// the switch
-			const float sx = x + w - tok::kSwitchW, sy = y + 8.0f + ( 24.0f - tok::kSwitchH ) * 0.5f;
+			const float sx = x + w - kSwitchW, sy = y + 8.0f + ( 24.0f - kSwitchH ) * 0.5f;
 			bool bHover;
-			if ( g.Item( Id( "sw", nCause ).c_str(), sx, y + 4.0f, tok::kSwitchW, 32.0f, &bHover ) )
+			if ( g.Item( Id( "sw", nCause ).c_str(), sx, y + 4.0f, kSwitchW, 32.0f, &bHover ) )
 				SetRow( v.pszRow, !v.bOn );
 			const float t = g.Wide( Id( "sk", nCause ).c_str(), v.bOn ? 1.0f : 0.0f );
-			g.Fill( sx, sy, tok::kSwitchW, tok::kSwitchH, kit::Mix( palette::White( bHover ? 0.26f : 0.19f ), Col( bHover ? Role::AccentHi : Role::AccentBase ), t ), tok::kSwitchH * 0.5f );
-			g.Fill( sx + tok::kSwitchInset + tok::kSwitchTrvl * t, sy + tok::kSwitchInset, tok::kSwitchKnob, tok::kSwitchKnob, kit::Mix( Col( Role::TextKnobOff ), Col( Role::AccentKnob ), t ), tok::kSwitchKnob * 0.5f );
+			g.Fill( sx, sy, kSwitchW, kSwitchH, kit::Mix( palette::White( bHover ? 0.26f : 0.19f ), Col( bHover ? Role::AccentHi : Role::AccentBase ), t ), kSwitchH * 0.5f );
+			g.Fill( sx + kSwitchInset + kSwitchTrvl * t, sy + kSwitchInset, kSwitchKnob, kSwitchKnob, kit::Mix( Col( Role::TextKnobOff ), Col( Role::AccentKnob ), t ), kSwitchKnob * 0.5f );
 			// what it saves
 			using N = dp::Saving::Number;
 			const float rx = sx - 12.0f;

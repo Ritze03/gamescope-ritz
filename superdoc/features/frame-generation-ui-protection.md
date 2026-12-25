@@ -288,55 +288,18 @@ looked for, should cover its solid pixels, the soft rim may stick out, and extra
 ### The box preview
 
 The two UI-protection rows (`framegen.ui_protection`, `framegen.ui_box_height`) declare
-`.Picture( PictureKind::UiBox )`, so while either is the selected row the Shell's
-**Inspector** shows, above VALUES, the game's pixels under the box: a crop of the frame's centre
-(the box plus its own size again around it, at least 48 px), enlarged by a whole number with
-**nearest** replication so each game pixel is a crisp block, everything outside the **protected area** (the work rectangle, see the
-box margin above) dimmed, the box outlined (a dark halo under an accent line) and the work
-rectangle outlined fainter (a thin translucent accent line, drawn only when the margin is at
-least a fraction of a screen pixel, so not for Off / Whole screen), and `Box 24 × 24 px · protected 28 × 28 px` /
-`Game frame 1280 × 960` under it (just `Box 24 × 24 px` when there is no margin; `· picture
-reduced` joins the second line when the crop is reduced). The crop is at least the work rectangle
-plus 16 px, so the margin is always inside the picture. The user's request: *"a slider, so the user can adjust it for himself, and then in the
+`.Picture( PictureKind::UiBox )`, so while either is the selected row the right column shows the
+game's pixels under the box as countable squares: everything outside the **protected area** (the work rectangle,
+see the box margin above) dimmed, the box outlined (dashed for the V2 kind), the work rectangle outlined fainter,
+and the size in game pixels below. The user's request: *"a slider, so the user can adjust it for himself, and then in the
 right inspector rail we can show an image of the area, basically, that's underneath the current UI,
 so he can see if the whole crosshair fits in, and then the user can configure it, like, really
-precise."* It follows the **selected** row like the Adaptive Brightness strip does (a click on the row
-selects it); there is no hover-only preview.
+precise."*
 
-**How the picture gets its pixels (no GPU wait, no new threads):**
-
-- `fghost::BoxPreviewWanted()` is called by `UiBoxPreview_Draw()` every frame the block is on screen;
-  it lapses by itself 400 ms after the last call, so closing the Inspector, selecting another row or
-  closing the overlay stops all capture work with no hook. `Why` a lapse and not a visibility flag:
-  the block has more ways to leave the screen than the overlay has of closing (the same argument
-  `EffectPreview.cpp` makes for its strip).
-- While wanted, the renderer records the crop **into the command buffer it already submits for a new
-  real frame** (`BoxPreviewRecord()` in `FrameGenHost.cpp`, from the ring-copy branch and from
-  `TrackWhileInert()` for the pass-through case): one `cs_fg_crop.comp` dispatch (at most 128 x 128
-  threads) on **layer 0 itself**, i.e. the real game frame before any effect, the same pixels the
-  library protects, then a copy into a host-mappable 128 x 128 staging image. At most 10 captures a
-  second and one in flight. Cost: a dispatch of a few thousand threads plus a 64 KB copy per capture,
-  only while the preview is on screen.
-- The pixels are read back on a **later composite**, once `g_device.completedSeqNo()` shows the
-  submission has retired (`BoxPreviewPoll()`), never by waiting. This differs from the Adaptive
-  Brightness strip (`vulkan_effects_preview_*`), which arms one composite and waits once; that
-  mechanism lives inside the effects pre-pass, which does not run when no native effect is on, so it
-  could not serve a row of this area. `cs_fg_crop.comp` is new (`SHADER_TYPE_FG_CROP`, precompiled).
-- **Format handling:** the shader fetches the game's raw UNORM view like every layer-0 pass. 8-bit and
-  10-bit values are already display-encoded and are only clamped; an fp16 **scRGB** (linear) game is
-  sRGB-encoded for display, and anything above 1.0 clips; HDR10 (PQ) is shown as encoded, so it looks
-  flat. A crop wider than 128 px (a big box on a high-resolution game) is reduced by a whole factor with
-  a box mean, so it never aliases; the caption then says *(picture reduced)*. YCbCr / unsupported
-  formats are refused by the renderer as they are for generation, so there is no picture.
-- The overlay side (`src/Overlay/UiBoxPreview.{h,cpp}`) owns one fixed 192 x 192 `ImTextureData`
-  registered with ImGui's context (`ImGui::RegisterUserTexture`, the same user-texture path
-  `EffectPreview.cpp` uses, uploaded by the existing `ImGui_ImplVulkan` backend), enlarges the capture
-  by the largest whole factor that fits and uploads only that sub-rectangle.
-- **Placeholders:** with Frame generation, Motion blur and the Lag spike buffer all off the renderer is
-  not running (the rows are disabled then anyway): *"Turn Frame generation on to see what is under
-  the box."* With the renderer on but no capture in the last two seconds (no game frame, or the game
-  is paused): *"Waiting for a game frame."* With UI protection **Off** the picture still shows, and
-  the caption says protection is off. The box is the centred one (`uiBoxOffsetX/Y` stay 0).
+Since 2026-12-25 the picture is `View_UiBox` (`src/Overlay/PaneGame.cpp`) on the live game picture
+([live-picture.md](live-picture.md)); the capture made for it before (`fghost::BoxPreviewWanted()`,
+`GetBoxPreview()`, `BoxPreviewRecord()` in `FrameGenHost.cpp`) has no caller left. The box is as large as
+`fghost::UiBoxPixels()` says, the view follows it, and one game pixel is a square you can count.
 
 The Registry got one new generic hook for this: `Entry::ValueText( fn )`, a value-text override for a
 row whose number alone says too little (used by the box-size row for `2.5% · 24 px`); it replaces
@@ -349,4 +312,4 @@ so they cannot disagree.
 
 ## History
 
-- **Crosshair V2** (glossary detail): **Crosshair V2** / **Crosshair box** — Frame generation's UI protection has a **box**: the centred square it watches and pastes back exactly (`framegen.ui_box_height`, the *Crosshair box size* slider, 0.5-20% of the game's *height*, default 2.5%, shown as `2.5% · 24 px`; the Inspector previews the game pixels under it, `src/Overlay/UiBoxPreview.cpp`). **Crosshair** is the original (V1) detector, which inpaints the crosshair out of the estimate; **Crosshair V2** (2026-10-05, the library's `UiProtection::CrosshairV2`) only protects pixels that stay still and stand out, never pastes over moving content and has no fill-in step, so the specks and moving patterns V1 leaves are gone. See `superdoc/features/frame-generation.md`'s "Crosshair V2 and the box size".
+- **Crosshair V2** (glossary detail): **Crosshair V2** / **Crosshair box** — Frame generation's UI protection has a **box**: the centred square it watches and pastes back exactly (`framegen.ui_box_height`, the *Crosshair box size* slider, 0.5-20% of the game's *height*, default 2.5%, shown as `2.5% · 24 px`; the menu shows the game pixels under it). **Crosshair** is the original (V1) detector, which inpaints the crosshair out of the estimate; **Crosshair V2** (2026-10-05, the library's `UiProtection::CrosshairV2`) only protects pixels that stay still and stand out, never pastes over moving content and has no fill-in step, so the specks and moving patterns V1 leaves are gone. See `superdoc/features/frame-generation.md`'s "Crosshair V2 and the box size".

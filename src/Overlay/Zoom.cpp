@@ -362,6 +362,7 @@ namespace gamescope
 		ui::Area &a = reg.Add( "system.zoom", "Zoom", ui::Section::System );
 		a.Picture( ui::PictureKind::Zoom, true );
 		a.MainSwitch( "zoom.enabled" );
+		a.Columns( 2 );
 		a.SeenInGame();
 
 		a.Keywords( "zoom magnify magnifier scope sniper aim ads hold toggle" );

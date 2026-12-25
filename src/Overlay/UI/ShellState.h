@@ -1,7 +1,8 @@
 // ShellState.h -- what the files of the menu share: the selection, one view on "an entry or a
 // parameter", and the painters. Only src/Overlay/UI/Shell*.cpp include it; everybody else uses Shell.h.
 //
-//   Shell.cpp          state, keyboard, Draw()
+//   Shell.cpp          the areas, the keyboard, Draw()
+//   ShellState.cpp     what is selected, folded and opened; a setting as text
 //   ShellCommands.cpp  the overlay_e2_* console commands
 //   ShellFrame.cpp     window, top bar, rail, page header
 //   ShellList.cpp      the cards and their rows, the Log's and About's text
@@ -97,6 +98,7 @@ namespace gamescope::ui::shell
 	enum class Region : unsigned char { Rail, Sheet, Inspector };
 
 	Registry &Reg();
+	void  RegisterAll( Registry &reg );         // Shell.cpp: the list of areas
 	const Area *SelectedArea();
 	void  SetSelectedArea( const std::string &sAreaId );
 	const Entry *SelectedEntry();
@@ -105,6 +107,7 @@ namespace gamescope::ui::shell
 	void  OpenPalette();
 	void  CloseShell();
 	SideHost Host();
+	void  SetHost( SideHost e );
 	std::string PaletteValueText( const std::string &sId );
 	void  PaletteJump( const std::string &sId );
 
@@ -196,6 +199,8 @@ namespace gamescope::ui::shell
 	// One line of typing. True once: Enter, or it was left. *pbDone: it is over, taken or not.
 	bool  EditAt( const char *pszId, const ImRect &rc, std::string *ps, bool *pbDone, TypeRole eRole, bool bRight );
 	bool  Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill );
+	// The same for any options: the index of what was pressed, or -1.
+	int   SegmentsAt( const char *pszId, const ImRect &rc, const Option *opts, size_t nOpts, int nNow, bool bDead, bool bFill );
 	float SegmentsWidth( const Ref &r );                       // base units
 	bool  IsSegmented( const Ref &r, float flRoomBase );
 	enum class Look : unsigned char { Plain, Main, Red, Danger };
