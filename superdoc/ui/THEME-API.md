@@ -49,8 +49,8 @@ chosen and reads as the theme's default. `Why:` every save writes every value, s
 **Do not change the defaults in `ConfigSchema.h`**; edit the table:
 
 ```cpp
-	{ "window_opacity",  &OverlaySettings::window_opacity,  0.80f },   // was 0.95f
-	{ "outside_margin",  &OverlaySettings::outside_margin,  3.0f  },
+	{ "window_opacity",  &OverlaySettings::window_opacity,  0.94f },   // compiled: 0.95f
+	{ "outside_margin",  &OverlaySettings::outside_margin,  5.0f  },   // compiled: 7.5f
 ...
 inline constexpr const char *kThemeCursorShape = "my_arrow";
 // reading, anywhere:
@@ -58,9 +58,7 @@ const float f = config::ThemeValue( o, &config::OverlaySettings::window_opacity 
 ```
 
 A further field: add a line to the table, read it through `ThemeValue()`, and let its row's setter
-use `SetThemeValue()` / `ResetThemeValue()` (`ui::IsResetting()` tells which). The first unit
-test in `tests/test_theme_api.cpp` states that the table equals the compiled defaults; a theme
-drops that line.
+use `SetThemeValue()` / `ResetThemeValue()` (`ui::IsResetting()` tells which).
 
 ## 3. Peek (the menu gets out of the way)
 
@@ -146,6 +144,10 @@ if ( bLampClicked && !area.ToggleMain() && area.MainEntry() )
 Main switch: Frame generation, Motion blur, HUD, Crosshair, Zoom, Null binds, Autoclicker, True Sens,
 HDR, Steam Overlay. State only: Frame limiter (a limit is set), Shaders (an effect is on), Audio
 effects (a preset is on).
+
+`Area::MainGreysRows()`: while the main switch is off every other row that can be set is greyed
+with "Works once <title of the main switch> is on"; no row needs its own condition for it.
+`Area::Tag( fn )` is a short word for the navigation ("72 fps", "2 on", "" = none).
 
 ## 8. Pictures
 
@@ -247,3 +249,40 @@ const LoadedPainter &GetLoadedPainter() { static const LoadedPainter p{ 0.5f, 2.
 
 Nothing to do: read-only rows (`Facts`, `Meter`, readout pages) are found like settings, ranked
 below every setting the text matches, and choosing one jumps to it ([command-palette.md](../features/command-palette.md)).
+A hidden row is found too when `Entry::LeadsTo( id )` (or `PartOf()`) names the row that decides
+about it: the item's `sId` is that row, `PaletteItem::sHiddenId` the one searched for. A hidden
+row without either is not found.
+
+## 12. The page: cards, parts, short texts (2026-12-25)
+
+All optional. A setting registered with one declaration and nothing else gets a card named after
+its registry group, its first help sentence under its name, and its place in the search.
+
+```cpp
+a.Choice( "image.filter", "Filter", bind, kOpts, n )      // Option{ value, label, "one line about it" }
+    .Help( "The whole explanation." )                    // behind "More" when Short() is set
+    .Short( "The same in plain, few words." )
+    .Brief( "Few words under the name" );
+a.Slider( "framegen.ui_box_height", "Box size", bind )
+    .PartOf( "framegen.ui_protection" )                  // not on the page: under that row, right column
+    .OnRow( " box" );                                    // and as text beside that row's control
+a.Card( "Smoothing", { "framegen.mode", "framegen.multiplier" }, 0 )
+    .Caption( "one short line" ).Head( "a.switch" ).Folds( /*bStartsOpen*/ false ).Wide()
+    .Draws( CardPicture::FrameGenCost ).Grid( "hud.module_" );
+for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter walks
+```
+
+- **`Area::Cards()`** is the page as it stands: declared cards, then one card per registry group
+  for every row none of them names. The main switch and parts are left out, empty cards are not
+  returned, a first card that only repeats the page's name has no name. Nothing can be lost by
+  forgetting a row in a card. A test checks that declared ids exist (`UnknownCardId()`).
+- **`PartOf( id )`** keeps the row's own id. `Why:` a Param's id is built from its parent's, so
+  moving a setting under another row that way would rename it for the search, `ui_snapshot` and the
+  docs. The parent lists them with `Parts()`; `RowPart()` / `RowParam()` is the one to show on the
+  parent's row now. A part has no parts.
+- **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
+- **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now.
+- **`Style( RowStyle )`**: a row that wants more than a line (tiles, a wide bar, a small screen, the
+  delay profiler). A painter that does not know a style draws the plain row.
+- New `PictureKind`s without a painter have size 0 (`Pictures.cpp`'s `default`), which means "show
+  the game".

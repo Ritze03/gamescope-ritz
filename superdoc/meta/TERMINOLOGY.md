@@ -104,7 +104,9 @@ appending. This file stays in context for the whole session.
 - **Enable Steam Overlay** — the global switch `overlay.steam_overlay_enabled` (default On, 2026-11-27), shown in Misc > Steam Overlay only while **Steam overlay control** is On; starts and stops the **Dummy window** live. See `superdoc/features/steam-overlay.md`.
 - **Taskbar icon** — gamescope's window icon, set per game via a generated `gamescope-ritz-<hash>` app_id plus `.desktop` entry (Name = the game's title), else the project icon; `GAMESCOPE_APP_ID` overrides. See `superdoc/features/backend-wayland.md`.
 - **Pixel fonts** — the HUD Font values "3x5" and "5x7" (2026-11-30; `fps_display.font`): two separate monospaced bitmap fonts, each with its own 1-4x size, hard-edged; names provisional. See `superdoc/features/hud-pixel-font.md`.
-- **Peek** — the menu, its blur and its darkening fade away while a value visible in the game is dragged or V is held (2026-12-24, `overlay.peek`); only the row stays. See `superdoc/features/peek.md`.
+- **Peek** — the menu, its blur and its darkening fade away while a value visible in the game is dragged or V is held (2026-12-24); only the row stays. See `superdoc/features/peek.md`.
 - **Automatic scale** — the overlay's base size from the output size (2026-12-24, `UI/AutoScale.h`), multiplied by the user's UI scale. See `superdoc/ui/THEME-API.md`.
 - **Theme default** — a design's own default for an overlay setting, used while the stored value equals the compiled default (`src/Config/ThemeDefaults.h`). See `superdoc/ui/THEME-API.md`.
 - **Live picture** — the running game as a texture inside the menu (2026-12-24, `src/Overlay/LiveView.h`). Not the before/after strip, which is one frozen frame. See `superdoc/features/live-picture.md`.
+- **Card** — a named group of rows on a page (2026-12-25): `Area::Card()`, or without one the registry group. See `superdoc/ui/THEME-API.md` section 12.
+- **Part** — a row shown under another row in the right column instead of on the page (`Entry::PartOf()`, 2026-12-25); it keeps its own id. See `superdoc/ui/THEME-API.md` section 12.

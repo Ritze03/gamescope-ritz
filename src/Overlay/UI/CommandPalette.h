@@ -66,6 +66,9 @@ namespace gamescope::ui
 		// A readout, not a setting: listed after the settings the text matches, never adjustable,
 		// and Enter goes to its page (2026-12-24).
 		bool bReadOnly = false;
+		// Set when the row found is hidden right now and sId is the row that decides about
+		// it: choosing the item goes there, and its control is not the one searched for.
+		std::string sHiddenId;
 	};
 
 	// Score bands, low is better. Named so a test asserts intent rather than

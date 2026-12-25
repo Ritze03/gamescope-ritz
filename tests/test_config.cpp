@@ -3,6 +3,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -562,6 +563,86 @@ TEST_CASE( "overlay theme keys round-trip and leave the old keys alone", "[confi
     REQUIRE( l.overlay.animations == "reduced" );
     REQUIRE( l.overlay.cursor_shape == "some_theme_arrow" );
     REQUIRE( l.overlay.cursor_style == "default" );
+}
+
+// The keys of the menu of 2026-12-25: absent in every older file, so each one has a
+// value that keeps what such a file showed.
+TEST_CASE( "the new menu's overlay keys round-trip, unknown words load as the default", "[config]" )
+{
+    {
+        TempConfigHome home;
+        std::filesystem::create_directories( ConfigRoot() );
+        std::ofstream( GlobalConfigPath() ) << R"({"overlay": {"peek": false, "compact_mode": "x", "color_picker": 7,
+            "keyboard_shape": "qwerty", "cursor_outline_color": 1122867}})";
+        const Settings l = LoadGlobal();
+        REQUIRE( l.overlay.compact_mode == "auto" );
+        REQUIRE( l.overlay.color_picker == "hsva" );
+        REQUIRE( l.overlay.keyboard_shape == "auto" );
+        REQUIRE( ( l.overlay.rail_one_open && l.overlay.separator_lines && l.overlay.cursor_enabled ) );
+        REQUIRE( l.overlay.cursor_outline_color_own == 1122867 );
+    }
+    TempConfigHome home;
+    Settings s{};
+    s.overlay.compact_mode = "enabled";
+    s.overlay.rail_one_open = false;
+    s.overlay.separator_lines = false;
+    s.overlay.color_picker = "rgba";
+    s.overlay.keyboard_shape = "iso";
+    s.overlay.cursor_enabled = false;
+    s.overlay.cursor_outline_color_own = 0x112233;
+    REQUIRE( SaveGlobal( s ) );
+    const Settings l = LoadGlobal();
+    REQUIRE( l.overlay.compact_mode == "enabled" );
+    REQUIRE_FALSE( l.overlay.rail_one_open );
+    REQUIRE_FALSE( l.overlay.separator_lines );
+    REQUIRE( l.overlay.color_picker == "rgba" );
+    REQUIRE( l.overlay.keyboard_shape == "iso" );
+    REQUIRE_FALSE( l.overlay.cursor_enabled );
+    REQUIRE_FALSE( l.overlay.cursor_outline_color.has_value() );
+    REQUIRE( l.overlay.cursor_outline_color_own == 0x112233 );
+}
+
+TEST_CASE( "a switch that is off remembers its number, level or colour", "[config]" )
+{
+    {
+        TempConfigHome home;   // an older file: derived from what is set
+        std::filesystem::create_directories( ConfigRoot() );
+        std::ofstream( GlobalConfigPath() ) << R"({"gamescope": {"fps_limit": 97},
+            "framegen": {"safety": "high", "hud_protection": "normal"},
+            "fps_display": {"color_fps": 255, "margin_x": 11, "margin_y": 33, "anchor": "top-center"}})";
+        const Settings l = ResolvedSettings();
+        REQUIRE( l.gamescope.fps_limit_kept == 97 );
+        REQUIRE( l.framegen.safety_level == "high" );
+        REQUIRE( l.framegen.hud_protection_level == "normal" );
+        REQUIRE( l.fps_display.color_fps_own == 255 );
+        REQUIRE_FALSE( l.fps_display.margin.has_value() );
+        REQUIRE( FpsMargin( l.fps_display ) == 33 );
+        REQUIRE( l.reshade.enabled );
+    }
+    TempConfigHome home;
+    Settings s{};
+    REQUIRE( s.gamescope.fps_limit_kept == 60 );
+    s.gamescope.fps_limit_kept = 144;
+    s.framegen.safety = "off";
+    s.framegen.safety_level = "low";
+    s.framegen.hud_protection = "off";
+    s.framegen.hud_protection_level = "normal";
+    s.framegen.ui_box_height = 100.0f * 37.0f / 1080.0f;
+    s.fps_display.color_fps_own = 0xff8000;
+    s.fps_display.margin = 5;
+    s.reshade.enabled = false;
+    REQUIRE( SaveSections( s ) );
+    const Settings l = LoadSections();
+    REQUIRE( l.gamescope.fps_limit == 0 );
+    REQUIRE( l.gamescope.fps_limit_kept == 144 );
+    REQUIRE( l.framegen.safety == "off" );
+    REQUIRE( l.framegen.safety_level == "low" );
+    REQUIRE( l.framegen.hud_protection_level == "normal" );
+    REQUIRE( std::lround( l.framegen.ui_box_height * 1080.0f / 100.0f ) == 37 );
+    REQUIRE_FALSE( l.fps_display.color_fps.has_value() );
+    REQUIRE( l.fps_display.color_fps_own == 0xff8000 );
+    REQUIRE( FpsMargin( l.fps_display ) == 5 );
+    REQUIRE_FALSE( l.reshade.enabled );
 }
 
 // The two compatibility switches (Block direct scanout, Compress output images) are

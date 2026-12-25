@@ -49,10 +49,11 @@ namespace gamescope::config::profile_export
                    "gamescope.nested_lock_aspect", "gamescope.nested_sync_window" } );
             add( "display.upscaling", "Display", "Upscaling", "", true,
                  { "gamescope.filter", "gamescope.scaler", "gamescope.sharpness" } );
-            add( "display.frame_limiter", "Display", "Frame limiter", "", true, { "gamescope.fps_limit" } );
+            add( "display.frame_limiter", "Display", "Frame limiter", "", true, { "gamescope.fps_limit", "gamescope.fps_limit_kept" } );
             add( "display.hdr", "Display", "HDR", "", true,
                  { "gamescope.hdr_enabled", "gamescope.sdr_gamut_wideness", "gamescope.sdr_on_hdr_brightness_nits",
                    "gamescope.hdr_input_gain", "gamescope.sdr_input_gain" } );
+            add( "display.shaders.enabled", "Display", "Shaders: main switch", "", true, { "reshade.enabled" } );
             add( "display.shaders.preview", "Display", "Shaders: Preview (split screen)", "", true, { "reshade.preview_split" } );
             add( "display.shaders.saturation", "Display", "Shaders: Saturation", "", true, { "reshade.saturation" } );
             add( "display.shaders.vibrancy", "Display", "Shaders: Vibrancy", "", true, { "reshade.vibrancy" } );
@@ -73,7 +74,8 @@ namespace gamescope::config::profile_export
                    "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov",
                    "framegen.mouse_dynamic" } );
             add( "motion.framegen_protection", "Motion", "Frame generation: Artifact protection", "", true,
-                 { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection",
+                 { "framegen.v3_guard", "framegen.safety", "framegen.safety_level", "framegen.hud_protection",
+                   "framegen.hud_protection_level", "framegen.ui_protection",
                    "framegen.ui_box_height" } );
             add( "motion.framegen_pausing", "Motion", "Frame generation: Pausing and limits", "", true,
                  { "framegen.pause_at_refresh", "framegen.pause_when_cursor_visible", "framegen.gpu_limit" } );
@@ -98,11 +100,11 @@ namespace gamescope::config::profile_export
                    "fps_display.lag_detection_enabled", "fps_display.fps_shown", "fps_display.leading_zeros",
                    "fps_display.update_mode" } );
             add( "overlay.hud_placement", "Overlay", "HUD: Placement", "", true,
-                 { "fps_display.anchor", "fps_display.margin_x", "fps_display.margin_y" } );
+                 { "fps_display.anchor", "fps_display.margin_x", "fps_display.margin_y", "fps_display.margin" } );
             add( "overlay.hud_appearance", "Overlay", "HUD: Appearance", "", true,
                  { "fps_display.font", "fps_display.font_size", "fps_display.font_scale_3x5", "fps_display.font_scale_5x7",
                    "fps_display.outline_strength", "fps_display.background", "fps_display.color_mode",
-                   "fps_display.color_fps", "fps_display.text_opacity" } );
+                   "fps_display.color_fps", "fps_display.color_fps_own", "fps_display.text_opacity" } );
             add( "overlay.hud_modules", "Overlay", "HUD: Style and modules", "", true,
                  { "fps_display.style",
                    "fps_display.modules.fps", "fps_display.modules.low", "fps_display.modules.frametime",

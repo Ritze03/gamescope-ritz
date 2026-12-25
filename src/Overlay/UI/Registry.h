@@ -36,7 +36,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -264,6 +266,7 @@ namespace gamescope::ui
 	{
 		int         nValue = 0;
 		const char *pszLabel = nullptr;
+		const char *pszNote = nullptr;   // optional: one short line that explains this option
 	};
 
 	// What a Composite(Graph) draws: a window of samples, newest last, plus
@@ -359,6 +362,13 @@ namespace gamescope::ui
 		Parameter &ZeroMeans( const char *pszWord );
 		Parameter &Keywords( const char *pszKeywords );
 		Parameter &DisabledUnless( std::function<bool()> pred, const char *pszReason );
+		// See Entry::Brief(), Entry::Short() and Entry::OnRow().
+		Parameter &Brief( const char *psz ) { m_sBrief = psz ? psz : ""; return *this; }
+		Parameter &Short( const char *psz ) { m_sShort = psz ? psz : ""; return *this; }
+		Parameter &OnRow()                  { m_bOnRow = true; return *this; }
+		const std::string &DeclaredBrief() const { return m_sBrief; }
+		const std::string &ShortText() const     { return m_sShort.empty() ? m_sHelp : m_sShort; }
+		bool IsOnRow() const                     { return m_bOnRow; }
 		// See Entry::Key().
 		Parameter &Key( const char *pszDottedKey );
 
@@ -424,6 +434,8 @@ namespace gamescope::ui
 		friend class Entry;
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
+		std::string m_sBrief, m_sShort;
+		bool        m_bOnRow = false;
 		Kind        m_eKind = Kind::Switch;
 		AnyBind     m_Bind;
 		Value       m_Default;
@@ -461,7 +473,51 @@ namespace gamescope::ui
 		Autoclicker,          // the click train
 		TrueSens,             // mouse way for one turn: Low, High, this game
 		ToastPlacement,       // where notifications appear, to scale
+		// ---- the menu of 2026-12-25. Declared by the pages; until its painter exists a
+		// picture has no size and the page shows the game (Pictures.cpp).
+		Live,                 // the running game itself: a row of a page that has a picture of its own
+		Rate,                 // the screen's rate and the one the game is told
+		Pace,                 // even pictures under a limit, and the frame budget
+		Pixels,               // a small game enlarged with the chosen filter
+		Gamut,                // how far SDR gamut wideness opens the colours
+		SplitPreview,         // the whole game with "Preview (split screen)"
+		Cost,                 // what each Motion version costs the graphics card
+		Ramp,                 // from which mismatch on Artifact safety shows the real frame
+		MouseTurn,            // Mouse warp turning the finished picture
+		DebugViews,           // the test views of frame generation
+		NumberTrace,          // the HUD's number against the real rate (Update mode)
+		CrosshairHide,        // the crosshair at five moments of hiding
+		Envelope,             // how the volume follows a loud moment (Attack, Release)
+		Keyboard,             // keyboard and mouse with the bound keys
+		Menu,                 // this menu in small, from its real layout
+		About,                // the icon, the name and the version
+		Aim,                  // how far the aim moves, without and with zoom
+		RecordSteps,          // the three steps of a True Sens recording
+		ColorPicker,          // the kinds of colour picker
 		Count
+	};
+
+	// How a row shows itself when one line with a control is not enough. A theme that
+	// does not know a style draws the plain row, which works for every one of them.
+	enum class RowStyle : uint8_t
+	{
+		Plain,
+		Bar,        // a Choice as buttons over the whole width
+		Tiles,      // a Choice as tiles: the option, its note and Entry::OptionValueText()
+		HudTiles,   // a Choice as tiles with a small picture of the HUD in that style
+		Place,      // Composite(Anchor) as a small screen to click on
+		Ways,       // the calculator of True Sens: Entry::Lives() as "name, value, sentence"
+		Delay,      // the delay profiler
+	};
+
+	// A picture inside a card, above its rows (CardDecl::Draws).
+	enum class CardPicture : uint8_t
+	{
+		Nothing,
+		DelayShort,     // "Added delay" on Display > General
+		DelayProfiler,  // the whole delay profiler
+		FrameGenCost,   // more delay, graphics card, on your screen
+		Profiles,       // the list of saved profiles with its verbs
 	};
 
 	// =====================================================================
@@ -478,6 +534,63 @@ namespace gamescope::ui
 		Entry &Unit( const char *pszUnit );
 		Entry &ZeroMeans( const char *pszWord );
 		Entry &Keywords( const char *pszKeywords );
+
+		// ---- texts and place in the page (2026-12-25, superdoc/ui/THEME-API.md) ----
+		// All optional. Brief(): a few words shown under the name while there is room;
+		// without it the first sentence of the help, if that fits. Short(): the help in
+		// plain, few words for the right column; the full Help() stays behind "More".
+		Entry &Brief( const char *psz ) { m_sBrief = psz ? psz : ""; return *this; }
+		Entry &Short( const char *psz ) { m_sShort = psz ? psz : ""; return *this; }
+		const std::string &DeclaredBrief() const { return m_sBrief; }
+		std::string BriefText() const;
+		const std::string &ShortText() const { return m_sShort.empty() ? m_sHelp : m_sShort; }
+
+		// PartOf( id ): this row belongs to another row of the same area. It is not on the
+		// page but under that row in the right column (Entry::Parts()), and keeps
+		// everything a row has: its id, kind, conditions, key and place in the search.
+		// Why not Param(): a Param's id is made from its parent's, so moving a setting
+		// under another one would change the id every search, command and doc knows.
+		// A part owns no parts itself.
+		Entry &PartOf( const char *pszParentId );
+		bool  IsPart() const { return !m_sPartOf.empty(); }
+		const std::string &PartOfId() const { return m_sPartOf; }
+		// The shown parts of this row in the order they were declared, without the opacity
+		// a colour names with Alpha().
+		std::vector<const Entry *> Parts() const;
+
+		// OnRow(): the value of this part (or Param) is also read, and changed, on its
+		// parent's row, left of the control: "Strong", "120 fps", "36 px box". pszSuffix
+		// is appended to the value. RowPart(): the one to show now, or null (none, hidden,
+		// or the parent is a switch that is off).
+		Entry &OnRow( const char *pszSuffix = "" ) { m_bOnRow = true; m_sRowSuffix = pszSuffix; return *this; }
+		bool  IsOnRow() const { return m_bOnRow; }
+		const std::string &RowSuffix() const { return m_sRowSuffix; }
+		const Entry *RowPart() const;
+		const Parameter *RowParam() const;
+
+		// A Composite(Color) that can be see-through names the row of its opacity
+		// (0..1): the colour picker shows that as its last slider and the code gets two
+		// more digits. Marks that row PartOf() this one.
+		Entry &Alpha( const char *pszOpacityId ) { m_sAlpha = pszOpacityId ? pszOpacityId : ""; return *this; }
+		const Entry *AlphaRow() const;
+
+		// LeadsTo( id ): while this row is hidden the search still finds it and opens the
+		// row that decides about it (which must be shown). A hidden part leads to its
+		// parent without saying so. Without either a hidden row cannot be found.
+		Entry &LeadsTo( std::function<std::string()> fn ) { m_LeadsTo = std::move( fn ); return *this; }
+		Entry &LeadsTo( const char *pszId ) { return LeadsTo( [ s = std::string( pszId ) ]{ return s; } ); }
+		std::string LeadsToId() const { return m_LeadsTo ? m_LeadsTo() : m_sPartOf; }
+
+		// Says in one line why changing this row has no effect right now although it can be
+		// changed ("" = it has one).
+		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
+		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
+
+		Entry &Style( RowStyle e ) { m_eRowStyle = e; return *this; }
+		RowStyle GetRowStyle() const { return m_eRowStyle; }
+		// RowStyle::Tiles: a short live value per option ("6.9 ms").
+		Entry &OptionValue( std::function<std::string( int )> fn ) { m_OptionValue = std::move( fn ); return *this; }
+		std::string OptionValueText( int nValue ) const { return m_OptionValue ? m_OptionValue( nValue ) : std::string(); }
 
 		// Row-level visibility (2026-11-07): the row exists only while `fn` is true.
 		// Area::EntryCount()/EntryAt() skip a hidden row, so the sheet, the column
@@ -911,6 +1024,11 @@ namespace gamescope::ui
 		                     const Option *pOptions, size_t nOptions );
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
+		std::string m_sBrief, m_sShort, m_sPartOf, m_sRowSuffix, m_sAlpha;
+		bool        m_bOnRow = false;
+		RowStyle    m_eRowStyle = RowStyle::Plain;
+		std::function<std::string()>      m_LeadsTo, m_NoEffect;
+		std::function<std::string( int )> m_OptionValue;
 		std::string m_sConfirm;   // Confirm() -- a destructive Action's second-press prompt
 		std::function<bool()> m_Shown;   // ShownWhen()
 		std::function<std::vector<ListItem>()> m_Items;        // Composite(List)
@@ -1038,9 +1156,78 @@ namespace gamescope::ui
 	// reg.Add() call for a value none of them can see used.
 	enum class Section : uint8_t { Display, System, Setup };
 
+	// A card of a page: a named group of rows (2026-12-25). Area::Card() is optional; a
+	// row no card names lands in a card with its registry group's name, so a new setting
+	// needs nothing here.
+	class CardDecl
+	{
+	public:
+		// One short line under the name.
+		CardDecl &Caption( const char *psz )  { m_sCaption = psz ? psz : ""; return *this; }
+		// The switch that is the heading of the card; its rows are named as usual.
+		CardDecl &Head( const char *pszId )   { m_sHead = pszId; return *this; }
+		// A click on the name opens and closes it.
+		CardDecl &Folds( bool bStartsOpen = false ) { m_bFolds = true; m_bStartsOpen = bStartsOpen; return *this; }
+		// Spans the page above the columns.
+		CardDecl &Wide()                      { m_bWide = true; return *this; }
+		CardDecl &Draws( CardPicture e )      { m_ePicture = e; return *this; }
+		// Rows whose id starts with this stand in two or three short columns after the
+		// others, and one reason for all of them is said once.
+		CardDecl &Grid( const char *pszPrefix ) { m_sGrid = pszPrefix; return *this; }
+
+		const std::string &Name() const       { return m_sName; }
+		const std::string &CaptionText() const { return m_sCaption; }
+		const std::string &HeadId() const     { return m_sHead; }
+		const std::vector<std::string> &Ids() const { return m_Ids; }
+		int  Column() const                   { return m_nColumn; }
+		bool CanFold() const                  { return m_bFolds; }
+		bool StartsOpen() const               { return !m_bFolds || m_bStartsOpen; }
+		bool IsWide() const                   { return m_bWide; }
+		CardPicture Picture() const           { return m_ePicture; }
+		bool InGrid( const std::string &sId ) const { return !m_sGrid.empty() && sId.compare( 0, m_sGrid.size(), m_sGrid ) == 0; }
+
+	private:
+		friend class Area;
+		std::string m_sName, m_sCaption, m_sHead, m_sGrid;
+		std::vector<std::string> m_Ids;
+		int         m_nColumn = 0;
+		bool        m_bFolds = false, m_bStartsOpen = false, m_bWide = false;
+		CardPicture m_ePicture = CardPicture::Nothing;
+	};
+
+	// One card as it stands on the page right now: Area::Cards().
+	struct CardView
+	{
+		std::string                sName;             // "" = no heading
+		int                        nColumn = 0;
+		const Entry               *pHead = nullptr;   // the switch in the heading
+		std::vector<const Entry *> rows;
+		const CardDecl            *pDecl = nullptr;   // null: made from a registry group
+		// The one row a click anywhere on the card selects, or null when it has several.
+		const Entry *Only() const;
+	};
+
 	class Area
 	{
 	public:
+		// ---- the cards of the page ----------------------------------------
+		// Declares one card in page order: its name, the ids of its rows, its column when
+		// the page has two. Ids of rows that are hidden, parts or unknown are skipped.
+		CardDecl &Card( const char *pszName, std::initializer_list<const char *> ids = {}, int nColumn = 0 );
+		// The page: the declared cards, then one per registry group for the rows none of
+		// them names. Without the main switch, without parts, and never an empty card.
+		std::vector<CardView> Cards() const;
+		// A declared id that no row of the area has: "" or the first one (a test's question).
+		std::string UnknownCardId() const;
+
+		// A short word for the navigation ("72 fps", "2 on"); "" draws none.
+		Area &Tag( std::function<std::string()> fn ) { m_Tag = std::move( fn ); return *this; }
+		std::string TagText() const { return m_Tag ? m_Tag() : std::string(); }
+		// While the main switch is off every other row that can be set is greyed out
+		// ("Works once Show HUD is on"). Rows need no DisabledUnless() of their own for it.
+		Area &MainGreysRows() { m_bMainGreys = true; return *this; }
+		bool  MainIsOff() const;   // greys rows, and is off now
+
 		Area &Keywords( const char *pszKeywords );
 		Area &Summary( std::function<std::string()> fn );
 		Area &AvailableWhen( std::function<bool()> fn );
@@ -1310,6 +1497,14 @@ namespace gamescope::ui
 		// An index >= EntryCount() yields the shared inert sink Entry (the same
 		// one a rejected registration returns), never a read past m_Entries.
 		const Entry &EntryAt( size_t i ) const { return EntryPtr( i ); }
+		// The rows that are hidden right now.
+		void ForEachHidden( const std::function<void( const Entry & )> &fn ) const
+		{
+			if ( m_bAnyShownWhen )
+				for ( const auto &p : m_Entries )
+					if ( !p->Shown() )
+						fn( *p );
+		}
 
 		// Re-evaluates every ShownWhen predicate once and keeps the answer until
 		// the next call. Cheap no-op without a ShownWhen row.
@@ -1377,6 +1572,9 @@ namespace gamescope::ui
 		mutable bool                 m_bShownValid = false;
 		int                          m_nWantedColumns = 0;      // Columns()
 		std::vector<GroupBand>       m_Groups;
+		std::deque<CardDecl>         m_Cards;       // Card(); a deque so a returned reference stays
+		std::function<std::string()> m_Tag;
+		bool                         m_bMainGreys = false;
 		Registry   *m_pRegistry = nullptr;
 	};
 
@@ -1397,6 +1595,10 @@ namespace gamescope::ui
 		// Both read the LIVE predicates (not the frame snapshot): the console thread
 		// calls them too, and a hidden row must not be findable at once.
 		const Entry *FindEntry( const std::string &sId ) const;
+		// Also while it is hidden: for the search (Entry::LeadsTo) and for tests.
+		const Entry *FindHiddenEntry( const std::string &sId ) const;
+		// The row of the page a setting is reached through: itself, or the row it is a part of.
+		const Entry *RowOf( const Entry &e ) const;
 		const Parameter *FindParam( const std::string &sId ) const;
 
 		// Takes the per-frame shown-row snapshot of every area (Area::EntryCount()).

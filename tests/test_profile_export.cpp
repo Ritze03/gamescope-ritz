@@ -218,7 +218,7 @@ TEST_CASE( "export: subset, and the file is pretty-printed", "[profile_export]" 
     // General, Resolution or force-grab setting in it.
     j = nlohmann::json::parse( ExportOf( "Src", { "display.frame_limiter" } ) );
     CHECK( j[ "settings" ][ "gamescope" ].contains( "fps_limit" ) );
-    CHECK( j[ "settings" ][ "gamescope" ].size() == 1 );
+    CHECK( j[ "settings" ][ "gamescope" ].size() == 2 );   // the limit and its remembered number
     j = nlohmann::json::parse( ExportOf( "Src", { "display.general" } ) );
     CHECK( !j[ "settings" ][ "gamescope" ].contains( "fps_limit" ) );
     CHECK( j[ "settings" ][ "gamescope" ].contains( "low_latency_output" ) );
