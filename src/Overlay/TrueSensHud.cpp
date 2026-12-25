@@ -340,10 +340,21 @@ namespace gamescope
 				const float flY = flSign < 0.0f ? q0.y : q1.y;
 				pDrawList->PushClipRect( ImVec2( flX - flRound, ImMin( flY, flY - flSign * flRound ) ),
 				                         ImVec2( flX, ImMax( flY, flY - flSign * flRound ) ) );
+				// The filler wants the points clockwise, so the top corner runs the other way round.
+				const ImVec2 vC( flX - flRound, flY - flSign * flRound );
 				pDrawList->PathLineTo( ImVec2( flX + 2.0f, flY + flSign * 2.0f ) );
-				pDrawList->PathLineTo( ImVec2( flX - flRound, flY + flSign * 2.0f ) );
-				pDrawList->PathArcTo( ImVec2( flX - flRound, flY - flSign * flRound ), flRound, flSign * IM_PI * 0.5f, 0.0f );
-				pDrawList->PathLineTo( ImVec2( flX + 2.0f, flY - flSign * flRound ) );
+				if ( flSign > 0.0f )
+				{
+					pDrawList->PathLineTo( ImVec2( vC.x, flY + 2.0f ) );
+					pDrawList->PathArcTo( vC, flRound, IM_PI * 0.5f, 0.0f );
+					pDrawList->PathLineTo( ImVec2( flX + 2.0f, vC.y ) );
+				}
+				else
+				{
+					pDrawList->PathLineTo( ImVec2( flX + 2.0f, vC.y ) );
+					pDrawList->PathArcTo( vC, flRound, 0.0f, -IM_PI * 0.5f );
+					pDrawList->PathLineTo( ImVec2( vC.x, flY - 2.0f ) );
+				}
 				pDrawList->PathFillConcave( kPlate );
 				pDrawList->PopClipRect();
 			}
