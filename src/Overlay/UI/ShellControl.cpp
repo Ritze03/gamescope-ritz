@@ -414,6 +414,15 @@ namespace gamescope::ui::shell
 		return rc.Min.x;
 	}
 
+	namespace { float ChipGap( float flRoom ) { return ur( flRoom < 760.0f ? 5.0f : 14.0f ); } }
+	float ChipsWidth( const Ref &r, float flRoom )
+	{
+		float w = 0.0f;
+		for ( const Option &o : r.Options() )
+			w += std::ceil( W( TypeRole::Chip, o.pszLabel ) ) + ur( o.nSeverity >= 0 ? 34.0f : 20.0f ) + ( w > 0.0f ? ChipGap( flRoom ) : 0.0f );
+		return w;
+	}
+
 	// ---- options side by side ---------------------------------------------------------------
 	float SegmentsWidth( const Ref &r )
 	{
@@ -954,17 +963,14 @@ namespace gamescope::ui::shell
 		{
 			const auto &opts = r.Options();
 			const uint32_t nMask = (uint32_t)AsInt( r.Bind().Get() );
-			const float flGap = ur( 5.0f ), hh = ur( 13.0f );
-			float w = 0.0f;
-			for ( const Option &o : opts )
-				w += std::ceil( W( TypeRole::Chip, o.pszLabel ) ) + ur( o.nSeverity >= 0 ? 31.0f : 20.0f ) + flGap;
-			float x = x1 - w + flGap;
+			const float flGap = ChipGap( at.flRoom ), hh = ur( 13.0f );
+			float x = x1 - ChipsWidth( r, at.flRoom );
 			const float x0 = x;
 			ImGui::PushID( r.Id().c_str() );
 			for ( size_t i = 0; i < opts.size(); i++ )
 			{
 				const bool bDot = opts[ i ].nSeverity >= 0;
-				const ImRect rc( x, std::round( cy ) - hh, x + std::ceil( W( TypeRole::Chip, opts[ i ].pszLabel ) ) + ur( bDot ? 31.0f : 20.0f ), std::round( cy ) + hh );
+				const ImRect rc( x, std::round( cy ) - hh, x + std::ceil( W( TypeRole::Chip, opts[ i ].pszLabel ) ) + ur( bDot ? 34.0f : 20.0f ), std::round( cy ) + hh );
 				const uint32_t nBit = 1u << (uint32_t)opts[ i ].nValue;
 				const bool bOn = nMask & nBit;
 				ImGui::PushID( (int)i );
@@ -973,8 +979,8 @@ namespace gamescope::ui::shell
 				const float hv = kit::Hover( h.id, h.bHover ), t = kit::Glide( h.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade );
 				Fill( rc, Soft( kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), kit::Mix( Col( Role::Selection ), Col( Role::SelectionHover ), hv ), t ), bDead ), 7.0f );
 				if ( bDot )
-					kit::Dl()->AddCircleFilled( ImVec2( rc.Min.x + ur( 12.5f ), std::round( cy ) ), u( 2.5f ), Dim( SeverityCol( opts[ i ].nSeverity ), 0.35f + 0.65f * t ) );
-				DrawText( ImRect( rc.Min.x + ( bDot ? ur( 11.0f ) : 0.0f ), rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::Chip, Soft( kit::Mix( Col( Role::TextMeta ), Col( Role::TextPrimary ), t ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
+					kit::Dl()->AddCircleFilled( ImVec2( rc.Min.x + ur( 13.5f ), std::round( cy ) ), u( 3.5f ), Dim( SeverityCol( opts[ i ].nSeverity ), 0.35f + 0.65f * t ) );
+				DrawText( ImRect( rc.Min.x + ( bDot ? ur( 14.0f ) : 0.0f ), rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::Chip, Soft( kit::Mix( Col( Role::TextMeta ), Col( Role::TextPrimary ), t ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
 				if ( at.bFocus && (int)i == s_nBankChip )
 					kit::Ring( rc, u( 7.0f ), Col( Role::AccentBase ), u( 1.5f ) );
 				if ( h.bPressed )

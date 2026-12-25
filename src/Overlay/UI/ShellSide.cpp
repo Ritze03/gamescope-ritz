@@ -260,11 +260,11 @@ Graph( rc, win );
 				if ( lp.nGameWidth > 0 )
 					sFact = std::to_string( lp.nGameWidth ) + " × " + std::to_string( lp.nGameHeight );
 			}
-			const float h = ur( v.bCompact ? 26.0f : 30.0f ), wF = sFact.empty() ? 0.0f : W( TypeRole::Tag, sFact.c_str() ) + u( 12.0f );
+			const float h = ur( v.bCompact ? 26.0f : 30.0f ), wF = sFact.empty() ? 0.0f : W( TypeRole::Option, sFact.c_str() ) + u( 12.0f );
 			DrawText( ImRect( f.x, f.y, f.x + f.w - wF, f.y + h ), TypeRole::Setting, Col( Role::TextPrimary ), sTitle.c_str() );
-			DrawText( ImRect( f.x, f.y, f.x + f.w, f.y + h ), TypeRole::Tag, Col( Role::TextBody ), sFact.c_str(), TextAlign::Right );
+			DrawText( ImRect( f.x, f.y, f.x + f.w, f.y + h ), TypeRole::Option, Col( Role::TextBody ), sFact.c_str(), TextAlign::Right );
 			f.y += h;
-			f.Text( TypeRole::Control, v.bCompact ? 18.0f : 21.0f, Col( Role::TextBody ), sText );
+			f.Text( TypeRole::Option, v.bCompact ? 18.0f : 21.0f, Col( Role::TextBody ), sText );
 
 			const bool bAll = area.Id() == "setup.profiles";
 			std::vector<Ref> rows;

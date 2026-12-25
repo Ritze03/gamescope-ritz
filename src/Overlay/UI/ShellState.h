@@ -211,6 +211,7 @@ namespace gamescope::ui::shell
 	// The number, which can be typed over. Right edge x1. Returns its left edge.
 	float NumberAt( const Ref &r, float x1, float cy, TypeRole eRole, const At &at, bool bDead );
 	// One line of typing. True once: Enter, or it was left. *pbDone: it is over, taken or not.
+	float ChipsWidth( const Ref &r, float flRoom );    // the chips of a Bank; closer together where there is less room
 	bool  EditAt( const char *pszId, const ImRect &rc, std::string *ps, bool *pbDone, TypeRole eRole, bool bRight );
 	bool  Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill );
 	// The same for any options: the index of what was pressed, or -1.

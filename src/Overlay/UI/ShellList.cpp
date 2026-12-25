@@ -939,13 +939,12 @@ namespace gamescope::ui::shell
 				const Entry &e = area.EntryAt( i );
 				if ( e.GetKind() == Kind::Bank )
 				{
-					float w = -ur( 5.0f );
-					for ( const Option &o : e.Options() )
-						w += W( TypeRole::Chip, o.pszLabel ) + ur( o.nSeverity >= 0 ? 36.0f : 25.0f );
+					const float w = ChipsWidth( &e, f.list );
 					At at;
 					at.bFocus = HasFocus( e );
+					at.flRoom = f.list;
 					Control( &e, x + w, cy1, at, false );
-					x += w + ur( 18.0f );
+					x += w + ur( bNarrow ? 18.0f : 32.0f );
 				}
 				else if ( e.GetKind() == Kind::Text )
 				{
