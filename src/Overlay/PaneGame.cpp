@@ -489,7 +489,7 @@ namespace gamescope::overlay
 		{
 			const float u = p.h / 100.0f;
 			return { HudPart{ "A map in the game", 5 * u, 5 * u, 22 * u, 22 * u }, HudPart{ "A health bar in the game", 5 * u, 86 * u, 40 * u, 7 * u },
-			         HudPart{ "A number in the game", p.w - 34 * u, 75 * u, 28 * u, 11 * u } };
+			         HudPart{ "A number in the game", p.w - 36 * u, 75 * u, 30 * u, 11 * u } };
 		}
 		void DrawStandIn( Pane &p, float a, float dx = 0.0f )
 		{

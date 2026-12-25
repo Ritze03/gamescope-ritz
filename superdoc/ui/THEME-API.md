@@ -184,29 +184,42 @@ void View_MyThing( Pane &p )                          // base units from the pan
   before this one (`Pictures.cpp`), until the kind has its own function. When the last user of a
   `Pictures*.cpp` painter is gone, delete the painter.
 
+The pictures with the game or this menu in them (`src/Overlay/PaneGame.cpp`, `PaneMenu.cpp`):
+
+| `PictureKind` | Shows | From |
+| --- | --- | --- |
+| `LiveCompare`, `SharpCompare`, `AdaptiveBrightness` | the game before and after the Shaders effects, line to drag, right click: middle; a "sharp" row shows whole game pixels | live picture |
+| `SplitPreview` | the whole game as "Preview (split screen)" shows it | live picture |
+| `Hud` | the HUD in its corner in real size (the plain number enlarged), drag it anywhere, margins while they are set | `HudPreview.h` |
+| `Crosshair`, `CrosshairHide` | the real crosshair pixels over game pixels, one whole factor; five moments of hiding | `Crosshair_Pixels()` |
+| `Zoom`, `Aim` | the lens in its shape, size and factor; how far the aim moves | `Zoom.h`'s sizes, live picture |
+| `UiBox` | the UI protection box in game pixels, or stand-ins for a HUD (Whole screen, Static HUD protection) | `fghost::UiBoxPixels()` |
+| `Pixels` | a small example game enlarged with the chosen filter | `PaneFx.h` |
+| `Scaling` | the game inside the screen; dashed: its own size | `ComputeScalerRatios()` |
+| `Cursor` | every shape in the chosen colours, a click takes one, real size below | `CursorArt.h` |
+| `Menu` | this menu in small with its real measures | the Shell's constants, `RailOrder()` |
+| `Window`, `ToastPlacement` | margin, blur, darkening, opacity; where a message goes, a click places it | theme values, `MessageOutline()` |
+
+`p.GamePart( p.In( x, y, w, h ), ... )` puts the game into any rectangle of the picture. `PaneFx.h` draws
+the game's picture through a filter or by its difference to what is below it (the Inverted HUD); its pipelines
+are made on a thread of their own, until then `Begin()` is false and the plain picture is drawn. `Why` no
+FSR or NIS in the live picture itself: it is taken before the scaling, so `Pixels` runs the filter on an example.
+NIS there is a stand-in: edge-directed enlarging with a strong clamped sharpening, not the NIS code.
+
 The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rectangle:
 
 | `PictureKind` | Shows | Data | Works from | Good at |
 | --- | --- | --- | --- | --- |
 | `Delay` | the latency monitor: measured total as a large number, bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
 | `DelayLine` | the same in one line: bar, total, estimate | same | 60 x 16 | a page's edge |
-| `LiveCompare` | the running game without and with the Shaders effects, divider to drag (double click: middle) | live picture, whole | 200 x 120 | 16:9 plus a caption line |
-| `SharpCompare` | the same in real pixels, middle of the game | live picture, crop (at most 640 x 400) | 200 x 120 | 640 x 420 |
-| `Crosshair` | the real crosshair enlarged by a whole factor, over the game or a dark and bright test ground | `Crosshair_Pixels()` | 160 x 100 | any |
-| `Zoom` | shape, size and factor to scale; the inner outline is what gets enlarged | settings, live picture | 200 x 120 | 16:9 plus a line |
-| `Cursor` | the pointer in real size and enlarged on dark and bright; below 130 high without the row of all shapes | `PointerShapes()` | 200 x 100 | 480 x 260 |
 | `FrameGen` | timeline: game frames, real and generated frames on screen, the hold | settings; rate and hold from the pacer while it generates | 240 x 110 | 480 x 200 and wider |
 | `FrameTiming` | game frames meeting refreshes with the limit, VRR, V-Sync or tearing; skipped frames hollow | settings, the game's median frame time | 240 x 100 | 480 x 180 and wider |
 | `MotionBlur` | the averaged moments and their weights | settings, the game's rate | 240 x 100 | 480 x 180 |
-| `Scaling` | the game's picture inside the output; dashed: its own size, or what Fill cuts off | `ComputeScalerRatios()`, live picture | 200 x 120 | 16:9 plus a line |
 | `AudioCurve` | loudness out for loudness in | settings (static, no live point) | 240 x 140 | 420 x 260 |
 | `HdrCurve` | how bright regular and HDR content is shown, in nits | colour management | 240 x 150 | 420 x 260 |
 | `NullBinds` | hand and game while two opposite keys are held; hatched: the random part | settings | 240 x 110 | 420 x 200 |
 | `Autoclicker` | the click train | settings | 160 x 60 | 420 x 110 |
 | `TrueSens` | mouse way for one turn: Low, High, this game without and with the multiplier | True Sens values | 240 x 110 | 420 x 160 |
-| `ToastPlacement` | where notifications appear, to scale | settings, live picture | 160 x 100 | 16:9 plus a line |
-| `Hud` | the HUD as configured ([hud-styles.md](../features/hud-styles.md)); a placement row draws itself on `AnchorPicture()` instead | HUD settings | 200 x 90 | row width |
-| `AdaptiveBrightness`, `UiBox` | the brightness strip, the UI-protection box | own | 240 x 153 | row width |
 
 Rules they follow, for a new one too:
 

@@ -24,6 +24,9 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
 - **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
   games are shown too.
+- **Pictures in the menu**: the HUD, crosshair, zoom, scaling, pointer, protection box and
+  the menu itself are shown over your running game and follow every setting.
+- **HUD**: drag it to its place in the picture.
 - **Cursor**: a switch for the custom cursor, and a new shape, Soft, with round corners.
 - **Menu look**: new settings for compact pages, separator lines, open categories and
   how you pick a colour.
