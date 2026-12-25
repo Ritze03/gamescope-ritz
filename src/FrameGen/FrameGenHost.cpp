@@ -106,11 +106,11 @@ namespace fghost
 				| ( uint32_t( c.learnedStaticGuard ? 1 : 0 ) << 6 );
 		}
 
-		// The crosshair box size, its own word (the main one is full): tenths of a
-		// percent of the game's height.
+		// The crosshair box size, its own word (the main one is full): 1/100000 of the
+		// game's height.
 		uint32_t PackBox( const Config &c )
 		{
-			return PackUiBox( c.uiBoxTenths, c.uiWholeFrame );   // bits 0-7 tenths, bit 8 Whole screen V2
+			return PackUiBox( c.uiBoxE5, c.uiWholeFrame );   // bits 0-16 the size, bit 31 Whole screen V2
 		}
 
 		static_assert( sizeof( framegen::Settings ) == 172, "framegen::Settings changed size: re-check ToLibrarySettings() and the library pin" );
@@ -118,8 +118,7 @@ namespace fghost
 			&& uint8_t( framegen::DebugView::UiMask ) == 2 && uint8_t( framegen::DebugView::UiClean ) == 3
 			&& uint8_t( framegen::DebugView::Held ) == 4,
 			"LibraryDebugView() (FrameGenDebug.h) maps the row's index onto these values" );
-		static_assert( kUiBoxMaxTenths <= 255, "the box size has 8 bits (48-55) in the library-config key" );
-		std::atomic<uint32_t> g_uUiBox{ uint32_t( kUiBoxDefaultTenths ) };
+		std::atomic<uint32_t> g_uUiBox{ uint32_t( kUiBoxDefaultE5 ) };
 
 		// ---- the box preview (the Inspector's picture; see FrameGenHost.h) ----
 		std::atomic<uint64_t> g_ulBoxPreviewWantedNs{ 0 };   // when the overlay last asked
@@ -147,7 +146,7 @@ namespace fghost
 			UnpackMouse( uMouse, &c );
 			UnpackReach( uReach, &c );
 			UnpackV3( ulV3, &c );
-			UnpackUiBox( uBox, &c.uiBoxTenths, &c.uiWholeFrame );
+			UnpackUiBox( uBox, &c.uiBoxE5, &c.uiWholeFrame );
 			c.multiplier = int( u & 0xFu );
 			c.quality = Quality( ( u >> 4 ) & 0x3u );
 			c.safety = Safety( ( ( u >> 6 ) & 0x3u ) | ( ( ( u >> 30 ) & 1u ) << 2 ) );
@@ -522,7 +521,7 @@ namespace fghost
 
 		void SetLibraryUi( framegen::Settings &s, const Config &c, UiProt eUi )
 		{
-			UiBoxSettings( eUi == UiProt::CrosshairV2, c.uiWholeFrame, c.uiBoxTenths, &s.uiBoxHeightFrac, &s.uiBoxWidth, &s.uiBoxHeight );
+			UiBoxSettings( eUi == UiProt::CrosshairV2, c.uiWholeFrame, c.uiBoxE5, &s.uiBoxHeightFrac, &s.uiBoxWidth, &s.uiBoxHeight );
 			switch ( eUi )
 			{
 				case UiProt::Off:         s.uiProtection = framegen::UiProtection::Off; break;
@@ -1027,8 +1026,11 @@ namespace fghost
 			// are pacing's business and never reconfigure it. The blur sample count is
 			// 0 while the blur is off, so its enabled bit is part of the key.
 			const uint32_t uBlurLib = uPackedBlur & ( 0xFu | ( 1u << 12 ) | kBlurEnabledBit );
+			// The box counts as the side it comes to in pixels: 14 bits the masked word leaves free.
+			uint32_t uBoxSide = 0, uBoxSideH = 0;
+			UiBoxPixels( w, h, c.uiBoxE5, &uBoxSide, &uBoxSideH );
 			const uint64_t uLibraryConfig = uint64_t( uPackedConfig & ( 0x3F0u | ( 0x3u << 24 ) | ( 0x3u << 28 ) | ( 0x1u << 30 ) ) ) | ( uint64_t( uBlurLib ) << 32 )
-				| ( uint64_t( c.uiBoxTenths ) << 48 ) | ( uint64_t( uPackedLearned & 0x7Fu ) << 56 )
+				| ( uint64_t( uBoxSide & 0x3FFFu ) << 10 ) | ( uint64_t( uPackedLearned & 0x7Fu ) << 56 )
 				| ( uint64_t( c.ui == UiProt::CrosshairV2 && c.uiWholeFrame ? 1 : 0 ) << 63 );   // Whole screen V2's explicit full-frame box
 
 			const uint32_t uReach = PackReach( c );
@@ -1457,10 +1459,10 @@ namespace fghost
 		// sets no offset) and the work rectangle it protects (workRect: the box grown
 		// by the mode's margin, 2 px for V1, 1 px for V2). Asked of the library itself,
 		// with the live Config's mode, so the preview can never disagree with it.
-		void BoxRects( uint32_t w, uint32_t h, int nTenths, UiProt eUi, bool bWholeFrame, int32_t box[ 4 ], int32_t work[ 4 ] )
+		void BoxRects( uint32_t w, uint32_t h, int nE5, UiProt eUi, bool bWholeFrame, int32_t box[ 4 ], int32_t work[ 4 ] )
 		{
 			framegen::Settings st;
-			UiBoxSettings( eUi == UiProt::CrosshairV2, bWholeFrame, nTenths, &st.uiBoxHeightFrac, &st.uiBoxWidth, &st.uiBoxHeight );
+			UiBoxSettings( eUi == UiProt::CrosshairV2, bWholeFrame, nE5, &st.uiBoxHeightFrac, &st.uiBoxWidth, &st.uiBoxHeight );
 			switch ( eUi )
 			{
 				case UiProt::Off:         st.uiProtection = framegen::UiProtection::Off; break;
@@ -1493,7 +1495,7 @@ namespace fghost
 
 			const uint32_t w = pLayer0->width(), h = pLayer0->height();
 			int32_t box[ 4 ], work[ 4 ];
-			BoxRects( w, h, cfg.uiBoxTenths, cfg.ui, cfg.uiWholeFrame, box, work );
+			BoxRects( w, h, cfg.uiBoxE5, cfg.ui, cfg.uiWholeFrame, box, work );
 			const int bx = box[ 0 ], by = box[ 1 ];
 			const uint32_t bw = uint32_t( box[ 2 ] ), bh = uint32_t( box[ 3 ] );
 
@@ -2201,10 +2203,10 @@ namespace fghost
 		return true;
 	}
 
-	void UiBoxPixels( uint32_t uWidth, uint32_t uHeight, int nTenths, uint32_t *puBoxW, uint32_t *puBoxH )
+	void UiBoxPixels( uint32_t uWidth, uint32_t uHeight, int nE5, uint32_t *puBoxW, uint32_t *puBoxH )
 	{
 		framegen::Settings st;
-		st.uiBoxHeightFrac = float( std::min( std::max( nTenths, kUiBoxMinTenths ), kUiBoxMaxTenths ) ) / 1000.0f;
+		st.uiBoxHeightFrac = float( std::min( std::max( nE5, kUiBoxMinE5 ), kUiBoxMaxE5 ) / 100000.0 );
 		framegen::Interpolator::boxSize( st, uWidth, uHeight, puBoxW, puBoxH );
 	}
 

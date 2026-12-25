@@ -531,6 +531,10 @@ namespace gamescope::ui
 		Entry &Default( Value vA, Value vB );          // composites with two axes (Anchor)
 		Entry &Help( const char *pszHelp );            // REQUIRED -- law 4
 		Entry &Range( float flLo, float flHi );
+		// The range and the default are read again whenever someone asks: for a value whose
+		// unit depends on the game ("Crosshair box size" in pixels of the game).
+		struct LiveRange { float flLo = 0.0f, flHi = 1.0f; Value def; };
+		Entry &RangeFrom( std::function<LiveRange()> fn ) { m_RangeFn = std::move( fn ); m_bHasRange = true; SyncRange(); return *this; }
 		Entry &Step( float flStep );
 		Entry &Unit( const char *pszUnit );
 		Entry &ZeroMeans( const char *pszWord );
@@ -925,7 +929,7 @@ namespace gamescope::ui
 		Kind  GetKind() const               { return m_eKind; }
 		CompositeKind GetCompositeKind() const { return m_eComposite; }
 		const AnyBind &Binding() const      { return m_Bind; }
-		const Value &DefaultValue() const   { return m_Default; }
+		const Value &DefaultValue() const   { SyncRange(); return m_Default; }
 
 		// ---- the second axis (composites only) ---------------------------
 		// Area::Composite() is the ONLY factory that takes two bindings, and
@@ -940,8 +944,8 @@ namespace gamescope::ui
 		const AnyBind &BindingB() const     { return m_BindB; }
 		const Value &DefaultValueB() const  { return m_DefaultB; }
 		bool  HasRange() const              { return m_bHasRange; }
-		float Lo() const                    { return m_flLo; }
-		float Hi() const                    { return m_flHi; }
+		float Lo() const                    { SyncRange(); return m_flLo; }
+		float Hi() const                    { SyncRange(); return m_flHi; }
 		float StepSize() const              { return m_flStep; }
 		// ---- the option set, fixed or live (2026-09-06, requests item 7) --
 		// Normally the set is copied once at registration. OptionsFrom()
@@ -1058,8 +1062,20 @@ namespace gamescope::ui
 		AnyBind     m_Bind, m_BindB;
 		std::function<AnchorScene()> m_AnchorScene;   // AnchorPicture()
 		AnyBind     m_AnchorMarginX, m_AnchorMarginY;
-		Value       m_Default, m_DefaultB;
-		float       m_flLo = 0.0f, m_flHi = 0.0f, m_flStep = 0.0f;
+		void SyncRange() const
+		{
+			if ( !m_RangeFn )
+				return;
+			LiveRange r = m_RangeFn();
+			m_flLo = r.flLo;
+			m_flHi = r.flHi;
+			m_Default = std::move( r.def );
+		}
+		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
+		mutable Value m_Default;
+		Value       m_DefaultB;
+		mutable float m_flLo = 0.0f, m_flHi = 0.0f;
+		float       m_flStep = 0.0f;
 		bool        m_bHasRange = false;
 		mutable std::vector<Option> m_Options;                    // cache when m_OptionsFn is set
 		std::function<std::vector<Option>()> m_OptionsFn;         // OptionsFrom() -- a live option set
@@ -1249,7 +1265,9 @@ namespace gamescope::ui
 		// MainSwitch( id ): the Switch row of this area that turns the whole thing
 		// on and off, so a navigation can draw a lamp and flip it. OnState( fn ) is for an
 		// area that has no such row but is still doing something or not (the frame
-		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip.
+		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip. With
+		// both, State() is the lamp ("something works") and MainOn() the switch: Shaders is
+		// switched on and still unlit while no effect is.
 		// Both optional; both cheap reads, asked every frame the navigation is drawn.
 		// Why declared and not guessed from the first row: "Preview" is the first
 		// switch of Shaders, "Adaptive sync" of General.
@@ -1257,6 +1275,7 @@ namespace gamescope::ui
 		Area &MainSwitch( const char *pszEntryId ) { m_sMainSwitch = pszEntryId; return *this; }
 		Area &OnState( std::function<bool()> fn )  { m_OnState = std::move( fn ); return *this; }
 		OnOff State() const;
+		bool  MainOn() const;
 		// The main switch's row, or null (none declared, or not shown right now).
 		const Entry *MainEntry() const;
 		// Flips it like a click on its row. False: no main switch, or the row is

@@ -5222,7 +5222,7 @@ TEST_CASE( "framegen: FrameGenEffective with expert off puts the 13 tuning value
 
     const FrameGenSettings out = FrameGenEffective( in );
     const FrameGenSettings d;
-    REQUIRE( out.learned_half == d.learned_half );
+    REQUIRE( out.learned_half == in.learned_half );   // no Expert row since 2026-12-25
     REQUIRE( out.learned_zero_test == d.learned_zero_test );
     REQUIRE( out.learned_static_guard == d.learned_static_guard );
     REQUIRE( out.v3_smear == d.v3_smear );

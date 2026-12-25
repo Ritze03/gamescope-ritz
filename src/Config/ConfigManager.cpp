@@ -3034,7 +3034,6 @@ namespace gamescope::config
         }
         if ( f.expert )
             return e;
-        e.learned_half = d.learned_half;
         e.learned_zero_test = d.learned_zero_test;
         e.learned_static_guard = d.learned_static_guard;
         e.v3_smear = d.v3_smear;

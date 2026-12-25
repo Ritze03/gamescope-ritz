@@ -71,7 +71,7 @@ namespace fghost
 
 	// "UI protection": the FrameGen library's static-UI protection
 	// (framegen::UiProtection), independent of HudProtect. Crosshair = a centred
-	// box (Config::uiBoxTenths of the frame's height), WholeScreen = every solid
+	// box (Config::uiBoxE5 of the frame's height), WholeScreen = every solid
 	// still HUD element too, CrosshairV2 = the box again with a different
 	// detector (only still, contrasty pixels; no fill-in). The values match the
 	// library's enum. Runtime (setSettings, no wait). Stored in the packed config
@@ -100,11 +100,12 @@ namespace fghost
 	// settings, so the Motion::V3 checks apply to it too (superdoc/features/frame-generation-v4.md).
 	enum class Motion : uint8_t { V1, V2, Learned, V3 };
 
-	// The crosshair box's side, in tenths of a percent of the game's height
-	// (25 = 2.5%). The library's side = clamp(round(height * frac), 8, min(w, h)).
-	constexpr int kUiBoxMinTenths = 5;
-	constexpr int kUiBoxMaxTenths = 200;   // 20%; must fit the 8 bits of the library-config key
-	constexpr int kUiBoxDefaultTenths = 25;
+	// The crosshair box's side, in 1/100000 of the game's height (2500 = 2.5%): fine enough
+	// for every whole pixel of an 8K picture, so the slider can count pixels (2026-12-25).
+	// The library's side = clamp(round(height * frac), 8, min(w, h)).
+	constexpr int kUiBoxMinE5 = 500;
+	constexpr int kUiBoxMaxE5 = 20000;   // 20%: older builds read no more than that
+	constexpr int kUiBoxDefaultE5 = 2500;
 
 	// Motion search reach (2026-11-19): the library's Settings::searchRadius / searchRadiusTop / pyramidMinSide /
 	// searchPenalty, with its defaults and full ranges. SetConfig() clamps to these; the penalty travels in hundredths.
@@ -280,9 +281,9 @@ namespace fghost
 		Safety safety = Safety::Default;
 		HudProtect hud = HudProtect::Strong;
 		UiProt ui = UiProt::Crosshair;
-		// The crosshair box (Crosshair / CrosshairV2), tenths of a percent of the
-		// game's height; clamped to [kUiBoxMinTenths, kUiBoxMaxTenths] by SetConfig().
-		int uiBoxTenths = kUiBoxDefaultTenths;
+		// The crosshair box (Crosshair / CrosshairV2), 1/100000 of the
+		// game's height; clamped to [kUiBoxMinE5, kUiBoxMaxE5] by SetConfig().
+		int uiBoxE5 = kUiBoxDefaultE5;
 		// Whole screen V2 (2026-11-23): with ui == CrosshairV2 the protected box is the whole frame. The host's own mode
 		// name for the status; the library sees CrosshairV2 plus an explicit full-frame box (FrameGenDebug.h UiBoxSettings()).
 		// Packed at bit 8 of the UI-box word.
@@ -487,10 +488,10 @@ namespace fghost
 	bool GetBoxPreview( BoxPreview *pOut, uint64_t ulHaveGeneration );
 	// The game's frame size as the renderer last saw it (false = it has not seen one).
 	bool GameFrameSize( uint32_t *puWidth, uint32_t *puHeight );
-	// The box's side in game pixels for a frame of w x h and a size in tenths of a
-	// percent of the height: the library's own boxSize(), so the number is the one
+	// The box's side in game pixels for a frame of w x h and a size in 1/100000
+	// of the height: the library's own boxSize(), so the number is the one
 	// it protects.
-	void UiBoxPixels( uint32_t uWidth, uint32_t uHeight, int nTenths, uint32_t *puBoxW, uint32_t *puBoxH );
+	void UiBoxPixels( uint32_t uWidth, uint32_t uHeight, int nE5, uint32_t *puBoxW, uint32_t *puBoxH );
 
 	const char *UnavailableText( Unavailable eReason );
 

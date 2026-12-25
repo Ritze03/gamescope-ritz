@@ -737,7 +737,7 @@ namespace gamescope::ui
 		return {};
 	}
 
-	bool Area::MainIsOff() const { return m_bMainGreys && State() == OnOff::Off; }
+	bool Area::MainIsOff() const { return m_bMainGreys && MainEntry() && !MainOn(); }
 
 	void Registry::Report( std::function<void( Area & )> fnRegister )
 	{
@@ -853,6 +853,7 @@ namespace gamescope::ui
 
 	bool Entry::IsAtDefault() const
 	{
+		SyncRange();
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			if ( !ValueEquals( m_Bind.Get(), m_Default ) )
 				return false;
@@ -885,6 +886,7 @@ namespace gamescope::ui
 		if ( IsLaunchLocked() )
 			return;
 		const ResetScope scope;
+		SyncRange();
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			m_Bind.Set( m_Default );
 		if ( !std::holds_alternative<std::monostate>( m_DefaultB ) && m_BindB.IsBound() )
@@ -1112,15 +1114,19 @@ namespace gamescope::ui
 		return nullptr;
 	}
 
+	bool Area::MainOn() const
+	{
+		const Entry *pMain = MainEntry();
+		const Value v = pMain ? pMain->Binding().Get() : Value{};
+		const bool *p = std::get_if<bool>( &v );
+		return p && *p;
+	}
+
 	Area::OnOff Area::State() const
 	{
-		if ( const Entry *pMain = MainEntry() )
-		{
-			const Value v = pMain->Binding().Get();
-			if ( const bool *p = std::get_if<bool>( &v ) )
-				return *p ? OnOff::On : OnOff::Off;
-		}
-		return !m_OnState ? OnOff::NoState : m_OnState() ? OnOff::On : OnOff::Off;
+		if ( m_OnState || MainEntry() )
+			return ( m_OnState ? m_OnState() : MainOn() ) ? OnOff::On : OnOff::Off;
+		return OnOff::NoState;
 	}
 
 	bool Area::ToggleMain() const
@@ -1128,7 +1134,7 @@ namespace gamescope::ui
 		const Entry *pMain = MainEntry();
 		if ( !pMain || pMain->IsLaunchLocked() || !pMain->DisabledReason().empty() )
 			return false;
-		pMain->Binding().Set( Value{ State() != OnOff::On } );
+		pMain->Binding().Set( Value{ !MainOn() } );
 		return true;
 	}
 
