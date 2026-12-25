@@ -89,6 +89,10 @@ namespace gamescope::ui::shell
 	// Atomic, readable from any thread.
 	bool LauncherOnlyActive();
 
+	// The same for who draws: true until the launcher has faded out, too. The game behind it is left
+	// alone, no blur and no darkening. Render thread only.
+	bool LauncherAlone();
+
 	// Issue #88: whether the palette is currently open at all -- as the
 	// launcher, or laid over an already-open shell. wlserver reads this to
 	// turn Left Ctrl + Right Shift into a genuine toggle: nothing open means the

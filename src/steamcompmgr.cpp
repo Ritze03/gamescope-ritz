@@ -3552,10 +3552,9 @@ paint_all( global_focus_t *pFocus, bool async )
 		// in steamcompmgr.hpp are set to agree with this order (keep both
 		// in sync if you ever reorder these calls).
 		//
-		// Why this order: the FPS HUD and toast notifications are pushed
-		// first (below), so the settings overlay/Shell composites above
-		// both -- the user asked for the HUD and toasts to sit beneath the
-		// Shell rather than drawing over it.
+		// Why this order: the FPS HUD is pushed first (below), so the
+		// settings overlay/Shell composites above it -- the user asked for
+		// the HUD to sit beneath the Shell. The toasts come last.
 
 		// M4 FPS display: independent visibility flag from the settings overlay
 		// below (see FpsDisplay.h) -- it renders every frame the readout is
@@ -3602,20 +3601,10 @@ paint_all( global_focus_t *pFocus, bool async )
 		// frame, Shell open or not, so a profile with it on syncs from the start.
 		gamescope::PanelDisplay_ResolutionSyncTick();
 
-		// Toast notifications: same independent-lifetime reasoning as the FPS
-		// display above (see Overlay/Notifications.h) -- drawn above the HUD
-		// (g_zposNotifications > g_zposFpsDisplay) but still beneath the
-		// settings overlay, whether or not the settings panel is open.
 		gamescope::ForceQuit_Tick();
-		const int nLayersBeforeToast = frameInfo.layers.count();
-		gamescope::Notifications::AddLayer( &frameInfo );
-		if ( frameInfo.layers.count() > nLayersBeforeToast )
-			profile.uWhy |= delayprofile::kToast;
 
-		// M1 settings overlay: drawn last so it composites above every other
-		// layer built above (including the cursor, the FPS HUD and the
-		// toasts). Rendering-only for now -- see SettingsOverlay.h; input
-		// capture is Milestone M2.
+		// M1 settings overlay: composites above every layer built above
+		// (including the cursor and the FPS HUD).
 		const int nLayersBeforeMenu = frameInfo.layers.count();
 		gamescope::SettingsOverlay_AddLayer( &frameInfo );
 		if ( frameInfo.layers.count() > nLayersBeforeMenu )
@@ -3623,6 +3612,14 @@ paint_all( global_focus_t *pFocus, bool async )
 			if ( delayprofile::Global().Overlay( profile.ulStart ) )
 				gamescope::overlay::Pictures_PlayEnded();
 		}
+
+		// Toast notifications: same independent-lifetime reasoning as the FPS
+		// display above (see Overlay/Notifications.h) -- drawn last, above the
+		// menu too: see g_zposNotifications.
+		const int nLayersBeforeToast = frameInfo.layers.count();
+		gamescope::Notifications::AddLayer( &frameInfo );
+		if ( frameInfo.layers.count() > nLayersBeforeToast )
+			profile.uWhy |= delayprofile::kToast;
 	}
 
 	for (uint32_t i = 0; i < EOTF_Count; i++)

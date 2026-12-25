@@ -40,11 +40,11 @@ namespace gamescope::config::profile_export
             // lists explicit paths, so a setting added later is in no group until
             // someone places it (the unassigned-key test). Ids are not exported.
             // ---- Display
-            add( "display.general", "Display", "General", "VRR, tearing, Auto V-Sync, low-latency wake-up and output, force fullscreen", true,
+            add( "display.general", "Display", "General", "VRR, tearing, Auto V-Sync, low latency", true,
                  { "gamescope.vrr_enabled", "gamescope.tearing_enabled", "gamescope.auto_vsync",
                    "gamescope.low_latency_wakeup", "gamescope.low_latency_output",
                    "gamescope.force_windows_fullscreen" } );
-            add( "display.resolution", "Display", "Resolution", "Depends on this machine's display", false,
+            add( "display.resolution", "Display", "Resolution", "depends on this screen", false,
                  { "gamescope.nested_width", "gamescope.nested_height", "gamescope.nested_refresh_hz",
                    "gamescope.nested_lock_aspect", "gamescope.nested_sync_window" } );
             add( "display.upscaling", "Display", "Upscaling", "", true,
@@ -68,7 +68,7 @@ namespace gamescope::config::profile_export
             add( "display.shaders.adaptive_brightness_v2", "Display", "Shaders: Adaptive Brightness V2", "", true,
                  { "reshade.adaptive_brightness_v2" } );
             // ---- Motion
-            add( "motion.framegen", "Motion", "Frame generation", "Switch, mode, target, Motion version, quality, Expert", true,
+            add( "motion.framegen", "Motion", "Frame generation", "switch, multiplier, quality", true,
                  { "framegen.enabled", "framegen.mode", "framegen.multiplier", "framegen.target_fps", "framegen.priority",
                    "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality", "framegen.expert",
                    "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov",
@@ -89,13 +89,13 @@ namespace gamescope::config::profile_export
                    "framegen.search_penalty" } );
             add( "motion.framegen_debug", "Motion", "Frame generation: Debug", "", true,
                  { "framegen.debug", "framegen.debug_only_generated", "framegen.debug_stats", "framegen.debug_view" } );
-            add( "motion.blur", "Motion", "Motion blur", "Switch, samples, amount, weights, pausing", true,
+            add( "motion.blur", "Motion", "Motion blur", "switch, samples, amount, pausing", true,
                  { "motion_blur.enabled", "motion_blur.samples", "motion_blur.amount", "motion_blur.relative",
                    "motion_blur.weights", "motion_blur.pause_when_cursor_visible" } );
             add( "motion.blur_interpolation", "Motion", "Motion blur: Interpolation", "", true,
                  { "motion_blur.same_as_framegen", "motion_blur.motion_version", "motion_blur.quality" } );
             // ---- Overlay
-            add( "overlay.hud", "Overlay", "HUD", "Switch, readout and visibility", true,
+            add( "overlay.hud", "Overlay", "HUD", "switch, readout, visibility", true,
                  { "fps_display.enabled", "fps_display.hide_above_enabled", "fps_display.hide_above_fps",
                    "fps_display.lag_detection_enabled", "fps_display.fps_shown", "fps_display.leading_zeros",
                    "fps_display.update_mode" } );
@@ -111,7 +111,7 @@ namespace gamescope::config::profile_export
                    "fps_display.modules.frametime_graph", "fps_display.modules.cpu_load", "fps_display.modules.cpu_temp",
                    "fps_display.modules.gpu_load", "fps_display.modules.gpu_temp", "fps_display.modules.gpu_power",
                    "fps_display.modules.vram", "fps_display.modules.ram" } );
-            add( "overlay.crosshair", "Overlay", "Crosshair", "Switch, line, dot and outline", true,
+            add( "overlay.crosshair", "Overlay", "Crosshair", "switch, line, dot, outline", true,
                  { "crosshair.enabled", "crosshair.line_enabled", "crosshair.line_length", "crosshair.line_width",
                    "crosshair.line_gap", "crosshair.line_color", "crosshair.line_opacity", "crosshair.dot_enabled",
                    "crosshair.dot_size", "crosshair.dot_color", "crosshair.dot_opacity", "crosshair.outline_enabled",
@@ -123,16 +123,16 @@ namespace gamescope::config::profile_export
                  { "crosshair.apply_scaling", "crosshair.scale_from", "crosshair.scale_width", "crosshair.scale_height" } );
             add( "overlay.zoom", "Overlay", "Zoom", "", true, { "zoom" } );
             // ---- Input
-            add( "input.general", "Input", "General", "Force grab cursor, keyboard, Only in fullscreen", true,
+            add( "input.general", "Input", "General", "grab cursor and keyboard", true,
                  { "gamescope.force_grab_cursor", "gamescope.force_grab_keyboard", "gamescope.force_grab_fullscreen_only" } );
             add( "input.autoclicker", "Input", "Autoclicker", "", true, { "autoclicker" } );
             add( "input.null_binds", "Input", "Null binds", "", true, { "null_binds" } );
             // ---- Audio
-            add( "audio.mixer", "Audio", "Mixer", "Capture game audio", true, { "audio.capture" } );
-            add( "audio.effects", "Audio", "Effects", "Dynamics", true, { "audio.dynamics" } );
+            add( "audio.mixer", "Audio", "Mixer", "capture game audio", true, { "audio.capture" } );
+            add( "audio.effects", "Audio", "Effects", "dynamics", true, { "audio.dynamics" } );
             // ---- Settings
             add( "settings.appearance", "Settings", "Appearance: Notifications", "", true, { "notifications" } );
-            add( "settings.system", "Settings", "System", "Clipboard sync", true, { "system" } );
+            add( "settings.system", "Settings", "System", "clipboard sync", true, { "system" } );
             return g;
         }
 

@@ -295,9 +295,11 @@ namespace gamescope::ui::shell
 			s_s = *ps;
 			s_bWasActive = false;
 		}
-		Fill( rc, Black( 0.34f ), 6.0f );
-		kit::Ring( rc, u( 6.0f ), Col( Role::AccentBase ), u( 1.5f ) );
-		const float flSize = FontSizeOf( eRole ), flPad = u( 6.0f );
+		// A field keeps its own shape while it is typed in; a number only gets one now.
+		const float flRound = bRight ? 6.0f : 8.0f;
+		Fill( rc, Black( bRight ? 0.34f : 0.26f ), flRound );
+		kit::Ring( rc, u( flRound ), Col( Role::AccentBase ), u( 1.5f ) );
+		const float flSize = FontSizeOf( eRole ), flPad = u( bRight ? 6.0f : 12.0f );
 		ImGui::PushFont( FontOf( eRole ), flSize );
 		const float flText = ImMin( ImGui::CalcTextSize( s_s.c_str() ).x + u( 3.0f ), rc.GetWidth() - 2.0f * flPad );
 		const float x = bRight ? rc.Max.x - flPad - flText : rc.Min.x + flPad;
@@ -838,8 +840,7 @@ namespace gamescope::ui::shell
 					Commit( r, Value{ d.nValue } );
 				CloseDrop();
 			}
-			else if ( d.bOpen && !d.rc.Contains( m ) && flNow - d.flAt > 0.02
-				&& ( ImGui::IsMouseClicked( 0 ) || ( ImGui::GetIO().MouseWheel != 0.0f ) ) )
+			else if ( d.bOpen && ( ClickBeside( d.rc, d.flAt ) || ( ImGui::GetIO().MouseWheel != 0.0f && !d.rc.Contains( m ) ) ) )
 				CloseDrop();
 		}
 		ImGui::End();

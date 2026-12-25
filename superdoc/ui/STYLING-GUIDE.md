@@ -141,6 +141,10 @@ and `Key` (keycaps).
   slider moves away from under the pointer (the user: *"it is almost impossible, to adjust"*).
 - **Dialogs** (`OpenModal()`, `Dialog.cpp`): width 440, more only for panes. The button says the verb
   ("Delete profile"), not "OK". `fnPrimaryEnabled` for "not yet", `fnValidate` for "no, because".
+  The field the dialog is for has the keyboard at once. Names stand without quotes. A deletion says
+  what will be lost, not "Are you sure?".
+- **A click beside** what floats closes it, through `controls::ClickBeside()` only: never the click that
+  opened it, nor the second one of a double click.
 - **Pictures**: [THEME-API.md](THEME-API.md) section 8. Real data, or it says "e.g.". Hatched means
   estimated. If the design shows a game, it is the running game.
 - **Icons** of pages: `Icons.cpp`, strokes 1.5 on a 24 grid, one filled part (`bHeart`) that takes the

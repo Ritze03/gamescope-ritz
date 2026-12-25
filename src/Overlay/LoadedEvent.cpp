@@ -42,6 +42,10 @@ namespace gamescope
 				force_repaint();
 			} );
 
+		// The same for light: this layer is drawn in sRGB but laid over the game in linear light, where
+		// the game's own share in a light see-through tone gets lost. So weak tones get more.
+		float Light( float a ) { return a + ( 1.0f - a ) * std::min( a, 0.15f ); }
+
 		float Lerp( float a, float b, float t ) { return a + ( b - a ) * t; }
 
 		// Everything is written for a screen of 1080 lines; the size of notifications counts too.
@@ -132,7 +136,7 @@ namespace gamescope
 				DrawFace( pDl, name, X + q + flGap - ( 1.0f - a ) * ( nw + flGap ), cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade ), kName );
 				pDl->PopClipRect();
 			}
-			const float flIcon = flFade * ( bFull ? LoadedStep( m, 60, 480 ) : 1.0f );
+			const float flIcon = Light( flFade * ( bFull ? LoadedStep( m, 60, 480 ) : 1.0f ) );
 			if ( o > 0.0f )
 			{
 				DrawProgramIcon( pDl, ImVec2( X, Y ), q, 0.0f, flIcon * ( 1.0f - std::min( 1.0f, o * 3.2f ) ) );
@@ -146,13 +150,13 @@ namespace gamescope
 				return;
 			const float flLeft = bOff ? 1.0f : 1.0f - std::clamp( bFull ? ( m - 1220.0f ) / 1740.0f : ( m - 180.0f ) / 2440.0f, 0.0f, 1.0f );
 			const float ly = cy + q * 0.5f + 34.0f * k, ty = ly + 42.0f * k;
-			pDl->AddRectFilled( ImVec2( x1, ly ), ImVec2( x1 + W, ly + 3.0f * k ), palette::White( 0.16f * b ), 1.5f * k );
+			pDl->AddRectFilled( ImVec2( x1, ly ), ImVec2( x1 + W, ly + 3.0f * k ), palette::White( Light( 0.16f * b ) ), 1.5f * k );
 			if ( W * flLeft >= 1.0f )
 				pDl->AddRectFilled( ImVec2( x1, ly ), ImVec2( x1 + W * flLeft, ly + 3.0f * k ), Accent( b ), 1.5f * k );
 			// One chord only, and the live one: a list of every way in teaches none of them.
 			const float wHint = Width( hint, kHint ), wKey = Width( key, ev.pszHotkey ), kx = x1 + wHint + 11.0f * k;
 			DrawFace( pDl, hint, x1, ty, IM_COL32( 248, 250, 252, (int)( 0.84f * b * 255.0f + 0.5f ) ), kHint );
-			pDl->AddRectFilled( ImVec2( kx, ty - 20.0f * k ), ImVec2( kx + wKey + 20.0f * k, ty + 8.0f * k ), palette::White( 0.15f * b ), 6.0f * k );
+			pDl->AddRectFilled( ImVec2( kx, ty - 20.0f * k ), ImVec2( kx + wKey + 20.0f * k, ty + 8.0f * k ), palette::White( Light( 0.15f * b ) ), 6.0f * k );
 			DrawFace( pDl, key, kx + 10.0f * k, ty - 0.8f * k, palette::White( b ), ev.pszHotkey );
 		}
 

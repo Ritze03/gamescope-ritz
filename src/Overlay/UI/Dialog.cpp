@@ -20,6 +20,7 @@ namespace gamescope::ui
 			bool      bOpen = false;
 			bool      bShown = false;       // still fading out after bOpen went
 			double    flAt = 0.0;           // since when it opens or closes
+			int       nFrame = -1;          // it opened in this one: its keys and clicks were for what is below
 			ModalSpec spec;
 			float     flBodyH = 0.0f;       // of the last frame: the body measures itself while it draws
 		};
@@ -66,9 +67,10 @@ namespace gamescope::ui
 		return std::floor( std::min( Px( flWantedBase > 0.0f ? flWantedBase : 440.0f ), std::max( Px( 240.0f ), flSlabWidthPx - Px( 16.0f ) ) ) );
 	}
 
-	bool ModalBackdropCloses( bool bOptIn, bool bPressedThisFrame, ImVec2 vMouse, const ImRect &rcPanel )
+	bool ClickBeside( const ImRect &rc, double flOpenedAt )
 	{
-		return bOptIn && bPressedThisFrame && !rcPanel.Contains( vMouse );
+		const ImGuiIO &io = ImGui::GetIO();
+		return ImGui::IsMouseClicked( ImGuiMouseButton_Left, false ) && ImGui::IsMousePosValid( &io.MousePos ) && !rc.Contains( io.MousePos ) && ImGui::GetTime() - flOpenedAt > io.MouseDoubleClickTime;
 	}
 
 	ModalPaneRowLayout LayOutModalPaneRow( const ImRect &rcBody, float flTopPx, int nPanes, float flFirstColBase, float flBoxHeightPx )
@@ -103,7 +105,7 @@ namespace gamescope::ui
 		{
 			if ( ppszTitles && ppszTitles[ i ] )
 				DrawText( ImRect( lay.rcTitle[ i ].Min.x + u( 2.0f ), lay.rcTitle[ i ].Min.y, lay.rcTitle[ i ].Max.x, lay.rcTitle[ i ].Max.y - u( 5.0f ) ),
-					TypeRole::ControlStrong, Col( Role::TextPrimary ), ppszTitles[ i ] );
+					TypeRole::Title, Col( Role::TextPrimary ), ppszTitles[ i ] );
 			Well( lay.rcBox[ i ] );
 		}
 		ctx.flCursorY = lay.flBottom;
@@ -152,6 +154,7 @@ namespace gamescope::ui
 		s = State{};
 		s.bOpen   = s.bShown = true;
 		s.flAt    = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
+		s.nFrame  = ImGui::GetCurrentContext() ? ImGui::GetFrameCount() : -1;
 		s.flBodyH = RowH() * std::max( 1.0f, spec.flMinBodyRows );
 		s.spec    = std::move( spec );
 		s_Scrolls.clear();
@@ -204,7 +207,7 @@ namespace gamescope::ui
 			const float w = ModalWidthPx( rcSlab.GetWidth(), s.spec.flWidthBase ), h = flTitle + ImMin( s.flBodyH, flMaxBody ) + flFoot;
 			const ImVec2 v( std::round( rcSlab.GetCenter().x - w * 0.5f ), std::round( rcSlab.GetCenter().y - h * 0.5f ) + flRise );
 			const ImRect rc( v, ImVec2( v.x + w, v.y + std::round( h ) ) );
-			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::PanePlate ), 24.0f, 70.0f, 0.5f );
+			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::Popup ), 24.0f, 70.0f, 0.5f );
 
 			const float flPad = ur( kPadX );
 			DrawText( ImRect( rc.Min.x + flPad, rc.Min.y + ur( c ? 14.0f : 20.0f ), rc.Max.x - flPad, rc.Min.y + ur( c ? 42.0f : 48.0f ) ), TypeRole::Dialog, Col( Role::TextPrimary ), s.spec.sTitle.c_str() );
@@ -232,12 +235,12 @@ namespace gamescope::ui
 			const bool bGo = ButtonAt( "primary", rc1, pszPrimary, s.spec.bPrimaryDanger ? Look::Danger : Look::Main, !bOk );
 			kit::FadeVertices( pDl, nVtx, e );
 
-			if ( bLive )
+			if ( bLive && s.nFrame != ImGui::GetFrameCount() )
 			{
 				const bool bEsc = ImGui::IsKeyPressed( ImGuiKey_Escape, false );
 				// Enter in a field ends the typing only.
 				const bool bEnter = ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) ) && !ImGui::IsAnyItemActive() && s_nEditSeen < ImGui::GetFrameCount() - 1 && bOk;
-				const bool bBackdrop = ModalBackdropCloses( s.spec.bCloseOnBackdrop, ImGui::IsMouseClicked( ImGuiMouseButton_Left, false ), ImGui::GetIO().MousePos, rc );
+				const bool bBackdrop = s.spec.bCloseOnBackdrop && ClickBeside( rc, s.flAt );
 				// The callback may open the next dialog: this one is closed first.
 				if ( bCancel || bEsc || bBackdrop )
 				{
@@ -281,14 +284,14 @@ namespace gamescope::ui
 			if ( *pbEditing )
 			{
 				bool bDone = false;
-				bTaken = EditAt( "text", rc, psValue, &bDone, TypeRole::Control, false );
+				bTaken = EditAt( "text", rc, psValue, &bDone, TypeRole::Code, false );
 				*pbEditing = !bDone;
 			}
 			else
 			{
 				const Hit h = Press( "field", rc );
 				Fill( rc, Black( 0.26f + 0.10f * kit::Hover( h.id, h.bHover ) ), 8.0f );
-				DrawText( kit::Inset( rc, u( 12.0f ), 0.0f ), TypeRole::Control, Col( psValue->empty() ? Role::TextMeta : Role::TextPrimary ),
+				DrawText( kit::Inset( rc, u( 12.0f ), 0.0f ), psValue->empty() ? TypeRole::Control : TypeRole::Code, Col( psValue->empty() ? Role::TextMeta : Role::TextPrimary ),
 					psValue->empty() ? ( pszPlaceholder ? pszPlaceholder : "" ) : psValue->c_str() );
 				if ( h.bPressed )
 					*pbEditing = true;
@@ -334,7 +337,7 @@ namespace gamescope::ui
 			ImGui::PopStyleColor( 8 );
 			ImGui::PopFont();
 			if ( psValue->empty() && pszPlaceholder && !ImGui::IsItemActive() )
-				DrawText( ImRect( rc.Min.x + u( 14.0f ), rc.Min.y + u( 10.0f ), rc.Max.x - u( 14.0f ), rc.Min.y + u( 34.0f ) ), TypeRole::Control, Col( Role::TextMeta ), pszPlaceholder );
+				DrawText( ImRect( rc.Min.x + u( 14.0f ), rc.Min.y + u( 12.0f ), rc.Max.x - u( 14.0f ), rc.Min.y + u( 34.0f ) ), TypeRole::Body, Col( Role::TextMeta ), pszPlaceholder );
 			ImGui::PopID();
 			return bEdited;
 		}
@@ -352,7 +355,7 @@ namespace gamescope::ui
 		float ButtonWidthPx( const char *pszText ) { return ur( ButtonWidth( pszText ) ); }
 
 		// ---- checkbox ----
-		bool CheckboxAt( const ImRect &rc, const char *pszId, CheckState *peState, const char *pszLabel, bool bDisabled, bool bKeyFocus )
+		bool CheckboxAt( const ImRect &rc, const char *pszId, CheckState *peState, const char *pszLabel, bool bDisabled, bool bKeyFocus, const char *pszNote )
 		{
 			const Hit h = Press( pszId, rc, !bDisabled );
 			const bool bChanged = !bDisabled && ( h.bPressed || ( bKeyFocus && s_bInput && ImGui::IsKeyPressed( ImGuiKey_Space, false ) ) );
@@ -381,8 +384,11 @@ namespace gamescope::ui
 				else
 					Fill( ImRect( p.x + u( 4.0f ), p.y + u( 7.0f ), p.x + u( 12.0f ), p.y + u( 9.0f ) ), ink );
 			}
+			const float x0 = rcBox.Max.x + u( 10.0f ), x1 = rc.Max.x - u( 8.0f ), xn = x0 + std::ceil( MeasureText( TypeRole::Control, pszLabel ? pszLabel : "" ).x ) + u( 10.0f );
 			if ( pszLabel )
-				DrawText( ImRect( rcBox.Max.x + u( 10.0f ), rc.Min.y, rc.Max.x - u( 8.0f ), rc.Max.y ), TypeRole::Control, Dim( Col( Role::TextPrimary ), a ), pszLabel );
+				DrawText( ImRect( x0, rc.Min.y, x1, rc.Max.y ), TypeRole::Control, Dim( Col( Role::TextPrimary ), a ), pszLabel );
+			if ( pszNote && *pszNote && xn < x1 )
+				DrawText( ImRect( xn, rc.Min.y, x1, rc.Max.y ), TypeRole::Meta, Dim( Col( Role::TextMeta ), a ), pszNote );
 			return bChanged;
 		}
 
@@ -445,12 +451,19 @@ namespace gamescope::ui
 				kit::Radio( ImVec2( rc.Min.x + u( 16.0f ), rc.GetCenter().y ), 12.0f, bOn );
 				const ListBoxItem &item = pItems[ i ];
 				float x = rc.Min.x + u( 34.0f ), x1 = rc.Max.x - u( 10.0f );
+				const char *pszLabel = item.pszLabel ? item.pszLabel : "";
 				if ( item.pszTag && *item.pszTag )
 				{
-					DrawText( ImRect( x, rc.Min.y, x1, rc.Max.y ), TypeRole::Meta, Col( Role::AccentText ), item.pszTag );
-					x += MeasureText( TypeRole::Meta, item.pszTag ).x + u( 8.0f );
+					// Behind the name, as on the page.
+					const float wT = std::ceil( MeasureText( TypeRole::Meta, item.pszTag ).x ) + ur( 16.0f );
+					const float xT = std::round( ImMin( x + MeasureText( TypeRole::ControlStrong, pszLabel ).x + u( 10.0f ), x1 - wT ) ), cy = std::round( rc.GetCenter().y );
+					const ImRect rcT( xT, cy - ur( 10.0f ), xT + wT, cy + ur( 10.0f ) );
+					Fill( rcT, Accent( 0.18f ), 5.0f );
+					DrawText( rcT, TypeRole::Meta, Col( Role::AccentText ), item.pszTag, TextAlign::Center );
+					DrawText( ImRect( x, rc.Min.y, xT - u( 6.0f ), rc.Max.y ), TypeRole::ControlStrong, Col( Role::TextPrimary ), pszLabel );
+					x = rcT.Max.x;
+					pszLabel = "";
 				}
-				const char *pszLabel = item.pszLabel ? item.pszLabel : "";
 				if ( item.pszSecondary && *item.pszSecondary )
 				{
 					// The name goes first; what it inherits only where there is room.

@@ -71,8 +71,8 @@ the keybinds, the Steam overlay switches, Compatibility switches, the Shell's ow
 
 ## Export dialog
 
-900 wide (panes at least 400 x 360), title `Export '<profile>'`, left **What to export** (the tree, starts from
-`DefaultTicks()`; a parent shows Off / On / Mixed and sets all its children), right **Preview**
+900 wide, panes 300 high (230 on small screens), title `Export <profile>`, left **What to export** (the tree, starts from
+`DefaultTicks()`; a parent shows Off / On / Mixed and sets all its children; a short note stands behind the name), right **Preview**
 (read-only text of exactly what will be copied, recomputed on a change only). For a game profile
 that inherits, **Include inherited values** (ticked by default): ticked writes the full resolved
 values so the file works without the parent, unticked only what the profile changes. Primary
@@ -81,27 +81,27 @@ N groups`. When Clipboard sync is off a muted note says the copy stays inside ga
 
 ## Import dialog
 
-900 wide (panes at least 400 wide, 250 / 270 tall), a 2 x 2 grid. **Source** (top left) has a
+900 wide, a 2 x 2 grid of boxes 158 high, so it fits 720p. **Source** (top left) has a
 Multiselector, `Paste JSON | From profile`, always segmented (`controls::Segmented()`, both labels
 full). `Why:` `Choice` downgrades to a dropdown when cramped, and a modal does not run the
 Shell's popup machinery, so that dropdown could not open (user: *"I can't open the dropdown"*).
 *Paste JSON*: an editable field and a Paste button (Ctrl+V works); it parses on every change and an
-error shows inline in **orange** under the field. *From profile*: a list of the existing profiles
+error shows inline in **orange** under the field. Paste stands beside the choice of the source. *From profile*: a list of the existing profiles
 (same labels as the destination list); picking one calls
 `ExportSettings(name, every group, bResolved = true)` in memory and feeds that text through the
 same `ParseExport()` path as a paste, message `Settings of '<name>': N groups`. Each source keeps
 its own text, so switching back and forth loses nothing. Everything below the Source pane is
 the same for both.
 
-**Destination**: a multi-select list, `+ New profile` first, then every profile. Click selects
-only that row; Ctrl+click toggles a row; `+ New profile` is exclusive (clicking it, with or
+**Destination**: a multi-select list, `New profile` first, then every profile. Click selects
+only that row; Ctrl+click toggles a row; `New profile` is exclusive (clicking it, with or
 without Ctrl, selects only it; Ctrl+clicking an existing profile replaces it); the selection is
 never empty. Shift+click selects the range between the **anchor** (the row last clicked plain or
 with Ctrl) and the clicked row, replacing the selection; Ctrl+Shift+click adds that range. The
-anchor does not move on Shift. `+ New profile` never shares a multi-row range: it is dropped from
+anchor does not move on Shift. `New profile` never shares a multi-row range: it is dropped from
 it (only a range that is just that row selects it). Up/Down/Home/End stay single-select; with
 Shift they extend the range from the anchor instead (`ListBoxMultiClick()`, anchor kept in the
-list's ImGui state). Below the list: for a new profile a name field,
+list's ImGui state). Below the list: for a new profile a Name row,
 prefilled from the pasted profile name and made free (`Comp 2`), with an error line only while
 the name is refused; otherwise `Imports into '<Name>'` or `Imports into N profiles`. Importing
 into the source profile itself is allowed (it shows 0 changes).
@@ -121,8 +121,7 @@ it in the list. Importing into the session profile bumps the config generation (
 reloads) and runs the live-apply hook, so the values take effect at once
 (`tests/test_overlay_profiles.cpp`).
 
-Layout: the paste strip and the destination note are sized to their content (chip / message
-lines; one note line, or the Name row plus an error line only when there is an error), so the
+Layout: the message under the field and the destination note are sized to their content (no message, no space; one note line, or the Name row plus an error line only when there is an error), so the
 field and the list fill their pane.
 
 When Clipboard sync (Settings > System) is off, the desktop clipboard does not reach gamescope,
