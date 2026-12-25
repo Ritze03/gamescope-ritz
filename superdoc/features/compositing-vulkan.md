@@ -69,7 +69,7 @@ image ready for presentation.
   pixels, `cs_blur_small.comp` blurs that along x and then along y, and the composite reads it back with
   one filtered sample per pixel. *Why:* the settings overlay blurs with a sigma of 22 px, beyond the
   fixed tables; doing the second direction at full size cost three times the old menu at 1080p and 2.4
-  times at 4K (GPU 1.4 ms), this is below it (0.41 against 0.60 ms) and no pixel differs by more than
+  times at 4K (GPU 1.4 ms), this is below it (0.41 to 0.56 against 0.60 ms) and no pixel differs by more than
   3 of 255. The blur's own passes are compiled right after the launch, on a thread (`compileLater()`),
   so that the first opening does not wait for them.
 - **Compiler memory (2026-12-25).** A thread that compiled pipelines ends with
