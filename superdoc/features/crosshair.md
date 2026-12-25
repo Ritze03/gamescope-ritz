@@ -678,8 +678,8 @@ overlay's own texture; opening either never touches `wlserver.bCursorHasImage`,
 which only reflects the **game's** X11 cursor image. So the rule falls out
 of what the signal already means, with no extra code needed to exclude the
 overlay: a right-first-person game with its own cursor hidden keeps its
-crosshair even while the Shell is open on top of it (drawn by a later,
-higher layer), which is the intended reading of "the game's own cursor" —
+crosshair while the Shell is open (it is then only not drawn behind the
+window, [peek.md](peek.md)), which is the intended reading of "the game's own cursor" —
 the setting is about what the *game* is showing, not what the compositor's
 own settings UI happens to be showing at the moment.
 

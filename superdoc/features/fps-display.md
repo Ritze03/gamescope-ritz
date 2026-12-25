@@ -11,7 +11,8 @@ This is the **HUD** (see `superdoc/meta/TERMINOLOGY.md`) — distinct from the
 the unrelated **Launcher**. It has its own visibility flag and its own
 render pipeline (own ImGui context, two offscreen textures, timeline semaphore),
 entirely independent of the settings panel, so it keeps drawing over the
-game while the panel is closed.
+game while the panel is closed. Behind the open Shell the whole layer, crosshair included, is not
+drawn (2026-12-25, [peek.md](peek.md)): the menu's pictures show it already.
 
 **The layer's texture is redrawn only when it changed** (2026-11-04). `FpsDisplay_AddLayer()` still
 runs ImGui every paint but hashes the draw data and skips the general-queue draw when it matches
