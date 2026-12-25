@@ -655,7 +655,7 @@ namespace gamescope::overlay
 					g.Text( x + tw + 8.0f, 41.0f, a[ i ].sTag, t );
 				g.Point( cw * (float)i, 0.0f, cw, 46.0f, -1, std::string( 1, (char)std::toupper( a[ i ].sName[ 0 ] ) ) + a[ i ].sName.substr( 1 ), a[ i ].sTip.c_str() );
 			}
-			return 54.0f;
+			return 56.0f;
 		}
 	}
 
