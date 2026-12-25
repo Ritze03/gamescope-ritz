@@ -87,6 +87,7 @@ TEST_CASE( "cursor shapes: the table is usable", "[theme_api]" )
 	}
 	REQUIRE( overlay::PointerShapeIndex( "sparkly" ) == 0 );
 	REQUIRE_FALSE( overlay::CursorIsConvex( overlay::PointerShapeById( "pointy" ).outline ) );
+	REQUIRE( overlay::CursorIsConvex( overlay::PointerShapeById( "soft" ).outline ) );
 }
 
 TEST_CASE( "cursor shapes: concave outline, detail and fixed hotspot rasterise", "[theme_api]" )

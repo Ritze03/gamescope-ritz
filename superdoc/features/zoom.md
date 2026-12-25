@@ -26,6 +26,11 @@ group after Crosshair). Default **off**.
 
 ## The settings
 
+Cards since 2026-12-25: left **Controls** (Zoom key, Activation, Keep the button from the game) and
+**Mouse** (Match mouse speed with its part Only while the cursor is hidden, Scroll to change zoom level);
+right **Picture** (Zoom level, Sharpen, Fade duration) and **Shape** (Shape, then Size, or Width and Height
+for a rectangle: only what the shape uses is shown).
+
 | Group | Row | Config field | Notes |
 | --- | --- | --- | --- |
 | Zoom | Enable zoom | `enabled` | Master switch, default off. The chord does nothing while this is off. |
@@ -39,7 +44,7 @@ group after Crosshair). Default **off**.
 | | Fade duration | `fade_ms` | 0–2000 ms, step 10, default **200**. `ZeroMeans("Instant")`. One duration for the whole staged reveal — see below. |
 | | Sharpen | `sharpen` | 0–1, step 0.05, default **0** (off). Sharpens the projector's own picture only. See "Sharpen" below. |
 | Projection | Shape | `shape` | `"circle"`, `"rectangle"`, `"square"`. |
-| | Size | `size` | Circle diameter / square side, as a fraction (0.05–1) of the game's on-screen **height**. Greyed for a rectangle. |
+| | Size | `size` | Circle diameter / square side, as a fraction (0.05–1) of the game's on-screen **height**. Hidden for a rectangle. |
 | | Width / Height | `width`, `height` | The rectangle, as fractions of the on-screen width and height. Greyed unless the shape is a rectangle. |
 
 Fractions, not pixels, on purpose: the user asked for "percentages hidden

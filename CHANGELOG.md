@@ -22,11 +22,14 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Artifact safety and Static HUD protection can be switched off
   and on without losing their level.
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
+- **Cursor**: a switch for the custom cursor, and a new shape, Soft, with round corners.
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.
 - **HUD**: your own number colour comes back when you switch Custom colour off and on
   again.
+- **Cursor**: your own outline colour comes back when you switch Custom colour off and
+  on again.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
