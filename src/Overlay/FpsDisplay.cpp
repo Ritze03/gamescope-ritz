@@ -2872,6 +2872,7 @@ namespace gamescope
 			       "display (the game's own rate unless Frame generation is generating). Game + FG: with "
 			       "the Frame generation switch on, two numbers, game > output while it is generating, "
 			       "game - output while it passes frames through; with it off, just the game's number." )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ fpsmath::FpsShownToInt( s.fps_display.fps_shown ) }; } )
 			.Default( 0 )
 			.Keywords( "fps shown count generated fake frames frame generation framegen output both original real presented" );
 

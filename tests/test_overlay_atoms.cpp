@@ -874,6 +874,48 @@ TEST_CASE( "controls: what a launch option holds is not reset", "[overlay_atoms]
 	shell::Reg().Inheritance( nullptr, nullptr, nullptr );
 }
 
+TEST_CASE( "controls: a game's profile names its parent's real value", "[overlay_atoms]" )
+{
+	Headless::Get();
+	InheritState eState = InheritState::Overridden;
+	ParentRaw raw;
+	shell::Reg().Inheritance( []{ return std::string( "Parent" ); }, [ & ]( const std::string & ) { return eState; },
+		[]( const std::string & ) { return true; }, [ & ]( const std::string & ) { return raw; } );
+	const shell::Ref slider = shell::FindRef( "t.sl" );
+	raw = { 42, 0 };
+	REQUIRE( shell::WasText( slider ) == "42 %" );
+	raw = { 0, 0 };
+	REQUIRE( shell::WasText( slider ) == shell::DefaultText( slider ) );
+	raw = { std::string( "?" ), 0 };
+	REQUIRE( shell::WasText( slider ).empty() );   // not known: say nothing rather than a wrong value
+	bool bParent = false;
+	raw = { 42, 0 };
+	REQUIRE( shell::RowWasText( *slider.pE, &bParent ) == "42 %" );
+	REQUIRE( bParent );
+	eState = InheritState::Plain;                  // not a profile's key: the default counts
+	REQUIRE( shell::RowWasText( *slider.pE, &bParent ) == shell::DefaultText( slider ) );
+	REQUIRE_FALSE( bParent );
+	shell::Reg().Inheritance( nullptr, nullptr, nullptr );
+}
+
+TEST_CASE( "a stored value becomes the row's value", "[overlay_atoms]" )
+{
+	const std::vector<Option> versions = { { 0, "V1" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" } };
+	const std::vector<Option> hide = { { 0, "Fade out" }, { 1, "Focus" } };
+	const auto Of = []( Kind k, const std::vector<Option> &o, Value def, Value parent, Value rawDef ) { return ValueFromRaw( k, o, def, { parent, rawDef } ); };
+	const auto S = []( const char *psz ) { return Value{ std::string( psz ) }; };
+	REQUIRE( Of( Kind::Choice, versions, 0, S( "v3" ), S( "v1" ) ) == Value{ 3 } );
+	REQUIRE( Of( Kind::Choice, versions, 0, S( "v3_5_hybrid" ), S( "v1" ) ) == Value{ 6 } );
+	REQUIRE( Of( Kind::Choice, hide, 1, S( "fade" ), S( "focus" ) ) == Value{ 0 } );
+	REQUIRE_FALSE( Of( Kind::Choice, hide, 1, S( "f" ), S( "focus" ) ).has_value() );
+	REQUIRE_FALSE( Of( Kind::Choice, hide, 1, 7, 0 ).has_value() );
+	REQUIRE( Of( Kind::Switch, {}, false, 72, 0 ) == Value{ true } );             // "no limit" is 0
+	REQUIRE( Of( Kind::Switch, {}, false, 0xFF0000, Value{} ) == Value{ true } ); // "follows the accent" is null
+	REQUIRE( Of( Kind::Switch, {}, true, false, true ) == Value{ false } );
+	REQUIRE( Of( Kind::Slider, {}, 1.0f, 1.35f, 1.0f ) == Value{ 1.35f } );
+	REQUIRE_FALSE( Of( Kind::Slider, {}, 90, 4, 2 ).has_value() );                // another unit
+}
+
 TEST_CASE( "controls: a slider that goes grey while it is dragged lets go of the pointer", "[overlay_atoms]" )
 {
 	const ScopedScale scale( 1.0f );

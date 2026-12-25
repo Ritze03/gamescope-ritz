@@ -192,6 +192,11 @@ namespace gamescope
 			.Help( "Sync with system: always matches your desktop's Caps Lock. Disable state toggle: "
 			       "games still see the key, so you can bind it, but it never turns on capital letters." )
 			.Dropdown()
+			.FromSettings( []( const config::Settings &s )
+			{
+				const auto it = std::find( std::begin( kCapsLockKeys ), std::end( kCapsLockKeys ), s.system.caps_lock );
+				return ui::Value{ it == std::end( kCapsLockKeys ) ? 0 : (int)( it - std::begin( kCapsLockKeys ) ) };
+			} )
 			.Default( 0 )
 			.Keywords( "caps lock capslock capital uppercase keyboard sync" );
 
@@ -219,7 +224,12 @@ namespace gamescope
 		reg.Report( []( ui::Area &a )
 		{
 			a.Facts( "system.clipboard_status", "Clipboard",
-				[]{ return ClipboardSyncStatus(); } )
+				[]{
+					const std::string s = ClipboardSyncStatus();
+					return std::string( !g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) ? "off"
+						: s == "none" ? "not possible here" : s.starts_with( "inert" ) ? "no desktop" : "in sync" );
+				} )
+				.Live( "now", []{ return ui::Fact{ "shared through", ClipboardSyncStatus() }; } )
 				.Brief( "Whether it works on this desktop" )
 				.Short( "How the clipboard is shared, or why it is not." )
 				.Help( "Which protocol clipboard sync with the host is actually using, or why it "

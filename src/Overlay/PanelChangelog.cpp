@@ -8,7 +8,7 @@
 #include "ChangelogParse.h"
 #include "UI/Registry.h"
 
-#include <cstdio>
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -74,8 +74,8 @@ namespace gamescope
 		const std::vector<ui::ContentLine> &ChangelogLines()
 		{
 			static const std::vector<ui::ContentLine> s_vecLines =
-				ParseChangelog( std::string_view(
-					(const char *)g_Changelog_Data, g_Changelog_Size ) );
+				FromFirstDate( ParseChangelog( std::string_view(
+					(const char *)g_Changelog_Data, g_Changelog_Size ) ) );
 
 			return s_vecLines;
 		}
@@ -124,8 +124,8 @@ namespace gamescope
 			// licence text comes through as plain text and the notice
 			// document's `##`/`###` headings come through as headings.
 			// Nothing here needs a Markdown engine.
-			for ( ui::ContentLine &line : ParseChangelog(
-				std::string_view( (const char *)pData, uSize ) ) )
+			for ( ui::ContentLine &line : JoinParagraphs( ParseChangelog(
+				std::string_view( (const char *)pData, uSize ) ) ) )
 			{
 				vec.push_back( std::move( line ) );
 			}
@@ -170,9 +170,15 @@ namespace gamescope
 			// LIE, and a version string that silently goes stale is worse
 			// than one that admits it. So it says so instead.
 			if ( !k_bRitzBaseVerified )
-				return std::string( "unknown -- recorded base is not in this history" );
+				return std::string( "unknown" );
 
-			return std::string( "upstream " ) + k_szRitzBaseCommit;
+			return std::string( k_szRitzBaseCommit );
+		}
+
+		size_t Bullets( const std::vector<ui::ContentLine> &lines )
+		{
+			return (size_t)std::count_if( lines.begin(), lines.end(),
+				[]( const ui::ContentLine &l ) { return l.eKind == ui::ContentKind::Bullet; } );
 		}
 
 		// This fork's patch version: a date the reader can compare.
@@ -227,7 +233,7 @@ namespace gamescope
 		            "licence license licences licenses legal copyright attribution "
 		            "credits open source third party ofl mit bsd geist font imgui "
 		            "reshade sol2 stb glm" );
-		a.Summary( []{ return "Built on " + RitzDateLine(); } );
+		a.Summary( []{ return std::string( "Built on " ) + k_szRitzPatchDate; } );
 
 		// ---- Version ----------------------------------------------------
 		a.Group( "Version" );
@@ -238,26 +244,7 @@ namespace gamescope
 			.Help( "The upstream ValveSoftware/gamescope commit this fork is built on. "
 			       "gamescope carries no version tags in this tree, so the commit IS the "
 			       "version -- pass it to `git show` to read exactly what it contains." )
-			.Keywords( "gamescope upstream base version commit valve" )
-			.Live( "base commit", []
-			{
-				return ui::Fact{ "base commit",
-					k_bRitzBaseVerified ? k_szRitzBaseCommit : "unknown" };
-			} )
-			.Live( "verified", []
-			{
-				// Says out loud whether the recorded base still holds, so a
-				// stale base is visible rather than merely absent.
-				return ui::Fact{ "verified", k_bRitzBaseVerified
-					? "yes -- ancestor of this build"
-					: "NO -- fork was rebased; base is stale" };
-			} )
-			.Live( "reported", []
-			{
-				// gamescope's own string, for comparison with what
-				// `gamescope --version` prints.
-				return ui::Fact{ "reported", k_szGamescopeVersion };
-			} );
+			.Keywords( "gamescope upstream base version commit valve" );
 
 		a.Facts( "changelog.ritz", "Gamescope-Ritz", []{ return RitzVersionLine(); } )
 			.Brief( "Date of the newest entry below" )
@@ -265,37 +252,13 @@ namespace gamescope
 			.Help( "This fork's own version. It is DERIVED at build time from the newest "
 			       "block in CHANGELOG.md below, not declared anywhere else -- so the number "
 			       "shown here and the newest entry you can read cannot disagree. The build "
-			       "date underneath tells two builds of the same version apart." )
-			.Keywords( "ritz fork version semver patch date build commit changelog" )
-			.Live( "version", []
-			{
-				return ui::Fact{ "version", g_Changelog_Present
-					? g_Changelog_Version
-					: "unknown -- no changelog embedded" };
-			} )
-			.Live( "built from", []
-			{
-				// HEAD's COMMIT date, not the wall clock: two builds of the
-				// same source agree, which a build timestamp would not.
-				return ui::Fact{ "built from", RitzDateLine() };
-			} )
-			.Live( "commit", []
-			{
-				return ui::Fact{ "commit", k_szRitzCommit };
-			} )
-			.Live( "tree", []
-			{
-				return ui::Fact{ "tree", k_bRitzDirty ? "modified since commit" : "clean" };
-			} );
+			       "date under Compatibility > Current state tells two builds of the same version apart." )
+			.Keywords( "ritz fork version semver patch date build commit changelog" );
 
 		a.Facts( "changelog.source", "Changelog", []
 		{
-			char sz[ 64 ];
-			if ( !g_Changelog_Present )
-				return std::string( "not embedded in this build" );
-			std::snprintf( sz, sizeof( sz ), "%zu lines, embedded at build time",
-				ChangelogLines().size() );
-			return std::string( sz );
+			static const size_t s_nEntries = Bullets( ChangelogLines() );
+			return g_Changelog_Present ? std::to_string( s_nEntries ) + " entries" : std::string( "not included" );
 		} )
 			.Brief( "Part of the program itself" )
 			.Short( "Built into the program, so it always fits it." )
@@ -311,7 +274,10 @@ namespace gamescope
 		// "reachable by scrolling past the whole changelog first".
 		a.Facts( "changelog.licenses", "Licences", []
 		{
-			return std::string( "compiled in -- see the end of this page" );
+			// Every component is one bullet of the notice.
+			static const size_t s_nParts = Bullets( ParseChangelog( std::string_view(
+				(const char *)g_Asset_THIRD_PARTY_LICENSES_Data, g_Asset_THIRD_PARTY_LICENSES_Size ) ) );
+			return std::to_string( s_nParts );
 		} )
 			.Brief( "Everything used in here" )
 			.Short( "Everything in here that is not our own. The texts are below the changelog." )
@@ -323,6 +289,26 @@ namespace gamescope
 			.Keywords( "licence license licences licenses legal copyright attribution credits "
 			           "third party open source ofl mit bsd geist font imgui reshade sol2 stb "
 			           "glm json spirv" );
+
+		// What a developer asks for stands with the other reports, not next to the changelog.
+		reg.Report( []( ui::Area &d )
+		{
+			d.Facts( "changelog.build", "Build", []{ return RitzDateLine(); } )
+				.Brief( "Which build is running" )
+				.Short( "Which build is running, for a bug report." )
+				.Help( "The version, the date and the commit of this build, and the original it is "
+				       "built on. The date is the commit's, a + means files were changed after it. "
+				       "Read-only." )
+				.Keywords( "build commit version tree base upstream verified reported gamescope ritz" )
+				.Live( "version", []{ return ui::Fact{ "version", g_Changelog_Present ? g_Changelog_Version : "unknown" }; } )
+				.Live( "commit", []{ return ui::Fact{ "commit", k_szRitzCommit }; } )
+				.Live( "tree", []{ return ui::Fact{ "tree", k_bRitzDirty ? "modified since commit" : "clean" }; } )
+				.Live( "base commit", []{ return ui::Fact{ "base commit", k_bRitzBaseVerified ? k_szRitzBaseCommit : "unknown" }; } )
+				// A stale base is said out loud rather than merely absent.
+				.Live( "verified", []{ return ui::Fact{ "base verified", k_bRitzBaseVerified ? "yes" : "no, the base is stale" }; } )
+				// For comparison with `gamescope --version`.
+				.Live( "reported", []{ return ui::Fact{ "gamescope --version", k_szGamescopeVersion }; } );
+		} );
 
 		// ---- the changelog, then the licences ----------------------------
 		// Same machinery as the Log's body: the area hands over lines, the

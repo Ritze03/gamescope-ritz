@@ -375,6 +375,9 @@ for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter
   are empty while the page's main switch is off.
 - **`DefaultFrom( fn )`**: a default that is not fixed (the accent of a colour that follows it, the screen's
   size). A reset calls the setter with it; a setter that must store "follow" instead asks `ui::IsResetting()`.
+- **`FromSettings( fn )`**: this row's value in other settings, for "Default has 72 fps". Only needed where the
+  file does not simply hold the row's value (a percentage of a raw level, a switch kept in a word); the rest is
+  read from the stored key (`Registry::ParentValue()`, `ValueFromRaw()`).
 - **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
 - **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now, or that something else decides 
   (Auto V-Sync under Adaptive sync, Filter while the game fills the screen).

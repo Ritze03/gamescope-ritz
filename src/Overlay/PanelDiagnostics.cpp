@@ -43,6 +43,14 @@ namespace gamescope
 			return v.bEverChecked ? v.scanout.sReason : std::string();
 		}
 
+		// Both switches are where this desktop wants them.
+		bool AsRecommended()
+		{
+			const auto rec = Diagnostics_Recommended();
+			return !Diagnostics_ScanoutApplicable() ||
+				( Diagnostics_BlockScanout() == rec.bBlockScanout && Diagnostics_CompressOutputImages() == rec.bCompress );
+		}
+
 		// ---- delay profiler (DelayProfile.h) --------------------------------
 		namespace dp = delayprofile;
 
@@ -245,10 +253,7 @@ namespace gamescope
 		{
 			if ( Diagnostics_HasWarning() )
 				return Headline( Diagnostics_View() );
-			const auto rec = Diagnostics_Recommended();
-			const bool bAsRecommended = !Diagnostics_ScanoutApplicable() ||
-				( Diagnostics_BlockScanout() == rec.bBlockScanout && Diagnostics_CompressOutputImages() == rec.bCompress );
-			return ( bAsRecommended ? "Everything is set as recommended for " : "Not everything is set as recommended for " ) + Diagnostics_Facts().sDesktop;
+			return ( AsRecommended() ? "Everything is set as recommended for " : "Not everything is set as recommended for " ) + Diagnostics_Facts().sDesktop;
 		} );
 		a.WarnWhen( []{ return Diagnostics_HasWarning(); } );
 
@@ -347,7 +352,7 @@ namespace gamescope
 			       "directly on the display. The two host settings only apply to the Wayland backend." )
 			.Keywords( "backend wayland sdl drm nested" );
 
-		a.Facts( "diagnostics.recommended", "Recommended", []{ return Diagnostics_RecommendationText(); } )
+		a.Facts( "diagnostics.recommended", "Recommended", []{ return AsRecommended() ? std::string( "as set" ) : Diagnostics_RecommendationText(); } )
 			.Brief( "What fits this desktop" )
 			.Short( "Counts for every switch you have never set yourself." )
 			.Help( "What this machine's desktop recommends. A switch you have never set uses this "
@@ -377,17 +382,8 @@ namespace gamescope
 			} )
 			// Global, never per profile: the host setup belongs to the machine, not to a game.
 			.InspectorSwitch( "Silence warning", []{ return Diagnostics_Silenced(); },
-			                  []( bool b ){ Diagnostics_SetSilenced( b ); } )
-			.Live( "render:direct_scanout", []
-			{
-				const diagnostics::ScanoutResult r = Diagnostics_View().scanout;
-				return ui::Fact{ "render:direct_scanout", r.nValue >= 0 ? std::to_string( r.nValue ) : "unknown" };
-			} )
-			.Live( "detail", []
-			{
-				const DiagnosticsView v = Diagnostics_View();
-				return ui::Fact{ "detail", v.scanout.sReason.empty() ? "none" : v.scanout.sReason };
-			} );
+			                  []( bool b ){ Diagnostics_SetSilenced( b ); },
+			                  []{ return Diagnostics_Silenced() || WarnsAbout( Diagnostics_View().scanout.eState ); } );
 
 		a.Group( "Actions" );
 		a.GroupColumn( 1 );
@@ -425,8 +421,9 @@ namespace gamescope
 			.ShownWhen( []{ return ScanoutOff(); } )
 			.Help( "The same setting in a hyprlang (hyprland.conf) config." )
 			.Keywords( "hyprlang hyprland.conf config direct scanout render" );
-		a.Facts( "diagnostics.scanout_reason", "Detail", []{ return ReasonText(); } )
-			.ShownWhen( []{ return !ReasonText().empty() && !ScanoutOff(); } )
+		a.Facts( "diagnostics.scanout_reason", "Detail", []{ return Diagnostics_View().scanout.sShort; } )
+			.ShownWhen( []{ return Diagnostics_View().bEverChecked && !Diagnostics_View().scanout.sShort.empty(); } )
+			.Live( "reason", []{ return ui::Fact{ "", ReasonText() }; } )
 			.Short( "Why Direct scanout shows what it shows." )
 			.Help( "Why the Direct scanout check shows what it shows." );
 
@@ -448,7 +445,7 @@ namespace gamescope
 		                           "motion_blur.status", "input.backend_grab_support", "audio.server",
 		                           "audio.effects.status", "system.clipboard_status", "profiles.status",
 		                           "overlay.appearance_routing_facts", "overlay.appearance_atlas_facts",
-		                           "overlay.appearance_root_facts" } )
+		                           "overlay.appearance_root_facts", "changelog.build" } )
 			.Caption( "What every page reports, read only" )
 			.Folds();
 	}

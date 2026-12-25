@@ -21,6 +21,7 @@
 // directory re-read is the 2026-09-05 "restart to see a new profile" lesson.
 #include "PanelConfig.h"
 
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -1404,18 +1405,7 @@ namespace gamescope
 				       "and Export act on the selected profile; Import adds pasted settings to a new or an "
 				       "existing profile." )
 				.Keywords( "profile profiles list select load save use apply restore per-game this game "
-				           "override game general create copy edit delete rename inherit inherits export import share clipboard json" )
-				.Live( "count", []{
-					EnsureProfilesLoaded();
-					return ui::Fact{ "profiles", std::to_string( s_Profiles.all.size() ) + " on disk, " +
-						std::to_string( s_Profiles.visible.size() ) + " shown" };
-				} )
-				.Live( "file", []{
-					return ui::Fact{ "file", config::ProfilePath( config::SessionProfile() ) };
-				} )
-				.Live( "dir", []{
-					return ui::Fact{ "profiles directory", config::ProfilesDir() };
-				} );
+				           "override game general create copy edit delete rename inherit inherits export import share clipboard json" );
 
 			// A general profile inherits nothing: the row is hidden, and the search leads to the list.
 			const bool bGame = session.kind == config::ProfileKind::Game;
@@ -1922,6 +1912,20 @@ namespace gamescope
 				if ( bOk )
 					force_repaint();
 				return bOk;
+			},
+			[]( const std::string &sKey )
+			{
+				const auto Raw = []( const nlohmann::json *p ) -> ui::Value
+				{
+					if ( !p || p->is_null() )     return {};
+					if ( p->is_boolean() )        return p->get<bool>();
+					if ( p->is_number_integer() ) return p->get<int>();
+					if ( p->is_number() )         return p->get<float>();
+					if ( p->is_string() )         return p->get<std::string>();
+					return {};
+				};
+				const config::ParentKey k = config::SessionParentKey( sKey );
+				return ui::ParentRaw{ Raw( k.pParent ), Raw( k.pDefault ), config::SessionParentSettings() };
 			} );
 
 		// ---- Profiles ------------------------------------------------
@@ -1953,8 +1957,7 @@ namespace gamescope
 		{
 			a.Facts( "profiles.status", "Profile",
 				[]{
-					return panelconfig::StatusSummary( SessionMeta(), config::SessionGameName(),
-						config::SessionAppId(), config::SessionProfileOverride() );
+					return config::SessionProfile();
 				} )
 				.Brief( "Where changes are saved" )
 				.Short( "Where every change is saved." )
@@ -1972,6 +1975,14 @@ namespace gamescope
 					const std::optional<std::string> oParent = config::SessionProfileParent();
 					return ui::Fact{ "inherits", oParent ? *oParent : std::string( "nothing -- a standalone profile" ) };
 				} )
+				.Live( "count", []{
+					EnsureProfilesLoaded();
+					return ui::Fact{ "profiles", std::to_string( s_Profiles.all.size() ) + " on disk, " +
+						std::to_string( s_Profiles.visible.size() ) + " shown" };
+				} )
+				.Live( "file", []{
+					return ui::Fact{ "file", panelconfig::ShortPath( config::ProfilePath( config::SessionProfile() ), getenv( "HOME" ) ) };
+				} )
 				.Live( "launch", []{
 					const std::optional<std::string> &oOverride = config::SessionProfileOverride();
 					return ui::Fact{ "launch option", oOverride ? *oOverride + " (this session only)" : std::string( "none" ) };
@@ -1985,7 +1996,7 @@ namespace gamescope
 		{
 			a.Facts( "overlay.appearance_routing_facts", "Menu layer",
 				[]{
-					return std::string( "global.json always" );
+					return std::string( "for all games" );
 				} )
 				.Brief( "Where these settings are saved" )
 				.Help( "Shows where these appearance settings are saved." )
@@ -2020,14 +2031,14 @@ namespace gamescope
 		{
 			a.Facts( "overlay.appearance_root_facts", "Config location",
 				[]{
-					return config::ConfigRoot();
+					return panelconfig::ShortPath( config::ConfigRoot(), getenv( "HOME" ) );
 				} )
 				.Brief( "The folder of the settings" )
 				.Short( "The folder these settings are saved in." )
 				.Help( "Shows the directory these appearance settings are read from and written to." )
 				.Keywords( "appearance diagnostics config directory root path" )
 				.Live( "root", []{
-					return ui::Fact{ "config directory", config::ConfigRoot() };
+					return ui::Fact{ "profiles directory", panelconfig::ShortPath( config::ProfilesDir(), getenv( "HOME" ) ) };
 				} );
 		} );
 	}

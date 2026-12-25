@@ -440,15 +440,19 @@ namespace gamescope::ui::shell
 				const std::string s = e.SummaryText();
 				if ( s.empty() )
 					return 0.0f;
-				const float hT = kit::Prose( ImVec2( x + P, y + ur( 10.0f ) ), w - 2.0f * P, TypeRole::Body, s_View.f.bCompact ? 20.0f : 21.0f,
-					bDraw ? Col( e.NoteToneNow() == NoteTone::Warn ? Role::WarnText : Role::TextBody ) : 0, s.c_str() );
+				const auto Body = [ & ]( bool b )
+				{
+					const ImVec2 at( x + P, y + ur( 10.0f ) );
+					const float hL = s_View.f.bCompact ? 20.0f : 21.0f;
+					return e.NoteToneNow() == NoteTone::Warn ? kit::Prose( at, w - 2.0f * P, TypeRole::Body, hL, b ? Col( Role::WarnText ) : 0, s.c_str() )
+					                                         : LeadProse( at, w - 2.0f * P, e.Title(), s, hL, b );
+				};
+				const float hT = Body( false );
 				const ImRect rc( x, y, x + w, y + hT + ur( 20.0f ) );
 				if ( bDraw )
 				{
 					Ground( e, rc );
-					// Again, now above its ground.
-					kit::Prose( ImVec2( x + P, y + ur( 10.0f ) ), w - 2.0f * P, TypeRole::Body, s_View.f.bCompact ? 20.0f : 21.0f,
-						Col( e.NoteToneNow() == NoteTone::Warn ? Role::WarnText : Role::TextBody ), s.c_str() );
+					Body( true );
 					if ( o.bLine )
 						Separator( rc );
 				}
@@ -809,41 +813,6 @@ namespace gamescope::ui::shell
 		}
 
 		// ---- text pages ---------------------------------------------------------------------------------------
-		ImU32 SeverityCol( int n ) { return Col( n == 3 ? Role::Danger : n == 2 ? Role::WarnText : n == 1 ? Role::TextMeta : Role::TextBody ); }
-
-		// "Lead. text", the lead stronger, wrapped as one paragraph.
-		float Flow( ImVec2 pos, float w, const std::string &sLead, const std::string &sText, float flLineH, bool bDraw )
-		{
-			const float flStep = ur( flLineH ), flSpace = MeasureText( TypeRole::Label, " " ).x;
-			float x = 0.0f, y = 0.0f;
-			const auto Words = [ & ]( const std::string &s, TypeRole eRole, ImU32 col )
-			{
-				for ( size_t p = 0; p < s.size(); )
-				{
-					const size_t q = ImMin( s.find( ' ', p ), s.size() );
-					if ( q > p )
-					{
-						const std::string sWord = s.substr( p, q - p );
-						const float ww = MeasureText( eRole, sWord.c_str() ).x;
-						if ( x > 0.0f && x + ww > w )
-						{
-							x = 0.0f;
-							y += flStep;
-						}
-						if ( bDraw )
-							DrawText( ImRect( pos.x + x, pos.y + y, pos.x + x + ww + 2.0f, pos.y + y + flStep ), eRole, col, sWord.c_str() );
-						x += ww + flSpace;
-					}
-					p = q + 1;
-				}
-			};
-			Words( sLead, TypeRole::Value, Col( Role::TextPrimary ) );
-			if ( !sLead.empty() )
-				x += u( 4.0f );
-			Words( sText, TypeRole::Label, Col( Role::TextBody ) );
-			return y + flStep;
-		}
-
 		// A document as cards: one for every heading. It never changes while the program runs.
 		struct Para { ContentKind eKind; std::string sLead, sText; float y = 0.0f, h = 0.0f; };
 		struct Doc
@@ -891,7 +860,7 @@ namespace gamescope::ui::shell
 						case ContentKind::Heading:    a.h = ur( 24.0f ); yy += a.h; break;
 						case ContentKind::Subheading: a.y += ur( 10.0f ); a.h = ur( 18.0f ); yy = a.y + a.h + ur( 5.0f ); break;
 						case ContentKind::Plain:      a.h = a.sText.empty() ? ur( 9.0f ) : kit::Prose( ImVec2( 0, 0 ), flIn, TypeRole::Meta, 18.0f, 0, a.sText.c_str() ); yy += a.h; break;
-						default:                      a.h = Flow( ImVec2( 0, 0 ), flIn, a.sLead, a.sText, f.bCompact ? 20.0f : 22.0f, false ); yy += a.h + ur( 7.0f ); break;
+						default:                      a.h = LeadProse( ImVec2( 0, 0 ), flIn, a.sLead, a.sText, f.bCompact ? 20.0f : 22.0f, false ); yy += a.h + ur( 7.0f ); break;
 					}
 				}
 				p.h = yy + ur( 10.0f );
@@ -921,7 +890,7 @@ namespace gamescope::ui::shell
 						case ContentKind::Heading:    DrawText( r, TypeRole::Group, Col( Role::TextPrimary ), a.sText.c_str() ); break;
 						case ContentKind::Subheading: DrawText( r, TypeRole::Section, Col( Role::TextBody ), a.sText.c_str() ); break;
 						case ContentKind::Plain:      kit::Prose( at, r.GetWidth(), TypeRole::Meta, 18.0f, Col( Role::TextBody ), a.sText.c_str() ); break;
-						default:                      Flow( at, r.GetWidth(), a.sLead, a.sText, f.bCompact ? 20.0f : 22.0f, true ); break;
+						default:                      LeadProse( at, r.GetWidth(), a.sLead, a.sText, f.bCompact ? 20.0f : 22.0f, true ); break;
 					}
 				}
 			}
@@ -963,7 +932,7 @@ namespace gamescope::ui::shell
 				{
 					float w = -ur( 5.0f );
 					for ( const Option &o : e.Options() )
-						w += W( TypeRole::Chip, o.pszLabel ) + ur( 25.0f );
+						w += W( TypeRole::Chip, o.pszLabel ) + ur( o.nSeverity >= 0 ? 36.0f : 25.0f );
 					At at;
 					at.bFocus = HasFocus( e );
 					Control( &e, x + w, cy1, at, false );
@@ -1013,7 +982,11 @@ namespace gamescope::ui::shell
 				s_Scroll.Jump( s_Scroll.Max() );
 			ImGui::PushClipRect( rcIn.Min, rcIn.Max, true );
 			const int n0 = ImMax( 0, (int)( s_Scroll.flPos / hR ) ), n1 = ImMin( (int)lines.size(), n0 + (int)( rcIn.GetHeight() / hR ) + 2 );
-			const float wTime = W( TypeRole::Key, "00:00:00.000" ), wSev = W( TypeRole::Key, "error" ) + u( 3.0f ), wScope = W( TypeRole::Key, "gamescope" ) + u( 4.0f );
+			// As wide as the longest source, within reason: the letters are all of one width.
+			size_t nScope = 9;
+			for ( const ContentLine &l : lines )
+				nScope = ImMax( nScope, ImMin( l.sScope.size(), (size_t)18 ) );
+			const float wTime = W( TypeRole::Key, "00:00:00.000" ), wSev = W( TypeRole::Key, "error" ) + u( 3.0f ), wScope = W( TypeRole::Key, "0" ) * (float)nScope + u( 4.0f );
 			ImGui::PushID( "log" );
 			for ( int i = n0; i < n1; i++ )
 			{
@@ -1058,6 +1031,40 @@ namespace gamescope::ui::shell
 				Fill( ImRect( rcList.Max.x - ur( 6.0f ), yB, rcList.Max.x - ur( 2.0f ), yB + hB ), White( 0.26f ), 2.0f );
 			}
 		}
+	}
+
+	ImU32 SeverityCol( int n ) { return Col( n == 3 ? Role::Danger : n == 2 ? Role::WarnText : n == 1 ? Role::TextMeta : Role::TextBody ); }
+
+	float LeadProse( ImVec2 pos, float w, const std::string &sLead, const std::string &sText, float flLineH, bool bDraw )
+	{
+		const float flStep = ur( flLineH ), flSpace = MeasureText( TypeRole::Label, " " ).x;
+		float x = 0.0f, y = 0.0f;
+		const auto Words = [ & ]( const std::string &s, TypeRole eRole, ImU32 col )
+		{
+			for ( size_t p = 0; p < s.size(); )
+			{
+				const size_t q = ImMin( s.find( ' ', p ), s.size() );
+				if ( q > p )
+				{
+					const std::string sWord = s.substr( p, q - p );
+					const float ww = MeasureText( eRole, sWord.c_str() ).x;
+					if ( x > 0.0f && x + ww > w )
+					{
+						x = 0.0f;
+						y += flStep;
+					}
+					if ( bDraw )
+						DrawText( ImRect( pos.x + x, pos.y + y, pos.x + x + ww + 2.0f, pos.y + y + flStep ), eRole, col, sWord.c_str() );
+					x += ww + flSpace;
+				}
+				p = q + 1;
+			}
+		};
+		Words( sLead, TypeRole::Value, Col( Role::TextPrimary ) );
+		if ( !sLead.empty() )
+			x += u( 4.0f );
+		Words( sText, TypeRole::Label, Col( Role::TextBody ) );
+		return y + flStep;
 	}
 
 	void DrawRowLine( const Ref &r, const ImRect &rc, const At &at )

@@ -240,6 +240,11 @@ Graph( rc, win );
 				sText = area.MainEntry() && !area.MainOn() ? "Turn on Shaders to compare." : "Turn on an effect to compare.";
 			else if ( ( ePic == PictureKind::Hud || ePic == PictureKind::Crosshair ) && overlay::Pane::IsGame( ePic ) )
 				sText += " Press the picture to see it in the game.";
+			if ( area.Id() == "setup.profiles" )
+			{
+				sTitle = "What this profile changes";
+				sText = "Click a line to go to that setting.";
+			}
 			if ( sTitle.empty() )
 			{
 				sTitle = config::SessionGameName();
@@ -283,12 +288,13 @@ Graph( rc, win );
 				Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( hit.id, hit.bHover ) ), 7.0f );
 				const bool bCode = r.Is( CompositeKind::Color );
 				const TypeRole eNow = bCode ? TypeRole::Code : TypeRole::ValueNow, eWas = bCode ? TypeRole::Code : TypeRole::ValueWas;
-				const std::string sNow = ValueText( r ), sWas = DefaultText( r ), sPage = bAll && v.side > 400.0f ? PageOf( r ) : std::string();
+				const std::string sNow = ValueText( r ), sWas = WasText( r ), sPage = bAll && v.side > 400.0f ? PageOf( r ) : std::string();
 				float x = f.x + f.w;
 				const float wN = ImMin( W( eNow, sNow.c_str() ), f.w * 0.36f ), wW = ImMin( W( eWas, sWas.c_str() ), f.w * 0.30f );
 				DrawText( ImRect( x - wN - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eNow, Col( Role::TextPrimary ), sNow.c_str(), TextAlign::Right );
 				x -= wN + u( 13.0f );
-				kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
+				if ( !sWas.empty() )
+					kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
 				x -= u( 13.0f );
 				DrawText( ImRect( x - wW - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eWas, Col( Role::TextMeta ), sWas.c_str(), TextAlign::Right );
 				x -= wW + u( 10.0f );
@@ -544,6 +550,12 @@ Graph( rc, win );
 					if ( GroupOf( rows[ i ] ) != sG )
 						continue;
 					at.bFocus = s_bKeyNav && s_eFocusRegion == Region::Inspector && s_nInspectorFocus == (int)i;
+					if ( rows[ i ].GetKind() == Kind::Note )   // "Tip" and its sentence, nothing to set
+					{
+						f.y += ur( 6.0f );
+						f.y += LeadProse( ImVec2( f.x, f.y ), f.w, rows[ i ].Title(), rows[ i ].pE->SummaryText(), c ? 19.0f : 20.0f, true );
+						continue;
+					}
 					const bool bBig = rows[ i ].pE && rows[ i ].pE->IsBigSlider();
 					const float hN = ur( c ? 28.0f : 32.0f ), hT = ur( c ? 6.0f : 8.0f ), hRow = bBig ? hT + hN + ur( 48.0f ) : hR;
 					const ImRect rc( f.x - ur( 8.0f ), f.y, f.x + f.w + ur( 8.0f ), f.y + hRow );
@@ -598,16 +610,18 @@ Graph( rc, win );
 			const bool bFact = IsReadOnly( eKind ) || eKind == Kind::Action;
 			const Mark m = bFact ? Mark::Nothing : RowMark( e );
 			const std::string sDef = bFact || !e.HasDefault() ? std::string() : RowDefaultText( e );
+			bool bParent = false;
+			const std::string sWas = m == Mark::Own ? RowWasText( e, &bParent ) : std::string();
 			std::string s;
 			if ( bFact )
 				s = eKind == Kind::Action ? "" : "Read only";
-			else if ( InGameProfile() && m == Mark::Own )
-				s = ( c ? "Not from " : "Set for this game, not from " ) + Reg().InheritedParent();
+			else if ( bParent )
+				s = ( c ? "" : "Set for this game, " ) + Reg().InheritedParent() + ( sWas.empty() ? " differs" : " has " + sWas );
 			else if ( m == Mark::Parent )
 				s = "Comes from the profile " + Reg().InheritedParent();
 			else if ( !sDef.empty() )
 				s = "Default " + sDef;
-			const char *pszReset = InGameProfile() && !c ? "Reset to inherited" : "Reset";
+			const char *pszReset = bParent && !c ? "Reset to inherited" : "Reset";
 			std::string sKey = Registry::KeyOf( e );
 			const float w0 = rcSide.GetWidth() - 2.0f * P, w1 = W( TypeRole::Meta, s.c_str() ) + ( m == Mark::Own && !e.IsLaunchLocked() ? u( 16.0f ) + W( TypeRole::Meta, pszReset ) : 0.0f );
 			const bool bTwo = !sKey.empty() && !s.empty() && w1 + u( 16.0f ) + W( TypeRole::Key, sKey.c_str() ) > w0;
@@ -640,6 +654,8 @@ Graph( rc, win );
 			Fill( rc, Col( Role::Card ), 12.0f );
 
 		const Entry *pE = SelectedEntry();
+		if ( pE && pE->GetKind() == Kind::Composite && pE->GetCompositeKind() == CompositeKind::List )
+			pE = nullptr;   // a chosen profile: what it changes stays, there is nothing else to say
 		// While a slider's row stays alone over the game its picture need not be made.
 		PictureKind ePic = pE ? pE->PictureOf() : area.PictureOf();
 		if ( ePic == PictureKind::Nothing )

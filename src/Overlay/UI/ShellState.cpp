@@ -180,6 +180,32 @@ namespace gamescope::ui::shell
 		return ValueTextOf( r, r.Default() );
 	}
 
+	static bool SetForThisGame( const Ref &r )
+	{
+		return InGameProfile() && ( r.pE ? Reg().KeyStateFor( *r.pE ) : Reg().KeyStateFor( *r.pP ) ) == InheritState::Overridden;
+	}
+
+	// The value a reset goes back to: the parent profile's in a game's profile, else the default. Empty
+	// if it is not known.
+	std::string WasText( const Ref &r )
+	{
+		if ( !SetForThisGame( r ) )
+			return DefaultText( r );
+		if ( r.Is( CompositeKind::Anchor ) )
+		{
+			std::string s = Reg().ParentText( r.Key() );
+			std::replace( s.begin(), s.end(), '-', ' ' );
+			return s;
+		}
+		const std::optional<Value> o = r.pE ? Reg().ParentValue( *r.pE ) : Reg().ParentValue( *r.pP );
+		if ( !o )
+			return {};
+		if ( r.Is( CompositeKind::Color ) )
+			if ( const Entry *pA = r.pE->AlphaRow() )
+				return ColorCode( *r.pE, AsInt( *o ), AsFloat( Reg().ParentValue( *pA ).value_or( pA->DefaultValue() ) ) );
+		return ValueTextOf( r, *o );
+	}
+
 	std::string PaletteValueText( const std::string &sId )
 	{
 		const Ref r = FindRef( sId );
@@ -227,6 +253,18 @@ namespace gamescope::ui::shell
 		if ( const Parameter *p = Lead( e ); p && p->HasDefault() )
 			s += ( s.empty() ? "" : ", " ) + DefaultText( p );
 		return s;
+	}
+
+	std::string RowWasText( const Entry &e, bool *pbParent )
+	{
+		const Parameter *p = Lead( e );
+		*pbParent = SetForThisGame( &e ) || ( p && SetForThisGame( p ) ) || ( e.AlphaRow() && SetForThisGame( e.AlphaRow() ) );
+		if ( !*pbParent )
+			return RowDefaultText( e );
+		// A part that is not set for the game follows the parent, so it stands there as it is.
+		const auto Text = []( const Ref &r ) { return SetForThisGame( r ) || r.Is( CompositeKind::Color ) ? WasText( r ) : ValueText( r ); };
+		const std::string s = Text( &e ), sLead = p ? Text( p ) : std::string();
+		return s + ( s.empty() || sLead.empty() ? "" : ", " ) + sLead;
 	}
 
 	void ResetRow( const Ref &r )

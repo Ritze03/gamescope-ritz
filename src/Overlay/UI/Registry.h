@@ -45,6 +45,8 @@
 #include <variant>
 #include <vector>
 
+namespace gamescope::config { struct Settings; }
+
 namespace gamescope::ui
 {
 	// =====================================================================
@@ -212,6 +214,7 @@ namespace gamescope::ui
 		int         nValue = 0;
 		const char *pszLabel = nullptr;
 		const char *pszNote = nullptr;   // optional: one short line that explains this option
+		int         nSeverity = -1;      // a Bank's chip gets the coloured dot of ContentLine::nSeverity
 	};
 
 	// What a Composite(Graph) draws: a window of samples, newest last, plus
@@ -280,6 +283,18 @@ namespace gamescope::ui
 	// row that resolves to a config key; None for a row that does not, or
 	// while the session profile has no parent.
 	enum class InheritState : uint8_t { Plain, Inherited, Overridden };   // Plain, not None: Xlib #defines None
+
+	// What the parent of the session's profile has for one key, as it is stored: numbers, true or
+	// false, text; monostate = null. `def` is what a new profile would store there.
+	struct ParentRaw
+	{
+		Value parent, def;
+		const config::Settings *pSettings = nullptr;   // the parent's settings, for FromSettings()
+	};
+	// The stored value as the row's own value, or nothing if that cannot be known: `rowDefault` is
+	// what the row calls its default, and a number that does not match raw.def there is in another
+	// unit. A choice stores a word that starts its label ("fade" = "Fade out").
+	std::optional<Value> ValueFromRaw( Kind eKind, const std::vector<Option> &options, const Value &rowDefault, const ParentRaw &raw );
 
 	class Entry;
 	class Area;
@@ -541,9 +556,13 @@ namespace gamescope::ui
 		// True while this Action is what the user does next: its button is filled with the accent.
 		Entry &NextStepWhen( std::function<bool()> fn ) { m_NextStep = std::move( fn ); return *this; }
 		bool   IsNextStep() const { return m_NextStep && m_NextStep(); }
+		bool   HasNextStep() const { return (bool)m_NextStep; }
 
 		// Says in one line why changing this row has no effect right now although it can be
 		// changed ("" = it has one).
+		// This row's value in other settings, where the stored value is not simply the row's (a
+		// percentage of a raw level, a switch kept in a word). For "your parent profile has 72 fps".
+		Entry &FromSettings( std::function<Value( const config::Settings & )> fn ) { m_FromSettings = std::move( fn ); return *this; }
 		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
 		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
 
@@ -695,8 +714,8 @@ namespace gamescope::ui
 		// scanout row's Inspector, not as a sheet row of its own (the user marked
 		// the spot on a screenshot).
 		Entry &InspectorSwitch( const char *pszLabel, std::function<bool()> fnGet,
-		                        std::function<void( bool )> fnSet );
-		bool  HasInspectorSwitch() const { return (bool)m_InspSwitchGet; }
+		                        std::function<void( bool )> fnSet, std::function<bool()> fnShown = {} );
+		bool  HasInspectorSwitch() const { return m_InspSwitchGet && ( !m_InspSwitchShown || m_InspSwitchShown() ); }
 		const std::string &InspectorSwitchLabel() const { return m_sInspSwitchLabel; }
 		bool  InspectorSwitchValue() const { return m_InspSwitchGet && m_InspSwitchGet(); }
 		void  SetInspectorSwitch( bool b ) const { if ( m_InspSwitchSet ) m_InspSwitchSet( b ); }
@@ -939,6 +958,8 @@ namespace gamescope::ui
 		// the stored std::functions themselves, only to ask them for their
 		// current answer, so a renderer cannot rebind anything it draws.
 		std::string Verb() const         { return m_VerbText ? m_VerbText() : m_sVerb; }
+		// The verb without VerbText(): what the button says in the right column.
+		const std::string &PlainVerb() const { return m_sVerb; }
 		void Invoke() const              { if ( m_Action ) m_Action(); }
 		std::string SummaryText() const  { return m_Summary ? m_Summary() : std::string(); }
 		double Scalar() const            { return m_Scalar ? m_Scalar() : 0.0; }
@@ -990,6 +1011,7 @@ namespace gamescope::ui
 		std::function<void()> m_InspVerbFn;
 		std::function<bool()> m_InspVerbShown;
 		std::string m_sInspSwitchLabel;                          // InspectorSwitch()
+		std::function<bool()> m_InspSwitchShown;
 		std::function<bool()> m_InspSwitchGet;
 		std::function<void( bool )> m_InspSwitchSet;
 		bool        m_bReadoutPage        = false;   // ReadoutPage()
@@ -1021,6 +1043,7 @@ namespace gamescope::ui
 		}
 		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
 		std::function<Value()>     m_DefaultFn;             // DefaultFrom()
+		std::function<Value( const config::Settings & )> m_FromSettings;   // FromSettings()
 		mutable Value m_Default;
 		Value       m_DefaultB;
 		mutable float m_flLo = 0.0f, m_flHi = 0.0f;
@@ -1602,7 +1625,13 @@ namespace gamescope::ui
 		// the bindings are the ones that know the keys (Entry::Key()).
 		Registry &Inheritance( std::function<std::string()> fnParent,
 		                       std::function<InheritState( const std::string & )> fnState,
-		                       std::function<bool( const std::string & )> fnReset );
+		                       std::function<bool( const std::string & )> fnReset,
+		                       std::function<ParentRaw( const std::string & )> fnRaw = {} );
+		// The parent's value of a row, nothing if it is not known.
+		std::optional<Value> ParentValue( const Entry &e ) const;
+		std::optional<Value> ParentValue( const Parameter &p ) const;
+		// What the key holds in the parent as text, for a value no control can show ("top-right").
+		std::string ParentText( const std::string &sKey ) const { return m_fnRaw ? ValueToString( m_fnRaw( sKey ).parent ) : std::string(); }
 		std::string InheritedParent() const { return m_fnParent ? m_fnParent() : std::string(); }
 		bool ResetKeyToInherited( const std::string &sKey ) const { return m_fnReset && m_fnReset( sKey ); }
 
@@ -1640,6 +1669,7 @@ namespace gamescope::ui
 		std::function<std::string()>                          m_fnParent;
 		std::function<InheritState( const std::string & )>    m_fnState;
 		std::function<bool( const std::string & )>            m_fnReset;
+		std::function<ParentRaw( const std::string & )>       m_fnRaw;
 
 		// Returns false (and reports Law::UniqueId) if the id is taken.
 		bool ClaimId( const std::string &sId );
