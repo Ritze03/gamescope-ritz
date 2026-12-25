@@ -4,7 +4,7 @@ Margin: the measured-to-first-visible-row rule, the bottom-anchor nudge and the 
 
 ## Margin
 
-**Definition:** `margin_x`/`margin_y` is the distance, in pixels, from the
+**Definition:** the margin (one setting since 2026-12-25, `config::FpsMargin()`) is the distance, in pixels, from the
 screen edge to the **nearest drawn pixel** of the HUD — whatever is
 outermost in the current configuration. With margin 0 that outermost pixel
 touches the screen edge exactly; with margin 10 there are exactly 10 blank

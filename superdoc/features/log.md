@@ -49,6 +49,9 @@ facts) or the separate Diagnostics area (checks of the setup around gamescope; s
   `LOG_INFO` and stderr `LOG_ERROR` purely so the existing colouring and severity filter
   work. This means a game that prints normal messages on stderr shows them as errors.
 
+The line under the page's name counts the errors and warnings held in both buffers, whatever the filters show;
+with none it says "Nothing unusual in this session".
+
 ## Using it
 
 - **Filter group** (rows live in the Inspector, `RowsInInspector()`, so the sheet is the log

@@ -313,6 +313,8 @@ them the same way is future work outside this module's own scope).
 
 ## The settings
 
+While the main switch is off every row is inactive (`Area::MainGreysRows()`, 2026-12-25).
+
 | Group | Row | Config field | Notes |
 | --- | --- | --- | --- |
 | Null binds | Enable null binds | `enabled` | Master switch, default **off**. Help text names the CS2/VAC anti-cheat risk and points at per-game profiles. |

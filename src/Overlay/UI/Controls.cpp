@@ -327,10 +327,11 @@ namespace gamescope::ui
 		// below is what closes that gap; it runs after the behaviour, which is
 		// where the truth is. Without it the first frame of a click-and-drag
 		// applies immediately and the deferral only starts on frame two.
-		void PublishDragStateAndFlush()
+	}
+	void controls::PublishDragStateAndFlush()
 		{
 			const bool bHeld = ImGui::IsAnyItemActive()
-			                && ImGui::IsMouseDown( ImGuiMouseButton_Left );
+			                && ( ImGui::IsMouseDown( ImGuiMouseButton_Left ) || ImGui::IsMouseDown( ImGuiMouseButton_Right ) );
 			SetPointerDragActive( bHeld );
 			if ( bHeld || !s_DeferredApply )
 				return;
@@ -342,6 +343,8 @@ namespace gamescope::ui
 			s_DeferredApply = nullptr;
 			fn();
 		}
+	namespace
+	{
 
 		// Called by an atom immediately AFTER its behaviour ran, while the id
 		// it just registered is still the "last item". This is the only place
@@ -356,7 +359,7 @@ namespace gamescope::ui
 
 		Atom Begin( const ImRect &rc, const char *pszId, ImGuiButtonFlags nFlags = 0 )
 		{
-			PublishDragStateAndFlush();
+			controls::PublishDragStateAndFlush();
 
 			Atom a;
 			a.rc = rc;

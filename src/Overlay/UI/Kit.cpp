@@ -314,7 +314,7 @@ namespace gamescope::ui
 				return t.flFrom + ( t.flTo - t.flFrom ) * Ease( (float)( ( flNow - t.flStart ) / (double)t.flDur ) );
 			}
 
-			struct EdgeFade { ImDrawList *pDl; ImRect rc; float flTop, flBottom; };
+			struct EdgeFade { ImDrawList *pDl; ImRect rc; float flTop, flBottom, flRound = 0.0f; };
 			std::vector<EdgeFade> s_Edges;
 		}
 
@@ -493,123 +493,179 @@ namespace gamescope::ui
 			}
 		}
 
+		void RoundTop( const ImRect &rc, float flRound ) { s_Edges.push_back( { Dl(), rc, 0.0f, 0.0f, flRound } ); }
+
 		namespace
 		{
-			// Every triangle that reaches into the fading strip is cut at the strip's border, and the
-			// strip's part gets the alpha of its height. So a large card fades as well as a letter.
-			void ApplyEdge( const EdgeFade &e )
+			using Piece = ImVector<ImDrawVert>;
+
+			// The part of a convex polygon with x * a + y * b <= c.
+			void Cut( Piece &p, float a, float b, float c )
 			{
-				ImDrawList *pDl = e.pDl;
-				const float y0 = e.rc.Min.y, yA = y0 + e.flTop, y1 = e.rc.Max.y, yB = y1 - e.flBottom;
-				const auto Share = [ & ]( float y )
+				Piece o;
+				const auto D = [ & ]( const ImDrawVert &v ) { return v.pos.x * a + v.pos.y * b - c; };
+				for ( int k = 0; k < p.Size; k++ )
 				{
-					float a = 1.0f;
-					if ( e.flTop > 0.5f )    a = ImMin( a, ImClamp( ( y - y0 ) / e.flTop, 0.0f, 1.0f ) );
-					if ( e.flBottom > 0.5f ) a = ImMin( a, ImClamp( ( y1 - y ) / e.flBottom, 0.0f, 1.0f ) );
-					return a;
-				};
+					const ImDrawVert &v = p[ k ], &w = p[ ( k + 1 ) % p.Size ];
+					const float d = D( v ), e = D( w );
+					if ( d <= 0.0f )
+						o.push_back( v );
+					if ( ( d <= 0.0f ) != ( e <= 0.0f ) )
+					{
+						const float t = d / ( d - e );
+						ImDrawVert n;
+						n.pos = ImLerp( v.pos, w.pos, t );
+						n.uv  = ImLerp( v.uv, w.uv, t );
+						n.col = Mix( v.col, w.col, t );
+						o.push_back( n );
+					}
+				}
+				p.swap( o );
+			}
+
+			// Every triangle that was clipped to rc goes through fn( triangle, emit ): false keeps it as
+			// it is, else what it emitted takes its place.
+			template <typename Fn>
+			void Rebuild( ImDrawList *pDl, const ImRect &rc, Fn fn )
+			{
 				ImVector<ImDrawIdx> out;
 				out.reserve( pDl->IdxBuffer.Size + 256 );
 				for ( ImDrawCmd &cmd : pDl->CmdBuffer )
 				{
 					const unsigned int nNew = (unsigned)out.Size;
-					// Only what was clipped to this list: its neighbours share the draw list.
-					const bool bInside = cmd.ClipRect.x >= e.rc.Min.x - 1.0f && cmd.ClipRect.z <= e.rc.Max.x + 1.0f
-					                  && cmd.ClipRect.y >= y0 - 1.0f && cmd.ClipRect.w <= y1 + 1.0f;
-					if ( !bInside && !cmd.UserCallback )
-					{
-						for ( unsigned int i = 0; i < cmd.ElemCount; i++ )
-							out.push_back( pDl->IdxBuffer.Data[ cmd.IdxOffset + i ] );
-						cmd.IdxOffset = nNew;
-						continue;
-					}
-					if ( cmd.UserCallback != nullptr )
+					if ( cmd.UserCallback )
 					{
 						cmd.IdxOffset = nNew;
 						continue;
 					}
-					const auto PutVtx = [ & ]( const ImDrawVert &v ) -> ImDrawIdx
+					// Its neighbours share the draw list.
+					const bool bInside = cmd.ClipRect.x >= rc.Min.x - 1.0f && cmd.ClipRect.z <= rc.Max.x + 1.0f
+					                  && cmd.ClipRect.y >= rc.Min.y - 1.0f && cmd.ClipRect.w <= rc.Max.y + 1.0f;
+					const auto Emit = [ & ]( const Piece &p )
 					{
-						const unsigned int n = (unsigned)pDl->VtxBuffer.Size - cmd.VtxOffset;
-						pDl->VtxBuffer.push_back( v );
-						return (ImDrawIdx)n;
+						const unsigned int n0 = (unsigned)pDl->VtxBuffer.Size - cmd.VtxOffset;
+						for ( const ImDrawVert &v : p )
+							pDl->VtxBuffer.push_back( v );
+						for ( int k = 1; k + 1 < p.Size; k++ )
+						{
+							out.push_back( (ImDrawIdx)n0 );
+							out.push_back( (ImDrawIdx)( n0 + (unsigned)k ) );
+							out.push_back( (ImDrawIdx)( n0 + (unsigned)k + 1u ) );
+						}
 					};
 					for ( unsigned int i = 0; i + 2 < cmd.ElemCount; i += 3 )
 					{
-						ImDrawIdx idx[ 3 ];
-						ImDrawVert v[ 3 ];
-						float lo = FLT_MAX, hi = -FLT_MAX;
-						for ( int k = 0; k < 3; k++ )
-						{
-							idx[ k ] = pDl->IdxBuffer.Data[ cmd.IdxOffset + i + (unsigned)k ];
-							v[ k ]   = pDl->VtxBuffer.Data[ cmd.VtxOffset + idx[ k ] ];
-							lo = ImMin( lo, v[ k ].pos.y );
-							hi = ImMax( hi, v[ k ].pos.y );
-						}
+						const ImDrawIdx idx[ 3 ] = { pDl->IdxBuffer[ (int)( cmd.IdxOffset + i ) ], pDl->IdxBuffer[ (int)( cmd.IdxOffset + i + 1 ) ], pDl->IdxBuffer[ (int)( cmd.IdxOffset + i + 2 ) ] };
 						const bool bRoom = sizeof( ImDrawIdx ) > 2 || (unsigned)pDl->VtxBuffer.Size - cmd.VtxOffset < 65000u;
-						if ( ( ( e.flTop <= 0.5f || lo >= yA ) && ( e.flBottom <= 0.5f || hi <= yB ) ) || !bRoom )
+						bool bDone = false;
+						if ( bInside && bRoom )
 						{
+							const ImDrawVert v[ 3 ] = { pDl->VtxBuffer[ (int)( cmd.VtxOffset + idx[ 0 ] ) ], pDl->VtxBuffer[ (int)( cmd.VtxOffset + idx[ 1 ] ) ], pDl->VtxBuffer[ (int)( cmd.VtxOffset + idx[ 2 ] ) ] };
+							bDone = fn( v, Emit );
+						}
+						if ( !bDone )
 							for ( ImDrawIdx n : idx )
 								out.push_back( n );
-							continue;
-						}
-						if ( hi <= y0 || lo >= y1 )
-							continue;
-						// Cut into bands: above y0, y0..yA, yA..yB, yB..y1, below.
-						const float cuts[ 5 ] = { -FLT_MAX, y0, e.flTop > 0.5f ? yA : y0, e.flBottom > 0.5f ? yB : y1, y1 };
-						for ( int b = 1; b < 4; b++ )
-						{
-							const float a0 = cuts[ b ], a1 = cuts[ b + 1 ];
-							if ( a1 <= a0 || hi <= a0 || lo >= a1 )
-								continue;
-							ImDrawVert poly[ 8 ], tmp[ 8 ];
-							int n = 3;
-							for ( int k = 0; k < 3; k++ )
-								poly[ k ] = v[ k ];
-							for ( int side = 0; side < 2; side++ )
-							{
-								const float yc = side ? a1 : a0;
-								const auto In = [ & ]( const ImDrawVert &q ) { return side ? q.pos.y <= yc : q.pos.y >= yc; };
-								int m = 0;
-								for ( int k = 0; k < n; k++ )
-								{
-									const ImDrawVert &p = poly[ k ], &q = poly[ ( k + 1 ) % n ];
-									if ( In( p ) )
-										tmp[ m++ ] = p;
-									if ( In( p ) != In( q ) )
-									{
-										const float t = ( yc - p.pos.y ) / ( q.pos.y - p.pos.y );
-										ImDrawVert c;
-										c.pos = ImVec2( ImLerp( p.pos.x, q.pos.x, t ), yc );
-										c.uv  = ImVec2( ImLerp( p.uv.x, q.uv.x, t ), ImLerp( p.uv.y, q.uv.y, t ) );
-										c.col = Mix( p.col, q.col, t );
-										tmp[ m++ ] = c;
-									}
-								}
-								n = m;
-								for ( int k = 0; k < n; k++ )
-									poly[ k ] = tmp[ k ];
-							}
-							if ( n < 3 )
-								continue;
-							ImDrawIdx ids[ 8 ];
-							for ( int k = 0; k < n; k++ )
-							{
-								poly[ k ].col = Dim( poly[ k ].col, Share( poly[ k ].pos.y ) );
-								ids[ k ] = PutVtx( poly[ k ] );
-							}
-							for ( int k = 1; k + 1 < n; k++ )
-							{
-								out.push_back( ids[ 0 ] );
-								out.push_back( ids[ k ] );
-								out.push_back( ids[ k + 1 ] );
-							}
-						}
 					}
 					cmd.IdxOffset = nNew;
 					cmd.ElemCount = (unsigned)out.Size - nNew;
 				}
 				pDl->IdxBuffer.swap( out );
+			}
+
+			Piece Tri( const ImDrawVert ( &v )[ 3 ] )
+			{
+				Piece p;
+				for ( const ImDrawVert &q : v )
+					p.push_back( q );
+				return p;
+			}
+
+			// Every triangle that reaches into the fading strip is cut at the strip's border, and the
+			// strip's part gets the alpha of its height. So a large card fades as well as a letter.
+			void ApplyEdge( const EdgeFade &e )
+			{
+				const float y0 = e.rc.Min.y, yA = y0 + e.flTop, y1 = e.rc.Max.y, yB = y1 - e.flBottom;
+				Rebuild( e.pDl, e.rc, [ & ]( const ImDrawVert ( &v )[ 3 ], const auto &Emit )
+				{
+					const float lo = ImMin( v[ 0 ].pos.y, ImMin( v[ 1 ].pos.y, v[ 2 ].pos.y ) ), hi = ImMax( v[ 0 ].pos.y, ImMax( v[ 1 ].pos.y, v[ 2 ].pos.y ) );
+					if ( ( e.flTop <= 0.5f || lo >= yA ) && ( e.flBottom <= 0.5f || hi <= yB ) )
+						return false;
+					// y0..yA, yA..yB, yB..y1; what is above and below is not seen.
+					const float cuts[ 4 ] = { y0, e.flTop > 0.5f ? yA : y0, e.flBottom > 0.5f ? yB : y1, y1 };
+					for ( int b = 0; b < 3; b++ )
+					{
+						if ( cuts[ b + 1 ] <= cuts[ b ] || hi <= cuts[ b ] || lo >= cuts[ b + 1 ] )
+							continue;
+						Piece p = Tri( v );
+						Cut( p, 0.0f, -1.0f, -cuts[ b ] );
+						if ( p.Size >= 3 )
+							Cut( p, 0.0f, 1.0f, cuts[ b + 1 ] );
+						if ( p.Size < 3 )
+							continue;
+						for ( ImDrawVert &q : p )
+						{
+							const float a = ImMin( e.flTop > 0.5f ? ( q.pos.y - y0 ) / e.flTop : 1.0f, e.flBottom > 0.5f ? ( y1 - q.pos.y ) / e.flBottom : 1.0f );
+							q.col = Dim( q.col, ImSaturate( a ) );
+						}
+						Emit( p );
+					}
+					return true;
+				} );
+			}
+
+			// The two upper corners, cut along six lines each; the last pixel fades, so the edge is smooth.
+			void ApplyRound( const EdgeFade &e )
+			{
+				const float r = e.flRound;
+				Rebuild( e.pDl, e.rc, [ & ]( const ImDrawVert ( &v )[ 3 ], const auto &Emit )
+				{
+					float x0 = FLT_MAX, x1 = -FLT_MAX, y0 = FLT_MAX;
+					for ( const ImDrawVert &q : v )
+					{
+						x0 = ImMin( x0, q.pos.x );
+						x1 = ImMax( x1, q.pos.x );
+						y0 = ImMin( y0, q.pos.y );
+					}
+					const bool bL = x0 < e.rc.Min.x + r, bR = x1 > e.rc.Max.x - r;
+					if ( y0 >= e.rc.Min.y + r || ( !bL && !bR ) )
+						return false;
+					std::vector<Piece> parts{ Tri( v ) };
+					for ( int n = 0; n < 12; n++ )
+					{
+						if ( n < 6 ? !bL : !bR )
+							continue;
+						const float w = ( (float)( n % 6 ) + 0.5f ) * IM_PI / 12.0f, a = n < 6 ? -std::cos( w ) : std::cos( w ), b = -std::sin( w );
+						const float cx = n < 6 ? e.rc.Min.x + r : e.rc.Max.x - r, cy = e.rc.Min.y + r, c = cx * a + cy * b + r;
+						std::vector<Piece> next;
+						for ( Piece &p : parts )
+						{
+							float hi = -FLT_MAX;
+							for ( const ImDrawVert &q : p )
+								hi = ImMax( hi, q.pos.x * a + q.pos.y * b );
+							if ( hi > c - 1.0f )
+							{
+								Piece q = p;
+								Cut( q, -a, -b, -( c - 1.0f ) );
+								if ( q.Size >= 3 )
+									Cut( q, a, b, c );
+								if ( q.Size >= 3 )
+								{
+									for ( ImDrawVert &z : q )
+										z.col = Dim( z.col, ImSaturate( c - z.pos.x * a - z.pos.y * b ) );
+									next.push_back( q );
+								}
+								Cut( p, a, b, c - 1.0f );
+							}
+							if ( p.Size >= 3 )
+								next.push_back( p );
+						}
+						parts.swap( next );
+					}
+					for ( const Piece &p : parts )
+						Emit( p );
+					return true;
+				} );
 			}
 		}
 
@@ -621,7 +677,7 @@ namespace gamescope::ui
 				for ( ImDrawList *pDl : pData->CmdLists )
 					if ( pDl == e.pDl )
 					{
-						ApplyEdge( e );
+						e.flRound > 0.0f ? ApplyRound( e ) : ApplyEdge( e );
 						break;
 					}
 			int nVtx = 0, nIdx = 0;

@@ -69,6 +69,15 @@ Code: `src/Overlay/PanelConfig.cpp` (`BuildAppearanceArea`, registered from
   it twice would draw two identical headers; and `notification_scale` must stay bound here so
   there is a single writer of `overlay` per cached copy. See [notifications.md](notifications.md).
 
+## Settings of the menu itself (2026-12-25)
+
+Cards: **Theme** and **Layout** on the left, **Window** and **Notifications** on the right. Four settings are
+about the menu, all global (`overlay.*` in `global.json`): **Compact mode** (`compact_mode`: `auto` /
+`disabled` / `enabled`, the short explanations under the names), **Colour picker** (`color_picker`: `simple` /
+`rgba` / `hsva`), **One open category at a time** (`rail_one_open`) and **Separator lines**
+(`separator_lines`). The Shell reads them through `PanelConfig_Overlay()`, the page's own copy, so a change
+acts on the next frame. An unknown word in the file reads as the default.
+
 ## Rows
 
 | Row id | Config key (global.json `overlay`) | Default | Meaning |

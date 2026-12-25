@@ -17,6 +17,7 @@
 #include "Config/ConfigManager.h"
 #include "Zoom.h"
 #include "Autoclicker.h"
+#include "Notifications.h"
 #include "SettingsOverlay.h"
 #include "UI/Shell.h"
 
@@ -336,7 +337,10 @@ namespace gamescope
 				s_iPhase.store( (int)truesens::Phase::Idle, std::memory_order_release );
 			}
 			TrueSens_ReferenceClear();
-			ApplyResult( target, dSumX, dSumY, ulSamples, bSpoiled );
+			if ( ApplyResult( target, dSumX, dSumY, ulSamples, bSpoiled ).ok )
+				Notifications::Show( std::string( target == Target::Low ? "Low" : target == Target::High ? "High" : "This game" ) +
+					" is recorded: " + truesens::FormatCm( truesens::InchesFromCounts( dSumX < 0.0 ? -dSumX : dSumX, TrueSens_GetDpi() ) ) +
+					" for one full turn", Notifications::Kind::Ok );
 			// Order as wlserver.cpp's Mixer key: visible first, then the area request.
 			SettingsOverlay_SetVisible( true );
 			ui::shell::RequestArea( "system.true_sens" );

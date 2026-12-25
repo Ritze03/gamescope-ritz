@@ -1810,6 +1810,7 @@ namespace gamescope
 		int nVert = 0, nHoriz = 2;
 		ParsePlacement( cfg.anchor, nVert, nHoriz );
 
+		const float flMargin = (float)config::FpsMargin( cfg );   // both edges, from the outermost drawn pixel
 		const int nOut = bPair ? std::max( (int)std::lround( rates.flOutput ), 0 ) : -1;
 		const FpsModuleLayout L = MeasureFpsModule( nFps, nOut, rates.bGenerating, nVert, nHoriz );
 
@@ -1822,8 +1823,8 @@ namespace gamescope
 			s_vLastBoxSize = size;
 			if ( size.x <= 0.0f )
 				return kNotDrawn;
-			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, (float)cfg.margin_x ),
-			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, (float)cfg.margin_y ) );
+			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, flMargin ),
+			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, flMargin ) );
 			hud.Draw( pDrawList, at );
 			// The Inverted sample point stays on the screen, also under a HUD larger than it.
 			return { ImVec2( std::min( at.x + size.x * 0.5f, io_display.x - 1.0f ), std::min( at.y + size.y * 0.5f, io_display.y - 1.0f ) ), at.y + size.y };
@@ -1834,7 +1835,7 @@ namespace gamescope
 		// added back in; both went with the backdrop (2026-09-09), and the
 		// two cancelled exactly, so the digits land where they always did.
 		const ImVec2 boxSize( L.flContentWidth, L.flContentHeight );
-		const ImVec2 origin = ResolveAnchoredOrigin( cfg.anchor, (float)cfg.margin_x, (float)cfg.margin_y, boxSize, io_display );
+		const ImVec2 origin = ResolveAnchoredOrigin( cfg.anchor, flMargin, flMargin, boxSize, io_display );
 
 		// Bottom-anchored placements (bottom-left/-centre/-right) sat 1px
 		// above the true bottom edge at margin 0. 2026-09-28 first tried
@@ -2550,6 +2551,67 @@ namespace gamescope
 		}
 	}
 
+	ImVec2 overlay::HudPreview_At( ImDrawList *pDrawList, ImVec2 vAt, float flScale, int nStyle, float flAlpha )
+	{
+		EnsureConfigLoaded();
+		config::FpsDisplaySettings &cfg = s_Settings.fps_display;
+		const std::string sStyle = cfg.style;
+		if ( nStyle >= 0 )
+			cfg.style = hudstyle::ToString( nStyle );
+		const bool bLive = s_nForcedFps < 0 && s_nLastShownFps > 0;
+		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastShownFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
+		if ( cfg.color_mode == "inverted" )
+			L.textColor = gamescope::palette::Text( 1.0f );
+		const ImVec4 clip( pDrawList->GetClipRectMin().x, pDrawList->GetClipRectMin().y, pDrawList->GetClipRectMax().x, pDrawList->GetClipRectMax().y );
+		// ImGui drops text outside the clip rectangle while it is added, before it is moved into place.
+		if ( flAlpha > 0.0f )
+			pDrawList->PushClipRect( ImVec2( -1e5f, -1e5f ), ImVec2( 1e5f, 1e5f ) );
+		const int nFirstCmd = pDrawList->CmdBuffer.Size - 1, nFirst = pDrawList->VtxBuffer.Size;
+		ImVec2 size;
+		if ( hudstyle::FromString( cfg.style ) == hudstyle::Style::Number )
+		{
+			size = ImVec2( L.flContentWidth, L.flContentHeight );
+			if ( flAlpha > 0.0f )
+				DrawFpsModuleContent( pDrawList, ImVec2( 0.0f, 0.0f ), size, L );
+		}
+		else
+		{
+			const hudstyle::Hud hud( cfg, StyledValues( L, !bLive ), 0 );
+			size = hud.Size();
+			if ( flAlpha > 0.0f )
+				hud.Draw( pDrawList, ImVec2( 0.0f, 0.0f ) );
+		}
+		cfg.style = sStyle;
+		if ( flAlpha <= 0.0f )
+			return size;
+		for ( int i = nFirst; i < pDrawList->VtxBuffer.Size; i++ )
+		{
+			ImDrawVert &v = pDrawList->VtxBuffer[i];
+			v.pos = ImVec2( vAt.x + v.pos.x * flScale, vAt.y + v.pos.y * flScale );
+			v.col = ui::Dim( v.col, flAlpha );
+		}
+		for ( int i = nFirstCmd; i < pDrawList->CmdBuffer.Size; i++ )
+			if ( pDrawList->CmdBuffer[i].ClipRect.x <= -1e5f )
+				pDrawList->CmdBuffer[i].ClipRect = clip;
+		pDrawList->PopClipRect();
+		return size;
+	}
+
+	// One distance to both edges (2026-12-25). The two old keys are written along, for builds
+	// that know only those.
+	static ui::AnyBind MarginBind()
+	{
+		return ui::AnyBind::Of<int>(
+			[]{ EnsureConfigLoaded(); return config::FpsMargin( s_Settings.fps_display ); },
+			[]( int n )
+			{
+				EnsureConfigLoaded();
+				config::FpsDisplaySettings &f = s_Settings.fps_display;
+				f.margin = f.margin_x = f.margin_y = std::clamp( n, 0, 128 );
+				PersistSettings();
+			} );
+	}
+
 	void FpsDisplay_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.hud", "HUD", ui::Section::System );
@@ -2561,16 +2623,21 @@ namespace gamescope
 		a.Summary( []
 		{
 			EnsureConfigLoaded();
-			return s_Settings.fps_display.enabled ? std::string( "on" ) : std::string( "off" );
+			const config::FpsDisplaySettings &f = s_Settings.fps_display;
+			if ( !f.enabled )
+				return std::string( "Nothing is shown over the game" );
+			std::string sWhere = f.anchor;
+			std::replace( sWhere.begin(), sWhere.end(), '-', ' ' );
+			return std::string( kStyleOptions[ (int)hudstyle::FromString( f.style ) ].pszLabel ) + ", " + sWhere;
 		} );
-
-		// The reason every gated row shares. The master switch is
-		// deliberately NOT gated by itself -- SPEC §3.13's exception: a
-		// control that is the cause of a greying stays reachable.
-		auto MonitorOn = []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled; };
-		constexpr const char *kOffReason = "the HUD is off";
-
-		auto HideAboveOn = []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled && s_Settings.fps_display.hide_above_enabled; };
+		a.MainGreysRows();
+		a.Card( "Style", { "hud.style" } );
+		a.Card( "Placement", { "hud.anchor", "hud.margin" } );
+		a.Card( "Visibility", { "hud.hide_above", "hud.lag_detection" } );
+		a.Card( "Modules", { "hud.fps_shown", "hud.module_fps", "hud.module_low", "hud.module_frametime", "hud.module_frametime_graph",
+		                     "hud.module_cpu_load", "hud.module_cpu_temp", "hud.module_gpu_load", "hud.module_gpu_temp",
+		                     "hud.module_gpu_power", "hud.module_vram", "hud.module_ram" }, 1 ).Grid( "hud.module_" );
+		a.Card( "Appearance", { "hud.font", "hud.color_mode", "hud.color_fps", "hud.outline_strength", "hud.background" }, 1 );
 
 		// Number colour and Text opacity (below) only ever affect Fixed
 		// mode: Inverted mode draws the digits as an opaque marker colour
@@ -2579,13 +2646,13 @@ namespace gamescope
 		// Inverted") -- neither an explicit colour override nor a partial
 		// alpha survives that, so both rows grey out together with the same
 		// reason the moment the mode is switched to Inverted.
-		auto FixedColorApplies = []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled && s_Settings.fps_display.color_mode != "inverted"; };
-		constexpr const char *kInvertedColorReason = "text colour is set to Inverted";
+		auto FixedColorApplies = []{ EnsureConfigLoaded(); return s_Settings.fps_display.color_mode != "inverted"; };
+		constexpr const char *kInvertedColorReason = "Text colour is set to Inverted";
 
 		// Background and the modules exist only in Strip and Panel. Greyed, not hidden:
 		// a hidden row cannot be found by the search.
-		auto StyledOn = []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled && hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number; };
-		constexpr const char *kNumberReason = "the Number style shows only the frame rate; pick Strip or Panel";
+		auto StyledOn = []{ EnsureConfigLoaded(); return hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number; };
+		constexpr const char *kNumberReason = "The Number style shows only the frame rate. Pick Strip or Panel to see more.";
 
 		// =================================================================
 		//  HUD
@@ -2627,7 +2694,7 @@ namespace gamescope
 			       "under Modules; Number never does." )
 			.Default( 0 )
 			.Keywords( "style look number strip panel compact detailed bar box graph hud overlay" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Style( ui::RowStyle::HudTiles );
 
 		// =================================================================
 		//  Placement
@@ -2678,43 +2745,24 @@ namespace gamescope
 			        "bit away from there." )
 			.Help( "Where the HUD sits. Click a spot, or drag the block. The margins are its "
 			       "distance from the edges." )
-			.AnchorPicture(
-				[]{ return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, s_vLastBoxSize.x, s_vLastBoxSize.y }; },
-				ui::AnyBind::Of<int>(
-					[]{ EnsureConfigLoaded(); return s_Settings.fps_display.margin_x; },
-					[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.margin_x = n; PersistSettings(); } ),
-				ui::AnyBind::Of<int>(
-					[]{ EnsureConfigLoaded(); return s_Settings.fps_display.margin_y; },
-					[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.margin_y = n; PersistSettings(); } ) )
+			.AnchorPicture( []{ return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, s_vLastBoxSize.x, s_vLastBoxSize.y }; }, MarginBind() )
 			.Default( 0, 2 )
 			.Keywords( "anchor placement position corner where margin offset" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Style( ui::RowStyle::Place );
 
-		a.Slider( "hud.margin_x", "Horizontal margin",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.margin_x; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.margin_x = n; PersistSettings(); } ) )
+
+
+		a.Slider( "hud.margin", "Margin", MarginBind() )
 			.Range( 0.0f, 128.0f ).Step( 4.0f ).Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.margin_x )
-			.Key( "fps_display.margin_x" )
-			.Help( "How far the HUD sits from the left or right edge." )
-			.Keywords( "margin horizontal offset edge distance x hud" )
-			.DisabledUnless( MonitorOn, kOffReason )
-			.AlsoDisabledUnless( []{ int nV = 0, nH = 2; ParsePlacement( s_Settings.fps_display.anchor, nV, nH ); return nH != 1; },
-				"the HUD is centred left to right here" );
-
-		a.Slider( "hud.margin_y", "Vertical margin",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.margin_y; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.margin_y = n; PersistSettings(); } ) )
-			.Range( 0.0f, 128.0f ).Step( 4.0f ).Unit( "px" )
-			.Default( config::FpsDisplaySettings{}.margin_y )
-			.Key( "fps_display.margin_y" )
-			.Help( "How far the HUD sits from the top or bottom edge." )
-			.Keywords( "margin vertical offset edge distance y hud" )
-			.DisabledUnless( MonitorOn, kOffReason )
-			.AlsoDisabledUnless( []{ int nV = 0, nH = 2; ParsePlacement( s_Settings.fps_display.anchor, nV, nH ); return nV != 1; },
-				"the HUD is centred top to bottom here" );
+			.Key( "fps_display.margin" )
+			.Brief( "From the screen edge" )
+			.Help( "How far the HUD stays away from the edges of the screen. In a corner it is the "
+			       "same distance to both edges. At 0 px it touches the edge, but nothing of it is cut "
+			       "off." )
+			.Keywords( "margin horizontal vertical offset edge distance x y hud" )
+			.DisabledUnless( []{ int nV = 0, nH = 2; EnsureConfigLoaded(); ParsePlacement( s_Settings.fps_display.anchor, nV, nH ); return nV != 1 || nH != 1; },
+				"The HUD is in the middle, away from every edge" );
 
 		// "Backdrop opacity" (hud.backdrop_opacity) sat here until
 		// 2026-09-09. The user asked for the backdrop to go, so the row
@@ -2742,8 +2790,7 @@ namespace gamescope
 			.Short( "Hides the HUD while the frame rate is high, and brings it back when it drops." )
 			.Help( "Hides the HUD while the frame rate is above the threshold." )
 			.Default( config::FpsDisplaySettings{}.hide_above_enabled )
-			.Keywords( "hide above threshold fps high framerate autohide" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "hide above threshold fps high framerate autohide" );
 
 		a.Slider( "hud.hide_above_fps", "Threshold",
 			ui::AnyBind::Of<float>(
@@ -2757,7 +2804,9 @@ namespace gamescope
 			.Brief( "From this frame rate on" )
 			.Help( "The frame rate the HUD disappears above." )
 			.Keywords( "hide above threshold fps limit autohide" )
-			.DisabledUnless( HideAboveOn, "Hide above X is off" );
+			.DisabledUnless( []{ EnsureConfigLoaded(); return s_Settings.fps_display.hide_above_enabled; }, "Hide above X is off" )
+			.PartOf( "hud.hide_above" )
+			.OnRow();
 
 		a.Switch( "hud.lag_detection", "Lag spike detection",
 			ui::AnyBind::Of<bool>(
@@ -2771,8 +2820,7 @@ namespace gamescope
 			       "The number flips colour for a moment. Only in Fixed text mode -- an "
 			       "inverted number has no second colour to flip to." )
 			.Default( config::FpsDisplaySettings{}.lag_detection_enabled )
-			.Keywords( "lag spike stutter hitch detection warning frametime" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "lag spike stutter hitch detection warning frametime" );
 
 		// =================================================================
 		//  Readout
@@ -2794,8 +2842,7 @@ namespace gamescope
 			       "the Frame generation switch on, two numbers, game > output while it is generating, "
 			       "game - output while it passes frames through; with it off, just the game's number." )
 			.Default( 0 )
-			.Keywords( "fps shown count generated fake frames frame generation framegen output both original real presented" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "fps shown count generated fake frames frame generation framegen output both original real presented" );
 
 		a.Switch( "hud.leading_zeros", "Leading zeros",
 			ui::AnyBind::Of<bool>(
@@ -2806,7 +2853,7 @@ namespace gamescope
 			.Help( "Pads each FPS number with zeros to three digits, so 60 shows as 060." )
 			.Default( false )
 			.Keywords( "leading zero zeros pad padding digits width 060" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.PartOf( "hud.fps_shown" );
 
 		a.Choice( "hud.update_mode", "Update mode",
 			ui::AnyBind::Of<int>(
@@ -2823,7 +2870,7 @@ namespace gamescope
 			       "tenth of a second, jitter and all." )
 			.Default( 0 )
 			.Keywords( "update mode smoothing immediate every second refresh rate glide hold" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.PartOf( "hud.fps_shown" );
 
 		// =================================================================
 		//  Appearance
@@ -2843,8 +2890,7 @@ namespace gamescope
 			.Help( "Which typeface the HUD's text uses: the overlay's own font, or one of two "
 			       "sharp pixel fonts (3x5 and 5x7). Each font keeps its own size." )
 			.Default( 0 )
-			.Keywords( "font typeface pixel bitmap 3x5 5x7 text style" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "font typeface pixel bitmap 3x5 5x7 text style" );
 
 		a.Slider( "hud.font_size", "Font size",
 			ui::AnyBind::Of<float>(
@@ -2858,8 +2904,7 @@ namespace gamescope
 			.Step( 1.0f )
 			.Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.font_size )
-			.Keywords( "font size text scale hud" )   // 87 positions, whole px
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "font size text scale hud" );   // 87 positions, whole px
 
 		a.Slider( "hud.font_scale_3x5", "Font size",
 			ui::AnyBind::Of<int>(
@@ -2874,7 +2919,10 @@ namespace gamescope
 			.Unit( "x" )
 			.Default( config::FpsDisplaySettings{}.font_scale_3x5 )
 			.Keywords( "font size text scale multiplier pixel 3x5 hud" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.PartOf( "hud.font" )
+			.OnRow()
+			.PartOf( "hud.font" )
+			.OnRow();
 
 		a.Slider( "hud.font_scale_5x7", "Font size",
 			ui::AnyBind::Of<int>(
@@ -2889,7 +2937,8 @@ namespace gamescope
 			.Unit( "x" )
 			.Default( config::FpsDisplaySettings{}.font_scale_5x7 )
 			.Keywords( "font size text scale multiplier pixel 5x7 hud" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.PartOf( "hud.font" )
+			.OnRow();
 
 		a.Slider( "hud.outline_strength", "Outline size",
 			ui::AnyBind::Of<float>(
@@ -2905,8 +2954,7 @@ namespace gamescope
 			.Unit( "px" )
 			.ZeroMeans( "Off" )
 			.Default( config::FpsDisplaySettings{}.outline_strength )
-			.Keywords( "outline border stroke edge text size thickness strength" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "outline border stroke edge text size thickness strength" );
 
 		a.Slider( "hud.background", "Background",
 			ui::AnyBind::Of<float>(
@@ -2937,8 +2985,7 @@ namespace gamescope
 			       "behind the HUD, so it stays readable everywhere and does not burn in on an "
 			       "OLED screen; in Strip and Panel that applies to all text." )
 			.Default( 0 )
-			.Keywords( "color colour text fixed inverted accent oled readable" )
-			.DisabledUnless( MonitorOn, kOffReason );
+			.Keywords( "color colour text fixed inverted accent oled readable" );
 
 		// Same custom/accent-follow idiom as PanelCursor.cpp's
 		// cursor.outline_color: the band's own bind resolves the accent
@@ -2974,9 +3021,12 @@ namespace gamescope
 					[]( bool bCustom )
 					{
 						EnsureConfigLoaded();
-						s_Settings.fps_display.color_fps = bCustom
-							? std::optional<int>( PackColorRgb( gamescope::palette::kAccentValue ) )
-							: std::nullopt;
+						config::FpsDisplaySettings &f = s_Settings.fps_display;
+						if ( bCustom == f.color_fps.has_value() )
+							return;
+						if ( !bCustom )   // the colour is kept for the next time
+							f.color_fps_own = f.color_fps;
+						f.color_fps = bCustom ? std::optional<int>( f.color_fps_own.value_or( PackColorRgb( gamescope::palette::kAccentValue ) ) ) : std::nullopt;
 						PersistSettings();
 					} ) )
 				.Key( "fps_display.color_fps" )
@@ -2999,7 +3049,8 @@ namespace gamescope
 			.Step( 0.05f )
 			.Default( config::FpsDisplaySettings{}.text_opacity )
 			.Keywords( "text opacity transparency alpha fade number see-through" )
-			.DisabledUnless( FixedColorApplies, kInvertedColorReason );
+			.DisabledUnless( FixedColorApplies, kInvertedColorReason )
+			.PartOf( "hud.color_mode" );
 
 		// =================================================================
 		//  Modules -- what Strip and Panel show
@@ -3021,21 +3072,21 @@ namespace gamescope
 			{ "frametime_graph", "Frametime graph", &Modules::frametime_graph, Source::Count, "",
 			  "The frame times of the last 5 seconds as bars; a high bar is a stutter. Only in "
 			  "the Panel style.", "graph frametime frame time history bars chart stutter" },
-			{ "cpu_load", "CPU load", &Modules::cpu_load, Source::CpuLoad, "this system does not report the CPU load",
+			{ "cpu_load", "CPU load", &Modules::cpu_load, Source::CpuLoad, "This system does not report the CPU load",
 			  "How busy the whole processor is. A game that needs only a few cores never gets "
 			  "near 100%.", "cpu load usage processor percent" },
-			{ "cpu_temp", "CPU temperature", &Modules::cpu_temp, Source::CpuTemp, "no CPU temperature sensor found",
+			{ "cpu_temp", "CPU temperature", &Modules::cpu_temp, Source::CpuTemp, "No CPU temperature sensor found",
 			  "The processor's temperature.", "cpu temperature temp heat sensor degrees celsius" },
-			{ "gpu_load", "GPU load", &Modules::gpu_load, Source::GpuLoad, "this graphics card does not report its load",
+			{ "gpu_load", "GPU load", &Modules::gpu_load, Source::GpuLoad, "This graphics card does not report its load",
 			  "How busy the graphics card is. Close to 100% means it is what limits the frame rate.",
 			  "gpu load usage graphics card percent" },
-			{ "gpu_temp", "GPU temperature", &Modules::gpu_temp, Source::GpuTemp, "this graphics card does not report its temperature",
+			{ "gpu_temp", "GPU temperature", &Modules::gpu_temp, Source::GpuTemp, "This graphics card does not report its temperature",
 			  "The graphics card's temperature.", "gpu temperature temp heat sensor degrees celsius graphics card" },
-			{ "gpu_power", "GPU power", &Modules::gpu_power, Source::GpuPower, "this graphics card does not report its power use",
+			{ "gpu_power", "GPU power", &Modules::gpu_power, Source::GpuPower, "This graphics card does not report its power use",
 			  "How much power the graphics card draws, in watts.", "gpu power watt watts consumption graphics card" },
-			{ "vram", "VRAM", &Modules::vram, Source::Vram, "this graphics card does not report its memory",
+			{ "vram", "VRAM", &Modules::vram, Source::Vram, "This graphics card does not report its memory",
 			  "How much graphics memory is in use, by all programs together.", "vram video memory graphics gpu" },
-			{ "ram", "RAM", &Modules::ram, Source::Ram, "this system does not report its memory",
+			{ "ram", "RAM", &Modules::ram, Source::Ram, "This system does not report its memory",
 			  "How much main memory is in use, by all programs together.", "ram memory system" },
 		};
 		for ( const ModuleRow &row : kModuleRows )
@@ -3051,7 +3102,7 @@ namespace gamescope
 				.Keywords( row.pszKeywords )
 				.DisabledUnless( StyledOn, kNumberReason );
 			if ( row.pField == &Modules::frametime_graph )
-				e.AlsoDisabledUnless( []{ EnsureConfigLoaded(); return hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Panel; }, "only the Panel style has room for the graph" );
+				e.AlsoDisabledUnless( []{ EnsureConfigLoaded(); return hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Panel; }, "Only the Panel style has room for the graph" );
 			else if ( row.eSource != Source::Count )
 				e.AlsoDisabledUnless( [eSource = row.eSource]{ return hudsensors::Available( eSource ); }, row.pszMissing );
 		}

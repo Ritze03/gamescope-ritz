@@ -88,6 +88,7 @@ namespace gamescope
 	// no-ops when the Wayland backend isn't the one running.
 	extern void WaylandBackend_SetKeyboardGrabbed( bool bGrabbed );
 	extern const char *WaylandBackend_GetKeyboardGrabStatus();
+	extern bool WaylandBackend_KeyboardGrabUnsupported();
 
 	namespace
 	{
@@ -179,12 +180,11 @@ namespace gamescope
 		a.Keywords( "input general grab cursor keyboard mouse pointer capture confine "
 		            "relative host focus" );
 		a.Summary( []{
-			std::string s = g_bForceRelativeMouse ? "cursor grabbed" : "cursor free";
-			s += g_bGrabbed ? " · keyboard grabbed" : " · keyboard free";
-			return s;
+			return std::string( g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed
+				? "The game keeps mouse or keyboard" : "Mouse and keyboard stay shared with the desktop" );
 		} );
 
-		a.Group( "Quick toggles" );
+		a.Group( "Input grab" );
 
 		// MOVED from display.general (PanelDisplay.cpp), 2026-09-27 --
 		// same config field and live path, see this file's header comment.
@@ -254,7 +254,11 @@ namespace gamescope
 			// Force grab cursor just above.
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::GrabKeyboard ); },
 				( std::string( "Set by the launch option " ) + LaunchOptions::Spelling( LaunchOptions::Opt::GrabKeyboard ) +
-				  " -- remove it from the launch options to change this here." ).c_str() );
+				  " -- remove it from the launch options to change this here." ).c_str() )
+			.NoEffectWhen( []{
+				return CurrentBackendIsWayland() && WaylandBackend_KeyboardGrabUnsupported()
+					? std::string( "This desktop does not let a window keep its shortcuts." ) : std::string();
+			} );
 
 		// "Only in fullscreen" (2026-12-15, ForceGrab.h): both grabs above act
 		// only while the host reports gamescope's outer window fullscreen;
@@ -282,9 +286,10 @@ namespace gamescope
 			.Default( false )
 			.Keywords( "fullscreen windowed grab cursor keyboard only conditional" )
 			.DisabledUnless( []{
-				return ( CurrentBackendIsSDL() || CurrentBackendIsWayland() ) &&
-				       ( g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed );
-			}, "Turn on Force grab cursor or Force grab keyboard first (nested window only)." );
+				return g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed;
+			}, "Turn on Force grab cursor or Force grab keyboard first" )
+			.AlsoDisabledUnless( []{ return CurrentBackendIsSDL() || CurrentBackendIsWayland(); },
+			                     "Gamescope-Ritz has no window here, it is always fullscreen" );
 
 		reg.Report( []( ui::Area &a )
 		{

@@ -129,16 +129,17 @@ namespace gamescope
 			config::EnqueueRoutedWrite( s_Settings );
 		}
 
-		bool On()
+		bool OwnInterp()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.motion_blur.enabled;
+			return !s_Settings.motion_blur.same_as_framegen;
 		}
 
-		bool OwnInterpUsable()
+		// The version the row shows: its own, or Frame generation's while it follows that.
+		const std::string &ShownMotionVersion()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.motion_blur.enabled && !s_Settings.motion_blur.same_as_framegen;
+			return s_Settings.motion_blur.same_as_framegen ? s_Settings.framegen.motion_version : s_Settings.motion_blur.motion_version;
 		}
 
 		// ---- the Status line ----------------------------------------------------
@@ -209,9 +210,12 @@ namespace gamescope
 			EnsureConfigLoaded();
 			const config::MotionBlurSettings &m = s_Settings.motion_blur;
 			if ( !m.enabled )
-				return std::string( "off" );
-			return std::to_string( m.samples ) + " samples";
+				return std::string( "Every picture is one sharp moment" );
+			return "Mixes " + std::to_string( ClampSamples( m.samples ) ) + " moments into every picture";
 		} );
+		a.MainGreysRows();
+		a.Card( "Blur", { "motion_blur.samples", "motion_blur.amount", "motion_blur.relative", "motion_blur.weights",
+		                  "motion_blur.pause_when_cursor_visible" } );
 
 		a.Columns( 2 );
 
@@ -247,8 +251,7 @@ namespace gamescope
 			       "copies on fast motion." )
 			.Range( float( fghost::kMinBlurSamples ), float( fghost::kMaxBlurSamples ) ).Step( 1.0f )
 			.Default( 4 )
-			.Keywords( "motion blur samples quality smooth ghost copies cost gpu" )
-			.DisabledUnless( On, "motion blur is off" );
+			.Keywords( "motion blur samples quality smooth ghost copies cost gpu" );
 
 		a.Slider( "motion_blur.amount", "Blur amount",
 			ui::AnyBind::Of<int>(
@@ -262,8 +265,7 @@ namespace gamescope
 			       "shutter; 100% blends across the whole interval. 0% shows no blur." )
 			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
 			.Default( 50 )
-			.Keywords( "motion blur amount strength shutter angle length intensity" )
-			.DisabledUnless( On, "motion blur is off" );
+			.Keywords( "motion blur amount strength shutter angle length intensity" );
 
 		a.Choice( "motion_blur.relative", "Measured against",
 			ui::AnyBind::Of<int>(
@@ -279,8 +281,7 @@ namespace gamescope
 			       "longer and heavier, and it needs more samples to stay smooth." )
 			.Segmented()
 			.Default( 0 )
-			.Keywords( "motion blur measured against relative shown frame game frame film look subtle" )
-			.DisabledUnless( On, "motion blur is off" );
+			.Keywords( "motion blur measured against relative shown frame game frame film look subtle" );
 
 		a.Choice( "motion_blur.weights", "Weighting",
 			ui::AnyBind::Of<int>(
@@ -294,8 +295,7 @@ namespace gamescope
 			       "shutter. Gaussian counts the middle samples most: softer, and effectively "
 			       "a little shorter." )
 			.Default( 1 )
-			.Keywords( "motion blur weighting weights even gaussian soft box shutter" )
-			.DisabledUnless( On, "motion blur is off" );
+			.Keywords( "motion blur weighting weights even gaussian soft box shutter" );
 
 		a.Group( "Pausing" );
 		a.GroupColumn( 1 );
@@ -310,8 +310,7 @@ namespace gamescope
 			       "menus and settings screens stay sharp. The blur resumes by itself when the "
 			       "cursor hides again." )
 			.Default( false )
-			.Keywords( "cursor pause menu mouse" )
-			.DisabledUnless( On, "motion blur is off" );
+			.Keywords( "cursor pause menu mouse" );
 
 		a.Group( "Interpolation" );
 		a.GroupColumn( 1 );
@@ -330,8 +329,7 @@ namespace gamescope
 			       "is on, its own two settings are used for every shown frame, the frames Frame "
 			       "generation makes included; that costs nothing extra." )
 			.Default( true )
-			.Keywords( "motion blur use same settings frame generation follow motion version quality v1 v2" )
-			.DisabledUnless( On, "motion blur is off" );
+			.Keywords( "motion blur use same settings frame generation follow motion version quality v1 v2" );
 
 		a.Choice( "motion_blur.motion_version", "Motion version",
 			ui::AnyBind::Of<int>(
@@ -363,7 +361,12 @@ namespace gamescope
 			       "\"Use Frame generation's settings\" is on." )
 			.Default( 0 )
 			.Keywords( "motion blur motion version v1 v2 v3 learned neural network ml morph interpolation algorithm experimental" )
-			.DisabledUnless( OwnInterpUsable, "motion blur is off, or it uses Frame generation's settings" );
+			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" )
+			.NoEffectWhen( []
+			{
+				EnsureConfigLoaded();
+				return ShownMotionVersion() == "learned" ? std::string( "Learned uses the Precision set in Frame generation." ) : std::string();
+			} );
 
 		a.Choice( "motion_blur.quality", "Quality",
 			ui::AnyBind::Of<int>(
@@ -386,7 +389,10 @@ namespace gamescope
 			.Segmented()
 			.Default( 0 )
 			.Keywords( "motion blur quality performance cost gpu motion estimation v2 mode" )
-			.DisabledUnless( OwnInterpUsable, "motion blur is off, or it uses Frame generation's settings" );
+			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" )
+			// Learned has one resolution and ignores it.
+			.ShownWhen( []{ return ShownMotionVersion() != "learned"; } )
+			.LeadsTo( "motion_blur.motion_version" );
 
 		a.GroupColumn( 1 );
 

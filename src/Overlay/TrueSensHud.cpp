@@ -213,133 +213,173 @@ namespace gamescope
 			return 0.0f;
 		}
 
-		// Two lines per phase (armed: aim and click; recording: turn and click again).
-		const truesens::HintText hint = truesens::HintLines( TrueSens_RecordingTarget(), TrueSens_RecordingPhase() );
+		const truesens::Phase phase = TrueSens_RecordingPhase();
+		const truesens::HintText hint = truesens::HintLines( TrueSens_RecordingTarget(), phase );
 		if ( hint.title.empty() )
 			return 0.0f;
 
 		palette::EnsureThemeLoaded(); // the HUD may run before the Shell ever has
 
-		// Scale with the output height, the same on 1080p, 1440p and 4K. Section (Sans 500) for the
-		// title, Label (Sans 400) for the instruction.
-		float flScale = std::clamp( flHeight / 1080.0f, 0.8f, 4.0f );
-		ImFont *pTitleFont = fonts::Get( fonts::Style::Section );
-		ImFont *pBodyFont = fonts::Get( fonts::Style::Label );
-		float flTitleSize = 22.0f * flScale;
-		float flBodySize = 17.0f * flScale;
+		// One plate: what is recorded, what to do now, the three steps, and below them the pair (the
+		// starting point beside the middle of the picture now) with a caption each.
+		ImFont *pStrong = fonts::Get( fonts::Style::Section );
+		ImFont *pText = fonts::Get( fonts::Style::Label );
+		auto Width = []( ImFont *p, float flSize, const char *psz ) { return p->CalcTextSizeA( flSize, FLT_MAX, 0.0f, psz ).x; };
 
-		// Never wider than 80 % of the output (a narrow window): shrink the whole thing.
-		float flTextW = std::max( pTitleFont->CalcTextSizeA( flTitleSize, FLT_MAX, 0.0f, hint.title.c_str() ).x,
-		                          pBodyFont->CalcTextSizeA( flBodySize, FLT_MAX, 0.0f, hint.action.c_str() ).x );
-		const float flMaxText = flWidth * 0.8f - 2.0f * 14.0f * flScale;
-		if ( flTextW > flMaxText && flMaxText > 0.0f )
-		{
-			const float flFit = flMaxText / flTextW;
-			flScale *= flFit;
-			flTitleSize *= flFit;
-			flBodySize *= flFit;
-			flTextW = flMaxText;
-		}
+		// The same on every output (scale 1 = 1080p); never wider than the output.
+		float s = std::clamp( flHeight / 1080.0f, 0.75f, 4.0f );
+		constexpr float kPadX = 14.0f, kStepGap = 20.0f, kBadge = 20.0f, kBadgeGap = 7.0f;
+		float flStepsW = kStepGap * 2.0f;
+		for ( const char *psz : truesens::kRecordingSteps )
+			flStepsW += kBadge + kBadgeGap + Width( pText, 13.0f, psz );
+		float flInner = std::max( { flStepsW, Width( pStrong, 13.0f, hint.title.c_str() ), Width( pText, 16.5f, hint.action.c_str() ) } );
+		if ( ( flInner + 2.0f * kPadX ) * s > flWidth * 0.9f )
+			s = flWidth * 0.9f / ( flInner + 2.0f * kPadX );
 
-		const float flPadX = 14.0f * flScale;
-		const float flPadY = 10.0f * flScale;
-		const float flGap = 4.0f * flScale;
-		const float flMargin = flHeight * 0.025f; // top margin: 2.5 % of the height
-		const float flPlateW = flTextW + 2.0f * flPadX;
-		const float flPlateH = 2.0f * flPadY + flTitleSize + flGap + flBodySize;
+		// Everything is placed first: the plate goes behind all of it.
+		const float flTop = flHeight * 0.025f + flYOffset;
+		const float flTitleY = flTop + 12.0f * s, flActionY = flTitleY + 19.0f * s, flStepsY = flActionY + 32.0f * s;
+		const float flPairY = flStepsY + ( kBadge + 10.0f ) * s;
 
-		const ImVec2 p0( ( flWidth - flPlateW ) * 0.5f, flMargin + flYOffset );
-		const ImVec2 p1( p0.x + flPlateW, p0.y + flPlateH );
+		// What the pair shows (truesens::LookFor). The live half is drawn by the COMPOSITE under this
+		// layer, so the plate leaves a hole there.
+		Live().bPending = false;
+		Reference &r = Ref();
+		const int nFailure = g_nPlacedZoomFailure.load( std::memory_order_relaxed );
+		const truesens::PairLook look = truesens::LookFor( phase, r.bShow && r.nW > 0 && r.nH > 0, nFailure != 0 || Zoom_IsActive() );
+		// ReferencePair() keeps 8 units between what is above it and the pair, and clear of the centre.
+		const truesens::PairRect pr = look == truesens::PairLook::Nothing ? truesens::PairRect{}
+			: truesens::ReferencePair( (int)flWidth, (int)flHeight, flPairY - 8.0f * s, s );
+		const bool bPair = pr.ok && look != truesens::PairLook::FrozenAlone;
+		const bool bShowFrozen = pr.ok && look != truesens::PairLook::LiveOnly;
+		const float S = (float)pr.side;
+		const float flCx = flWidth * 0.5f;
+		if ( pr.ok )
+			flInner = std::max( flInner, S * ( bPair ? 2.0f : 1.0f ) / s );
+
+		const ImVec2 p0( flCx - ( flInner * 0.5f + kPadX ) * s, flTop );
+		const ImVec2 p1( flCx + ( flInner * 0.5f + kPadX ) * s, pr.ok ? pr.y + S + ( 6.0f + 18.0f + 9.0f ) * s : flPairY );
 		if ( p0.x < 0.0f || p1.y > flHeight )
 			return 0.0f;
 
-		// Dark, slightly see-through plate in the overlay's surface colour, so any game picture reads.
-		const ImU32 uPlate = ( palette::kSurfaceRgb & 0x00FFFFFFu ) | ( 0xE0u << 24 ); // ~88 % opaque
-		pDrawList->AddRectFilled( p0, p1, uPlate, 8.0f * flScale );
-		pDrawList->AddRect( p0, p1, palette::Accent( 0.5f ), 8.0f * flScale, 0, std::max( 1.0f, flScale ) );
+		const ImVec2 q0( bPair ? (float)pr.x : (float)truesens::ReferenceSingleX( (int)flWidth, pr.side ), (float)pr.y );
+		const ImVec2 q1( q0.x + S, q0.y + S );
 
-		// Title in the accent colour (a stronger line), the instruction in the light text colour.
-		const float flTitleW = pTitleFont->CalcTextSizeA( flTitleSize, FLT_MAX, 0.0f, hint.title.c_str() ).x;
-		const float flBodyW = pBodyFont->CalcTextSizeA( flBodySize, FLT_MAX, 0.0f, hint.action.c_str() ).x;
-		const float flCx = ( p0.x + p1.x ) * 0.5f;
-		pDrawList->AddText( pTitleFont, flTitleSize, ImVec2( flCx - flTitleW * 0.5f, p0.y + flPadY ), palette::kAccentText, hint.title.c_str() );
-		pDrawList->AddText( pBodyFont, flBodySize, ImVec2( flCx - flBodyW * 0.5f, p0.y + flPadY + flTitleSize + flGap ), palette::Text( 1.0f ), hint.action.c_str() );
-
-		// The picture pair, directly below the plate (truesens::LookFor decides what shows). The live half
-		// is drawn by the COMPOSITE under this layer, so here the right half stays transparent: only
-		// border, divider and mark. While no frozen picture is held the left half is the plate's fill.
-		Live().bPending = false;
-		Reference &r = Ref();
-		const bool bFrozen = r.bShow && r.nW > 0 && r.nH > 0;
-		const truesens::Phase phase = TrueSens_RecordingPhase();
-		const int nFailure = g_nPlacedZoomFailure.load( std::memory_order_relaxed );
-		const bool bFailed = nFailure != 0 || Zoom_IsActive();
-		const truesens::PairLook look = truesens::LookFor( phase, bFrozen, bFailed );
-		if ( look != truesens::PairLook::Nothing )
+		// The plate, drawn in the four parts around the hole of the live half.
+		constexpr ImU32 kPlate = IM_COL32( 8, 12, 18, 224 );
+		auto Plate = [ & ]( ImVec2 a, ImVec2 b )
 		{
-			const truesens::PairRect pr = truesens::ReferencePair( (int)flWidth, (int)flHeight, p1.y, flScale );
-			if ( pr.ok )
+			if ( b.x <= a.x || b.y <= a.y )
+				return;
+			pDrawList->PushClipRect( a, b );
+			pDrawList->AddRectFilled( p0, p1, kPlate, 14.0f * s );
+			pDrawList->PopClipRect();
+		};
+		if ( bPair )
+		{
+			const float flHoleX1 = q1.x + S;
+			Plate( p0, ImVec2( p1.x, q0.y ) );
+			Plate( ImVec2( p0.x, q0.y ), ImVec2( q1.x, q1.y ) );
+			Plate( ImVec2( flHoleX1, q0.y ), ImVec2( p1.x, q1.y ) );
+			Plate( ImVec2( p0.x, q1.y ), p1 );
+		}
+		else
+			Plate( p0, p1 );
+		pDrawList->AddRect( p0, p1, palette::Text( 0.14f ), 14.0f * s, 0, std::max( 1.0f, s ) );
+
+		auto Centred = [ & ]( ImFont *pFont, float flSize, float flX, float flY, ImU32 uCol, const char *psz )
+		{
+			pDrawList->AddText( pFont, flSize, ImVec2( floorf( flX - Width( pFont, flSize, psz ) * 0.5f ), floorf( flY ) ), uCol, psz );
+		};
+		Centred( pStrong, 13.0f * s, flCx, flTitleY + 2.0f * s, palette::kAccentText, hint.title.c_str() );
+		Centred( pText, 16.5f * s, flCx, flActionY + 2.0f * s, palette::Text( 1.0f ), hint.action.c_str() );
+
+		// The steps: done ones ticked, the current one filled.
+		const int nStep = phase == truesens::Phase::Armed ? 0 : phase == truesens::Phase::Recording ? 1 : 2;
+		float x = flCx - flStepsW * 0.5f * s;
+		for ( int i = 0; i < 3; i++ )
+		{
+			const float flR = kBadge * 0.5f * s;
+			const ImVec2 c( x + flR, flStepsY + flR );
+			if ( i < nStep )
 			{
-				const bool bPair = look == truesens::PairLook::Pair || look == truesens::PairLook::LiveOnly;
-				const bool bShowFrozen = look == truesens::PairLook::Pair || look == truesens::PairLook::FrozenAlone;
-				if ( nFailure != 0 && phase == truesens::Phase::Recording && !r.bFailureLogged )
-				{
-					r.bFailureLogged = true;
-					TrueSens_LogScope().infof( "live view not built (%s): showing the frozen picture alone",
-						nFailure == 2 ? "no free layer slot" : "no usable base picture (HDR, YCbCr or none) or no texture" );
-				}
-
-				const float S = (float)pr.side;
-				const float flLeft = bPair ? (float)pr.x : (float)truesens::ReferenceSingleX( (int)flWidth, pr.side );
-				const ImVec2 q0( flLeft, (float)pr.y ), q1( flLeft + S, (float)pr.y + S );
-				if ( bShowFrozen )
-				{
-					ImGuiContext *pCtx = ImGui::GetCurrentContext();
-					if ( r.pCtx != pCtx )
-					{
-						ImGui::RegisterUserTexture( &r.tex );
-						r.pCtx = pCtx;
-					}
-					if ( r.bPendingUpload )
-					{
-						r.tex.UseColors = true;
-						ImTextureDataQueueUpload( &r.tex, 0, 0, std::min( r.nW + 1, kTexSide ), std::min( r.nH + 1, kTexSide ) );
-						r.bPendingUpload = false;
-					}
-					// Edge to edge when the texture has room for the repeated edge texel; else half a texel in.
-					const float flIn = ( r.nW < kTexSide && r.nH < kTexSide ) ? 0.0f : 0.5f;
-					const ImVec2 uv0( flIn / kTexSide, flIn / kTexSide );
-					const ImVec2 uv1( ( r.nW - flIn ) / kTexSide, ( r.nH - flIn ) / kTexSide );
-					pDrawList->AddImage( r.tex.GetTexRef(), q0, q1, uv0, uv1 );
-				}
-				else
-					pDrawList->AddRectFilled( q0, q1, uPlate ); // the empty left half: the plate's own fill
-
-				const float flLine = std::max( 1.0f, flScale );
-				const ImU32 uBorder = palette::Accent( 0.5f );
-				const float flRight = bPair ? flLeft + 2.0f * S : q1.x;
-				pDrawList->AddRect( q0, ImVec2( flRight, q1.y ), uBorder, 0.0f, 0, flLine );
-				if ( bPair )
-					pDrawList->AddRectFilled( ImVec2( flLeft + S, q0.y ), ImVec2( flLeft + S + flLine, q1.y ), uBorder );
-
-				// The spot the player aimed at: a ring with a dark halo (any picture reads) and a centre dot, on each picture half (none on the empty one).
-				const float flR = 8.0f * flScale;
-				for ( int nHalf = bShowFrozen ? 0 : 1; nHalf < ( bPair ? 2 : 1 ); nHalf++ )
-				{
-					const ImVec2 c( flLeft + S * 0.5f + S * (float)nHalf, q0.y + S * 0.5f );
-					pDrawList->AddCircle( c, flR, IM_COL32( 0, 0, 0, 200 ), 0, 4.0f * flScale );
-					pDrawList->AddCircle( c, flR, palette::Accent( 1.0f ), 0, std::max( 1.5f, 2.0f * flScale ) );
-					pDrawList->AddCircleFilled( c, std::max( 2.0f, 2.0f * flScale ), palette::Accent( 1.0f ) );
-				}
-
-				if ( bPair )
-				{
-					Live().bPending = true;
-					Live().pair = pr;
-					Live().nOutW = (int)flWidth;
-					Live().nOutH = (int)flHeight;
-				}
+				pDrawList->AddCircle( c, flR - 0.75f * s, palette::Accent( 1.0f ), 0, 1.5f * s );
+				const ImVec2 tick[] = { { c.x - 4.0f * s, c.y }, { c.x - 1.0f * s, c.y + 3.0f * s }, { c.x + 4.0f * s, c.y - 3.0f * s } };
+				pDrawList->AddPolyline( tick, 3, palette::Accent( 1.0f ), 0, 1.8f * s );
 			}
+			else
+			{
+				pDrawList->AddCircleFilled( c, flR, i == nStep ? palette::Accent( 1.0f ) : palette::Text( 0.12f ) );
+				const char sz[] = { char( '1' + i ), 0 };
+				Centred( pStrong, 12.0f * s, c.x, c.y - 7.0f * s, i == nStep ? IM_COL32( 8, 12, 18, 255 ) : palette::Text( 1.0f ), sz );
+			}
+			x += ( kBadge + kBadgeGap ) * s;
+			pDrawList->AddText( pText, 13.0f * s, ImVec2( floorf( x ), floorf( c.y - 7.5f * s ) ), palette::Text( i == nStep ? 1.0f : 0.72f ), truesens::kRecordingSteps[ i ] );
+			x += Width( pText, 13.0f * s, truesens::kRecordingSteps[ i ] ) + kStepGap * s;
+		}
+
+		if ( !pr.ok )
+			return p1.y;
+
+		if ( nFailure != 0 && phase == truesens::Phase::Recording && !r.bFailureLogged )
+		{
+			r.bFailureLogged = true;
+			TrueSens_LogScope().infof( "live view not built (%s): showing the frozen picture alone",
+				nFailure == 2 ? "no free layer slot" : "no usable base picture (HDR, YCbCr or none) or no texture" );
+		}
+
+		if ( bShowFrozen )
+		{
+			ImGuiContext *pCtx = ImGui::GetCurrentContext();
+			if ( r.pCtx != pCtx )
+			{
+				ImGui::RegisterUserTexture( &r.tex );
+				r.pCtx = pCtx;
+			}
+			if ( r.bPendingUpload )
+			{
+				r.tex.UseColors = true;
+				ImTextureDataQueueUpload( &r.tex, 0, 0, std::min( r.nW + 1, kTexSide ), std::min( r.nH + 1, kTexSide ) );
+				r.bPendingUpload = false;
+			}
+			// Edge to edge when the texture has room for the repeated edge texel; else half a texel in.
+			const float flIn = ( r.nW < kTexSide && r.nH < kTexSide ) ? 0.0f : 0.5f;
+			const ImVec2 uv0( flIn / kTexSide, flIn / kTexSide );
+			const ImVec2 uv1( ( r.nW - flIn ) / kTexSide, ( r.nH - flIn ) / kTexSide );
+			pDrawList->AddImage( r.tex.GetTexRef(), q0, q1, uv0, uv1 );
+		}
+		else
+		{
+			pDrawList->AddRectFilled( q0, q1, palette::Text( 0.05f ) );
+			Centred( pText, S * 0.052f, q0.x + S * 0.5f, q0.y + S * 0.47f, palette::Text( 0.62f ), "Appears with your first click" );
+		}
+
+		// The spot the player aimed at, on each picture: white on a dark edge, so any picture reads.
+		const float u = S / 270.0f;
+		for ( int nHalf = bShowFrozen ? 0 : 1; nHalf < ( bPair ? 2 : 1 ); nHalf++ )
+		{
+			const ImVec2 c( q0.x + S * ( 0.5f + (float)nHalf ), q0.y + S * 0.5f );
+			for ( const auto &[ uCol, w ] : { std::pair{ IM_COL32( 0, 0, 0, 166 ), 3.5f * u }, { IM_COL32_WHITE, 1.5f * u } } )
+			{
+				pDrawList->AddCircle( c, 9.0f * u, uCol, 0, w );
+				pDrawList->AddCircleFilled( c, w * 0.9f, uCol );
+			}
+		}
+
+		const float flCaptionY = q1.y + 8.0f * s;
+		Centred( pText, 13.0f * s, q0.x + S * 0.5f, flCaptionY, palette::Text( 0.72f ), "Starting point" );
+		if ( bPair )
+		{
+			pDrawList->AddRectFilled( ImVec2( q1.x - u, q0.y ), ImVec2( q1.x + u, q1.y ), IM_COL32( 8, 12, 18, 230 ) );
+			std::string sNow = "Now";
+			if ( phase == truesens::Phase::Recording )
+				sNow += ", " + truesens::FormatFixed( truesens::CmFromInches( truesens::InchesFromCounts(
+					TrueSens_RecordingNet(), TrueSens_GetDpi() ) ), 1 ) + " cm moved";
+			Centred( pText, 13.0f * s, q1.x + S * 0.5f, flCaptionY, palette::Text( 0.72f ), sNow.c_str() );
+			Live().bPending = true;
+			Live().pair = pr;
+			Live().nOutW = (int)flWidth;
+			Live().nOutH = (int)flHeight;
 		}
 		return p1.y;
 	}
