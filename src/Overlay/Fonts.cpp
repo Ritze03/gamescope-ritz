@@ -99,16 +99,19 @@
 #include "Fonts.h"
 
 #include "imgui.h"
-#include "imgui_internal.h" // GetRoundedFontSize() -- see RasterSize() below
+#include "imgui_internal.h" // GetRoundedFontSize() -- see Prepare() below
 
 #include "Geist-Regular.h"
 #include "Geist-Medium.h"
 #include "Geist-SemiBold-Name.h"
+#include "Geist-Regular-Digits.h"
+#include "Geist-Medium-Digits.h"
 #include "GeistMono-Regular.h"
 #include "GeistMono-Medium.h"
 #include "GeistMono-SemiBold.h"
 
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -220,19 +223,15 @@ namespace gamescope::fonts
 		std::unordered_map<ImGuiContext *, FontSet> g_FontSets;
 	}
 
-	// Issue #99. Deliberately delegates to ImGui's own GetRoundedFontSize()
-	// rather than re-implementing IM_ROUND() here: this has to agree with
-	// what ImFont::GetFontBaked() does BIT FOR BIT, or the resample this
-	// exists to remove comes straight back as a 1-in-N-pixels ratio. If a
-	// future ImGui changes the policy (its own comment at the rounding site
-	// says "We may support it better later and remove this rounding"), this
-	// follows it for free and becomes a no-op instead of a wrong guess.
-	//
-	// The clamp mirrors SetCurrentFont()'s, so a degenerate scale can never
-	// ask for a 0px or absurd bake.
+	// Quarters, so that a size that glides (a name that shrinks) does not bake every frame anew.
 	float RasterSize( float flSizePx )
 	{
-		return ImClamp( ImGui::GetRoundedFontSize( flSizePx ), 1.0f, IMGUI_FONT_SIZE_MAX );
+		return ImClamp( std::round( flSizePx * 4.0f ) * 0.25f, 1.0f, IMGUI_FONT_SIZE_MAX );
+	}
+
+	void Prepare( ImFont *pFont, float flSizePx )
+	{
+		pFont->CurrentRasterizerDensity = flSizePx / ImGui::GetRoundedFontSize( flSizePx );
 	}
 
 	void Load( float flScale, bool bBootstrap )
@@ -368,6 +367,11 @@ namespace gamescope::fonts
 		// baked advances the draw uses (see Controls.cpp's DrawText()), so
 		// the ellipsis/alignment arithmetic is unaffected.
 		cfg.PixelSnapH = true;
+		//
+		// That is for what AddText() draws: the HUD's faces. The menu's own faces (kit::Text())
+		// keep their fractions, else every line comes out 2 to 4 % too wide. Their glyphs are
+		// rasterised four times as wide with a one-pixel box, so a glyph between two pixels gets
+		// its true coverage and no ghost.
 		const ImWchar *pGlyphRanges = io.Fonts->GetGlyphRangesDefault(); // Basic Latin + Latin-1 Supplement -- this UI is English-only, no reason to bake the rest of Unicode
 
 		bool bOk = true;
@@ -383,10 +387,26 @@ namespace gamescope::fonts
 			std::strncpy( fontCfg.Name, spec.pszDebugName, sizeof( fontCfg.Name ) - 1 );
 			fontCfg.Name[ sizeof( fontCfg.Name ) - 1 ] = '\0';
 #endif
+			switch ( spec.style )
+			{
+				case Style::Section: case Style::Label: case Style::Meta: case Style::SegmentLabel: case Style::Name:
+					fontCfg.PixelSnapH = false;
+					fontCfg.OversampleH = flScale >= 1.75f ? 2 : 4;
+					break;
+				default: break;
+			}
 
 			ImFont *pFont = io.Fonts->AddFontFromMemoryTTF(
 				(void *)spec.pFace->pData, (int)spec.pFace->uSize,
 				spec.flSizePixels * flScale, &fontCfg, pGlyphRanges );
+
+			if ( pFont && ( spec.style == Style::Label || spec.style == Style::Section ) )
+			{
+				const bool bMedium = spec.style == Style::Section;
+				fontCfg.MergeMode = true;
+				io.Fonts->AddFontFromMemoryTTF( (void *)( bMedium ? g_Font_Geist_Medium_Digits_Data : g_Font_Geist_Regular_Digits_Data ),
+					(int)( bMedium ? g_Font_Geist_Medium_Digits_Size : g_Font_Geist_Regular_Digits_Size ), spec.flSizePixels * flScale, &fontCfg );
+			}
 
 			if ( pFont == nullptr )
 				bOk = false;
@@ -631,11 +651,14 @@ namespace gamescope::fonts
 			// drawing it here bakes the FALLBACK glyph every out-of-range
 			// code point resolves to.
 			s += "\xE2\x80\xA6";
+			for ( char c = '\xB0'; c <= '\xB9'; c++ )   // kTabDigit and on
+				s += { '\xEE', '\x80', c };
 			return s;
 		}();
 
 		// Opaque on purpose: ImDrawList::AddText() returns early for a
 		// colour with zero alpha and would bake nothing.
+		Prepare( pFont, flSizePx );
 		pDrawList->AddText( pFont, flSizePx, ImVec2( 0.0f, 0.0f ), IM_COL32_WHITE,
 			s_sRange.c_str(), nullptr, flWrapWidth > 0.0f ? flWrapWidth : 0.0f );
 	}

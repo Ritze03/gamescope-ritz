@@ -31,7 +31,7 @@ Everything the toast needs used to be created on the frame the first toast was d
 the ImGui context and font parse, `ImGui_ImplVulkan_Init()`'s shader modules and
 `vkCreateGraphicsPipelines` (no pipeline cache), the offscreen texture, and two blocking
 JSON reads in `EnsureConfigLoaded()`. The dominant cost, and the one that *recurs*, is
-the font atlas: this ImGui build bakes glyphs **lazily**, per (font, integer pixel size),
+the font atlas: this ImGui build bakes glyphs **lazily**, per (font, size),
 on the first draw that needs them. Baking flags the atlas texture `WantCreate` /
 `WantUpdates`, and `ImGui_ImplVulkan_RenderDrawData()` services that flag with a staging
 upload followed by **`vkQueueWaitIdle()` on the general queue** (`imgui_impl_vulkan.cpp`'s

@@ -398,6 +398,25 @@ TEST_CASE( "controls: a switch is drawn where it is pressed, and a dead one is n
 	shell::s_bInput = true;
 }
 
+TEST_CASE( "text: pairs of letters are kerned, and digits that change have one width", "[overlay_atoms]" )
+{
+	float flLine = 0.0f, flOnes = 0.0f, flNines = 0.0f;
+	std::string sFirst;
+	Session t( [ & ]
+	{
+		const auto Of = []( TypeRole e, const char *psz ) { return kit::TextWidth( e, FontSizeOf( e ), psz ); };
+		static const char kText[] = "waits 16 ms";
+		flLine  = Of( TypeRole::Sentence, "Fixed refresh \xC2\xB7 no tearing" );
+		flOnes  = Of( TypeRole::Value, "11111" );
+		flNines = Of( TypeRole::Value, "98989" );
+		sFirst.assign( kText, kit::WrapAt( TypeRole::Sentence, kText, kText + sizeof( kText ) - 1, Of( TypeRole::Sentence, "waits 16 m" ) ) );
+	} );
+	t.Frame();
+	REQUIRE_THAT( flLine, Catch::Matchers::WithinAbs( 168.8f, 0.6f ) );   // 174 without the face's pairs
+	REQUIRE_THAT( flOnes, Catch::Matchers::WithinAbs( flNines, 0.01f ) );
+	REQUIRE( sFirst == "waits" );   // never "16" without its unit
+}
+
 TEST_CASE( "controls: a slider follows the button, and the right one clears the menu", "[overlay_atoms]" )
 {
 	const ScopedScale scale( 1.0f );
