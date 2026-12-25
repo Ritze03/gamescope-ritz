@@ -440,7 +440,7 @@ namespace gamescope::overlay
 
 		p.flAlpha = p.Seg( 0.5f, 1.0f );
 		p.Label( 10.0f, 10.0f, !c.enabled ? "Zoom is off, this is a preview"
-			: Fmt( "%.2f %s larger", c.factor, X ) + ( Has( p, "scroll_adjust" ) && c.scroll_adjust ? Fmt( ", the wheel changes it by %.2f", 0.25f ) : "" ), { .bEven = true } );
+			: Fmt( std::fabs( c.factor * 10.0f - std::round( c.factor * 10.0f ) ) < 0.01f ? "%.1f %s larger" : "%.2f %s larger", c.factor, X ) + ( Has( p, "scroll_adjust" ) && c.scroll_adjust ? Fmt( ", the wheel changes it by %.2f", 0.25f ) : "" ), { .bEven = true } );
 		if ( !bPlay )
 			return;
 		const std::string sKey = keybinds::ChordTextFor( keybinds::Action::Zoom );

@@ -362,7 +362,7 @@ namespace gamescope::overlay
 			p.Rect( x + ww * 0.62f, yy - 2.0f, ww * 0.035f, 7.0f, i % 2 ? White( 0.3f ) : Accent( 1.0f ), 3.5f );
 		}
 		p.Tip( x0, y0, W, H, "The game", "Darkened by " + Percent( flDark ) + ", blurred by " + Percent( flBlur ) + "." );
-		p.Tip( x, y, ww, hh, "This window", Fmt( "%d %% solid. ", (int)std::lround( flOpacity * 100.0f ) ) + ( m > 0.0f ? Fmt( "%.1f %% of space on every side.", flMargin ) : std::string( "It fills the screen." ) ) );
+		p.Tip( x, y, ww, hh, "This window", Fmt( "%d %% solid. ", (int)std::lround( flOpacity * 100.0f ) ) + ( m > 0.0f ? Fmt( "%g %% of space on every side.", flMargin ) : std::string( "It fills the screen." ) ) );
 
 		const bool bPick = Has( p, "placement" );
 		if ( bPick || Has( p, "notif" ) )
@@ -395,6 +395,6 @@ namespace gamescope::overlay
 			}
 		}
 		if ( Has( p, "margin" ) && flMargin > 2.0f )
-			p.Label( w * 0.5f, h - 30.0f, Fmt( "%.1f %% on every side", flMargin ), { .a = A::Center, .bEven = true } );
+			p.Label( w * 0.5f, h - 30.0f, Fmt( "%g %% on every side", flMargin ), { .a = A::Center, .bEven = true } );
 	}
 }
