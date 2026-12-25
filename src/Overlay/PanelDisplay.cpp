@@ -1138,7 +1138,6 @@ namespace gamescope
 	// Custom is a size in its own right rather than a shape with a list, so the
 	// row shows the one entry that is true and is greyed out. Native offers the
 	// screen's size and the smaller ones of the same shape (NativeSizeOptions()).
-	static const ui::Option kSizeOptionsCustom[] = { { kSizeCustom, "Custom" } };
 
 	// The user's last picks, or -1 before any. Needed because the live
 	// numbers alone are ambiguous: 1920x1080 in a 1920x1080 window is both
@@ -1364,7 +1363,12 @@ namespace gamescope
 			case kAspect16x10: return Vec( kSizeOptions16x10, std::size( kSizeOptions16x10 ) );
 			case kAspect21x9:  return Vec( kSizeOptions21x9,  std::size( kSizeOptions21x9 ) );
 			case kAspectNative: return NativeSizeOptions();
-			default:            return Vec( kSizeOptionsCustom, std::size( kSizeOptionsCustom ) );
+			default:
+			{
+				static char szCustom[ 32 ];   // ui::Option borrows its label
+				std::snprintf( szCustom, sizeof( szCustom ), "%d x %d", g_nNestedWidth, g_nNestedHeight );
+				return { { kSizeCustom, szCustom } };
+			}
 		}
 	}
 
@@ -1383,6 +1387,17 @@ namespace gamescope
 	{
 		const AspectList *pList = ListFor( CurrentAspect() );
 		return pList ? CurrentSizeChoice( *pList ) : kSizeCustom;
+	}
+
+	// The screen's own size; none where the shape does not offer it.
+	static ui::Value DefaultSizeChoice()
+	{
+		const AspectList *pList = ListFor( CurrentAspect() );
+		const SizePreset s = ScreenSize();
+		if ( !pList )
+			return kSizeCustom;
+		const int n = MatchSizePreset( pList->pSizes, pList->nSizes, s.nWidth, s.nHeight );
+		return n > 0 ? ui::Value{ n } : ui::Value{};
 	}
 
 	// The lock's one and only write point (besides the guarded fallback
@@ -1834,6 +1849,7 @@ namespace gamescope
 			kSizeOptions16x9, std::size( kSizeOptions16x9 ) )
 			.OptionsFrom( []{ return SizeOptionsForAspect( CurrentAspect() ); } )
 			.Dropdown()
+			.DefaultFrom( []{ return DefaultSizeChoice(); } )
 			.Brief( "What the game renders at" )
 			.Short( "What the game renders at; Gamescope-Ritz scales it to the window. Most games "
 			        "switch at once, a few need a restart." )

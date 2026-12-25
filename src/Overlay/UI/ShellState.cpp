@@ -224,6 +224,12 @@ namespace gamescope::ui::shell
 			return Mark::Own;
 		if ( !r.HasDefault() || r.AtDefault() )
 			return Mark::Nothing;
+		// A number or a colour that reads like the default is the default.
+		bool bParams = false;
+		for ( size_t i = 0; r.pE && i < r.pE->ParamCount(); i++ )
+			bParams |= !r.pE->ParamAt( i ).IsAtDefault();
+		if ( !bParams && ( r.IsNumber() || r.Is( CompositeKind::Color ) ) && ValueText( r ) == DefaultText( r ) )
+			return Mark::Nothing;
 		return e == InheritState::Inherited ? Mark::Parent : Mark::Own;
 	}
 

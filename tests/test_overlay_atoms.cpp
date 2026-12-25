@@ -323,6 +323,8 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	k.Text( "k.text", "Text", Bind( &s_sText ) ).Help( "h" );
 	k.Switch( "k.locked", "Locked", Bind( &s_bLocked ) ).Default( false ).Help( "h" ).Key( "k.locked" )
 		.LockedByLaunchOption( []{ return s_bLaunch; }, "--it" );
+	static int s_nLevel = 0;
+	k.Choice( "k.level", "Level", Bind( &s_nLevel ), kMany, 7 ).Default( 0 ).Help( "h" ).PartOf( "k.locked" ).OnRow();
 
 	// Pages for the left column, under the ids it knows.
 	for ( const char *psz : { "display.general", "display.resolution", "display.upscaling", "image.framegen", "image.motionblur", "system.hud", "system.crosshair", "system.zoom" } )
@@ -905,6 +907,29 @@ TEST_CASE( "controls: a game's profile names its parent's real value", "[overlay
 	REQUIRE( shell::RowWasText( *slider.pE, &bParent ) == shell::DefaultText( slider ) );
 	REQUIRE_FALSE( bParent );
 	shell::Reg().Inheritance( nullptr, nullptr, nullptr );
+}
+
+TEST_CASE( "page: a value on a row belongs to its row, and what reads like the default is it", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	const shell::Ref level = shell::FindRef( "k.level" );
+	REQUIRE( level );
+	shell::Select( nullptr );
+	Session t( [ & ] { shell::Control( level, 400.0f, 100.0f, shell::At{}, false ); shell::DrawDrop(); } );
+	t.Click( ImVec2( 380.0f, 100.0f ) );
+	REQUIRE( shell::DropOpen() );
+	REQUIRE( shell::s_sSelectedEntry == "k.locked" );
+	shell::CloseDrop();
+	t.Frame( 20 );
+	shell::Select( nullptr );
+
+	const shell::Ref slider = shell::FindRef( "c.op" );
+	s_flOpacity = 0.9995f;   // "1.00", as the default
+	REQUIRE( shell::MarkOf( slider ) == shell::Mark::Nothing );
+	s_flOpacity = 0.95f;
+	REQUIRE( shell::MarkOf( slider ) == shell::Mark::Own );
+	s_flOpacity = 1.0f;
 }
 
 TEST_CASE( "keys: pages go round, Shift steps small, Ctrl+D goes back to the parent", "[overlay_atoms]" )

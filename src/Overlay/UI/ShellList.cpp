@@ -558,16 +558,13 @@ namespace gamescope::ui::shell
 			const float cy = rc.GetCenter().y, P = ur( Pad() );
 			float x1 = rc.Max.x - P;
 			std::string sLine = sText;
-			bool bWarn = false, bDead = false;
+			bool bDead = false;
 			if ( c.pHead )
 			{
 				const std::string sWhy = c.pHead->DisabledReason();
 				bDead = !sWhy.empty();
 				if ( bDead && !area.MainIsOff() )
-				{
 					sLine = sWhy;
-					bWarn = true;
-				}
 				Ground( *c.pHead, rc );
 				const ImRect rcS = SwitchRect( x1, cy, false );
 				ImGui::PushID( c.pHead->Id().c_str() );
@@ -636,7 +633,7 @@ namespace gamescope::ui::shell
 					if ( p->Title() == c.sName && p->GetRowStyle() != RowStyle::Plain )
 						MarkAt( *p, p, x + u( 5.0f ), y, false );
 			if ( !sLine.empty() )
-				DrawText( ImRect( x0, cy + u( 0.5f ), x1, cy + u( 18.5f ) ), TypeRole::Meta, Dim( Col( bWarn ? Role::WarnText : Role::TextBody ), bDead ? 0.60f : 1.0f ), sLine.c_str() );
+				DrawText( ImRect( x0, cy + u( 0.5f ), x1, cy + u( 18.5f ) ), TypeRole::Meta, Dim( Col( Role::TextBody ), bDead ? 0.60f : 1.0f ), sLine.c_str() );
 			return h + 2.0f * flM;
 		}
 
@@ -1087,12 +1084,12 @@ namespace gamescope::ui::shell
 		const Hit h = Press( "line", rc );
 		ImGui::PopID();
 		if ( !bKept )
-			Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( h.id, Over( rc ) ) ), 8.0f );
+			Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( h.id, Over( rc ) || DropOpenFor( r ) ) ), 8.0f );
 		if ( at.bFocus )
 			kit::Ring( rc, u( 8.0f ), Col( Role::AccentBase ), u( 1.5f ) );
 		At a = at;
 		a.bPlain = true;
-		a.flRoom = rc.GetWidth() / Scale();
+		a.flRoom = rc.GetWidth() / Scale() - ( at.eWhere == Where::Side ? 16.0f : 0.0f );   // the column's own width
 		const float xl = Control( r, rc.Max.x - P, cy, a, bDead ) - u( 12.0f );
 		const float x = NameAt( pRow ? *pRow : *r.pE, r, rc.Min.x + P, cy, xl, at.eWhere == Where::Side ? TypeRole::SideLabel : TypeRole::Label, bDead );
 		if ( ( h.bHover || Over( ImRect( rc.Min.x, rc.Min.y, x, rc.Max.y ) ) ) && ImGui::GetIO().MousePos.x < xl )

@@ -280,7 +280,7 @@ closed while it opens it turns round from where it is.
 | Ctrl+I | right column: always, only for a selected row, never |
 | `?`, Ctrl+/ | the whole help text of the selected row |
 | V, held | the game without the menu |
-| Esc | one step back: question, typing, selection, menu |
+| Esc | one step back: question, typing, selection, menu. A click on empty ground lets nothing go |
 
 ## Threads
 

@@ -58,6 +58,8 @@ All notable user-facing changes, newest first. Categories:
 - **Opening and closing**: the menu fades in and out more softly.
 - **Small steps**: Shift with the arrow keys now takes small steps for whole numbers
   too.
+- **Changed marks**: a value that reads the same as its default is no longer marked as
+  changed.
 - **Odd values in a settings file**: a number that is out of range is shown as what it
   really does.
 - **Quick clicks**: moving and clicking very fast in the menu no longer loses the

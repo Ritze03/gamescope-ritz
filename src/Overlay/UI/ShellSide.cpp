@@ -10,6 +10,7 @@
 #include "Overlay/Pane.h"
 
 #include "Config/ConfigManager.h"
+#include "main.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -258,7 +259,8 @@ Graph( rc, win );
 					case overlay::LiveStatus::Nothing:  sText = "Hold V to see it without the menu."; break;
 				}
 				if ( lp.nGameWidth > 0 )
-					sFact = std::to_string( lp.nGameWidth ) + " × " + std::to_string( lp.nGameHeight );
+					sFact = std::to_string( lp.nGameWidth ) + " × " + std::to_string( lp.nGameHeight )
+						+ ( g_nOutputRefresh > 0 ? ", " + std::to_string( ( g_nOutputRefresh + 500 ) / 1000 ) + " Hz" : "" );
 			}
 			const float h = ur( v.bCompact ? 26.0f : 30.0f ), wF = sFact.empty() ? 0.0f : W( TypeRole::Option, sFact.c_str() ) + u( 12.0f );
 			DrawText( ImRect( f.x, f.y, f.x + f.w - wF, f.y + h ), TypeRole::Setting, Col( Role::TextPrimary ), sTitle.c_str() );
@@ -384,12 +386,16 @@ Graph( rc, win );
 			const std::vector<Option> &opts = e.Options();
 			const bool bChoice = e.GetKind() == Kind::Choice;
 			const bool bTiles = e.GetRowStyle() == RowStyle::Tiles;   // their notes stand in the tiles
-			const bool bNotes = bChoice && !bTiles && std::any_of( opts.begin(), opts.end(), []( const Option &o ) { return o.pszNote && *o.pszNote; } );
+			const bool bNotes = bChoice && !bTiles && std::count_if( opts.begin(), opts.end(), []( const Option &o ) { return o.pszNote && *o.pszNote; } ) > 1;
 			At at;
 			at.eWhere = Where::Side;
 			at.bPlain = true;
 
-			// Name, value, switch.
+			// Name, value, switch. While its slider stands alone over the game that brings its own.
+			const bool bAlone = val.GetKind() == Kind::Slider && !bDead && peek::Row::Held( WhereId( val.Id(), Where::Side ) );
+			if ( bAlone )
+				f.y += ur( c ? 28.0f : 34.0f );
+			else
 			{
 				const float h = ur( c ? 28.0f : 34.0f ), cy = f.y + h * 0.5f;
 				float x1 = f.x + f.w;
@@ -430,7 +436,13 @@ Graph( rc, win );
 			{
 				f.y += ur( c ? 2.0f : 6.0f );
 				const ImRect rc( f.x, f.y, f.x + f.w, f.y + ur( 28.0f ) );
-				const peek::Row keep( WhereId( val.Id(), Where::Side ), rc.Min, ImVec2( rc.Max.x, rc.Max.y + ur( 20.0f ) ), ImVec2( u( 18.0f ), u( 12.0f ) ) );
+				const ImRect rcName( rc.Min.x, rc.Min.y - ur( 26.0f ), rc.Max.x, rc.Min.y - ur( 4.0f ) );
+				const peek::Row keep( WhereId( val.Id(), Where::Side ), bAlone ? rcName.Min : rc.Min, ImVec2( rc.Max.x, rc.Max.y + ur( 20.0f ) ), ImVec2( u( 18.0f ), u( 12.0f ) ) );
+				if ( bAlone )
+				{
+					DrawText( rcName, TypeRole::SideLabel, Col( Role::TextPrimary ), ( pLead && pLead->Title() != e.Title() ? e.Title() + ", " + pLead->Title() : e.Title() ).c_str() );
+					DrawText( rcName, TypeRole::SideValue, Col( Role::TextPrimary ), ValueText( val ).c_str(), TextAlign::Right );
+				}
 				SliderFor( val, rc, at, false, true );
 				f.y += ur( 48.0f + ( c ? 8.0f : 12.0f ) );
 			}
@@ -623,6 +635,8 @@ Graph( rc, win );
 				s = "Default " + sDef;
 			const char *pszReset = bParent && !c ? "Reset to inherited" : "Reset";
 			std::string sKey = Registry::KeyOf( e );
+			if ( sKey == "gamescope.fps_limit_kept" )   // where the limit itself is written; the other one only remembers it
+				sKey = "gamescope.fps_limit";
 			const float w0 = rcSide.GetWidth() - 2.0f * P, w1 = W( TypeRole::Meta, s.c_str() ) + ( m == Mark::Own && !e.IsLaunchLocked() ? u( 16.0f ) + W( TypeRole::Meta, pszReset ) : 0.0f );
 			const bool bTwo = !sKey.empty() && !s.empty() && w1 + u( 16.0f ) + W( TypeRole::Key, sKey.c_str() ) > w0;
 			const float h1 = ur( c ? 36.0f : 44.0f ), h = h1 + ( bTwo ? ur( 20.0f ) : 0.0f );

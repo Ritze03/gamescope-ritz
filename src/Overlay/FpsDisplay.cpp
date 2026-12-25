@@ -2824,7 +2824,9 @@ namespace gamescope
 			.Key( "fps_display.hide_above_enabled" )
 			.Brief( "Gone while the game is fast enough" )
 			.Short( "Hides the HUD while the frame rate is high, and brings it back when it drops." )
-			.Help( "Hides the HUD while the frame rate is above the threshold." )
+			.Help( "Hides the HUD while the frame rate is above the threshold, so you only see it when "
+			       "the game gets slow. It goes a few frames per second above the threshold and is back "
+			       "as soon as the rate has dropped to it, so it does not flicker in and out." )
 			.Default( config::FpsDisplaySettings{}.hide_above_enabled )
 			.Keywords( "hide above threshold fps high framerate autohide" );
 

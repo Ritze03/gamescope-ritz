@@ -178,8 +178,13 @@ namespace gamescope::ui::shell
 		// A row with a control on it is the selected one as soon as the control is used.
 		void Picked( const Ref &r, const At &at )
 		{
-			if ( at.eWhere == Where::List && r.Row() != SelectedEntry() )
-				Select( r.Row() );
+			// A value of a setting that stands on its row (Entry::PartOf()): the setting is what is chosen.
+			const Entry *pRow = r.Row();
+			if ( pRow && pRow->IsPart() )
+				if ( const Entry *pOf = Reg().FindEntry( pRow->PartOfId() ) )
+					pRow = pOf;
+			if ( at.eWhere == Where::List && pRow != SelectedEntry() )
+				Select( pRow );
 			s_bKeyNav = false;
 		}
 	}
@@ -693,6 +698,7 @@ namespace gamescope::ui::shell
 		}
 	}
 	bool DropOpen() { return s_Drop.bOpen; }
+	bool DropOpenFor( const Ref &r ) { return s_Drop.bOpen && s_Drop.sId == r.Id(); }
 	void CloseDrop()
 	{
 		if ( !s_Drop.bOpen )

@@ -346,9 +346,6 @@ namespace gamescope::ui::shell
 			const bool bFree = !s_bPaletteOpen && !DropOpen() && !IsModalOpen();
 			const bool bUnder = f.bSide && f.bDrawer && s_View.Rc( f.SideX(), f.SideTop(), f.side, f.SideH() ).Contains( io.MousePos );
 			s_bInput = bFree && !bUnder;
-			// A press on the ground lets go of the selection, but not one on the column that shows it.
-			if ( Press( "ground", rcWin ).bPressed && !( f.bSide && s_View.Rc( f.SideX(), f.SideTop(), f.side, f.SideH() ).Contains( io.MousePos ) ) )
-				Select( nullptr );
 			DrawTopBar();
 			DrawRail();
 			DrawHeader( *pArea );

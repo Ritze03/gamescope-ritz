@@ -237,6 +237,7 @@ namespace gamescope::ui::shell
 	void  OpenDrop( const Ref &r, Where eWhere );
 	void  CloseDrop();
 	bool  DropOpen();
+	bool  DropOpenFor( const Ref &r );
 	bool  DropKeyboard();         // true: it took the frame's keys
 	void  DrawDrop();
 

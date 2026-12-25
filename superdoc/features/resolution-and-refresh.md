@@ -202,7 +202,7 @@ display.resolution.preset_16_9 3` simply reports an unknown id instead of doing 
 window-size ones loads, and its stored 1440x1080 still classifies as "4:3 + 1440 x 1080".
 
 *Native and Custom keep the row honest.* They are sizes in their own right rather than shapes
-with a list, so the row shows their single true entry ("Window size" / "Custom") and greys out
+with a list, so the row shows their single true entry (the size) and greys out
 with the reason.
 
 *UPDATE, 2026-09-07 (tracker item 3): the four real lists no longer end in Custom.* The user:
@@ -227,7 +227,7 @@ among "1920 x 1080" and friends for the user to notice or pick.
   exactly when Aspect reads Custom, disabled with the same reason otherwise
   ("pick Custom in Aspect above to type your own size").
 - **The Resolution row itself while Aspect is Custom.** Kept as it already was: disabled,
-  showing its own single "Custom" placeholder entry (`kSizeOptionsCustom`) — this is the
+  showing the size in use (until 2026-12-25 the word "Custom") — this is the
   clearer of the two options the task named (hide entirely vs. show-disabled), because it
   keeps the row physically present at a stable position in the Group rather than having rows
   above and below it shift depending on Aspect, and its disabled reason text
