@@ -2593,9 +2593,9 @@ namespace gamescope
 		const std::string sStyle = cfg.style, sAnchor = cfg.anchor, sShown = cfg.fps_shown;
 		if ( nStyle >= 0 )
 		{
-			// A tile shows a style, not this page's place: one number, read from the left.
+			// A tile shows a style, not this page's place: one number in the middle, or the values read from the left.
 			cfg.style = hudstyle::ToString( nStyle );
-			cfg.anchor = ComposePlacement( 0, 0 );
+			cfg.anchor = ComposePlacement( 0, cfg.style == "number" ? 1 : 0 );
 			if ( sShown == "both" )
 				cfg.fps_shown = "game";
 		}
@@ -2765,7 +2765,14 @@ namespace gamescope
 			        "bit away from there." )
 			.Help( "Where the HUD sits. Click a spot, or drag the block. The margin is its "
 			       "distance from the edges." )
-			.AnchorPicture( []{ const ImVec2 v = overlay::HudPreview_Size(); return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, v.x, v.y }; }, MarginBind() )
+			.AnchorPicture( []
+				{
+					// For the plain number about the digits themselves.
+					ImVec2 v = overlay::HudPreview_Size();
+					if ( const auto &c = s_Settings.fps_display; hudstyle::FromString( c.style ) == hudstyle::Style::Number && c.font == "current" )
+						v.y = std::round( c.font_size * 0.72f );
+					return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, v.x, v.y };
+				}, MarginBind() )
 			.Default( 0, 2 )
 			.Keywords( "anchor placement position corner where margin offset" )
 			.Style( ui::RowStyle::Place );

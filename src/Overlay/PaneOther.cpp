@@ -389,6 +389,27 @@ namespace gamescope::overlay
 					for ( const ImDrawIdx k : { a, b, (ImDrawIdx)( b + 1 ), a, (ImDrawIdx)( b + 1 ), (ImDrawIdx)( a + 1 ) } )
 						pDl->PrimWriteIdx( k );
 				}
+
+			// Around it one pixel that fades out, so that no edge has steps.
+			const float flFade = 1.0f / Scale();
+			const int m = 2 * n;
+			pDl->PrimReserve( m * 6, m * 2 );
+			const ImDrawIdx nRing = (ImDrawIdx)pDl->_VtxCurrentIdx;
+			for ( int i = 0; i < m; i++ )
+			{
+				const bool bTop = i < n;
+				const float f = columns[ bTop ? i : m - 1 - i ], d = std::min( f, 1.0f - f ) * rw, flIn = d < r ? r - std::sqrt( std::max( 0.0f, r * r - ( r - d ) * ( r - d ) ) ) : 0.0f;
+				const float t = bTop ? flIn / rh : 1.0f - flIn / rh, nx = d < r ? ( d - r ) / r * ( f < 0.5f ? 1.0f : -1.0f ) : 0.0f, ny = ( d < r ? ( r - flIn ) / r : 1.0f ) * ( bTop ? -1.0f : 1.0f );
+				const ImU32 col = Dim( fn( f, t ), p.flAlpha );
+				pDl->PrimWriteVtx( p.Px( x + f * rw, y + t * rh ), uv, col );
+				pDl->PrimWriteVtx( p.Px( x + f * rw + nx * flFade, y + t * rh + ny * flFade ), uv, col & ~IM_COL32_A_MASK );
+			}
+			for ( int i = 0; i < m; i++ )
+			{
+				const ImDrawIdx a = (ImDrawIdx)( nRing + 2 * i ), b = (ImDrawIdx)( nRing + 2 * ( ( i + 1 ) % m ) );
+				for ( const ImDrawIdx k : { a, b, (ImDrawIdx)( b + 1 ), a, (ImDrawIdx)( b + 1 ), (ImDrawIdx)( a + 1 ) } )
+					pDl->PrimWriteIdx( k );
+			}
 		}
 	}
 
