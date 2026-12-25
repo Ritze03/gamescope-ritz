@@ -2154,4 +2154,8 @@ namespace gamescope::ui
 	// infinity. Why: a slider cannot produce either, so no setter behind one
 	// expects them, and the console used to hand both straight to the config.
 	std::optional<Value> NumberFromConsole( double flTyped, bool bInt, bool bHasRange, float flLo, float flHi );
+
+	// The pages as text for a script (overlay_e2_dump_keys): one "#card" line per card in
+	// page order, one "#row" line per row, part and Param, hidden ones too. Tab separated.
+	std::vector<std::string> DescribePages( const Registry &reg );
 }
