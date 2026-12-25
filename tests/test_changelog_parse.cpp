@@ -342,9 +342,9 @@ TEST_CASE( "what stands before the first date is left out, a file without one st
 
 TEST_CASE( "wrapped licence lines become paragraphs, items and copyrights stay apart" )
 {
-	const auto vec = gamescope::JoinParagraphs( Parse( "Copyright (c) A\nCopyright (c) B\n\nSome words\n  go on.\n-----\n1. one\n   more\n2. two\n" ) );
+	const auto vec = gamescope::JoinParagraphs( Parse( "Copyright (c) A\nCopyright (c) B\n\nSome words of the\nCopyright Holder(s)\n  go on.\n-----\n1. one\n   more\n2. two\n" ) );
 	std::vector<std::string> v;
 	for ( const ContentLine &l : vec )
 		v.push_back( l.sText );
-	REQUIRE( v == std::vector<std::string>{ "Copyright (c) A", "Copyright (c) B", "", "Some words go on.", "", "1. one more", "2. two" } );
+	REQUIRE( v == std::vector<std::string>{ "Copyright (c) A", "Copyright (c) B", "", "Some words of the Copyright Holder(s) go on.", "", "1. one more", "2. two" } );
 }
