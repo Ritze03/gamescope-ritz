@@ -151,9 +151,8 @@ namespace gamescope::overlay
 		p.flAlpha = p.Seg( 0.4f, 1.0f );
 		p.Text( P, h - 26.0f, o.cursor_enabled ? Fmt( "Size in the menu, %.1f %s", paint.flScale, X ) : std::string( "Only where there is no other" ) );
 		const float q = p.Glide( "size", std::min( paint.flScale, 2.2f ) );
-		// Its size with the outline, which is as thick as the slider says.
-		const float H0 = Extent( now, 0.0f ).GetHeight(), k = std::max( 0.2f, q - ( Extent( now, 1.0f ).GetHeight() - H0 ) * paint.flStroke / H0 );
-		Draw( now, w - P - 60.0f - 8.0f * q, h - 34.0f - 10.0f * q, k, paint.flStroke / k );
+		// The real one: exactly as the pointer over the menu is drawn.
+		Draw( now, w - P - 60.0f - 8.0f * q, h - 34.0f - 10.0f * q, q, paint.flStroke );
 	}
 
 	// ---- this menu -------------------------------------------------------------------

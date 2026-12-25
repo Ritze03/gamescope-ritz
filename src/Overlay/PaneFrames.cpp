@@ -287,7 +287,7 @@ namespace gamescope::overlay
 				continue;
 			}
 			Tile( X, yb, W, (int)std::floor( at + 0.02f ), tau, made, e );
-			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "At this rate no picture falls on a frame of the game, so every one is made." : "Worked out from the two real frames around it." : "Shown as the game drew it." );
+			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "No picture falls exactly on a frame of the game now, so every one is made from the two real frames around it." : "Worked out from the two real frames around it." : ll && !f.bTarget ? "Shown as the game drew it." : "Shown as the game drew it. With Smoothness or a target, every picture can be a made one." );
 			if ( made )
 				p.Rect( X, yb + rh + 4.0f, W, 3.0f, Accent( e ), 1.5f );
 		}
@@ -303,7 +303,7 @@ namespace gamescope::overlay
 		p.Text( x0, yb - 8.0f, "You see", { .s = fs } );
 		p.Text( x1, yb - 8.0f, Fps( flOut ), { .s = fs, .c = m > 1 ? Accent( 1.0f ) : Col( Role::OnPane ), .a = Align::Right, .bBold = true, .bEven = true } );
 		p.flAlpha = p.Seg( 0.6f, 1.0f );
-		p.Text( x0, h - ( lo ? 6.0f : 11.0f ), !note.empty() ? note : !run ? "Frame generation is off" : m == 1 ? "Nothing is made in between" : ll ? "Sooner, but not quite even" : "Evenly spaced",
+		p.Text( x0, h - ( lo ? 6.0f : 11.0f ), !note.empty() ? note : !run ? "Frame generation is off" : m == 1 ? "Nothing is made in between" : bAllMade ? "Every picture is a made one" : ll ? "Sooner, but not quite even" : "Evenly spaced",
 			{ .s = fs, .c = Col( Role::OnPane ), .bBold = true } );
 		p.flAlpha = 1.0f;
 	}
