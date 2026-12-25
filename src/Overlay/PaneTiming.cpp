@@ -331,7 +331,7 @@ namespace gamescope::overlay
 		p.Text( x1, ya - 8.0f, !bReal ? "an example" : flHigh > 1.25f * game.flMedian || flLow < 0.75f * game.flMedian ? "uneven" : "nearly even",
 			{ .s = 12.5f, .c = Col( Role::OnPane3 ), .a = Align::Right } );
 		float x = 0.0f;
-		for ( size_t i = 0; x < span; i++ )
+		for ( size_t i = 0; ( span - x ) * u > 3.0f; i++ )
 		{
 			// Frames too short to be seen are drawn together.
 			const size_t nAll = bReal ? game.aMs.size() : std::size( kExample );
@@ -358,7 +358,7 @@ namespace gamescope::overlay
 			return;
 		}
 		p.Text( x1, yb - 8.0f, Ms( d ) + " each", { .c = Accent( 1.0f ), .a = Align::Right, .bEven = true } );
-		for ( int k = 0; (float)k * d < span * e && k < 128; k++ )
+		for ( int k = 0; (float)k * d < span * e && ( span - (float)k * d ) * u > 3.0f && k < 128; k++ )
 		{
 			const float a = (float)k * d, b = std::min( span, a + d );
 			p.Rect( P + a * u, yb, std::max( 1.0f, ( std::min( b, span * e ) - a ) * u - ( d * u > 8.0f ? 2.0f : 1.0f ) ), bh, Accent( k % 2 ? 0.62f : 1.0f ), d * u > 8.0f ? 3.0f : 0.0f );
@@ -419,6 +419,7 @@ namespace gamescope::overlay
 			uint64_t ulFirst = 0;         // the number of aBins[ 0 ], counted since the start
 			uint64_t ulCount = 0;
 			double flTime = 0.0;          // ms in the slice being filled
+			double flSum = 0.0;           // ms of the nIn frames since the last slice
 			int nIn = 0, nSeen = -9;
 			bool bReal = false;
 
@@ -434,15 +435,17 @@ namespace gamescope::overlay
 			void Frame( float ms )
 			{
 				flTime += ms;
+				flSum += ms;
 				nIn++;
 				constexpr double kSlice = 1000.0 / kPerSecond;
 				if ( flTime < kSlice )
 					return;
-				const float fps = (float)( 1000.0 * nIn / flTime );
+				const float fps = (float)( 1000.0 * nIn / flSum );
 				int n = 0;
 				for ( ; flTime >= kSlice && n < 5 * kPerSecond; flTime -= kSlice, n++ )
 					Push( fps );
 				nIn = 0;
+				flSum = 0.0;
 			}
 			void Example()
 			{
@@ -530,7 +533,7 @@ namespace gamescope::overlay
 			real.push_back( { X( i ), Y( s_T.aBins[ i - s_T.ulFirst ] ) } );
 			if ( const float v = s_T.Hud( i, im ); v > 0.0f )
 			{
-				if ( im && !shown.empty() )
+				if ( im && !shown.empty() && std::fabs( shown.back().y - Y( v ) ) > 0.01f )
 					shown.push_back( { X( i ), shown.back().y } );   // it jumps, it does not glide
 				shown.push_back( { X( i ), Y( v ) } );
 			}

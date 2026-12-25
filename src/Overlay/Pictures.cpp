@@ -8,6 +8,7 @@
 
 #include "EffectPreview.h"
 #include "HudPreview.h"
+#include "DelayView.h"
 #include "Pane.h"
 #include "PicturesKit.h"
 #include "UiBoxPreview.h"
@@ -100,7 +101,7 @@ namespace gamescope::overlay
 	// ---- the test sheet ---------------------------------------------------------------
 	namespace
 	{
-		struct Test { int nKind; float w, h; };
+		struct Test { int nKind; float w, h; std::string sSel; bool bCard = false; };
 		std::vector<Test> s_Tests;
 
 		void PictureCmd( std::span<std::string_view> args )
@@ -115,15 +116,18 @@ namespace gamescope::overlay
 				s_Tests.clear();
 			else if ( args[ 1 ] == "all" )
 				for ( int i = 1; i < (int)PictureKind::Count; i++ )
-					s_Tests.push_back( { i, w, h } );
+					s_Tests.push_back( { i, w, h, "" } );
+			else if ( args[ 1 ] == "card" )
+				s_Tests.push_back( { (int)w, Num( 3, 884.0f ), 0.0f, "", true } );
 			else
-				s_Tests.push_back( { std::clamp( (int)Num( 1, 0.0f ), 0, (int)PictureKind::Count - 1 ), w, h } );
+				s_Tests.push_back( { std::clamp( (int)Num( 1, 0.0f ), 0, (int)PictureKind::Count - 1 ), w, h, args.size() > 4 ? std::string( args[ 4 ] ) : std::string() } );
 			force_repaint();
 		}
 		ConCommand cc_overlay_e2_picture( "overlay_e2_picture",
 			"Draw a picture (ui::PictureKind, by number) over the open menu at any size in pixels, for "
-			"looking at it: overlay_e2_picture \"<number>|all [w] [h]\"; each call adds one, \"off\" "
-			"removes them. Laid out in rows.", PictureCmd );
+			"looking at it: overlay_e2_picture \"<number>|all [w] [h] [selected row]\", or a drawn card "
+			"(ui::CardPicture): \"card <number> [w]\"; each call adds one, \"off\" removes them. Laid out "
+			"in rows.", PictureCmd );
 	}
 
 	void Pictures_DrawTestSheet()
@@ -148,10 +152,14 @@ namespace gamescope::overlay
 					flRow = 0.0f;
 				}
 				ImGui::PushID( (int)i );
-				Pane::Draw( (PictureKind)t.nKind, ImRect( x, y, x + t.w, y + t.h ), "" );
+				float h = t.h;
+				if ( t.bCard )
+					h = DelayCard( (CardPicture)t.nKind, ImVec2( x, y ), t.w, true );
+				else
+					Pane::Draw( (PictureKind)t.nKind, ImRect( x, y, x + t.w, y + t.h ), t.sSel );
 				ImGui::PopID();
 				x += t.w + g;
-				flRow = std::max( flRow, t.h );
+				flRow = std::max( flRow, h );
 			}
 		}
 		ImGui::End();

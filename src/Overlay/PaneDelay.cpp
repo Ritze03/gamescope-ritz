@@ -785,7 +785,7 @@ namespace gamescope::overlay
 		const float hh = y1 - yt - 8.0f, cw = w / (float)nCols, k = top > 0.0f ? hh / ( top * 1.1f ) : 0.0f;
 		for ( size_t i = 0; i < nCols; i++ )
 			if ( s_aCols[ i ] > 0.0f )
-				p.Rect( P + (float)i * cw, y1 - s_aCols[ i ] * k * e, std::max( 1.0f, cw * 0.72f ), s_aCols[ i ] * k * e, palette::White( 0.36f ) );
+				p.Rect( P + (float)i * cw, y1 - s_aCols[ i ] * k * e, cw + 0.2f, s_aCols[ i ] * k * e, palette::White( 0.36f ) );
 		const float ya = y1 - (float)d.b.nTotal * 0.1f * k;
 		if ( ya > yt + 6.0f )
 			p.Line( P, ya, p.w - P, ya, Accent( e ), 1.5f, 5.0f, 4.0f );
