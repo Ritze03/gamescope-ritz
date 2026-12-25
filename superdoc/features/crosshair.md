@@ -24,28 +24,14 @@ per-axis stretch to match a stretched game. `src/Overlay/Crosshair.{h,cpp}`
 
 ## The settings, top to bottom
 
-`system.crosshair` renders as **two columns** at a wide enough shell width
-(Shell.cpp's greedy group packer, `superdoc/architecture/overview.md`'s Shell
-notes): **left** Crosshair, Line, Dot; **right** Outline, Auto-hide, Scaling
-(2026-09-06, request #2, `requests-2026-09-07.md` item 2 — supersedes the
-prior day's "Dot ahead of Line" instruction with a full layout). The row
-order within a group, and within a narrow single-column shell, matches this
-table top to bottom (`Crosshair_RegisterArea()`). Every row except the
-master switch is greyed with a reason while the crosshair is off; each
-element's own rows are additionally greyed while that element is off ("the
-dot is off", and so on).
-
-> **The declaration order is not the reading order.** There is no per-group
-> column API (`Registry.h` packs whole groups into columns by a greedy
-> shortest-column algorithm, in declaration order — see
-> `superdoc/features/shader-effects.md`'s note on the same mechanism for
-> Adaptive Brightness's budget, and `Crosshair.cpp`'s own comment above
-> `Crosshair_RegisterArea()`), so hitting this exact two-column split means
-> declaring the six groups Crosshair, **Outline**, **Line**, **Auto-hide**,
-> **Dot**, Scaling — not the left-then-right reading order. This is fragile
-> to a future row-count change in any one group: adding or removing a row
-> can tip the greedy balance and silently move a group to the other column.
-> Verify with a screenshot after touching any group's row count.
+Cards since 2026-12-25 (`Area::Card()` in `Crosshair_RegisterArea()`): left **Lines** (its heading is
+the switch Show lines) and **Dot** (Show dot); right **Outline** (Show outline: it goes around both),
+**Visibility** and **Scaling** (Apply scaling). The main switch stands beside the page's name and greys
+every row while off; each element's rows are inactive while that element is off ("The dot is off").
+The three opacities are the last slider of their colour's picker (`Entry::Alpha()`); Hide mode, Time to
+hide and Animate back are parts of Hide while holding right-click; Scale from, the two reference sizes
+and Use current game resolution are parts of Apply scaling. The table names the groups in the order the
+rows are declared.
 
 | Group | Column | Row | Config field | Notes |
 | --- | --- | --- | --- | --- |

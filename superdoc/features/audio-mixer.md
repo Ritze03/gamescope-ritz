@@ -69,8 +69,7 @@ alongside every other action — see
   default output (audio-capture.md's "The original route"; this replaced the first cut's
   "bypasses EasyEffects", plan D8, on the user's request). Diagnostics has a "capture
   plays to" fact (`Capture::PlaybackRoute()`).
-- **`audio.stream`** ("Stream", a `Choice`; group "Game stream", retitled "Game stream
-  (used if capture is off)" while capture is active) — only the fallback path uses it;
+- **`audio.stream`** ("Stream", a `Choice`; in the "Game audio" group below Game volume since 2026-12-25) — only the fallback path uses it;
   its help says so. "Automatic" (index 0, the
   default) lets detection pick the stream; every other option is one live
   stream, offered by identity (`application.process.binary`, falling back
@@ -110,6 +109,15 @@ alongside every other action — see
   summary reads `game audio captured · N streams` while capture is active. Every status
   the legacy pre-E2 panel printed as prose lands here as a live fact instead of dead
   prose.
+
+## The lines under the pages' names (2026-12-25)
+
+The Mixer's line says "Game audio runs through Gamescope-Ritz", or why not (capture wanted but not active,
+capture off, wpctl missing). The Effects' line names the preset, or why it has no effect (capture not active,
+audio format not supported). `Why:` a page has no status card of its own any more
+([overlay-shell.md](overlay-shell.md)); what it reports stands in Compatibility > Current state, and the line
+speaks up only when something does not work. The six Advanced sliders are inactive while the preset is Off
+("Pick a Preset first").
 
 ## Effects area (`audio.effects`, 2026-10-22)
 

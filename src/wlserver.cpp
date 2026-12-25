@@ -3199,6 +3199,13 @@ static struct xkb_keymap *wlserver_wanted_keymap()
 	return wlserver.keymap_normal;
 }
 
+uint32_t wlserver_keyboard_layout_index( void )
+{
+	struct wlr_keyboard *pKeyboard = !GetBackend()->IsSessionBased() ? wlserver.wlr.virtual_keyboard_device
+		: wlserver.keyboard_group ? &wlserver.keyboard_group->keyboard : nullptr;
+	return pKeyboard ? std::atomic_ref<xkb_layout_index_t>( pKeyboard->modifiers.group ).load( std::memory_order_relaxed ) : 0;
+}
+
 // Brings the keyboards and the focused client in line with the mode.
 static void wlserver_apply_caps_lock()
 {

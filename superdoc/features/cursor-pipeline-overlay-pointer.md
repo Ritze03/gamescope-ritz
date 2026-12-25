@@ -90,6 +90,20 @@ mitred by ImGui but rounded in the bitmap, so `CursorTipOffset()` has both forms
 Default and Pointy are stored in `cursor_shape`, so that an older build keeps a valid
 `cursor_style`.
 
+### The main switch: Custom cursor (2026-12-25)
+
+`cursor.enabled` (`overlay.cursor_enabled`, global, default on) is the area's main switch. Off: the cursor
+of the system or the game is used wherever there is one; `GetCursorAppearance()` answers as if "Use
+everywhere" and "Override game cursor" were off, and only those two rows are inactive. The custom pointer
+is still drawn where there would be none (embedded, or the menu over a game that holds the mouse), so its
+shape, size and colours stay usable. `Why:` the user must never lose the pointer. On: the menu always shows the
+custom pointer; before, a nested session with a usable host cursor showed that one instead
+(`PresentOverlayCursor()` now gets `bEnabled`, which "Use everywhere" needs to be true anyway).
+
+**Soft** (`soft`, 2026-12-25) is the third shape: the Default triangle with rounded corners, 25 points; the
+first one is the middle of the rounded tip. While the outline follows the accent the user's own colour is
+kept in `overlay.cursor_outline_color_own`.
+
 ### Style: Default and Pointy (2026-11-08)
 
 The Cursor tab's first row is **Style**, a Multiselector (`cursor.style`):
@@ -177,7 +191,7 @@ cursor") was about the *default*, not a ban -- a later request asked for a toggl
 that opts back into attempt 3's game-side half, off by default so nobody's setup
 changes. `config::OverlaySettings::cursor_everywhere` (`ConfigSchema.h`), surfaced
 as the Cursor tab's "Use everywhere" switch (`PanelCursor.cpp`, area `setup.cursor`,
-group "Reach", entry id `cursor.everywhere`).
+group "Scope", entry id `cursor.everywhere`).
 
 **Recovered rather than rewritten.** `CursorArt_Rasterise()` -- the ARGB32
 premultiplied signed-distance rasteriser deleted in `63b6fed` -- is back in
@@ -261,7 +275,7 @@ where it stopped being accepted).
 
 **What changed.** `config::OverlaySettings::cursor_override_game` (`ConfigSchema.h`),
 surfaced as the Cursor tab's "Override game cursor" switch (`PanelCursor.cpp`, area
-`setup.cursor`, group "Reach", entry id `cursor.override_game`) -- a SEPARATE opt-in
+`setup.cursor`, group "Scope", entry id `cursor.override_game`) -- a SEPARATE opt-in
 from `cursor_everywhere`, off by default. When on, `MouseCursor::getTexture()`
 (`steamcompmgr.cpp`) substitutes `CursorArt_Rasterise()`'s bitmap for whatever
 `XFixesGetCursorImage()` reports, on every repaint -- the live compositing path this

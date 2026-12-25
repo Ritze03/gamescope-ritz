@@ -32,6 +32,11 @@ Code: `src/Overlay/PanelSystem.{h,cpp}`. The behaviour of clipboard sync itself 
   [caps-lock.md](caps-lock.md)) and a read-only *Clipboard status* facts row (group
   Diagnostics).
 
+**Keyboard shape** (`system.keyboard_shape`, 2026-12-25) is stored globally as `overlay.keyboard_shape` and
+only changes the picture under Keybinds ([keybinds.md](keybinds.md), "The keyboard picture"). The page is one
+card without a name. Its line says "Clipboard and keyboard", or that the desktop does not let the clipboard be
+shared.
+
 ## Related links
 
 - [config-system.md](config-system.md), [profiles.md](profiles.md)

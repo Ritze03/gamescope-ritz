@@ -491,6 +491,7 @@ src = [
   'Audio/Capture.cpp',
   'Audio/Dynamics.cpp',
   'CapsLock.cpp',
+  'KeyboardLayout.cpp',
   'Clipboard/ClipboardSync.cpp',
   'Script/Script.cpp',
   'BufferMemo.cpp',
