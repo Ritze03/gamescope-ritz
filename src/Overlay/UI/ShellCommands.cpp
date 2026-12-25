@@ -4,6 +4,7 @@
 
 #include "Overlay/Fonts.h"
 
+#include "steamcompmgr.hpp"   // force_repaint()
 #include "Config/ConfigManager.h"   // IsSettingsKey(), for overlay_e2_dump_keys
 #include "convar.h"
 #include "SettingsOverlay.h"
@@ -832,6 +833,7 @@ namespace gamescope::ui::shell
 
 		void SelectById( std::span<std::string_view> args )
 		{
+			force_repaint();   // over a game that stands still nothing else asks for the new page
 			if ( args.size() < 2 )
 			{
 				// The listing's first line is the CURRENT selection, so a
@@ -891,6 +893,7 @@ namespace gamescope::ui::shell
 		// the binding, never around it.
 		void SetById( std::span<std::string_view> args )
 		{
+			force_repaint();
 			if ( args.size() < 3 )
 			{
 				console_log.errorf( "usage: overlay_e2_set <id> <value>" );
@@ -985,6 +988,7 @@ namespace gamescope::ui::shell
 		// variables the keyboard moves; none of them is a second code path.
 		void PaletteCmd( std::span<std::string_view> args )
 		{
+			force_repaint();
 			const std::string sVerb = args.size() >= 2 ? std::string( args[ 1 ] ) : "list";
 			const std::string sArg  = args.size() >= 3 ? std::string( args[ 2 ] ) : "";
 
