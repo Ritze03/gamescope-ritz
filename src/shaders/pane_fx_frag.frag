@@ -92,7 +92,9 @@ void main()
     if (c_mode == BLEND)
     {
         vec3 there = pow(texture(sampler2D(uTexture, uSampler), iUV).rgb, vec3(2.2));
-        oColor = vec4(pow(mix(there, pow(iColor.rgb, vec3(2.2)), iColor.a), vec3(1.0 / 2.2)), 1.0);
+        // Measured in the game: the HUD's layer holds colour times opacity, and the composite counts the
+        // opacity once more.
+        oColor = vec4(pow(there * (1.0 - iColor.a) + pow(iColor.rgb * iColor.a, vec3(2.2)) * iColor.a, vec3(1.0 / 2.2)), 1.0);
         return;
     }
     vec2 size = vec2(textureSize(sampler2D(uTexture, uSampler), 0));
