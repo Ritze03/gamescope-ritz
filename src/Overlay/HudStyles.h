@@ -28,6 +28,7 @@ namespace gamescope::hudstyle
 		ImU32 accentColor = 0;              // the same without the flip: marks a spike in the graph
 		hudsensors::Snapshot sensors;
 		bool bSample = false;               // made-up values and graph
+		bool bEncodedBlend = false;         // drawn into the menu, not composited in linear light
 	};
 
 	// Plausible fixed values, for fps_display_force (screenshots, tests) and for the

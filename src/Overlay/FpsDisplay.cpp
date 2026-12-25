@@ -1746,7 +1746,8 @@ namespace gamescope
 
 	// The box's size as last drawn, for the settings page's Placement picture.
 	static ImVec2 s_vLastBoxSize{};
-	static int s_nLastShownFps = 0;
+	static int s_nLastFps = 0, s_nLastOut = -1;     // the last reading, for the menu's picture
+	static bool s_bLastGenerating = false;
 
 	static ReadoutBox DrawReadout( ImVec2 io_display )
 	{
@@ -1770,6 +1771,10 @@ namespace gamescope
 		const bool bPair = cfg.fps_shown == "both" && rates.bSwitchOn && s_nForcedFps < 0;
 		const float flLiveDisplayFps = bOutputOnly ? rates.flOutput : rates.flGame;
 		const float flDisplayFps = ( s_nForcedFps >= 0 ) ? (float)s_nForcedFps : flLiveDisplayFps;
+
+		s_nLastFps = (int)std::lround( flDisplayFps );
+		s_nLastOut = bPair ? std::max( (int)std::lround( rates.flOutput ), 0 ) : -1;
+		s_bLastGenerating = rates.bGenerating;
 
 		// ---- "Hide if FPS above X", with hysteresis (Phase 2) ----------
 		// A plain "hidden = fps > X" flips every frame the reading sits on
@@ -1798,7 +1803,6 @@ namespace gamescope
 			return kNotDrawn; // frame rate is comfortably high -- draw nothing this frame
 
 		const int nFps = (int)std::lround( flDisplayFps );
-		s_nLastShownFps = nFps;
 
 		ImDrawList *pDrawList = ImGui::GetBackgroundDrawList();
 
@@ -1811,8 +1815,7 @@ namespace gamescope
 		ParsePlacement( cfg.anchor, nVert, nHoriz );
 
 		const float flMargin = (float)config::FpsMargin( cfg );   // both edges, from the outermost drawn pixel
-		const int nOut = bPair ? std::max( (int)std::lround( rates.flOutput ), 0 ) : -1;
-		const FpsModuleLayout L = MeasureFpsModule( nFps, nOut, rates.bGenerating, nVert, nHoriz );
+		const FpsModuleLayout L = MeasureFpsModule( nFps, s_nLastOut, rates.bGenerating, nVert, nHoriz );
 
 		// Strip and Panel: laid out and drawn by HudStyles.cpp, placed by one rule for
 		// all nine positions (hudlayout::PlaceAxis). Number stays below, untouched.
@@ -2482,73 +2485,93 @@ namespace gamescope
 		};
 	}
 
-	// ---- the settings page's preview (HudPreview.h) ----------------------------
-	float overlay::HudPreview_Height()
+	// ---- the menu's picture of the HUD (HudPreview.h) ----------------------------
+	static FpsModuleLayout PreviewLayout()
 	{
-		EnsureConfigLoaded();
-		return ui::Px( hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Panel ? 176.0f : 72.0f );
+		const bool bBoth = s_Settings.fps_display.fps_shown == "both", bLive = overlay::HudPreview_Live();
+		return MeasureFpsModule( overlay::HudPreview_Fps(), !bBoth ? -1 : bLive ? s_nLastOut : 288, bLive ? s_bLastGenerating : true,
+			overlay::HudPreview_Place().nVert, overlay::HudPreview_Place().nHoriz );
 	}
-
-	void overlay::HudPreview_Draw( const ImRect &rcBlock )
+	bool overlay::HudPreview_Live() { return s_nForcedFps < 0 && s_nLastFps > 0; }
+	int overlay::HudPreview_Fps() { return s_nForcedFps >= 0 ? s_nForcedFps : s_nLastFps > 0 ? s_nLastFps : 144; }
+	overlay::HudPlace overlay::HudPreview_Place()
 	{
 		EnsureConfigLoaded();
-		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
-		ImDrawList *pDrawList = ImGui::GetWindowDrawList();
-		const ImVec2 mid( ImFloor( rcBlock.GetCenter().x ), rcBlock.Min.y );
-		pDrawList->AddRectFilled( rcBlock.Min, ImVec2( mid.x, rcBlock.Max.y ), gamescope::palette::kSurfaceRgb );
-		pDrawList->AddRectFilled( mid, rcBlock.Max, gamescope::palette::Text( 0.88f ) );
-		pDrawList->AddRect( rcBlock.Min, rcBlock.Max, ui::Col( ui::Role::Line ) );
-
-		// The live values while a game is delivering frames, plausible ones otherwise.
-		const bool bLive = s_nForcedFps < 0 && s_nLastShownFps > 0;
-		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastShownFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
-		const bool bInverted = cfg.color_mode == "inverted";
+		HudPlace p;
+		ParsePlacement( s_Settings.fps_display.anchor, p.nVert, p.nHoriz );
+		p.nMargin = config::FpsMargin( s_Settings.fps_display );
+		return p;
+	}
+	void overlay::HudPreview_SetPlace( const HudPlace &at )
+	{
+		EnsureConfigLoaded();
+		s_Settings.fps_display.anchor = ComposePlacement( at.nVert, at.nHoriz );
+		s_Settings.fps_display.margin = s_Settings.fps_display.margin_x = s_Settings.fps_display.margin_y = at.nMargin;
+		PersistSettings();
+	}
+	ImVec2 overlay::HudPreview_Size()
+	{
+		EnsureConfigLoaded();
+		const FpsModuleLayout L = PreviewLayout();
+		if ( hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Number )
+			return ImVec2( L.flContentWidth, L.flContentHeight );
+		return hudstyle::Hud( s_Settings.fps_display, StyledValues( L, !HudPreview_Live() ), HudPreview_Place().nHoriz ).Size();
+	}
+	ImVec2 overlay::HudPreview_At( const HudPlace &at, ImVec2 vScreen )
+	{
+		const ImVec2 size = HudPreview_Size();
+		return ImVec2( hudlayout::PlaceAxis( at.nHoriz, vScreen.x, size.x, (float)at.nMargin ),
+		               hudlayout::PlaceAxis( at.nVert, vScreen.y, size.y, (float)at.nMargin ) );
+	}
+	void overlay::HudPreview_Draw( ImDrawList *pDl, ImVec2 at, float flScale, float flAlpha, bool bStutter )
+	{
+		EnsureConfigLoaded();
+		config::FpsDisplaySettings &cfg = s_Settings.fps_display;
 		const bool bNumber = hudstyle::FromString( cfg.style ) == hudstyle::Style::Number;
-
-		// Inverted text cannot sample anything here; each half shows what it would
-		// become there. Two passes, one per half.
-		for ( int nHalf = 0; nHalf < ( bInverted ? 2 : 1 ); nHalf++ )
+		const ImVec2 want = HudPreview_Size();
+		// The plain number is enlarged by a larger font, not by stretching it.
+		const config::FpsDisplaySettings saved = cfg;
+		if ( bNumber && flScale > 1.0f )
 		{
-			if ( bInverted )
-				L.textColor = nHalf == 0 ? gamescope::palette::Text( 1.0f ) : gamescope::palette::kSurfaceRgb;
-			const ImRect rcClip = !bInverted ? rcBlock : nHalf == 0 ? ImRect( rcBlock.Min, ImVec2( mid.x, rcBlock.Max.y ) ) : ImRect( mid, rcBlock.Max );
-			// ImGui drops text outside the clip rect while it is added, before it is moved
-			// into place below: drawn unclipped, and the real clip set afterwards.
-			ImRect rcReal = rcClip;
-			rcReal.ClipWith( ImRect( pDrawList->GetClipRectMin(), pDrawList->GetClipRectMax() ) );
-			pDrawList->PushClipRect( ImVec2( -1e5f, -1e5f ), ImVec2( 1e5f, 1e5f ) );
-			const int nFirstCmd = pDrawList->CmdBuffer.Size - 1;
-			const int nFirst = pDrawList->VtxBuffer.Size;
-			ImVec2 size;
-			if ( bNumber )
-			{
-				size = ImVec2( L.flContentWidth, L.flContentHeight );
-				DrawFpsModuleContent( pDrawList, rcBlock.Min, size, L );
-			}
-			else
-			{
-				const hudstyle::Hud hud( cfg, StyledValues( L, !bLive ), 0 );
-				size = hud.Size();
-				hud.Draw( pDrawList, rcBlock.Min );
-			}
-			// Real size when it fits, else as small as it has to be. The height always
-			// fits; a strip that would go under half for its length shows its beginning.
-			const float flPad = ui::Px( ui::tok::kS );
-			const ImVec2 room( rcBlock.GetWidth() - 2.0f * flPad, rcBlock.GetHeight() - 2.0f * flPad );
-			const float flFitY = size.y > 0.0f ? std::min( room.y / size.y, 1.0f ) : 1.0f;
-			const float flScale = size.x > 0.0f ? std::min( flFitY, std::max( room.x / size.x, 0.5f ) ) : 1.0f;
-			const ImVec2 from( ImFloor( rcBlock.Min.x ), ImFloor( rcBlock.Min.y ) );
-			const ImVec2 to( ImFloor( rcBlock.Min.x + flPad + std::max( 0.0f, room.x - size.x * flScale ) * 0.5f ),
-			                 ImFloor( rcBlock.Min.y + flPad + std::max( 0.0f, room.y - size.y * flScale ) * 0.5f ) );
-			for ( int i = nFirst; i < pDrawList->VtxBuffer.Size; i++ )
-			{
-				ImVec2 &v = pDrawList->VtxBuffer[i].pos;
-				v = ImVec2( to.x + ( v.x - from.x ) * flScale, to.y + ( v.y - from.y ) * flScale );
-			}
-			for ( int i = nFirstCmd; i < pDrawList->CmdBuffer.Size; i++ )
-				pDrawList->CmdBuffer[i].ClipRect = ImVec4( rcReal.Min.x, rcReal.Min.y, std::max( rcReal.Min.x, rcReal.Max.x ), std::max( rcReal.Min.y, rcReal.Max.y ) );
-			pDrawList->PopClipRect();
+			cfg.font_size *= flScale;
+			cfg.outline_strength = std::min( 4.0f, cfg.outline_strength * flScale );
 		}
+		FpsModuleLayout L = PreviewLayout();
+		if ( cfg.color_mode == "inverted" )
+			L.textColor = IM_COL32_WHITE;
+		else if ( bStutter && !( cfg.lag_detection_enabled && IsSpikeActive() ) )
+			L.textColor ^= IM_COL32( 255, 255, 255, 0 );   // as MeasureFpsModule() does it
+
+		// ImGui drops text outside the clip rect while it is added, before it is moved into
+		// place below: drawn unclipped, and the real clip set afterwards.
+		const ImVec4 clip( pDl->GetClipRectMin().x, pDl->GetClipRectMin().y, pDl->GetClipRectMax().x, pDl->GetClipRectMax().y );
+		pDl->PushClipRect( ImVec2( -1e5f, -1e5f ), ImVec2( 1e5f, 1e5f ) );
+		const int nFirstCmd = pDl->CmdBuffer.Size - 1, nFirst = pDl->VtxBuffer.Size;
+		ImVec2 size;
+		if ( bNumber )
+		{
+			size = ImVec2( L.flContentWidth, L.flContentHeight );
+			DrawFpsModuleContent( pDl, ImVec2( 0, 0 ), size, L );
+		}
+		else
+		{
+			hudstyle::Values v = StyledValues( L, !HudPreview_Live() );
+			v.bEncodedBlend = true;
+			const hudstyle::Hud hud( cfg, v, HudPreview_Place().nHoriz );
+			size = hud.Size();
+			hud.Draw( pDl, ImVec2( 0, 0 ) );
+		}
+		cfg = saved;
+		const float k = size.x > 0.0f ? want.x * flScale / size.x : 1.0f;
+		for ( int i = nFirst; i < pDl->VtxBuffer.Size; i++ )
+		{
+			ImDrawVert &v = pDl->VtxBuffer[i];
+			v.pos = ImVec2( at.x + v.pos.x * k, at.y + v.pos.y * k );
+			v.col = ui::Dim( v.col, flAlpha );
+		}
+		for ( int i = nFirstCmd; i < pDl->CmdBuffer.Size; i++ )
+			pDl->CmdBuffer[i].ClipRect = clip;
+		pDl->PopClipRect();
 	}
 
 	ImVec2 overlay::HudPreview_At( ImDrawList *pDrawList, ImVec2 vAt, float flScale, int nStyle, float flAlpha )
@@ -2558,8 +2581,8 @@ namespace gamescope
 		const std::string sStyle = cfg.style;
 		if ( nStyle >= 0 )
 			cfg.style = hudstyle::ToString( nStyle );
-		const bool bLive = s_nForcedFps < 0 && s_nLastShownFps > 0;
-		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastShownFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
+		const bool bLive = s_nForcedFps < 0 && s_nLastFps > 0;
+		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
 		if ( cfg.color_mode == "inverted" )
 			L.textColor = gamescope::palette::Text( 1.0f );
 		const ImVec4 clip( pDrawList->GetClipRectMin().x, pDrawList->GetClipRectMin().y, pDrawList->GetClipRectMax().x, pDrawList->GetClipRectMax().y );

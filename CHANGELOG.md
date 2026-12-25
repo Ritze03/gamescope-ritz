@@ -31,6 +31,8 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Artifact safety and Static HUD protection can be switched off
   and on without losing their level.
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
+- **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
+  games are shown too.
 - **Cursor**: a switch for the custom cursor, and a new shape, Soft, with round corners.
 - **Menu look**: new settings for compact pages, separator lines, open categories and
   how you pick a colour.
@@ -48,8 +50,6 @@ All notable user-facing changes, newest first. Categories:
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
   adjust something you can see in it.
-- **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
-  games are shown too.
 
 ### Info
 - **Window size**: the settings window now starts with a smaller margin; a margin you

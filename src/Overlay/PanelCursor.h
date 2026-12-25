@@ -69,4 +69,7 @@ namespace gamescope
 	// safe to call every frame from the steamcompmgr thread the way
 	// CursorArt_Draw() would need to (ConfigManager.h's threading comment).
 	CursorAppearance GetCursorAppearance();
+
+	// A click on a shape in the page's picture (PaneMenu.cpp): as if chosen in the Style row.
+	void PanelCursor_SetShape( const char *pszId );
 }

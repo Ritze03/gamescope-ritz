@@ -57,6 +57,7 @@
 #include "Overlay/UI/Shell.h"
 #include "Overlay/UI/Tokens.h"
 #include "Overlay/Notifications.h"
+#include "Overlay/PaneViews.h"
 #include "Overlay/LoadedEvent.h"
 #include "Overlay/Diagnostics.h"
 #include "Config/ConfigManager.h"
@@ -623,6 +624,8 @@ namespace gamescope
 			s_flFadeAtAnchor = s_flCurrentAlpha;
 			s_uFadeAnchorTimeMs = uNow;
 			s_bWasVisible = bVisible;
+			if ( bVisible )
+				overlay::PaneGame_MenuOpened();
 		}
 
 		const float flElapsed = float( uNow - s_uFadeAnchorTimeMs );

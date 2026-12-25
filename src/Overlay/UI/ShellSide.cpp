@@ -214,7 +214,9 @@ namespace gamescope::ui::shell
 					sText = c.pszText;
 				}
 			const overlay::LivePicture &lp = overlay::LiveView_Get( overlay::LiveSource::Whole );
-			if ( ePic == PictureKind::LiveCompare && !lp.bEffects )
+			if ( ePic == PictureKind::LiveCompare && overlay::Pane::GameHdr() )
+				sText = "This game shows HDR. The effects run on SDR games only.";
+			else if ( ePic == PictureKind::LiveCompare && !lp.bEffects )
 				sText = "Turn on an effect to compare.";
 			else if ( ( ePic == PictureKind::Hud || ePic == PictureKind::Crosshair ) && overlay::Pane::IsGame( ePic ) )
 				sText += " Press the picture to see it in the game.";
@@ -223,7 +225,13 @@ namespace gamescope::ui::shell
 				sTitle = config::SessionGameName();
 				if ( sTitle.empty() )
 					sTitle = "Your game";
-				sText = lp.bReady ? "Hold V, or press the picture, to see it without the menu." : "Hold V to see it without the menu.";
+				switch ( lp.eStatus )
+				{
+					case overlay::LiveStatus::Live:     sText = "Hold V, or press the picture, to see it without the menu."; break;
+					case overlay::LiveStatus::Starting: break;
+					case overlay::LiveStatus::Still:    sText = "The last picture the game gave. Hold V to see the game."; break;
+					case overlay::LiveStatus::Nothing:  sText = "Hold V to see it without the menu."; break;
+				}
 				if ( lp.nGameWidth > 0 )
 					sFact = std::to_string( lp.nGameWidth ) + " × " + std::to_string( lp.nGameHeight );
 			}

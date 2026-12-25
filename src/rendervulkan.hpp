@@ -1338,6 +1338,7 @@ static inline uint32_t div_roundup(uint32_t x, uint32_t y)
 	VK_FUNC(GetSemaphoreFdKHR) \
 	VK_FUNC(ImportSemaphoreFdKHR) \
 	VK_FUNC(CreateShaderModule) \
+	VK_FUNC(DestroyShaderModule) \
 	VK_FUNC(CreateSwapchainKHR) \
 	VK_FUNC(DestroyBuffer) \
 	VK_FUNC(DestroyDescriptorPool) \
