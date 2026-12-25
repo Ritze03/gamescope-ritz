@@ -731,7 +731,6 @@ namespace gamescope
 	std::optional<double> TrueSens_CalcIngameSens();              // calculator result for the chosen Low/High
 	std::string TrueSens_LowText();                               // "34.2 cm per 360°" / "not recorded"
 	std::string TrueSens_HighText();
-	std::string TrueSens_GameText();                              // "12345 counts per 360°" / "not recorded"
 	std::string TrueSens_MultiplierText();                        // "0.82x" / "not recorded" when no multiplier acts
 	const std::string &TrueSens_SessionKey();                     // the config key of this session's game entry
 	bool TrueSens_SessionKeyShared();                             // true = the shared unknown-game entry

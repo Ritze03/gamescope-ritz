@@ -31,7 +31,6 @@ namespace gamescope::overlay
 	{
 		constexpr const char *X = "\xc3\x97";     // the multiplication sign
 		ImU32 T1() { return Col( Role::OnPane ); }
-		ImU32 T2() { return Col( Role::OnPane2 ); }
 		float Mix( float a, float b, float t ) { return a + ( b - a ) * t; }
 		bool Has( const Pane &p, const char *psz ) { return p.sSel.find( psz ) != std::string::npos; }
 		std::string Percent( float fl ) { return std::to_string( (int)std::lround( fl * 100.0f ) ) + " %"; }

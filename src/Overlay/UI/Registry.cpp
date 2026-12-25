@@ -25,61 +25,10 @@ namespace gamescope::ui
 		Entry     &SinkEntry();
 		Parameter &SinkParam();
 
-		// The Six Budget, SPEC §5.2 clause 3 -- raised 6 -> 7, 2026-09-06
-		// (requests-2026-09-07.md item 7 / superdoc/features/shader-effects.md's
-		// "Adaptive Brightness"). Adaptive Brightness's mode moved from the
-		// row's own Choice back into a Param so it lives in the Inspector's
-		// params column like every other knob, and its six existing params
-		// (strength, target, up_speed, down_speed, min_gain, max_gain) are
-		// each independently meaningful with no honest merge -- up_speed and
-		// down_speed in particular are a deliberate, documented asymmetry
-		// (see shader-effects.md), not padding. Raising the shared constant
-		// by one was judged the smaller cost than losing a real capability to
-		// stay under the old ceiling; the law's name and enum (`SixBudget`)
-		// are unchanged; the raised number is the historical exception, not
-		// a precedent for more headroom without the same scrutiny.
-		//
-		// RAISED AGAIN 7 -> 8, 2026-09-07 (Local adaptation --
-		// requests-2026-09-08.md / shader-effects.md). Adaptive Brightness
-		// grew an eighth param, "Local adaptation", the control for the
-		// per-pixel tone curve that answers "it can't handle a lot of
-		// different brightness differences on the screen". The 2026-09-06
-		// note above said the next param was the signal to PROMOTE the row
-		// to a category rather than raise the number again, and that is
-		// still the right answer -- the promotion is recorded as owed work
-		// rather than done inside a tone-curve change, whose risk is
-		// unrelated to a shell-layout move (PanelShaders.cpp's header
-		// carries the full argument). SPEC §5.2's ceiling is a
-		// crowding heuristic, not a correctness bound: the cost of one more
-		// row is measured, linear and already pinned by
-		// test_overlay_shell.cpp. Adaptive Brightness is the ONLY row above
-		// two params in the whole registry, so this constant exists for it
-		// alone -- which is exactly why promoting it, not raising it a third
-		// time, is what happens next.
-		// RAISED AGAIN 8 -> 10, 2026-09-14 (Adaptive Brightness V2's own
-		// darkening -- superdoc/features/shader-effects.md's "Adaptive
-		// Brightness V2" section, the user: "Make it able to make the
-		// image darker (both full and on parts of the image)"). The
-		// warning just above is about ADAPTIVE BRIGHTNESS specifically
-		// not raising this constant a THIRD time for its OWN growth --
-		// it stands, and Adaptive Brightness has not asked for a ninth
-		// param. This raise is a DIFFERENT row (Adaptive Brightness V2)
-		// adding two genuinely new params (Max darken, Darken) for a
-		// real new capability, not a repeat of the same row's padding.
-		// Checked, not assumed, before raising: P3b's own tests
-		// (tests/test_overlay_shell.cpp, "an entry at the six-param
-		// budget overflows the drawer at 2.0x") already prove the
-		// Inspector's Configure body SCROLLS past whatever this
-		// constant is -- that test reads ui::ParamBudget() live, so it
-		// keeps proving the same thing at 10 with no edit needed -- so a
-		// taller row costs a scrollbar, not a layout break, at every
-		// scale already pinned. See PanelShaders.cpp's V2 row for why
-		// folding an existing param (the alternative that avoids a
-		// raise) was rejected instead.
+		// How much one row may hide in the right column. Ten because Adaptive Brightness V2 has ten that
+		// each do something of their own. Before raising it: can the row be two rows, or a page?
 		constexpr size_t kParamBudget = 10;
 	}
-
-	size_t ParamBudget() { return kParamBudget; }
 
 	const char *LawName( Law eLaw )
 	{
@@ -1152,9 +1101,6 @@ namespace gamescope::ui
 			m_Groups.back().nColumn = nColumn < 0 ? -1 : nColumn;
 	}
 
-	// The wanted count, collapsed to the columns that have a shown row: each
-	// distinct pinned column with a shown group counts once, and every shown
-	// unpinned group may fill one more. Capped at the request, floor 1.
 	const Entry &Area::NoEntry() { return SinkEntry(); }
 
 	void Area::SnapshotShown() const

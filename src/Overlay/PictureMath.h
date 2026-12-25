@@ -66,11 +66,4 @@ namespace gamescope::pictures
 		return { in.x + ( in.w - w * s ) * 0.5f, in.y + ( in.h - h * s ) * 0.5f, w * s, h * s };
 	}
 
-	// The whole factor that shows nW x nH pixels as large as they fit in w x h; at least 1.
-	inline int WholeZoom( float w, float h, int nW, int nH, int nMax )
-	{
-		if ( nW <= 0 || nH <= 0 )
-			return 1;
-		return std::clamp( (int)std::min( w / (float)nW, h / (float)nH ), 1, nMax );
-	}
 }

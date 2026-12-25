@@ -24,7 +24,6 @@
 
 #include "Config/ConfigSchema.h"
 #include "Overlay/Fonts.h"
-#include "Overlay/EffectPreviewMath.h"
 #include "Overlay/LoadedEvent.h"
 #include "Overlay/UI/AutoScale.h"
 #include "Overlay/UI/CommandPalette.h"
@@ -118,7 +117,6 @@ TEST_CASE( "motion: one helper answers for the Animations setting", "[overlay_ui
 	REQUIRE( MotionDuration( 0.24f, Motion::Move ) == 0.0f );
 	REQUIRE( MotionDuration( 0.24f, Motion::Fade ) == tok::kDurState );
 	REQUIRE( MotionDuration( 0.05f, Motion::Fade ) == 0.05f );
-	REQUIRE( Approach( 0.0f, 10.0f, 0.16f, 0.001f ) == 10.0f );
 	SetAnimations( Animations::Off );
 	REQUIRE( MotionDuration( 0.24f, Motion::Fade ) == 0.0f );
 	REQUIRE( AnimationsFromId( AnimationsId( Animations::Reduced ) ) == Animations::Reduced );
@@ -202,11 +200,6 @@ TEST_CASE( "tokens: the one easing is monotone and lands on its endpoints", "[ov
 	REQUIRE( Ease( -1.0f ) == 0.0f );   // clamped, not extrapolated
 	REQUIRE( Ease( 2.0f ) == 1.0f );
 
-	// Approach() must land exactly on the target when a whole duration
-	// elapses in one frame, so a paused overlay never leaves a half-animated
-	// control on screen.
-	REQUIRE_THAT( Approach( 0.0f, 1.0f, tok::kDurState, tok::kDurState ), WithinAbs( 1.0f, 1e-5f ) );
-	REQUIRE_THAT( Approach( 0.0f, 1.0f, tok::kDurState, 0.0f ), WithinAbs( 1.0f, 1e-5f ) );
 }
 
 // =========================================================================
@@ -370,19 +363,7 @@ TEST_CASE( "law: a Param leaf containing a dot is rejected -- the One-Level Rule
 
 TEST_CASE( "law: the eleventh Param aborts registration -- the Six Budget", "[overlay_ui]" )
 {
-	// SPEC §5.2 clause 3 originally put this ceiling at 6; Registry.cpp's
-	// kParamBudget was raised 6 -> 7 on 2026-09-06 (requests-2026-09-07.md
-	// item 7 / superdoc/features/shader-effects.md) when Adaptive
-	// Brightness's mode moved from the row's own Choice into a genuine
-	// seventh Param and no honest merge of the existing six avoided it, and
-	// 7 -> 8 on 2026-09-07 when the same row gained "Local adaptation" (see
-	// Registry.cpp's comment for why the promotion it owes is tracked
-	// instead of done there), and 8 -> 10 on 2026-09-14 when Adaptive
-	// Brightness V2 grew a ninth and tenth param (Max darken, Darken) for
-	// its own darkening feature -- a DIFFERENT row than the one the 2026-
-	// 09-07 comment warns against raising a third time for its own growth
-	// (see Registry.cpp's kParamBudget comment). The law's name and enum
-	// (Law::SixBudget) are unchanged; only the number is.
+	// The number and its reason: kParamBudget in Registry.cpp.
 	ui::Registry reg;
 	ui::Area &area = reg.Add( "system.monitor", "Monitor", ui::Section::System );
 	bool b = false;
@@ -1768,11 +1749,6 @@ TEST_CASE( "rail: Registry::RailAreas() follows the fixed order, not registratio
 // with a float so its click/drag travel is that same map. Pinned here.
 namespace
 {
-	// The fraction PaintSlider() feeds SliderValueX() for an int slider.
-	float SliderFrac( int n, int nMin, int nMax )
-	{
-		return (float)( n - nMin ) / (float)( nMax - nMin );
-	}
 }
 
 // =========================================================================
@@ -2032,331 +2008,6 @@ TEST_CASE( "modal: closing and reopening in sequence works cleanly", "[overlay_u
 		CloseModal();
 		REQUIRE_FALSE( IsModalOpen() );
 	}
-}
-
-// =========================================================================
-//  The effects' arithmetic on the CPU -- src/Overlay/EffectPreviewMath.h
-// =========================================================================
-TEST_CASE( "ab preview: the local map is sampled exactly as the shader samples it", "[overlay_ui]" )
-{
-	using namespace gamescope::overlay::abpreview;
-
-	// A 4x4 map with a horizontal ramp; the port must reproduce
-	// effects_common.h's ab_local_sample(), clamp-to-edge included.
-	float map[16];
-	for ( int y = 0; y < 4; y++ )
-		for ( int x = 0; x < 4; x++ )
-			map[ y * 4 + x ] = (float)x * 0.25f;
-
-	// Dead on a cell centre (cell 1 of 4 spans 0.25..0.50, centre 0.375).
-	REQUIRE_THAT( LocalSample( map, 4, 0.375f, 0.5f ), WithinAbs( 0.25f, 1e-5f ) );
-	// Halfway between two cell centres is their mean.
-	REQUIRE_THAT( LocalSample( map, 4, 0.500f, 0.5f ), WithinAbs( 0.375f, 1e-5f ) );
-	// Outside the outermost cell centres it clamps to that cell rather than
-	// extrapolating -- the frame edge must not push the gain the wrong way.
-	REQUIRE_THAT( LocalSample( map, 4, 0.0f, 0.5f ), WithinAbs( 0.0f, 1e-5f ) );
-	REQUIRE_THAT( LocalSample( map, 4, 1.0f, 0.5f ), WithinAbs( 0.75f, 1e-5f ) );
-	// No map at all is a zero, never a dereference.
-	REQUIRE_THAT( LocalSample( nullptr, 4, 0.5f, 0.5f ), WithinAbs( 0.0f, 1e-5f ) );
-}
-
-TEST_CASE( "ab preview: strength 0 is the identity, in both modes", "[overlay_ui]" )
-{
-	using namespace gamescope::overlay::abpreview;
-
-	Stats st;
-	st.flMean = 0.08f; st.flP2 = 0.02f; st.flP50 = 0.06f; st.flP98 = 0.20f;
-
-	for ( bool bDynamic : { false, true } )
-	{
-		Params p;
-		p.bDynamic = bDynamic;
-		p.flStrength = 0.0f;
-		float rgb[3] = { 0.10f, 0.40f, 0.90f };
-		ApplyPixel( 0.5f, 0.5f, st, p, rgb );
-		REQUIRE_THAT( rgb[0], WithinAbs( 0.10f, 1e-6f ) );
-		REQUIRE_THAT( rgb[1], WithinAbs( 0.40f, 1e-6f ) );
-		REQUIRE_THAT( rgb[2], WithinAbs( 0.90f, 1e-6f ) );
-	}
-}
-
-TEST_CASE( "ab preview: Compose leaves the left half untouched and lifts the right", "[overlay_ui]" )
-{
-	using namespace gamescope::overlay::abpreview;
-
-	// A tiny flat dark frame: 8x2 at code 20, the sort of value Dynamic
-	// exists to lift.
-	constexpr int kW = 8, kH = 2;
-	uint8_t src[ kW * kH * 3 ];
-	for ( int i = 0; i < kW * kH * 3; i++ )
-		src[i] = 20;
-
-	Stats st;
-	st.flMean = 20.0f / 255.0f; st.flP2 = st.flMean; st.flP50 = st.flMean; st.flP98 = st.flMean;
-
-	Params p;
-	p.bDynamic = true;
-	p.flStrength = 1.0f;
-	p.flMinGain = 0.3f; p.flMaxGain = 4.0f; p.flTarget = 0.5f;
-
-	uint8_t dst[ kW * kH * 4 ];
-	Compose( src, kW, kH, st, p, dst );
-
-	const int nSplit = SplitColumn( kW );
-	for ( int y = 0; y < kH; y++ )
-	{
-		for ( int x = 0; x < nSplit; x++ )
-		{
-			// BYTE-IDENTICAL, not "close": the left half is the capture, so
-			// nothing may touch it -- that is what makes the two halves a
-			// comparison rather than two gradings.
-			const uint8_t *pD = dst + ( y * kW + x ) * 4;
-			REQUIRE( (int)pD[0] == 20 );
-			REQUIRE( (int)pD[1] == 20 );
-			REQUIRE( (int)pD[2] == 20 );
-			REQUIRE( (int)pD[3] == 255 );
-		}
-		for ( int x = nSplit; x < kW; x++ )
-		{
-			const uint8_t *pD = dst + ( y * kW + x ) * 4;
-			REQUIRE( (int)pD[0] > 20 );      // a dark frame gets lifted
-			REQUIRE( (int)pD[3] == 255 );
-		}
-	}
-
-	// And the right half is EXACTLY effects_curve.h's answer -- the same
-	// text the GPU compiles, not an approximation of it.
-	namespace ec = gamescope::effects_curve;
-	const float flGain  = ec::ab_dyn_gain( st.flP98, st.flP50, p.flTarget, p.flMinGain, p.flMaxGain );
-	const float flGamma = ec::ab_dyn_gamma( st.flP2, st.flP50, flGain, p.flTarget, p.flMinGain, p.flMaxGain );
-	const int nExpect = (int)std::lround( ec::ab_dyn_curve( 20.0f / 255.0f, flGain, flGamma ) * 255.0f );
-	REQUIRE( (int)dst[ ( 0 * kW + nSplit ) * 4 ] == nExpect );
-}
-
-TEST_CASE( "ab preview: Local adaptation at 0 is bit-for-bit the global curve", "[overlay_ui]" )
-{
-	using namespace gamescope::overlay::abpreview;
-
-	// The same property effects_curve.h promises for the shader, asserted
-	// on the preview's own path: a map that is wildly off the frame's mean
-	// must change nothing at all while the strength is 0.
-	float map[ 16 * 16 ];
-	for ( int i = 0; i < 16 * 16; i++ )
-		map[i] = ( i % 2 ) ? 0.9f : 0.01f;
-
-	Stats st;
-	st.flMean = 0.30f; st.flP2 = 0.05f; st.flP50 = 0.28f; st.flP98 = 0.70f;
-	st.pflLocal = map; st.nGrid = 16;
-
-	Params p;
-	p.bDynamic = true; p.flStrength = 1.0f;
-
-	for ( float u : { 0.05f, 0.33f, 0.5f, 0.97f } )
-	{
-		float a[3] = { 0.2f, 0.5f, 0.8f };
-		float b[3] = { 0.2f, 0.5f, 0.8f };
-		p.flLocal = 0.0f;
-		ApplyPixel( u, 0.5f, st, p, a );
-
-		Stats stNoMap = st;
-		stNoMap.pflLocal = nullptr;
-		ApplyPixel( u, 0.5f, stNoMap, p, b );
-
-		for ( int i = 0; i < 3; i++ )
-			REQUIRE( a[i] == b[i] );
-	}
-}
-
-TEST_CASE( "ab preview: the 256-entry fast path is equal to the per-pixel one", "[overlay_ui]" )
-{
-	using namespace gamescope::overlay::abpreview;
-
-	// Compose() takes a table when the gain and gamma are frame constants
-	// (IsUniform()). That is a 46x speed-up, and it is only legitimate if it
-	// is EQUAL to the general path, not close to it -- so assert exactly
-	// that, over every byte value and both modes, by running the general
-	// path's own ApplyPixel() beside it.
-	Stats st;
-	st.flMean = 0.12f; st.flP2 = 0.03f; st.flP50 = 0.10f; st.flP98 = 0.35f;
-
-	constexpr int kW = 512, kH = 1;   // 256 graded columns == every byte
-	std::vector<uint8_t> src( kW * kH * 3 ), dst( kW * kH * 4 );
-	for ( int x = 0; x < kW; x++ )
-	{
-		const uint8_t v = (uint8_t)( x % 256 );
-		src[ x * 3 + 0 ] = src[ x * 3 + 1 ] = src[ x * 3 + 2 ] = v;
-	}
-
-	for ( bool bDynamic : { false, true } )
-	{
-		Params p;
-		p.bDynamic = bDynamic;
-		p.flStrength = 0.8f;   // not 1.0, so the dry/wet blend is exercised too
-		REQUIRE( IsUniform( st, p ) );
-
-		Compose( src.data(), kW, kH, st, p, dst.data() );
-
-		for ( int x = SplitColumn( kW ); x < kW; x++ )
-		{
-			float ref[3];
-			ref[0] = ref[1] = ref[2] = src[ x * 3 ] / 255.0f;
-			ApplyPixel( ( (float)x + 0.5f ) / (float)kW, 0.5f, st, p, ref );
-			const uint8_t nRef = (uint8_t)std::lround( ref[0] * 255.0f );
-			REQUIRE( (int)dst[ x * 4 ] == (int)nRef );
-		}
-	}
-
-	// And Local adaptation switches the table off, because then every pixel
-	// has its own gain -- the property the fast path depends on is gone.
-	float map[ 16 * 16 ] = {};
-	Stats stLocal = st;
-	stLocal.pflLocal = map;
-	Params pLocal;
-	pLocal.bDynamic = true;
-	pLocal.flLocal = 0.5f;
-	REQUIRE_FALSE( IsUniform( stLocal, pLocal ) );
-}
-
-TEST_CASE( "ag preview: Adaptive Gamma takes the same fast path, and the same identities",
-           "[overlay_ui]" )
-{
-	using namespace gamescope::overlay::abpreview;
-
-	// The strip serves BOTH adaptive effects since 2026-09-08 (they are
-	// mutually exclusive, so one struct and one branch covers it). Everything
-	// the Adaptive Brightness path is held to is asserted here for the gamma
-	// path: the 256-entry table is EQUAL to the per-pixel evaluation rather
-	// than close to it, Local adaptation at 0 changes nothing at all, and
-	// Local adaptation above 0 correctly disqualifies the table.
-	Stats st;
-	st.flMean = 0.12f; st.flP2 = 0.03f; st.flP50 = 0.10f; st.flP98 = 0.35f;
-
-	constexpr int kW = 512, kH = 1;   // 256 graded columns == every byte
-	std::vector<uint8_t> src( kW * kH * 3 ), dst( kW * kH * 4 );
-	for ( int x = 0; x < kW; x++ )
-	{
-		const uint8_t v = (uint8_t)( x % 256 );
-		src[ x * 3 + 0 ] = src[ x * 3 + 1 ] = src[ x * 3 + 2 ] = v;
-	}
-
-	Params p;
-	p.bGamma = true;
-	p.flTarget = 0.5f;
-	p.flMaxLift = 4.0f;
-	p.flMaxDarken = 1.5f;
-	p.flStrength = 0.8f;   // not 1.0, so the dry/wet blend is exercised too
-	REQUIRE( IsUniform( st, p ) );
-
-	Compose( src.data(), kW, kH, st, p, dst.data() );
-
-	for ( int x = 0; x < SplitColumn( kW ); x++ )
-		REQUIRE( (int)dst[ x * 4 ] == (int)src[ x * 3 ] );   // the BEFORE half is untouched
-	for ( int x = SplitColumn( kW ); x < kW; x++ )
-	{
-		float ref[3];
-		ref[0] = ref[1] = ref[2] = src[ x * 3 ] / 255.0f;
-		ApplyPixel( ( (float)x + 0.5f ) / (float)kW, 0.5f, st, p, ref );
-		const uint8_t nRef = (uint8_t)std::lround( ref[0] * 255.0f );
-		REQUIRE( (int)dst[ x * 4 ] == (int)nRef );
-	}
-
-	// Strength 0 makes the AFTER half byte-identical to the BEFORE half --
-	// the same slider-change proof the Adaptive Brightness strip carries.
-	Params pOff = p;
-	pOff.flStrength = 0.0f;
-	Compose( src.data(), kW, kH, st, pOff, dst.data() );
-	for ( int x = 0; x < kW; x++ )
-		REQUIRE( (int)dst[ x * 4 ] == (int)src[ x * 3 ] );
-
-	// Local adaptation at 0 is bit-for-bit the global exponent, whatever the
-	// map says; above 0 the table cannot apply.
-	float map[ 16 * 16 ];
-	for ( int i = 0; i < 16 * 16; i++ )
-		map[i] = ( i % 2 ) ? 0.9f : 0.01f;
-	Stats stMap = st;
-	stMap.pflLocal = map;
-	stMap.nGrid = 16;
-	for ( float u : { 0.05f, 0.33f, 0.5f, 0.97f } )
-	{
-		float a[3] = { 0.2f, 0.5f, 0.8f };
-		float b[3] = { 0.2f, 0.5f, 0.8f };
-		Params pZero = p;
-		pZero.flLocal = 0.0f;
-		ApplyPixel( u, 0.5f, stMap, pZero, a );
-		ApplyPixel( u, 0.5f, st, pZero, b );
-		for ( int i = 0; i < 3; i++ )
-			REQUIRE( a[i] == b[i] );
-	}
-	Params pLocal = p;
-	pLocal.flLocal = 0.5f;
-	REQUIRE_FALSE( IsUniform( stMap, pLocal ) );
-}
-
-TEST_CASE( "abv2 preview: the lift half's aim agrees with the GPU once darkening is active",
-           "[overlay_ui][abv2][darken]" )
-{
-	// V2 darken QC (2026-09-15 S-curve redesign): ApplyPixel()'s bV2 branch
-	// used to feed abv2_curve2() the plain abv2_g() aim on the lift half
-	// even with Max darken active, while the GPU (cs_effects_layer0.comp)
-	// already called abv2_g_lift_scurve() there -- see EffectPreviewMath.h's
-	// own comment next to the fix. This asserts the preview now reproduces
-	// the GPU's own aim exactly, and that this actually moves a pixel
-	// relative to the old (wrong) aim, so a regression back to abv2_g() on
-	// this half would be caught here rather than passing silently.
-	using namespace gamescope::overlay::abpreview;
-	namespace ec = gamescope::effects_curve;
-
-	Stats st;
-	st.flV2Anchor = 0.05f;   // a dark content anchor, well below Target -- the
-	                          // lift half's own domain, where the rescaled
-	                          // aim (z = anchor/target) and the old raw-anchor
-	                          // aim disagree most.
-
-	Params p;
-	p.bV2 = true;
-	p.bV2Scene = true;
-	p.flV2Lift = 0.5f;
-	p.flV2Target = 0.35f;
-	p.flV2MaxLift = 4.0f;
-	p.flV2MaxDarken = 2.0f;   // darkening genuinely active
-	p.flV2Darken = 0.5f;
-
-	// Below Target -- the LIFT half's own domain, the one abv2_g_lift_scurve()
-	// actually feeds into abv2_curve2() (a pixel above Target never reads
-	// gLift at all, only gDark, so the divergence this test is guarding
-	// against would not show up there).
-	const float Y = 0.15f;
-	float rgb[3] = { Y, Y, Y };
-	ApplyPixel( 0.5f, 0.5f, st, p, rgb );
-
-	const float gRight = ec::abv2_g_lift_scurve( p.flV2Lift, p.flV2Target, st.flV2Anchor,
-	                                               p.bV2Scene, p.flV2MaxDarken );
-	const float gDark  = ec::abv2_g_dark( p.flV2Darken, p.flV2Target, st.flV2Anchor, p.bV2Scene );
-	const float YpRef  = ec::abv2_curve2( Y, gRight, p.flV2MaxLift, p.bV2Knee,
-	                                        gDark, p.flV2MaxDarken, p.flV2Target );
-	REQUIRE_THAT( rgb[0], WithinAbs( YpRef, 1e-6f ) );
-
-	// The OLD (wrong) aim -- plain abv2_g(), ignoring Max darken -- gives a
-	// DIFFERENT number here, since the two functions only agree at Max
-	// darken's own floor (D <= 1). If this ever equals YpRef the fix above
-	// has regressed back to the old call.
-	const float gWrong = ec::abv2_g( p.flV2Lift, p.flV2Target, st.flV2Anchor, p.bV2Scene );
-	const float YpWrong = ec::abv2_curve2( Y, gWrong, p.flV2MaxLift, p.bV2Knee,
-	                                         gDark, p.flV2MaxDarken, p.flV2Target );
-	REQUIRE( std::abs( YpRef - YpWrong ) > 1e-4f );
-
-	// Off switch: at Max darken's own floor (D <= 1) abv2_g_lift_scurve()
-	// delegates to abv2_g() byte-for-byte, so the preview's old and new
-	// call sites agree there -- no behaviour change at the shipped default.
-	Params pOff = p;
-	pOff.flV2MaxDarken = 1.0f;
-	float rgbOff[3] = { Y, Y, Y };
-	ApplyPixel( 0.5f, 0.5f, st, pOff, rgbOff );
-	const float gOff = ec::abv2_g( p.flV2Lift, p.flV2Target, st.flV2Anchor, p.bV2Scene );
-	const float gDarkOff = ec::abv2_g_dark( pOff.flV2Darken, pOff.flV2Target, st.flV2Anchor, pOff.bV2Scene );
-	const float YpOff = ec::abv2_curve2( Y, gOff, pOff.flV2MaxLift, pOff.bV2Knee,
-	                                       gDarkOff, pOff.flV2MaxDarken, pOff.flV2Target );
-	REQUIRE_THAT( rgbOff[0], WithinAbs( YpOff, 1e-6f ) );
 }
 
 // =========================================================================

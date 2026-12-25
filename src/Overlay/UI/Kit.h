@@ -116,7 +116,6 @@ namespace gamescope::ui
 		// Rounds the upper corners of everything that was clipped to rc (a picture knows only rectangles).
 		void RoundTop( const ImRect &rc, float flRound );   // px
 		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha );
-		void ScaleVertices( ImDrawList *pDl, int nFirstVtx, ImVec2 vPivot, ImVec2 vScale );
 		void ApplyFades( ImDrawData *pData );
 	}
 }

@@ -96,7 +96,6 @@ namespace gamescope::overlay
 			const bool lo = p.h < 220.0f;
 			p.Text( lo ? 12.0f : 18.0f, p.h - ( lo ? 10.0f : 16.0f ), s, { .s = lo ? 12.5f : 13.5f, .c = Col( Role::OnPane ), .bBold = true } );
 		}
-		std::string Id( const char *psz, int n ) { return psz + std::to_string( n ); }
 		bool Has( const std::string &s, const char *psz ) { return s.find( psz ) != std::string::npos; }
 
 		bool DrawnOver()

@@ -36,7 +36,7 @@ icon is unchanged (the pulse trace).
 a single column instead of two."*). `Solve()` forces one column for an area with a content body
 (`AreaIsUnsplittable`, `Shell.cpp`), so the former body under Recheck all collapsed the pinned
 two-column layout. The text is the same; the area has no `Area::Content` now. Two columns also need
-a sheet of at least `kTwoColMin` (840 base px, `UI/Layout.h`) after rail and inspector column.
+a list wide enough for two cards (`Frame::bTwo`, `UI/Frame.cpp`).
 
 ### Restart to apply
 

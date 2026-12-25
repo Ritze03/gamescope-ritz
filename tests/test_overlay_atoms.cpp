@@ -139,55 +139,6 @@ namespace
 // =========================================================================
 //  OKLCH round trip -- the Colour override composite's binding
 // =========================================================================
-TEST_CASE( "palette: sRGB survives a round trip through OKLCH", "[overlay_atoms]" )
-{
-	// SPEC §4.4's Colour override edits L, C and H, but the config format it
-	// is bound to is a packed sRGB integer -- so every edit converts out and
-	// back. If ImU32ToOklch() and OklchToImU32() ever stop being inverses, a
-	// colour would drift a little further every time the control was touched,
-	// which is the kind of bug that only surfaces weeks later as "my colour
-	// keeps changing on its own".
-	//
-	// The tolerance is 8-bit quantisation, not an approximation allowance:
-	// one step per channel is the finest the packed format can express.
-	const ImU32 kCases[] = {
-		IM_COL32( 0x36, 0xBD, 0xDD, 255 ),   // the accent family at hue 218
-		IM_COL32( 0x6E, 0xD2, 0x74, 255 ),   // SPEC §4.4's own worked example
-		IM_COL32( 0xFF, 0x00, 0x00, 255 ),
-		IM_COL32( 0x80, 0x80, 0x80, 255 ),
-		IM_COL32( 0x12, 0x34, 0x56, 255 ),
-	};
-
-	for ( ImU32 col : kCases )
-	{
-		float flL = 0.0f, flC = 0.0f, flH = 0.0f;
-		gamescope::palette::ImU32ToOklch( col, &flL, &flC, &flH );
-		const ImU32 back = gamescope::palette::OklchToImU32( flL, flC, flH );
-
-		INFO( "L " << flL << " C " << flC << " H " << flH );
-		for ( int nShift : { IM_COL32_R_SHIFT, IM_COL32_G_SHIFT, IM_COL32_B_SHIFT } )
-		{
-			const int a = (int)( ( col  >> nShift ) & 0xFF );
-			const int b = (int)( ( back >> nShift ) & 0xFF );
-			REQUIRE( ( a - b <= 1 && b - a <= 1 ) );
-		}
-	}
-}
-
-TEST_CASE( "palette: a neutral grey has no meaningful chroma", "[overlay_atoms]" )
-{
-	// Guards the inverse's hue branch: atan2 of two near-zero components is
-	// numerically unstable, and a grey that came back with a large chroma
-	// would make the Colour composite's C rail jump the moment someone
-	// picked a neutral.
-	float flL = 0.0f, flC = 0.0f, flH = 0.0f;
-	gamescope::palette::ImU32ToOklch( IM_COL32( 0x80, 0x80, 0x80, 255 ), &flL, &flC, &flH );
-
-	REQUIRE( flC < 0.01f );
-	REQUIRE( flL > 0.4f );
-	REQUIRE( flL < 0.7f );
-}
-
 // requests-2026-09-07 item 9/C: "Transparency/Opacity at 1.0 should actually
 // be opaque (not transparent at all)." Shell.cpp used to build the slab's and
 // the Inspector's own drawn colour with Dim( Col( Role::Surface/
@@ -291,17 +242,6 @@ namespace
 		{ 0, "None" }, { 1, "Casual" }, { 2, "Comp" }, { 3, "Profile1" },
 	};
 
-	// Replicates DrawDropdownPopup()'s own file-local minimum content width
-	// -- the same "replicate the internal geometry to compute a click
-	// target" approach ModalPrimaryButtonRect() above already uses for
-	// DrawModal()'s footer.
-	float InheritPopupMinWidth()
-	{
-		float flW = ui::Px( 180.0f );
-		for ( const ui::Option &o : kInheritOptions )
-			flW = std::max( flW, ui::MeasureText( ui::TypeRole::Value, o.pszLabel ).x + ui::Px( ui::tok::kXL ) * 2.0f );
-		return flW;
-	}
 }
 
 // =========================================================================
@@ -314,20 +254,7 @@ namespace
 
 namespace
 {
-	// A click is move, press, release.
-	void ClickAt( Headless &h, const ImVec2 &v, const std::function<void()> &fnDraw )
-	{
-		h.MoveMouse( v );
-		h.BeginFrame(); fnDraw(); h.EndFrame();
-		h.MouseButton( true );
-		h.BeginFrame(); fnDraw(); h.EndFrame();
-		h.MouseButton( false );
-		h.BeginFrame(); fnDraw(); h.EndFrame();
-	}
-
 	std::string g_sFakeClipboard;
-	std::string FakeClipRead() { return g_sFakeClipboard; }
-	void FakeClipWrite( std::string s ) { g_sFakeClipboard = std::move( s ); }
 }
 
 TEST_CASE( "registry: a list's second-strip verbs are counted and tagged", "[overlay_atoms]" )

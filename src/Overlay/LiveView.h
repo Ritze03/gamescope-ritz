@@ -72,10 +72,6 @@ namespace gamescope::overlay
 		float       flZoom = 0.0f;                      // output pixels per game pixel
 		const LivePicture *pPicture = nullptr;          // valid until the next frame
 
-		ImVec2 ToScreen( ImVec2 vGame ) const
-		{
-			return ImVec2( rc.Min.x + ( vGame.x - rcGame.Min.x ) * flZoom, rc.Min.y + ( vGame.y - rcGame.Min.y ) * flZoom );
-		}
 	};
 	// Fades in by itself when the picture first arrives.
 	LiveDrawn LiveView_Draw( ImDrawList *pDl, const ImRect &rc, const LiveDraw &how = {} );
@@ -92,11 +88,6 @@ namespace gamescope::overlay
 	const LivePicture &LiveView_GetRegion( const char *pszId, ImVec2 vCenter, ImVec2 vGame, ImVec2 vDrawn = ImVec2( 0, 0 ) );
 	// The simple form. Whole: large enough for 960 x 600. Crop: up to 640 x 400 game pixels, one to one.
 	const LivePicture &LiveView_Get( LiveSource eSource, float flCenterX = 0.5f, float flCenterY = 0.5f );
-
-	// Ready-made: the whole frame fitted into rc (bars where the shapes differ), left of
-	// flSplit (0..1) without the effects and right of it with them; 0 = all with, 1 = all without.
-	// Crop is drawn in real pixels, centred, cut to rc. Returns where the picture is.
-	ImRect LiveView_DrawCompare( const ImRect &rc, float flSplit, LiveSource eSource = LiveSource::Whole );
 
 	// ---- successive frames -------------------------------------------------------------
 	enum class LiveFrames

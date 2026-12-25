@@ -589,42 +589,4 @@ namespace gamescope::overlay
 		return { s.out.data(), size_t( n ) };
 	}
 
-	ImRect LiveView_DrawCompare( const ImRect &rc, float flSplit, LiveSource eSource )
-	{
-		const LivePicture &p = eSource == LiveSource::Crop ? LiveView_Get( eSource ) : LiveView_GetWhole( rc.GetSize() );
-		ImDrawList *pDl = ImGui::GetWindowDrawList();
-		pDl->AddRectFilled( rc.Min, rc.Max, Col( Role::SurfaceRaised ) );
-		if ( !p.bReady || p.nWidth <= 0 || p.nHeight <= 0 )
-		{
-			DrawText( rc, TypeRole::Meta, Col( Role::TextMeta ), p.pszReason, TextAlign::Center );
-			pDl->AddRect( rc.Min, rc.Max, Col( Role::Line ) );
-			return rc;
-		}
-
-		// The part of the picture shown, in its own pixels, and the size it gets.
-		ImVec2 vPart( (float)p.nWidth, (float)p.nHeight ), vSize;
-		if ( eSource == LiveSource::Crop )
-			vSize = vPart = ImVec2( std::floor( std::min( rc.GetWidth(), vPart.x ) ), std::floor( std::min( rc.GetHeight(), vPart.y ) ) );
-		else
-		{
-			const float flFit = std::min( rc.GetWidth() / vPart.x, rc.GetHeight() / vPart.y );
-			vSize = ImVec2( vPart.x * flFit, vPart.y * flFit );
-		}
-		const ImVec2 vMin( std::floor( rc.GetCenter().x - vSize.x * 0.5f ), std::floor( rc.GetCenter().y - vSize.y * 0.5f ) );
-		const ImRect r( vMin, ImVec2( vMin.x + vSize.x, vMin.y + vSize.y ) );
-		const ImVec2 vTexel( p.uvMax.x / (float)p.nWidth, p.uvMax.y / (float)p.nHeight );
-		const ImVec2 uv0( std::floor( ( (float)p.nWidth - vPart.x ) * 0.5f ) * vTexel.x, std::floor( ( (float)p.nHeight - vPart.y ) * 0.5f ) * vTexel.y );
-		const ImVec2 uv1( uv0.x + vPart.x * vTexel.x, uv0.y + vPart.y * vTexel.y );
-
-		flSplit = std::clamp( flSplit, 0.0f, 1.0f );
-		const float w = std::floor( r.GetWidth() * flSplit ), x = r.Min.x + w, u = uv0.x + ( uv1.x - uv0.x ) * w / std::max( 1.0f, r.GetWidth() );
-		if ( flSplit > 0.0f )
-			pDl->AddImage( p.texBefore, r.Min, ImVec2( x, r.Max.y ), uv0, ImVec2( u, uv1.y ) );
-		if ( flSplit < 1.0f )
-			pDl->AddImage( p.texAfter, ImVec2( x, r.Min.y ), r.Max, ImVec2( u, uv0.y ), uv1 );
-		if ( flSplit > 0.0f && flSplit < 1.0f )
-			pDl->AddLine( ImVec2( x, r.Min.y ), ImVec2( x, r.Max.y ), Accent( 1.0f ), std::max( 1.0f, Px( 1.0f ) ) );
-		pDl->AddRect( rc.Min, rc.Max, Col( Role::Line ) );
-		return r;
-	}
 }

@@ -1082,7 +1082,6 @@ namespace gamescope::ui::shell
 			kit::Tip( r.Title().c_str(), bDead ? sWhy.c_str() : r.Short().c_str(), 0.7f );
 	}
 
-	void ScrollList( const std::string & ) { s_bReveal = true; }
 
 	void DrawList( const Area &area )
 	{

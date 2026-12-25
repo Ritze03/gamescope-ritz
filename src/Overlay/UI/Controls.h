@@ -16,8 +16,6 @@ namespace gamescope::ui
 	// ---- marks -----------------------------------------------------------------------------------
 	namespace glyph
 	{
-		enum class Dir : unsigned char { Right, Left, Up, Down };
-		void Chevron( ImVec2 vCenterPx, float flSizePx, Dir eDir, ImU32 col );
 
 		constexpr ImU32 kWarnDotColor = IM_COL32( 250, 204, 21, 255 );
 		void WarnDot( ImVec2 vCenterPx, float flDiameterPx );

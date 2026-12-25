@@ -63,9 +63,6 @@ TEST_CASE( "boxes and whole zooms", "[pictures]" )
 	const Box b = Fit( { 0, 0, 160, 90 }, 4, 3 );
 	REQUIRE( ( b.h == 90.0f && b.w == 120.0f && b.x == 20.0f ) );
 	REQUIRE( Fit( { 0, 0, 160, 90 }, 0, 3 ).w == 0.0f );
-	REQUIRE( WholeZoom( 100, 50, 11, 11, 32 ) == 4 );
-	REQUIRE( WholeZoom( 100, 50, 200, 200, 32 ) == 1 );
-	REQUIRE( WholeZoom( 100, 50, 0, 0, 32 ) == 1 );
 }
 
 TEST_CASE( "the HUD's number against the rate: a steady game is a flat line at any rate", "[pictures]" )

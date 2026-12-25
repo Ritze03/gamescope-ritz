@@ -2512,13 +2512,13 @@ paint_window_commit( const gamescope::Rc<commit_t> &lastCommit, steamcompmgr_win
 
 	layer->tex = lastCommit->GetTexture( layer->filter, g_upscaleScaler, layer->colorspace );
 
-	// The menu's live game picture needs the frame before the effects, and a paused game
-	// brings no new one, so the pre-emptively upscaled (and graded) copy is not used then.
 	if ( layer == &frameInfo->layers.get( 0 ) )
 	{
 		frameInfo->ulBaseCommitID = lastCommit->commitID;
 		frameInfo->ulBaseCommitNs = lastCommit->present_time;
 	}
+	// The menu's live game picture needs the frame before the effects, and a paused game
+	// brings no new one, so the pre-emptively upscaled (and graded) copy is not used then.
 	if ( layer == &frameInfo->layers.get( 0 ) && lastCommit->upscaledTexture && gamescope::overlay::LiveView_Wanted() )
 	{
 		layer->tex = lastCommit->vulkanTex;

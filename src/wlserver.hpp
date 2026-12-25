@@ -310,9 +310,9 @@ void wlserver_lock(void);
 void wlserver_set_caps_lock_mode( gamescope::CapsLockMode eMode );
 // The host desktop's Caps Lock, from a nested backend. Takes the lock.
 void wlserver_set_host_caps_lock( bool bOn );
-// True while Caps Lock follows the host (Sync, with a host).
 // The active one of the layouts of XKB_DEFAULT_LAYOUT. Any thread.
 uint32_t wlserver_keyboard_layout_index( void );
+// True while Caps Lock follows the host (Sync, with a host).
 bool wlserver_caps_lock_follows_host( void );
 void wlserver_unlock(bool flush = true);
 bool wlserver_is_lock_held(void);

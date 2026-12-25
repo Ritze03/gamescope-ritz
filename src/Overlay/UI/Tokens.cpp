@@ -94,17 +94,4 @@ namespace gamescope::ui
 		}
 	}
 
-	float Approach( float flCurrent, float flTarget, float flDurationSeconds, float flDeltaTime, Motion eMotion )
-	{
-		flDurationSeconds = MotionDuration( flDurationSeconds, eMotion );
-		if ( flDurationSeconds <= 0.0f || flDeltaTime <= 0.0f )
-			return flTarget;
-
-		// Advance the 0..1 progress by dt/duration and ease it. Framed as a
-		// per-frame exponential approach so it is stable at any frame rate --
-		// a fixed per-frame lerp constant (the usual mistake) makes a 240 Hz
-		// overlay animate four times faster than a 60 Hz one.
-		const float t = std::clamp( flDeltaTime / flDurationSeconds, 0.0f, 1.0f );
-		return flCurrent + ( flTarget - flCurrent ) * Ease( t );
-	}
 }

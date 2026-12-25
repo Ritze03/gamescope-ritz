@@ -1481,12 +1481,6 @@ namespace gamescope
 		return CurrentAspect() == kAspectCustom;
 	}
 
-	// The steppers' real gate: Custom, and the window not deciding the size.
-	static bool CustomSizeEditable()
-	{
-		return ResolutionIsCustom() && !SyncActive();
-	}
-
 	// Deliberately NOT a lazy bootstrap off CustomWidth()/CustomHeight() --
 	// that used to read (new width) / (old height) when called from inside
 	// SetCustomWidth() after it had already written the new width but

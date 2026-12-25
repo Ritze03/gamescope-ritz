@@ -18,7 +18,6 @@
 //
 // u_transfer, what the values are:
 //   0 encoded for an SDR screen already (8-bit, 10-bit): only clamped.
-//   1 linear light: sRGB-encoded, anything over 1.0 clips.
 //   2 HDR10, PQ with BT.2020 primaries; 3 scRGB. Both become SDR: u_sdrWhite nits is
 //     white, below 3/4 of it nothing changes, above it the highlights are rolled off
 //     together, so colours keep their hue.
@@ -120,9 +119,7 @@ void main()
         }
         c = sum / max(total, 1e-6);
     }
-    if (u_transfer == 1u)
-        c = oetf(c);
-    else if (u_transfer == 2u)
+    if (u_transfer == 2u)
         c = hdrToSdr(k_2020to709 * pqToNits(c));
     else if (u_transfer == 3u)
         c = hdrToSdr(c * 80.0);

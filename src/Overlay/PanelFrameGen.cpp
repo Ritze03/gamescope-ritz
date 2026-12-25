@@ -334,12 +334,6 @@ namespace gamescope
 			config::EnqueueRoutedWrite( s_Settings );
 		}
 
-		bool On()
-		{
-			EnsureConfigLoaded();
-			return s_Settings.framegen.enabled;
-		}
-
 		// The motion version the interpolator actually runs (Motion blur's own one while the blur is on and
 		// "Use Frame generation's settings" is off: it then borrows these rows).
 		bool EffectiveMotionIsLearned()
@@ -626,8 +620,6 @@ namespace gamescope
 		a.Card( "Advanced", { "framegen.expert", "framegen.debug" }, 1 );
 		a.Card( "Pausing and limits", { "framegen.pause_at_refresh", "framegen.pause_when_cursor_visible", "framegen.gpu_limit" }, 1 );
 		a.Card( "Mouse warp (Experimental)", {}, 1 ).Head( "framegen.mouse_warp" ).Caption( "Follows your mouse sooner" );
-
-		using S = config::FrameGenSettings;
 
 		a.Columns( 2 );
 

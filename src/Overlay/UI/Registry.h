@@ -63,15 +63,6 @@ namespace gamescope::ui
 
 	const char *LawName( Law eLaw );
 
-	// The Six Budget's own ceiling (Registry.cpp's kParamBudget, raised
-	// 6 -> 7 2026-09-06 -- see that constant's own comment). Exposed so a
-	// user-visible string (Shell.cpp's Inspector "PARAMETERS n of N"
-	// header) reads the live number instead of a second, hand-copied
-	// literal that can silently disagree with it again -- exactly what
-	// happened here: the header still said "of 6" after the budget moved
-	// to 7 (requests-2026-09-07.md item 12).
-	size_t ParamBudget();
-
 	struct Violation
 	{
 		Law         eLaw;
@@ -200,10 +191,8 @@ namespace gamescope::ui
 	enum class NoteTone : uint8_t { Normal, Warn };
 
 	// List (2026-09-06): the Profiles area's tall list of saved profiles
-	// with its verb strip (Create / Copy / Edit / Delete) underneath. Its
-	// band spans the WHOLE row width, label column included -- the one
-	// composite that does, because the user's sketch has the list leading
-	// the sheet edge to edge (see Band.cpp's List case for the rule).
+	// with its buttons (Create / Copy / Edit / Delete) underneath, as wide
+	// as its card.
 	enum class CompositeKind : uint8_t { Anchor, Hue, Strip, Graph, Color, List };
 
 	// The kind's own name, for Details' binding grid. A lookup rather than a
@@ -830,9 +819,7 @@ namespace gamescope::ui
 		                   std::function<std::string()> fnDisabledReason = {},
 		                   bool bOnDoubleClick = false );
 		// The same verb on a SECOND strip under the first (Profiles: Export and
-		// Import sit one line below Create, Copy, Edit, Delete). A list with no
-		// second-strip verb is exactly as tall as before; one with any is one
-		// 44-unit line taller (Band.h). Indices from ListActionAt() still
+		// Import sit one line below Create, Copy, Edit, Delete). Indices from ListActionAt() still
 		// run over every verb in declaration order, whichever strip it is on.
 		Entry &ListActionRow2( const char *pszLabel, std::function<void()> fn, bool bDanger = false,
 		                       std::function<std::string()> fnDisabledReason = {} );

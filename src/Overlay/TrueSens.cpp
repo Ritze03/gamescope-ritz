@@ -671,15 +671,6 @@ namespace gamescope
 		return truesens::FormatCmPer360( TrueSens_HighInches() );
 	}
 
-	std::string TrueSens_GameText()
-	{
-		std::string s = truesens::FormatCounts360( TrueSens_GameCounts360() );
-		const float fl = TrueSens_GetRecordedSens();
-		if ( TrueSens_GameCounts360() > 0.0 && fl > 0.0f )
-			s += " at " + truesens::FormatTrimmed( fl );
-		return s;
-	}
-
 	std::string TrueSens_MultiplierText()
 	{
 		return s_bScale.load( std::memory_order_relaxed )

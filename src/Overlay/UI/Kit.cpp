@@ -305,7 +305,7 @@ namespace gamescope::ui
 		{
 			struct Tween { float flFrom, flTo; double flStart; float flDur; int nSeen; };
 			std::unordered_map<ImGuiID, Tween> s_Tweens;
-			bool s_bMoving = false, s_bMovingLast = false;
+			bool s_bMoving = false;
 
 			float At( const Tween &t, double flNow )
 			{
@@ -482,15 +482,6 @@ namespace gamescope::ui
 				return;
 			for ( int i = nFirstVtx; i < pDl->VtxBuffer.Size; i++ )
 				pDl->VtxBuffer.Data[ i ].col = Dim( pDl->VtxBuffer.Data[ i ].col, ImMax( 0.0f, flAlpha ) );
-		}
-
-		void ScaleVertices( ImDrawList *pDl, int nFirstVtx, ImVec2 vPivot, ImVec2 vScale )
-		{
-			for ( int i = nFirstVtx; i < pDl->VtxBuffer.Size; i++ )
-			{
-				ImVec2 &p = pDl->VtxBuffer.Data[ i ].pos;
-				p = ImVec2( vPivot.x + ( p.x - vPivot.x ) * vScale.x, vPivot.y + ( p.y - vPivot.y ) * vScale.y );
-			}
 		}
 
 		void RoundTop( const ImRect &rc, float flRound ) { s_Edges.push_back( { Dl(), rc, 0.0f, 0.0f, flRound } ); }

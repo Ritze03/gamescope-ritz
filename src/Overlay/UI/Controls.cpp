@@ -17,41 +17,6 @@ namespace gamescope::ui
 		namespace
 		{
 			ImDrawList *Dl() { return ImGui::GetCurrentWindow()->DrawList; }
-			float StrokePx( float flSizePx ) { return std::max( 1.0f, flSizePx * 0.11f ); }
-		}
-
-		void Chevron( ImVec2 vCenterPx, float flSizePx, Dir eDir, ImU32 col )
-		{
-			// Authored once, on a unit square, pointing RIGHT -- then rotated
-			// into the other three. One shape and one rotation beats four
-			// hand-placed point triples that drift apart the first time the
-			// proportions are tuned.
-			//
-			// 0.26 half-width against 0.5 half-height is a ~62 degree
-			// included angle: the same wedge the mockup's `›` cuts, and open
-			// enough that the two strokes stay distinguishable at 0.5x.
-			const float w = flSizePx * 0.26f;
-			const float h = flSizePx * 0.50f;
-
-			ImVec2 pts[ 3 ] = { { -w, -h }, { +w, 0.0f }, { -w, +h } };
-
-			for ( ImVec2 &p : pts )
-			{
-				const ImVec2 v = p;
-				switch ( eDir )
-				{
-					case Dir::Right: p = v;                            break;
-					case Dir::Left:  p = ImVec2( -v.x, v.y );          break;
-					case Dir::Down:  p = ImVec2( -v.y, v.x );          break;
-					case Dir::Up:    p = ImVec2(  v.y, -v.x );         break;
-				}
-				p = ImVec2( vCenterPx.x + p.x, vCenterPx.y + p.y );
-			}
-
-			// Open polyline, not a closed triangle: a chevron is two strokes
-			// meeting at a point, and closing it would draw a third edge the
-			// mark has never had.
-			Dl()->AddPolyline( pts, 3, col, ImDrawFlags_None, StrokePx( flSizePx ) );
 		}
 
 		void WarnDot( ImVec2 vCenterPx, float flDiameterPx )
@@ -59,20 +24,10 @@ namespace gamescope::ui
 			Dl()->AddCircleFilled( vCenterPx, flDiameterPx * 0.5f, kWarnDotColor, 24 );
 		}
 
-		// ---- SPEC §8.0's rail icon set ------------------------------------
-		// The eleven glyphs' GEOMETRY lives in Icons.h, which links no ImGui
-		// on purpose (see that file). This is the only place it becomes
-		// pixels, and it holds no coordinates of its own -- so a glyph can be
-		// re-drawn, re-proportioned or replaced without touching a draw call,
-		// and the draw calls can change without touching a glyph.
+		// The shapes are in Icons.cpp; here they become pixels.
 		void RailIcon( const Icon &icon, ImVec2 vCenterPx, float flBoxPx, ImU32 colBody, ImU32 colHeart )
 		{
-			// SPEC §8.0: "stroke 1.7" on the 24-unit grid, so the pen scales
-			// with the box and the set reads as one family at every step of
-			// the ladder. Floored at one physical pixel for the same reason
-			// StrokePx() above is: below that a stroke stops being
-			// antialiased and starts disappearing, which is precisely what
-			// 0.5x would do to it.
+			// At least one pixel wide: a thinner line would fade away at UI scale 0.5.
 			const float k = flBoxPx / kIconGrid;
 			const float flStroke = std::max( 1.0f, kIconStroke * k );
 

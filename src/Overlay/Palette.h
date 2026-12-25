@@ -50,21 +50,6 @@ namespace gamescope::palette
 	// visibly disagree with the real accent at some hues.
 	ImU32 OklchToImU32( float flL, float flC, float flHueDegrees, float flAlpha = 1.0f );
 
-	// The exact inverse of the above, ignoring alpha. Added for E2's Colour
-	// override composite (SPEC §4.4): that control edits L, C and H, but the
-	// config format it is bound to is, and stays, a packed sRGB integer --
-	// so the round trip has to happen somewhere, and it belongs next to the
-	// forward conversion rather than in a panel.
-	//
-	// NOT round-trip-exact in general, and deliberately not pretending to
-	// be: OklchToImU32() CLAMPS out-of-gamut channels (see its own comment),
-	// so any OKLCH triple outside sRGB maps to a colour whose inverse is a
-	// different triple. Inside the gamut it round-trips to within the 8-bit
-	// quantisation the packed format imposes anyway, which is what the
-	// control needs -- the stored integer, not the triple, is the value of
-	// record.
-	void ImU32ToOklch( ImU32 col, float *pflL, float *pflC, float *pflHueDegrees );
-
 	// Recomputes every kAccent* token above from LiveTheme::flAccentHue --
 	// call after changing that field. Idempotent; cheap enough (10 OKLCH
 	// conversions) to call on every hue-slider edit, same as every other
@@ -126,13 +111,6 @@ namespace gamescope::palette
 	constexpr float kRailAlpha     = 0.16f; // was 0.09 (old spec §7 "track #FFFFFF @ 9%") -- slider track/rail, White()
 	constexpr float kMarkAlpha     = 0.38f; // was 0.26 (old spec §7 "meta-faint 26%") -- slider min/max scale marks, White()
 	constexpr float kMetaTextAlpha = 0.44f; // was 0.34 (old spec §1 "meta 30-36%") -- read-only system-measured text (ReadoutStrip), White()
-
-	// surface (§1: rgba(9,10,12,.88)) as an ImVec4, for ImGuiStyle.Colors[]
-	// slots that want a float color rather than a packed ImU32.
-	inline ImVec4 SurfaceVec4( float flAlpha = 0.88f )
-	{
-		return ImVec4( 0x09 / 255.0f, 0x0A / 255.0f, 0x0C / 255.0f, flAlpha );
-	}
 
 	// Any packed ImU32 as an ImVec4, optionally overriding its alpha -- for
 	// ImGuiStyle.Colors[]/PushStyleColor() slots that want a float color.

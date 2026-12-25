@@ -114,7 +114,6 @@ namespace gamescope::overlay
 
 		// Screen px of a point, for what draws itself (the HUD, the crosshair, today's pictures).
 		ImVec2 Px( float x, float y ) const { return ImVec2( m_rc.Min.x + ui::Px( x ), m_rc.Min.y + ui::Px( y ) ); }
-		const ImRect &Bounds() const { return m_rc; }
 
 		// ---- for the shell ----------------------------------------------------
 		// Draws the pane into rc. Returns true while the picture is held down and is the game

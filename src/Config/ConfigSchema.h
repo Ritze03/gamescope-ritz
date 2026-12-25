@@ -321,6 +321,12 @@ namespace gamescope::config
         std::optional<int> color_fps_own;
     };
 
+    // The HUD's distance to the edges it is placed at.
+    inline int FpsMargin( const FpsDisplaySettings &f )
+    {
+        return f.margin ? *f.margin : f.anchor == "top-center" || f.anchor == "bottom-center" ? f.margin_y : f.margin_x;
+    }
+
     // Compositor-drawn crosshair (2026-09-05, this fork's own addition --
     // see superdoc/features/crosshair.md). Drawn by Overlay/Crosshair.cpp
     // into the FPS HUD's own layer (Overlay/FpsDisplay.cpp), centred on
@@ -736,12 +742,6 @@ namespace gamescope::config
     // object and resolves to these compiled-in defaults. Independent of frame
     // generation (it fills gaps with generated frames whether or not the multiplier
     // is on). The library (frame-gen-ritz) does all the work.
-    // The HUD's distance to the edges it is placed at.
-    inline int FpsMargin( const FpsDisplaySettings &f )
-    {
-        return f.margin ? *f.margin : f.anchor == "top-center" || f.anchor == "bottom-center" ? f.margin_y : f.margin_x;
-    }
-
     struct LagBufferSettings
     {
         bool enabled = false;
@@ -1339,8 +1339,8 @@ namespace gamescope::config
         // flDockAlpha were written on every edit and never read back by
         // anything. window_opacity below is their replacement: ONE slider,
         // wired to something that actually draws now.
-        float window_opacity = 0.95f;            // 0.3..1 - the E2 shell's own backdrop alpha: Shell.cpp's slab background (ImGuiCol_WindowBg) and the Inspector's own fill (Role::SurfaceInspector), via palette::WindowOpacity()/WithAlpha() -- 1.0 is fully opaque, default 0.95 since 2026-11-25 (sets the final alpha, does not scale the surface's own baked-in alpha). Text is never dimmed by this -- only the surfaces behind it.
-        // 2026-11-25: space between the Shell window and the surface edge, PER SIDE, in percent of the surface (0..25). 7.5 is the old flat 85% slab (fraction = 1 - 2 x margin / 100). Layout.h's SlabFractionForMargin() turns it into the slab fraction.
+        float window_opacity = 0.95f;            // 0.3..1 - how solid the menu's window is (Role::Surface) -- 1.0 is fully opaque, default 0.95 since 2026-11-25 (sets the final alpha, does not scale the surface's own baked-in alpha). Text is never dimmed by this -- only the surfaces behind it.
+        // 2026-11-25: space between the Shell window and the surface edge, PER SIDE, in percent of the surface (0..25). Frame.cpp turns it into the window; the theme reads the stored default as 5 (ThemeDefaults.h).
         float outside_margin = 7.5f;
         float opacity_notifications = 0.9f;      // 0.3..1 - Notifications.cpp's DrawToasts() GetUiOpacity(): multiplies each toast card's bg/border/accent/text alpha uniformly.
         // Issue #37: hue-only accent picker. Degrees, OKLCH hue (0..360,

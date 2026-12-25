@@ -80,6 +80,17 @@ namespace gamescope::ui::shell
 		// smallest step that can be typed, and that step stays until the button is let go.
 		struct { ImGuiID id = 0; int nButton = 0; float flOff = 0.0f, flV = 0.0f, flP = 0.0f; bool bShift = false, bFine = false, bMoved = false; } s_Drag;
 
+		// Where the binding stands whose new keys are being pressed (on the page, and once more in the
+		// right column), in the last frame it was drawn.
+		struct { std::vector<ImRect> rc; int nFrame = -9; } s_Recording;
+		void NoteRecording( const ImRect &rc )
+		{
+			if ( s_Recording.nFrame != ImGui::GetFrameCount() )
+				s_Recording.rc.clear();
+			s_Recording.nFrame = ImGui::GetFrameCount();
+			s_Recording.rc.push_back( rc );
+		}
+
 		float FineStep( float flStep )
 		{
 			if ( flStep <= 0.0f )
@@ -655,7 +666,6 @@ namespace gamescope::ui::shell
 		}
 	}
 	bool DropOpen() { return s_Drop.bOpen; }
-	const std::string &DropId() { return s_Drop.sId; }
 	void CloseDrop()
 	{
 		if ( !s_Drop.bOpen )
@@ -940,17 +950,6 @@ namespace gamescope::ui::shell
 			}
 			ImGui::PopID();
 			return x0;
-		}
-
-		// Where the binding stands whose new keys are being pressed (on the page, and once more in the
-		// right column), in the last frame it was drawn.
-		struct { std::vector<ImRect> rc; int nFrame = -9; } s_Recording;
-		void NoteRecording( const ImRect &rc )
-		{
-			if ( s_Recording.nFrame != ImGui::GetFrameCount() )
-				s_Recording.rc.clear();
-			s_Recording.nFrame = ImGui::GetFrameCount();
-			s_Recording.rc.push_back( rc );
 		}
 
 		// The keys of a binding, or "Press the new keys".

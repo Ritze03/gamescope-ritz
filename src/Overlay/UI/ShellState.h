@@ -218,7 +218,6 @@ namespace gamescope::ui::shell
 	void  OpenDrop( const Ref &r, Where eWhere );
 	void  CloseDrop();
 	bool  DropOpen();
-	const std::string &DropId();
 	bool  DropKeyboard();         // true: it took the frame's keys
 	void  DrawDrop();
 
@@ -256,5 +255,4 @@ namespace gamescope::ui::shell
 
 	// A line of a row's list in the side column or under a row: label, mark, control.
 	void DrawRowLine( const Ref &r, const ImRect &rc, const At &at );
-	void ScrollList( const std::string &sId );
 }

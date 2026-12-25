@@ -118,12 +118,7 @@ namespace gamescope::ui
 		return 1.0f - u * u * u;
 	}
 
-	// Frame-rate independent approach used by every animated token in the kit:
-	// pass io.DeltaTime and one of the kDur* constants above.
-	// Honours the Animations setting through MotionDuration().
 	enum class Motion : unsigned char { Move, Fade };
-	float Approach( float flCurrent, float flTarget, float flDurationSeconds, float flDeltaTime,
-	                Motion eMotion = Motion::Move );
 
 	// ---- the Animations setting (overlay.animations, 2026-12-24) ----------
 	// EVERY animation takes its duration from MotionDuration(), whatever draws
