@@ -817,6 +817,9 @@ TEST_CASE( "controls: a game's profile names its parent's real value", "[overlay
 	raw = { 42, 0 };
 	REQUIRE( shell::RowWasText( *slider.pE, &bParent ) == "42 %" );
 	REQUIRE( bParent );
+	raw = { AsInt( slider.Bind().Get() ), 0 };     // the same as the parent's: nobody changed it
+	REQUIRE( shell::Reg().KeyStateFor( *slider.pE ) == InheritState::Inherited );
+	raw = { 42, 0 };
 	eState = InheritState::Plain;                  // not a profile's key: the default counts
 	REQUIRE( shell::RowWasText( *slider.pE, &bParent ) == shell::DefaultText( slider ) );
 	REQUIRE_FALSE( bParent );
