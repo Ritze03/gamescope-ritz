@@ -31,6 +31,9 @@
 #include "Overlay/UI/Controls.h"
 #include "Overlay/UI/Peek.h"
 #include "Overlay/UI/ShellState.h"
+#include "Overlay/HudPreview.h"
+#include "Overlay/LiveView.h"
+#include "Config/ConfigManager.h"
 #include "Overlay/UI/Tokens.h"
 
 #include <functional>
@@ -350,6 +353,7 @@ namespace
 	bool  s_bSwitch = false;
 	float s_flSlider = 0.0f;
 	int   s_nChoice = 0;
+	struct All { bool bSw = false, bDead = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
 {
@@ -358,6 +362,47 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	a.Slider( "t.sl", "Slider", Bind( &s_flSlider ) ).Range( 0.0f, 100.0f ).Step( 1.0f ).Default( 0.0f ).Unit( "%" ).Help( "h" ).SeenInGame();
 	static const Option kOpts[] = { { 0, "One" }, { 1, "Two" }, { 2, "Three" } };
 	a.Choice( "t.ch", "Choice", Bind( &s_nChoice ), kOpts, 3 ).Default( 0 ).Help( "h" );
+
+	// One of every control, and two that cannot be changed.
+	Area &b = reg.Add( "t.all", "All", Section::Display );
+	b.Columns( 2 );
+	b.Group( "Left" );
+	b.GroupColumn( 0 );
+	b.Switch( "a.sw", "Switch", Bind( &s_all.bSw ) ).Default( false ).Help( "h" ).Brief( "What it does" );
+	b.Slider( "a.sl", "Slider", Bind( &s_all.fl ) ).Range( 0.0f, 10.0f ).Step( 0.5f ).Default( 0.0f ).Help( "h" );
+	b.Stepper( "a.st", "Stepper", Bind( &s_all.nStep ) ).Range( 10.0f, 100.0f ).Step( 5.0f ).Default( 10.0f ).Help( "h" );
+	b.Group( "Right" );
+	b.GroupColumn( 1 );
+	b.Card( "Right", { "a.seg" }, 1 );   // the others of its group join it
+	b.Choice( "a.seg", "Segments", Bind( &s_all.nSeg ), kOpts, 3 ).Default( 0 ).Help( "h" );
+	static const Option kMany[] = { { 0, "Zero" }, { 1, "One" }, { 2, "Two" }, { 3, "Three" }, { 4, "Four" }, { 5, "Five" }, { 6, "Six" } };
+	b.Choice( "a.dd", "Dropdown", AnyBind::Of<int>( []{ return s_all.nDrop; }, []( int n ) { s_all.nDrop = n; s_all.nDropWrites++; } ), kMany, 7 ).Default( 0 ).Help( "h" );
+	b.Action( "a.go", "Action", "Go", []{ s_all.nGone++; } ).Help( "h" );
+	b.Switch( "a.dead", "Dead switch", Bind( &s_all.bDead ) ).Default( false ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
+	b.Stepper( "a.deadst", "Dead stepper", Bind( &s_all.nDead ) ).Range( 0.0f, 9.0f ).Step( 1.0f ).Default( 0.0f ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
+
+	// Pages for the left column, under the ids it knows.
+	for ( const char *psz : { "display.general", "display.resolution", "display.upscaling", "image.framegen", "image.motionblur", "system.hud", "system.crosshair", "system.zoom" } )
+	{
+		static bool s_b = false;
+		reg.Add( psz, psz, Section::Display ).Switch( ( std::string( psz ) + ".x" ).c_str(), "X", Bind( &s_b ) ).Help( "h" );
+	}
+}
+
+// What the page and the left column draw besides themselves; none of it is tested here.
+namespace gamescope
+{
+	std::string PanelChangelog_Version() { return "0"; }
+	void ui::shell::OpenPalette() {}
+	void ui::shell::CloseShell() {}
+	namespace overlay
+	{
+		const LivePicture &LiveView_Get( LiveSource, float, float ) { static LivePicture s; return s; }
+		float  DelayCard( ui::CardPicture, ImVec2, float, bool, std::string * ) { return 0.0f; }
+		float  DelayHeader( const ImRect &, bool, bool ) { return 0.0f; }
+		float  DelaySavingLine( const std::string &, ImVec2, float, bool ) { return 0.0f; }
+		ImVec2 HudPreview_At( ImDrawList *, ImVec2, float, int, float ) { return ImVec2( 1, 1 ); }
+	}
 }
 namespace
 {
@@ -651,4 +696,485 @@ TEST_CASE( "dialog: the big text field pastes far more than 256 bytes", "[overla
 	REQUIRE( sText == s_sClip );
 	ImGui::ClearActiveID();
 	controls::SetClipboardHooks( nullptr, nullptr );
+}
+
+TEST_CASE( "controls: pointing at one is not using it, pressing it is, and it selects its row", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	shell::GoTo( "t.all" );
+	s_all = {};
+	const shell::Ref r = shell::FindRef( "a.sl" );
+	Session t( [ & ] { shell::SliderFor( r, ImRect( 100.0f, 100.0f, 316.0f, 128.0f ), shell::At{}, false, false ); } );
+	t.To( ImVec2( 200.0f, 114.0f ) );
+	t.Frame( 10 );
+	REQUIRE( ImGui::GetActiveID() == 0 );
+	REQUIRE( shell::SelectedEntry() == nullptr );
+	REQUIRE( s_all.fl == 0.0f );
+	t.Down();
+	REQUIRE( ImGui::GetActiveID() != 0 );
+	REQUIRE( shell::SelectedEntry() == r.pE );
+	// Only the press selects: something else that is selected while it is held stays selected.
+	shell::Select( shell::FindRef( "a.sw" ).pE );
+	t.To( ImVec2( 260.0f, 114.0f ) );
+	REQUIRE( shell::SelectedEntry()->Id() == "a.sw" );
+	t.Up();
+	shell::Select( nullptr );
+}
+
+TEST_CASE( "controls: a dead one takes no click, no Space and no Enter", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	s_all = {};
+	const shell::Ref sw = shell::FindRef( "a.dead" ), st = shell::FindRef( "a.deadst" ), sl = shell::FindRef( "a.sl" ), dd = shell::FindRef( "a.dd" ), seg = shell::FindRef( "a.seg" );
+	bool bGo = false;
+	Session t( [ & ]
+	{
+		shell::Control( sw, 400.0f, 100.0f, shell::At{}, true );
+		shell::Control( st, 400.0f, 150.0f, shell::At{}, true );
+		shell::SliderFor( sl, ImRect( 200.0f, 186.0f, 400.0f, 214.0f ), shell::At{}, true, false );
+		shell::Control( dd, 400.0f, 250.0f, shell::At{}, true );
+		shell::Segments( seg, ImRect( 100.0f, 285.0f, 400.0f, 315.0f ), shell::At{}, true, true );
+		bGo |= shell::ButtonAt( "b", ImRect( 340.0f, 335.0f, 400.0f, 365.0f ), "Go", shell::Look::Plain, true );
+	} );
+	for ( float y = 100.0f; y <= 350.0f; y += 50.0f )
+		for ( float x : { 250.0f, 350.0f, 370.0f, 390.0f } )
+			t.Click( ImVec2( x, y ) );
+	REQUIRE_FALSE( s_all.bDead );
+	REQUIRE( ( s_all.nDead == 0 && s_all.fl == 0.0f && s_all.nDropWrites == 0 && s_all.nSeg == 0 ) );
+	REQUIRE_FALSE( bGo );
+	REQUIRE_FALSE( shell::DropOpen() );
+	REQUIRE( shell::s_sEditing.empty() );
+	REQUIRE_FALSE( shell::Activate( sw, shell::Where::List ) );   // Space and Enter
+	REQUIRE_FALSE( shell::Activate( st, shell::Where::List ) );
+	REQUIRE_FALSE( s_all.bDead );
+	REQUIRE( shell::s_sEditing.empty() );
+}
+
+TEST_CASE( "controls: a stepper goes one step per click and more while it is held", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	s_all = {};
+	const shell::Ref r = shell::FindRef( "a.st" );
+	Session t( [ & ] { shell::Control( r, 400.0f, 100.0f, shell::At{}, false ); } );
+	t.Click( ImVec2( 392.0f, 100.0f ) );   // plus
+	REQUIRE( s_all.nStep == 15 );
+	t.Down();
+	t.Frame( 20 );
+	REQUIRE( s_all.nStep == 20 );          // not yet
+	t.Frame( 60 );
+	const int n = s_all.nStep;
+	REQUIRE( n > 30 );
+	t.Up();
+	t.Frame( 60 );
+	REQUIRE( s_all.nStep <= n + 5 );       // it ends with the button
+	s_all.nStep = 100;
+	t.Click( ImVec2( 392.0f, 100.0f ) );
+	REQUIRE( s_all.nStep == 100 );
+}
+
+TEST_CASE( "controls: a typed number is read, kept inside its range, never put on the steps", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	s_all = {};
+	const shell::Ref st = shell::FindRef( "a.st" ), sl = shell::FindRef( "a.sl" );
+	Session t( [ & ]
+	{
+		shell::NumberAt( st, 400.0f, 100.0f, TypeRole::Value, shell::At{}, false );
+		shell::NumberAt( sl, 400.0f, 200.0f, TypeRole::Value, shell::At{}, false );
+	} );
+	const auto Type = [ & ]( float y, const char *psz, ImGuiKey eEnd )
+	{
+		t.Click( ImVec2( 397.0f, y ) );
+		REQUIRE_FALSE( shell::s_sEditing.empty() );
+		t.Frame( 2 );
+		for ( const char *p = psz; *p; p++ )
+			ImGui::GetIO().AddInputCharacter( (unsigned)*p );
+		t.Frame( 2 );
+		t.Key( eEnd );
+		t.Frame( 2 );
+		REQUIRE( shell::s_sEditing.empty() );
+	};
+	Type( 100.0f, "37", ImGuiKey_Enter );
+	REQUIRE( s_all.nStep == 37 );
+	Type( 100.0f, "9999", ImGuiKey_Enter );
+	REQUIRE( s_all.nStep == 100 );
+	Type( 100.0f, "-5", ImGuiKey_Enter );
+	REQUIRE( s_all.nStep == 10 );
+	Type( 100.0f, "abc", ImGuiKey_Enter );
+	REQUIRE( s_all.nStep == 10 );
+	Type( 100.0f, "50", ImGuiKey_Escape );
+	REQUIRE( s_all.nStep == 10 );
+	Type( 200.0f, "3,3", ImGuiKey_Enter );
+	REQUIRE_THAT( s_all.fl, WithinAbs( 3.3f, 1e-4f ) );
+	// Left with the mouse: taken.
+	t.Click( ImVec2( 397.0f, 100.0f ) );
+	t.Frame( 2 );
+	ImGui::GetIO().AddInputCharacter( '4' );
+	ImGui::GetIO().AddInputCharacter( '2' );
+	t.Frame( 3 );
+	t.Click( ImVec2( 900.0f, 700.0f ) );
+	REQUIRE( s_all.nStep == 42 );
+	shell::Select( nullptr );
+}
+
+TEST_CASE( "dropdown: opens, writes once, and Esc or a press beside it changes nothing", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	s_all = {};
+	const shell::Ref r = shell::FindRef( "a.dd" );
+	shell::CloseDrop();   // nothing is open
+	REQUIRE_FALSE( shell::DropOpen() );
+	REQUIRE_FALSE( shell::DropKeyboard() );
+	ImVec2 v( 400.0f, 100.0f );
+	Session t( [ & ]
+	{
+		shell::DropKeyboard();
+		shell::Control( r, v.x, v.y, shell::At{}, false );
+		shell::DrawDrop();
+	} );
+	const auto Open = [ & ]
+	{
+		t.Click( ImVec2( v.x - 20.0f, v.y ) );
+		t.Frame( 20 );
+		REQUIRE( shell::DropOpen() );
+	};
+	const auto Line = [ & ]( int n ) { return ImVec2( v.x - 60.0f, v.y + 15.0f + 5.0f + 5.0f + 32.0f * ( (float)n + 0.5f ) ); };
+	Open();
+	t.Click( Line( 3 ) );
+	REQUIRE_FALSE( shell::DropOpen() );
+	REQUIRE( ( s_all.nDrop == 3 && s_all.nDropWrites == 1 ) );
+	t.Click( Line( 5 ) );   // while it rolls up
+	REQUIRE( s_all.nDropWrites == 1 );
+	t.Frame( 20 );
+	Open();
+	t.Click( ImVec2( 900.0f, 700.0f ) );
+	REQUIRE_FALSE( shell::DropOpen() );
+	t.Frame( 20 );
+	Open();
+	t.Key( ImGuiKey_Escape );
+	REQUIRE_FALSE( shell::DropOpen() );
+	REQUIRE( ( s_all.nDrop == 3 && s_all.nDropWrites == 1 ) );
+	t.Frame( 20 );
+	Open();
+	t.Key( ImGuiKey_DownArrow );   // to the one it has
+	t.Key( ImGuiKey_DownArrow );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( ( s_all.nDrop == 4 && s_all.nDropWrites == 2 ) );
+	t.Frame( 20 );
+	// No room below: it opens upwards.
+	v = ImVec2( 400.0f, 1050.0f );
+	t.Frame();
+	Open();
+	t.Click( ImVec2( v.x - 60.0f, v.y - 15.0f - 5.0f - 5.0f - 32.0f * 0.5f ) );
+	REQUIRE( s_all.nDrop == 6 );
+	t.Frame( 20 );
+	// No room to the left of it: it stays on the screen.
+	v = ImVec2( 100.0f, 100.0f );
+	t.Frame();
+	Open();
+	t.Click( ImVec2( 20.0f, Line( 1 ).y ) );
+	REQUIRE( s_all.nDrop == 1 );
+	t.Frame( 20 );
+	// Its button is gone: so is the list.
+	Open();
+	t.draw = [] { shell::DropKeyboard(); shell::DrawDrop(); };
+	t.Frame( 5 );
+	REQUIRE_FALSE( shell::DropOpen() );
+	t.Frame( 20 );
+	shell::Select( nullptr );
+}
+
+TEST_CASE( "controls: options stand side by side only where they fit", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	const shell::Ref seg = shell::FindRef( "a.seg" ), dd = shell::FindRef( "a.dd" );
+	REQUIRE( shell::IsSegmented( seg, 800.0f ) );
+	REQUIRE_FALSE( shell::IsSegmented( seg, 150.0f ) );
+	REQUIRE_FALSE( shell::IsSegmented( dd, 5000.0f ) );   // seven
+}
+
+namespace
+{
+	// The page as the menu draws it, at the top left of the screen.
+	void PageAt( float w = 1920.0f, float h = 1080.0f )
+	{
+		shell::s_View.f = Frame::For( w, h, 1.0f, 1.0f, 5.0f, SideHost::Always, false );
+		shell::s_View.o = ImVec2( 0.0f, 0.0f );
+	}
+	// Presses down along x until fn is true; where that was, or -1.
+	float PressDown( Session &t, float x, float y0, float y1, const std::function<bool()> &fn )
+	{
+		for ( float y = y0; y < y1; y += 11.0f )
+		{
+			t.Click( ImVec2( x, y ) );
+			if ( fn() )
+				return y;
+		}
+		return -1.0f;
+	}
+}
+
+TEST_CASE( "page: the control on a row gets the click, once, and the row is selected with it", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	const Frame &f = shell::s_View.f;
+	s_all = {};
+	shell::GoTo( "t.all" );
+	Session t( [ & ] { shell::DrawList( *shell::SelectedArea() ); shell::DrawDrop(); } );
+	t.Frame( 60 );
+	const float x = shell::s_View.X( f.rail + f.ColumnW() - f.px - 20.0f ), y0 = shell::s_View.Y( f.top + f.head ), y1 = shell::s_View.Y( f.h );
+	const float y = PressDown( t, x, y0, y1, [] { return s_all.bSw; } );
+	REQUIRE( y > 0.0f );
+	REQUIRE( shell::SelectedEntry()->Id() == "a.sw" );
+	t.Click( ImVec2( x, y ) );
+	REQUIRE_FALSE( s_all.bSw );
+	// The row beside its control: only selects.
+	shell::Select( nullptr );
+	t.Click( ImVec2( shell::s_View.X( f.rail + 40.0f ), y ) );
+	REQUIRE( shell::SelectedEntry()->Id() == "a.sw" );
+	REQUIRE_FALSE( s_all.bSw );
+	// A row that cannot be changed can still be read about.
+	const float x2 = shell::s_View.X( f.rail + f.list - f.ColumnW() + 40.0f );
+	REQUIRE( PressDown( t, x2, y0, y1, [] { return shell::SelectedEntry() && shell::SelectedEntry()->Id() == "a.dead"; } ) > 0.0f );
+	REQUIRE_FALSE( s_all.bDead );
+	shell::Select( nullptr );
+}
+
+TEST_CASE( "page: ImGui's stacks are as before after every control, whatever happens to it", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	const Frame &f = shell::s_View.f;
+	s_all = {};
+	shell::GoTo( "t.all" );
+	Session t( [ & ]
+	{
+		ImGuiContext &g = *GImGui;
+		const int a = g.StyleVarStack.Size, b = g.ColorStack.Size, c = g.CurrentWindow->IDStack.Size, d = g.FontStack.Size, e = g.CurrentWindow->DrawList->_ClipRectStack.Size;
+		shell::DropKeyboard();
+		shell::DrawRail();
+		shell::DrawHeader( *shell::SelectedArea() );
+		shell::DrawList( *shell::SelectedArea() );
+		shell::DrawDrop();
+		REQUIRE( g.StyleVarStack.Size == a );
+		REQUIRE( g.ColorStack.Size == b );
+		REQUIRE( g.CurrentWindow->IDStack.Size == c );
+		REQUIRE( g.FontStack.Size == d );
+		REQUIRE( g.CurrentWindow->DrawList->_ClipRectStack.Size == e );
+	} );
+	for ( float x : { f.rail + f.ColumnW() - f.px - 20.0f, f.rail + f.ColumnW() - 150.0f, f.rail + f.list - 40.0f } )
+		PressDown( t, shell::s_View.X( x ), 60.0f, 700.0f, [] { return false; } );
+	shell::s_sEditing.clear();
+	shell::CloseDrop();
+	t.Frame( 20 );
+	shell::Select( nullptr );
+}
+
+TEST_CASE( "page: a group's column is the one it was given", "[overlay_atoms]" )
+{
+	Headless::Get();
+	const std::vector<CardView> cards = shell::Reg().FindArea( "t.all" )->Cards();
+	REQUIRE( cards.size() == 2 );
+	// The declared one first; the rest of the group is in it, not in a second card of that name.
+	REQUIRE( ( cards[ 0 ].sName == "Right" && cards[ 0 ].nColumn == 1 && cards[ 0 ].rows.size() == 5 ) );
+	REQUIRE( ( cards[ 1 ].sName == "Left" && cards[ 1 ].nColumn == 0 ) );
+}
+
+TEST_CASE( "left column: a category opens and closes, also while it still moves; pages open", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	const Frame &f = shell::s_View.f;
+	shell::GoTo( "t.all" );
+	shell::s_OpenGroups.clear();
+	Session t( [ & ] { shell::DrawRail(); } );
+	t.Frame( 30 );
+	const float x = shell::s_View.X( 100.0f );
+	const auto Cat = [ & ]( int n ) { return ImVec2( x, shell::s_View.Y( f.top + f.group * ( (float)n + 0.5f ) ) ); };
+	t.Click( Cat( 0 ) );
+	REQUIRE( shell::GroupOpen( RailGroup::Display ) );
+	t.Click( Cat( 0 ) );   // a few frames later: back again
+	REQUIRE_FALSE( shell::GroupOpen( RailGroup::Display ) );
+	t.Frame( 30 );
+	t.Click( Cat( 1 ) );   // the second one stands where it did
+	REQUIRE( shell::GroupOpen( RailGroup::Motion ) );
+	t.Frame( 30 );
+	t.Click( ImVec2( x, shell::s_View.Y( f.top + 2.0f * f.group + 1.5f * f.area ) ) );
+	REQUIRE( shell::SelectedArea()->Id() == "image.motionblur" );
+	shell::s_OpenGroups.clear();
+}
+
+TEST_CASE( "left column: one open category at a time is a setting", "[overlay_atoms]" )
+{
+	Headless::Get();
+	auto g = gamescope::config::LoadGlobal();
+	const bool bWas = g.overlay.rail_one_open;
+	for ( bool bOne : { true, false } )
+	{
+		g.overlay.rail_one_open = bOne;
+		gamescope::config::EnqueueGlobalWrite( g );
+		REQUIRE( gamescope::config::LiveSettings().overlay.rail_one_open == bOne );
+		shell::s_OpenGroups.clear();
+		shell::ToggleGroup( RailGroup::Display );
+		shell::ToggleGroup( RailGroup::Motion );
+		REQUIRE( shell::GroupOpen( RailGroup::Motion ) );
+		REQUIRE( shell::GroupOpen( RailGroup::Display ) == !bOne );
+		// The page's own category opens with it.
+		shell::GoTo( "system.zoom" );
+		REQUIRE( shell::GroupOpen( RailGroup::Overlay ) );
+	}
+	g.overlay.rail_one_open = bWas;
+	gamescope::config::EnqueueGlobalWrite( g );
+	shell::s_OpenGroups.clear();
+}
+
+TEST_CASE( "left column: the open page is scrolled into view", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	shell::s_View.f.h = shell::s_View.f.top + 160.0f;   // four categories do not fit
+	shell::s_OpenGroups.clear();
+	shell::GoTo( "t.all" );
+	Session t( [ & ] { shell::DrawRail(); } );
+	shell::GoTo( "system.zoom" );
+	t.Frame( 90 );
+	// From below, the page above it is there to be opened.
+	for ( float y = shell::s_View.f.h - 4.0f; y > shell::s_View.f.top && shell::SelectedArea()->Id() == "system.zoom"; y -= 11.0f )
+		t.Click( ImVec2( shell::s_View.X( 100.0f ), shell::s_View.Y( y ) ) );
+	REQUIRE( shell::SelectedArea()->Id() == "system.crosshair" );
+	shell::s_OpenGroups.clear();
+	PageAt();
+}
+
+TEST_CASE( "motion: what turns round while it moves goes on from where it is", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	float flTarget = 0.0f, fl = 0.0f;
+	Session t( [ & ] { fl = kit::Glide( ImGui::GetID( "g" ), flTarget, 0.18f ); } );
+	t.Frame( 2 );
+	flTarget = 100.0f;
+	t.Frame( 4 );
+	const float flHalf = fl;
+	REQUIRE( ( flHalf > 5.0f && flHalf < 95.0f ) );
+	flTarget = 0.0f;
+	t.Frame();
+
+	REQUIRE( ( fl > flHalf && fl < flHalf + 20.0f ) );   // where it is by now, no jump to either end
+	t.Frame( 4 );
+	REQUIRE( ( fl < flHalf && fl > 0.0f ) );
+	t.Frame( 30 );
+	REQUIRE( fl == 0.0f );
+}
+
+TEST_CASE( "scrolling: just far enough, never past the end, and the wheel is not pulled back", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	kit::Scroll s;
+	bool bOver = true;
+	float flContent = 1000.0f;
+	Session t( [ & ] { s.Step( 200.0f, flContent, bOver ); } );
+	s.Reveal( 40.0f, 80.0f, 10.0f );
+	REQUIRE( s.flGoal == 0.0f );           // visible already
+	s.Reveal( 300.0f, 340.0f, 10.0f );
+	REQUIRE( s.flGoal == 150.0f );         // its end at the lower edge
+	s.Reveal( 100.0f, 140.0f, 10.0f );
+	REQUIRE( s.flGoal == 90.0f );
+	s.Reveal( 960.0f, 1000.0f, 10.0f );
+	REQUIRE( s.flGoal == 800.0f );
+	s.Reveal( 100.0f, 700.0f, 0.0f );      // higher than the room: its start
+	REQUIRE( s.flGoal == 100.0f );
+	t.Frame( 60 );
+	REQUIRE( s.flPos == 100.0f );
+	ImGui::GetIO().AddMouseWheelEvent( 0.0f, -2.0f );
+	t.Frame( 60 );
+	REQUIRE( s.flPos == 280.0f );          // and stays there
+	bOver = false;
+	ImGui::GetIO().AddMouseWheelEvent( 0.0f, -2.0f );
+	t.Frame( 60 );
+	REQUIRE( s.flPos == 280.0f );
+	flContent = 150.0f;                    // everything fits
+	t.Frame( 60 );
+	REQUIRE( s.flPos == 0.0f );
+}
+
+TEST_CASE( "dialog: Enter in a field ends the typing, the next one takes the dialog", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	int nTaken = 0;
+	std::string sText;
+	bool bEditing = false;
+	ImRect rcRow;
+	Session t( [ & ] { DrawModal( kSlab ); } );
+	ModalSpec s;
+	s.sTitle = "Name";
+	s.fnBody = [ & ]( ModalBodyCtx &ctx ) { const RowCtx row = ModalNextRow( ctx ); rcRow = row.rc; controls::Text( row, "name", &sText, &bEditing ); };
+	s.fnPrimary = [ & ] { nTaken++; };
+	OpenModal( s );
+	t.Frame( 20 );
+	t.Click( ImVec2( rcRow.Max.x - 30.0f, rcRow.GetCenter().y ) );
+	t.Frame( 2 );
+	ImGui::GetIO().AddInputCharacter( 'h' );
+	ImGui::GetIO().AddInputCharacter( 'i' );
+	t.Frame( 3 );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( sText == "hi" );
+	REQUIRE( ( nTaken == 0 && IsModalOpen() ) );
+	t.Frame( 3 );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( ( nTaken == 1 && !IsModalOpen() ) );
+	t.Frame( 20 );
+}
+
+TEST_CASE( "dialog: a box scrolls its own content and leaves ImGui as it was", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	ImRect rcBox, rcFirst;
+	Session t( [ & ]
+	{
+		const int nBegin = GImGui->CurrentWindowStack.Size;
+		DrawModal( kSlab );
+		REQUIRE( GImGui->CurrentWindowStack.Size == nBegin );
+	} );
+	ModalSpec s;
+	s.sTitle = "Boxes";
+	s.flWidthBase = 860.0f;
+	s.fnBody = [ & ]( ModalBodyCtx &ctx )
+	{
+		const char *const titles[] = { "One", "Two" };
+		const ModalPaneRowLayout l = ModalPaneRow( ctx, titles, 2, 0.0f, 200.0f );
+		rcBox = l.rcBox[ 0 ];
+		for ( int n = 0; n < 2; n++ )
+		{
+			ModalPane p = ModalPaneBegin( l.rcBox[ n ], n ? "two" : "one" );
+			for ( int i = 0; i < 30; i++ )
+				if ( const ImRect rc = ModalPaneNextRow( p ); n == 0 && i == 0 )
+					rcFirst = rc;
+			ModalPaneEnd( p );
+		}
+	};
+	OpenModal( s );
+	t.Frame( 30 );
+	const float y = rcFirst.Min.y;
+	REQUIRE( rcBox.Contains( rcFirst.GetCenter() ) );
+	t.To( ImVec2( rcBox.Max.x + 100.0f, rcBox.GetCenter().y ) );
+	ImGui::GetIO().AddMouseWheelEvent( 0.0f, -2.0f );
+	t.Frame( 40 );
+	REQUIRE( rcFirst.Min.y == y );   // that was the other box
+	t.To( rcBox.GetCenter() );
+	ImGui::GetIO().AddMouseWheelEvent( 0.0f, -2.0f );
+	t.Frame( 40 );
+	REQUIRE( rcFirst.Min.y < y - 100.0f );
+	CloseModal();
+	t.Frame( 20 );
 }

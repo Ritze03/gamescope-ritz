@@ -2927,7 +2927,9 @@ namespace gamescope
 			.Step( 1.0f )
 			.Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.font_size )
-			.Keywords( "font size text scale hud" );   // 87 positions, whole px
+			.Keywords( "font size text scale hud" )   // 87 positions, whole px
+			.PartOf( "hud.font" )
+			.OnRow();
 
 		a.Slider( "hud.font_scale_3x5", "Font size",
 			ui::AnyBind::Of<int>(
@@ -2942,8 +2944,6 @@ namespace gamescope
 			.Unit( "x" )
 			.Default( config::FpsDisplaySettings{}.font_scale_3x5 )
 			.Keywords( "font size text scale multiplier pixel 3x5 hud" )
-			.PartOf( "hud.font" )
-			.OnRow()
 			.PartOf( "hud.font" )
 			.OnRow();
 

@@ -696,7 +696,20 @@ namespace gamescope::ui
 				out.push_back( std::move( v ) );
 		}
 
-		// What is left goes by its registry group, each group one card.
+		// What is left goes by its registry group, each group one card, or into the
+		// declared card of that name: two cards of one name would share their ids.
+		for ( auto it = left.begin(); it != left.end(); )
+		{
+			const std::string sGroup = ( *it )->m_nGroup < m_Groups.size() ? m_Groups[ ( *it )->m_nGroup ].sName : "";
+			const auto c = std::find_if( out.begin(), out.end(), [ & ]( const CardView &v ) { return !sGroup.empty() && v.sName == sGroup; } );
+			if ( c == out.end() )
+				++it;
+			else
+			{
+				c->rows.push_back( *it );
+				it = left.erase( it );
+			}
+		}
 		const size_t nDeclared = out.size();
 		std::vector<size_t> groupOf;
 		for ( const Entry *p : left )
