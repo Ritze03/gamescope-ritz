@@ -80,7 +80,7 @@ which FG cannot substitute per output frame.
 ## History
 
 - **Frame generation** (glossary detail): this fork's in-compositor frame interpolation (2026-10-04; settings area `image.framegen`, "Frame generation", MOTION rail group, per profile, off by default).
-  - What it does: it synthesises frames between two real game frames with optical flow, either a **fixed 2x-8x** multiplier or a **Target fps**, with a **Priority** of *Low latency* (least delay, content time snaps to each new real frame) or *Smoothness* (even spacing, about one game frame of delay).
+  - What it does: it synthesises frames between two real game frames with optical flow, either a **fixed 2x-8x** multiplier or a **Target fps**, with a **Pacing** of *Low latency* (least delay, content time snaps to each new real frame) or *Smoothness* (even spacing, about one game frame of delay).
   - Pacing: it is paced **per vblank**. Every output frame is generated for its own content time `tau = V - D` between the two latest real frames, so "how many generated frames per real frame" is never held, it falls out of the arrival times.
   - **Pause at refresh rate** (`framegen.pause_at_refresh`, default on) decides whether it stops generating once the game alone reaches the refresh rate (on) or keeps generating above it, e.g. 800 fps, painting on its own timer between vblanks where the backend can show that (off).
   - Code: `src/FrameGen/FrameGenHost.{h,cpp}` (`fghost`, the renderer glue), `subprojects/FrameGen/gpu/pacing.h` (`framegen::pacing::Pacer`, the pure pacing logic; `fgpacing` is only a local namespace alias in `src/steamcompmgr.cpp`), `FrameGen_*` in `src/steamcompmgr.cpp`, the hook in `vulkan_composite()`, the panel `src/Overlay/PanelFrameGen.cpp`.

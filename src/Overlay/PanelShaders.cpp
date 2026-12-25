@@ -77,6 +77,15 @@ namespace gamescope
 		const auto &r = settings.reshade;
 		NativeEffectsState_t &e = g_nativeEffects;
 
+		// The page's main switch: no flag set = no work, and no half of a preview.
+		if ( !r.enabled )
+		{
+			e = NativeEffectsState_t{};
+			e.bAllOff = true;
+			return;
+		}
+		e.bAllOff = false;
+
 		// Preview (split screen) (NEW 2026-09-14): a bare bool, no
 		// exclusion logic -- see rendervulkan.hpp's bPreviewSplit comment
 		// for why it is deliberately outside AnyEnabled().
@@ -308,8 +317,7 @@ namespace gamescope
 	// on the control that is actually greyed instead of at the top of a panel.
 	static bool EffectsUsable() { return IsBaseLayerSdr(); }
 	static constexpr const char *kSdrOnly =
-		"effects are SDR-only for now -- the focused app is presenting HDR or scRGB content, "
-		"whose values these passes would clip. A deliberate v1 limitation, not a bug";
+		"The effects only work with a normal (SDR) picture, this game shows HDR";
 
 	// Dark floor, Adaptive Brightness's own copy (2026-09-14; split from a
 	// shared control into two per-effect ones the SAME day) -- the row's
@@ -467,8 +475,31 @@ namespace gamescope
 			     + ( r.adaptive_brightness_v2.enabled ? 1 : 0 )
 			     + ( r.shadow_lift.enabled ? 1 : 0 );
 		};
-		a.Summary( []{ return std::to_string( EffectsOn() ) + " of 10 effects on"; } );
-		a.OnState( []{ return EffectsOn() > 0; } );
+		a.Summary( []{
+			const int n = EffectsOn();
+			if ( !Cfg().reshade.enabled )
+				return std::string( "All effects are off, your choice is kept" );
+			if ( n == 0 )
+				return std::string( "10 effects, all off" );
+			std::string s = std::to_string( n ) + " of 10 effects on";
+			if ( const float flUs = vulkan_effects_gpu_us(); flUs >= 0.0f )
+			{
+				char sz[ 32 ];
+				std::snprintf( sz, sizeof( sz ), ", adds %.1f ms", flUs / 1000.0f );
+				s += sz;
+			}
+			return s;
+		} );
+		// Lit while an effect works, not while the switch alone is on.
+		a.OnState( []{ return Cfg().reshade.enabled && EffectsOn() > 0; } );
+		a.MainSwitch( "image.shaders.enabled" );
+		a.MainGreysRows();
+		a.Tag( []{ const int n = Cfg().reshade.enabled ? EffectsOn() : 0; return n ? std::to_string( n ) + " on" : std::string(); } );
+		a.Card( "Preview", { "image.shaders.preview_split" } );
+		a.Card( "Colour", { "image.shaders.saturation", "image.shaders.vibrancy", "image.shaders.color_boost" } );
+		a.Card( "Sharpening", { "image.shaders.presharpen", "image.shaders.sharpener" } );
+		a.Card( "Brightness", { "image.shaders.bloom", "image.shaders.shadow_lift", "image.shaders.adaptive_brightness",
+		                        "image.shaders.adaptive_gamma", "image.shaders.adaptive_brightness_v2" }, 1 );
 		a.SeenInGame();
 
 		// PREVIEW (SPLIT SCREEN) -- NEW 2026-09-14, the user's own testing
@@ -484,6 +515,15 @@ namespace gamescope
 		// below, which would draw that header above this row and count it
 		// as an extra switch in that band's on/total badge.
 		a.Group( "" );
+		a.Switch( "image.shaders.enabled", "Shaders",
+			ui::AnyBind::Of<bool>(
+				[]{ return Cfg().reshade.enabled; },
+				[]( bool b ) { SetEffectEnabled( &Cfg().reshade.enabled, b ); } ) )
+			.Key( "reshade.enabled" )
+			.Help( "Turns all effects on this page on or off together, and a ReShade effect file of "
+			       "your own too. Which ones are on, and how strong they are, is kept." )
+			.Default( true )
+			.Keywords( "shader effect reshade all off on main switch" );
 		a.Switch( "image.shaders.preview_split", "Preview (split screen)",
 			ui::AnyBind::Of<bool>(
 				[]{ return Cfg().reshade.preview_split; },
@@ -531,6 +571,14 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.saturation.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.saturation.strength, f ); } ) )
+				.OnRow()
+				.OnRow()
+				.OnRow()
+				.OnRow()
+				.OnRow()
+				.OnRow()
+				.OnRow()
+				.OnRow()
 				.Key( "reshade.saturation.strength" )
 				.Help( "Colour intensity. 1 is unchanged, 0 is black and white, 3 is maximum boost." )
 				.Range( 0.0f, 3.0f )
@@ -780,6 +828,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.bloom.intensity; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.bloom.intensity, f ); } ) )
+				.OnRow()
 				.Key( "reshade.bloom.intensity" )
 				.Short( "How strong the glow is. Bright areas never turn plain white." )
 				.Help( "How strong the glow is. The glow is blended so it can never blow a "
@@ -1283,6 +1332,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.adaptive_brightness_v2.lift; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.lift, f ); } ) )
+				.OnRow()
 				.Key( "reshade.adaptive_brightness_v2.lift" )
 				.Short( "How much dark shapes are always brightened. This one helps against dark players "
 				        "on a sunny map." )
