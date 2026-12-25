@@ -511,6 +511,7 @@ namespace gamescope::overlay
 			p.Disc( dx + m.x + 11 * u, m.y + 11 * u, 1.5f * u, White( 1.0f ) );
 			p.Rect( dx + l.x, l.y, l.w, l.h, Black( 0.55f ), 2.0f );
 			p.Rect( dx + l.x + 1.5f * u, l.y + 1.5f * u, l.w * 0.68f, l.h - 3 * u, White( 0.9f ), 1.0f );
+			p.Text( dx + b.x + b.w + 1.0f, b.y + b.h - u + 1.0f, "24 / 90", { .s = 9 * u, .c = Black( 0.6f ), .a = A::Right, .bBold = true, .bEven = true } );     // readable on a bright game
 			p.Text( dx + b.x + b.w, b.y + b.h - u, "24 / 90", { .s = 9 * u, .c = White( 1.0f ), .a = A::Right, .bBold = true, .bEven = true } );
 			p.flAlpha = flOld;
 		}
@@ -566,6 +567,7 @@ namespace gamescope::overlay
 				p.Tip( m.x - 4.0f, m.y - 4.0f, m.w + 8.0f, m.h + 8.0f, m.pszName, bIn ? "It stands still, so it stays exact." : "Too wide and solid: the V2 kind protects thin things only." );
 			}
 			const float e = 1.0f + ( 1.0f - p.Seg( 0.0f, 1.0f ) ) * 0.5f, bw = ( w - 20.0f ) * e, bh = ( h - 20.0f ) * e;
+			p.Box( cx - bw * 0.5f, cy - bh * 0.5f, bw, bh, Black( 0.4f * k ), 3.5f, 3.0f );
 			if ( bV2 )
 				p.DashBox( cx - bw * 0.5f, cy - bh * 0.5f, bw, bh, Accent( k ), 1.75f, 7.0f, 4.0f );
 			else
