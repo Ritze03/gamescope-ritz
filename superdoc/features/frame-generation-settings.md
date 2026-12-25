@@ -108,7 +108,12 @@ Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each 
   or the default). `Why two keys:` older builds read the first one as before. V3 and V4 have no levels of
   Artifact safety, so the level is hidden there and the row says so.
 - **Precision** (`framegen.learned_half`) is no Expert row any more: its stored value always acts.
-- The rows use `Area::MainGreysRows()`: while Frame generation is off all of them are inactive.
+- The rows use `Area::MainGreysRows()`: while Frame generation is off all of them are inactive, except
+  what Motion blur uses while it is on (`Area::AlsoUsedBy()` at the end of `PanelFrameGen_RegisterArea()`):
+  the Artifact protection rows, Precision, Expert settings and its rows, Debug options and Debug view;
+  Motion version, Hybrid variant and Quality only while Motion blur follows Frame generation. Their help
+  says so. `Why:` the blur runs on the same interpolator and has no copy of these settings, so they act
+  and have to be settable. Debug view is among them because one left on could not be turned off.
 
 ## Expert settings
 

@@ -172,6 +172,8 @@ effects (a preset is on).
 
 `Area::MainGreysRows()`: while the main switch is off every other row that can be set is greyed
 with "Works once <title of the main switch> is on"; no row needs its own condition for it.
+`Area::AlsoUsedBy( fn, help, { ids } )`: these rows stay usable while `fn` says something else uses
+them (Frame generation's rows while Motion blur is on); `help` is added to their help text.
 `Area::Tag( fn )` is a short word for the navigation ("72 fps", "2 on", "" = none).
 
 ## 8. Pictures

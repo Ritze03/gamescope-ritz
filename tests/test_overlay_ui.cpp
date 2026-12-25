@@ -22,6 +22,7 @@
 
 #include <iterator>
 
+#include "Config/ConfigSchema.h"
 #include "Overlay/Fonts.h"
 #include "Overlay/EffectPreviewMath.h"
 #include "Overlay/LoadedEvent.h"
@@ -2924,6 +2925,44 @@ TEST_CASE( "cards: declared ones first, everything else by its group, nothing tw
 	REQUIRE( pOne->DisabledReason().empty() );
 	REQUIRE_FALSE( reg.FindEntry( "t.main" )->DisabledReason().size() );
 	s_bOn = true;
+}
+
+TEST_CASE( "main switch off: rows Motion blur uses too stay usable while it is on", "[overlay_ui][cards]" )
+{
+	using namespace gamescope::ui;
+	namespace config = gamescope::config;
+	Registry reg;
+	static bool s_bMain, s_bRow, s_bExpert;
+	static config::MotionBlurSettings s_Blur;
+	s_bMain = s_bRow = s_bExpert = false;
+	s_Blur = {};
+	const auto Row = AnyBind::Of<bool>( []{ return s_bRow; }, []( bool b ){ s_bRow = b; } );
+	Area &a = reg.Add( "t.fg", "Page", Section::Display );
+	a.MainSwitch( "t.main" ).MainGreysRows();
+	a.Switch( "t.main", "Main", AnyBind::Of<bool>( []{ return s_bMain; }, []( bool b ){ s_bMain = b; } ) ).Help( "Main." );
+	a.Switch( "t.shared", "Shared", Row ).Help( "Shared." );
+	a.Switch( "t.part", "Part", Row ).Help( "Part." ).PartOf( "t.shared" ).DisabledUnless( []{ return s_bExpert; }, "Expert is off" );
+	a.Switch( "t.version", "Version", Row ).Help( "Version." );
+	a.Switch( "t.own", "Own", Row ).Help( "Own." );
+	a.AlsoUsedBy( []{ return config::MotionBlurUsesFrameGen( s_Blur ); }, "Used too.", { "t.shared", "t.part" } );
+	a.AlsoUsedBy( []{ return config::MotionBlurUsesFrameGenVersion( s_Blur ); }, "Used too.", { "t.version" } );
+
+	const auto Why = [ & ]( const char *psz ) { return reg.FindEntry( psz )->DisabledReason(); };
+	const std::string sOff = "Works once Main is on";
+	REQUIRE( reg.FindEntry( "t.shared" )->HelpText() == "Shared. Used too." );
+	REQUIRE( reg.FindEntry( "t.own" )->HelpText() == "Own." );
+	for ( const char *psz : { "t.shared", "t.part", "t.version", "t.own" } )   // both off
+		REQUIRE( Why( psz ) == sOff );
+	s_Blur.enabled = true;                              // Motion blur follows Frame generation
+	REQUIRE( ( Why( "t.shared" ).empty() && Why( "t.version" ).empty() ) );
+	REQUIRE( Why( "t.part" ) == "Expert is off" );      // its own condition still counts
+	REQUIRE( Why( "t.own" ) == sOff );
+	s_Blur.same_as_framegen = false;                    // and with a version of its own
+	REQUIRE( ( Why( "t.shared" ).empty() && Why( "t.version" ) == sOff ) );
+	s_Blur.enabled = false;
+	REQUIRE( Why( "t.shared" ) == sOff );
+	s_bMain = true;
+	REQUIRE( ( Why( "t.version" ).empty() && Why( "t.own" ).empty() ) );
 }
 
 TEST_CASE( "a colour keeps its opacity to itself", "[overlay_ui][cards]" )

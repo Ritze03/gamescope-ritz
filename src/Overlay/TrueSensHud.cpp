@@ -267,6 +267,7 @@ namespace gamescope
 
 		// The plate, drawn in the four parts around the hole of the live half.
 		constexpr ImU32 kPlate = IM_COL32( 8, 12, 18, 224 );
+		const float flRound = 8.0f * s;   // the outer corners of the pair
 		auto Plate = [ & ]( ImVec2 a, ImVec2 b )
 		{
 			if ( b.x <= a.x || b.y <= a.y )
@@ -328,6 +329,36 @@ namespace gamescope
 				nFailure == 2 ? "no free layer slot" : "no usable base picture (HDR, YCbCr or none) or no texture" );
 		}
 
+		const ImDrawFlags nLeftCorners = bPair ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersAll;
+		if ( bPair )
+		{
+			// The live half is a plain square of the composite under this layer: the plate covers its
+			// outer corners. Clipped to the corner, so only the arc is a soft edge.
+			const float flX = q1.x + S;
+			for ( const float flSign : { -1.0f, 1.0f } )   // top, bottom
+			{
+				const float flY = flSign < 0.0f ? q0.y : q1.y;
+				pDrawList->PushClipRect( ImVec2( flX - flRound, ImMin( flY, flY - flSign * flRound ) ),
+				                         ImVec2( flX, ImMax( flY, flY - flSign * flRound ) ) );
+				// The filler wants the points clockwise, so the top corner runs the other way round.
+				const ImVec2 vC( flX - flRound, flY - flSign * flRound );
+				pDrawList->PathLineTo( ImVec2( flX + 2.0f, flY + flSign * 2.0f ) );
+				if ( flSign > 0.0f )
+				{
+					pDrawList->PathLineTo( ImVec2( vC.x, flY + 2.0f ) );
+					pDrawList->PathArcTo( vC, flRound, IM_PI * 0.5f, 0.0f );
+					pDrawList->PathLineTo( ImVec2( flX + 2.0f, vC.y ) );
+				}
+				else
+				{
+					pDrawList->PathLineTo( ImVec2( flX + 2.0f, vC.y ) );
+					pDrawList->PathArcTo( vC, flRound, 0.0f, -IM_PI * 0.5f );
+					pDrawList->PathLineTo( ImVec2( vC.x, flY - 2.0f ) );
+				}
+				pDrawList->PathFillConcave( kPlate );
+				pDrawList->PopClipRect();
+			}
+		}
 		if ( bShowFrozen )
 		{
 			ImGuiContext *pCtx = ImGui::GetCurrentContext();
@@ -346,11 +377,11 @@ namespace gamescope
 			const float flIn = ( r.nW < kTexSide && r.nH < kTexSide ) ? 0.0f : 0.5f;
 			const ImVec2 uv0( flIn / kTexSide, flIn / kTexSide );
 			const ImVec2 uv1( ( r.nW - flIn ) / kTexSide, ( r.nH - flIn ) / kTexSide );
-			pDrawList->AddImage( r.tex.GetTexRef(), q0, q1, uv0, uv1 );
+			pDrawList->AddImageRounded( r.tex.GetTexRef(), q0, q1, uv0, uv1, IM_COL32_WHITE, flRound, nLeftCorners );
 		}
 		else
 		{
-			pDrawList->AddRectFilled( q0, q1, palette::Text( 0.05f ) );
+			pDrawList->AddRectFilled( q0, q1, palette::Text( 0.05f ), flRound, nLeftCorners );
 			Centred( pText, S * 0.052f, q0.x + S * 0.5f, q0.y + S * 0.47f, palette::Text( 0.62f ), "Appears with your first click" );
 		}
 
