@@ -12,6 +12,11 @@ All notable user-facing changes, newest first. Categories:
 ### Added
 - **Search**: it also finds settings that are hidden right now and opens the one that
   decides about them.
+- **Frame limiter**: it has a switch now, and your number stays when you turn it off.
+- **Resolution**: with Native you can pick the smaller sizes of your screen's shape
+  right away.
+- **Short explanations**: every setting has a short line and a short text in plain
+  words; the full text is still there.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
@@ -21,6 +26,8 @@ All notable user-facing changes, newest first. Categories:
 - **Window size**: the settings window now starts with a smaller margin; a margin you
   chose yourself stays.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
+- **Status lines**: what the pages only report is now together in Compatibility >
+  Current state.
 
 ## 2026-12-24
 
