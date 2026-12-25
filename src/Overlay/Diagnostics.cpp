@@ -345,7 +345,7 @@ namespace gamescope
 			if ( Diagnostics_Silenced() || Diagnostics_BlockScanout() )
 				return;
 			Notifications::Show(
-				"Hyprland has direct scanout off, so frames gamescope makes are lost. "
+				"Hyprland has direct scanout off, so frames Gamescope-Ritz makes are lost. "
 				"Set render:direct_scanout to 1 or 2. Details: Diagnostics.",
 				Notifications::Kind::Warning, 12.0f );
 		}

@@ -1153,7 +1153,7 @@ namespace gamescope::Notifications
 			.Help( "Shows one toast right now, so placement can be judged where it actually "
 			       "appears rather than from a diagram." )
 			.DisabledUnless( []{ EnsureConfigLoaded(); return !s_Settings.notifications.muted; },
-			                 "notifications are muted" )
+			                 "Mute notifications is on" )
 			.Keywords( "notification toast test preview try" );
 	}
 }

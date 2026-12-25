@@ -200,10 +200,21 @@ namespace gamescope
 		a.Keywords( "log output stdout stderr console messages errors warnings" );
 		a.Summary( []
 		{
-			const size_t nTotal = s_GamescopeTab.vecLines.size() + s_GameTab.vecLines.size();
-			char sz[ 64 ];
-			std::snprintf( sz, sizeof( sz ), "%zu of %zu lines shown", CountShown(), nTotal );
-			return std::string( sz );
+			RefreshBothTabs();
+			size_t nErrors = 0, nWarnings = 0;
+			for ( const auto *pTab : { &s_GamescopeTab, &s_GameTab } )
+			{
+				for ( const LogCapture::Line &line : pTab->vecLines )
+				{
+					nErrors += line.ePriority == LOG_ERROR;
+					nWarnings += line.ePriority == LOG_WARNING;
+				}
+			}
+			if ( !nErrors && !nWarnings )
+				return std::string( "Nothing unusual in this session" );
+			auto Count = []( size_t n, const char *psz ) { return std::to_string( n ) + " " + psz + ( n == 1 ? "" : "s" ); };
+			return !nErrors ? Count( nWarnings, "warning" ) : !nWarnings ? Count( nErrors, "error" )
+				: Count( nErrors, "error" ) + ", " + Count( nWarnings, "warning" );
 		} );
 
 		// ---- Filter ------------------------------------------------------

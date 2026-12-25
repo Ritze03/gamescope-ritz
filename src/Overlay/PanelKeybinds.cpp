@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <string>
 
+#include <iterator>
+
 #include "Config/ConfigManager.h"
 #include "Keybinds.h"
 #include "Notifications.h"
@@ -66,6 +68,29 @@ namespace gamescope
 			Notifications::Show( std::string( keybinds::Info( r.eAction ).pszTitle ) +
 				" is now " + r.sChord, Notifications::Kind::Ok, 3.0f );
 		}
+
+		// The short texts of the rows, in Action's order (the long ones are ActionInfo::pszHelp).
+		struct RowText { const char *pszBrief, *pszShort; };
+		constexpr RowText kTexts[] = {
+			{ "Opens and closes this menu",
+			  "Opens and closes this menu. A key like Shift alone works when you let it go without "
+			  "having pressed another key." },
+			{ "A second one for the same",
+			  "A second one for the same, if the first is easy to hit by accident." },
+			{ "Only the search, over the game",
+			  "Only the search, over the game. The same keys close it again." },
+			{ "This menu, on the Mixer",
+			  "Opens this menu on the Mixer, or switches to it." },
+			{ "Enlarges the middle of the game",
+			  "Works while other keys are held. The game still gets the mouse button." },
+			{ "Clicks for you",
+			  "Works while other keys are held. The game still gets the mouse button." },
+			{ "Hold it for two seconds",
+			  "Hold it for two seconds to close the game. Letting go early does nothing." },
+		};
+		static_assert( std::size( kTexts ) == (size_t)Action::Count, "one line per action" );
+		// "Seven actions" stands in the page's line under its name.
+		static_assert( (size_t)Action::Count == 7, "correct the count in the summary" );
 
 		ui::AnyBind ChordBind( Action eAction )
 		{
@@ -121,7 +146,7 @@ namespace gamescope
 		a.Badge( []{ return std::string( "global only" ); } );
 		a.Summary( []
 			{
-				return keybinds::ChordTextFor( Action::Shell ) + " opens the settings";
+				return std::string( "Seven actions, all of them on keys of your choice" );
 			} );
 
 		// TWO GROUPS (2026-09-22, the user: "one for global hotkeys and one
@@ -147,11 +172,13 @@ namespace gamescope
 					continue;
 
 				const std::string sId = std::string( "keybinds." ) + info.pszId;
-				PanelKeybinds_ChordRow( a, sId.c_str(), info.pszTitle, eAction );
+				PanelKeybinds_ChordRow( a, sId.c_str(), info.pszTitle, eAction )
+					.Brief( kTexts[ i ].pszBrief )
+					.Short( kTexts[ i ].pszShort );
 			}
 		}
 
-		a.Group( "If you get stuck" );
+		a.Group( "Recovery" );
 
 		// A READ-ONLY row, deliberately: the whole value of a reserved chord
 		// is that it is not a setting. A row that could be edited would be a

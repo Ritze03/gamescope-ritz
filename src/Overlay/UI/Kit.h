@@ -113,6 +113,8 @@ namespace gamescope::ui
 		// it is applied to the finished frame.
 		void FadeEdges( const ImRect &rc, float flTop, float flBottom );
 		// ... and to a whole draw list: everything drawn since nFirstVtx gets this much of its alpha.
+		// Rounds the upper corners of everything that was clipped to rc (a picture knows only rectangles).
+		void RoundTop( const ImRect &rc, float flRound );   // px
 		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha );
 		void ScaleVertices( ImDrawList *pDl, int nFirstVtx, ImVec2 vPivot, ImVec2 vScale );
 		void ApplyFades( ImDrawData *pData );

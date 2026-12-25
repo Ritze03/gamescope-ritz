@@ -10,6 +10,9 @@ set, and has a **Recheck all** button. The warning can be silenced
 
 Its **Delay while playing** group is the one row of the [delay profiler](delay-profiler.md).
 
+The line under the page's name (2026-12-25): the headline of the checks while something needs attention, else
+"Everything is set as recommended for <desktop>", or "Not everything ..." when one of the two switches differs.
+
 ## The Compatibility area
 
 Since 2026-11-08 the area (id `system.diagnostics`, kept, as About kept `system.changelog`) is
@@ -18,7 +21,7 @@ columns (`a.Columns( 2 )`, `GroupColumn`):
 
 | Column | Group | Rows |
 | --- | --- | --- |
-| 0 | This machine | Block direct scanout, Compress output images (Wayland backend only, `ShownWhen`) |
+| 0 | Output | Block direct scanout, Compress output images (Wayland backend only, `ShownWhen`) |
 | 0 | Recommended settings | **Pick recommended settings** [Apply], **Re-detect** [Detect] |
 | 1 | Environment | read-only Facts Desktop, GPU, Backend, Recommended; then the Direct scanout check |
 | 1 | Actions | Recheck all; then the check result as rows (shown when relevant): when scanout is Off, Direct scanout is off / Fix / Lua config / hyprlang config, else Detail (the reason sentence) |
@@ -128,7 +131,7 @@ desktop (fixed at launch; registration runs after `Diagnostics_CaptureHostEnv()`
 constant default would mark an untouched row as modified on Hyprland. Known quirk: "reset" goes
 through the row's setter, so it writes the key (making it present, at the recommended value);
 it is a deliberate user action, so this does not break "a present key is only changed by the
-user". On a backend where the switches are hidden (not Wayland) the "This machine" group has
+user". On a backend where the switches are hidden (not Wayland) the "Output" group has
 no shown rows and the Shell draws no band for it (bands are emitted per shown row).
 
 ## Block direct scanout

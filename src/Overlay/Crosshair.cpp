@@ -743,19 +743,35 @@ namespace gamescope
 		a.Summary( []
 		{
 			EnsureConfigLoaded();
-			return s_Settings.crosshair.enabled ? std::string( "on" ) : std::string( "off" );
+			const config::CrosshairSettings &c = s_Settings.crosshair;
+			if ( !c.enabled )
+				return std::string( "No crosshair of our own" );
+			std::string s;
+			for ( const auto &[ bOn, pszWhat ] : { std::pair{ c.line_enabled, "lines" }, { c.dot_enabled, "dot" }, { c.outline_enabled, "outline" } } )
+				if ( bOn )
+					s += ( s.empty() ? "" : ", " ) + std::string( pszWhat );
+			if ( s.empty() )
+				return std::string( "Lines and dot are off" );
+			s[ 0 ] = (char)std::toupper( (unsigned char)s[ 0 ] );
+			return s + ", drawn pixel for pixel";
 		} );
+		a.MainGreysRows();
+		a.Card( "Lines", { "crosshair.line_length", "crosshair.line_width", "crosshair.line_gap", "crosshair.line_color" } )
+			.Head( "crosshair.line" ).Caption( "The four arms" );
+		a.Card( "Dot", { "crosshair.dot_size", "crosshair.dot_color" } ).Head( "crosshair.dot" ).Caption( "A square in the middle" );
+		a.Card( "Outline", { "crosshair.outline_width", "crosshair.outline_color" }, 1 )
+			.Head( "crosshair.outline" ).Caption( "An edge around lines and dot" );
+		a.Card( "Visibility", { "crosshair.hide", "crosshair.hide_when_cursor_visible" }, 1 );
+		a.Card( "Scaling", {}, 1 ).Head( "crosshair.apply_scaling" ).Caption( "Stretched like the game" );
 
-		auto On = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled; };
-		auto LineOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled && s_Settings.crosshair.line_enabled; };
-		auto DotOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled && s_Settings.crosshair.dot_enabled; };
-		auto OutlineOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled && s_Settings.crosshair.outline_enabled; };
-		auto HideOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled && s_Settings.crosshair.hide_on_right_click; };
-		constexpr const char *kOffReason = "the crosshair is off";
-		constexpr const char *kLineOffReason = "the line is off";
-		constexpr const char *kDotOffReason = "the dot is off";
-		constexpr const char *kOutlineOffReason = "the outline is off";
-		constexpr const char *kHideOffReason = "auto-hide is off";
+		auto LineOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.line_enabled; };
+		auto DotOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.dot_enabled; };
+		auto OutlineOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.outline_enabled; };
+		auto HideOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.hide_on_right_click; };
+		constexpr const char *kLineOffReason = "The line is off";
+		constexpr const char *kDotOffReason = "The dot is off";
+		constexpr const char *kOutlineOffReason = "The outline is off";
+		constexpr const char *kHideOffReason = "Auto-hide is off";
 
 		using S = config::CrosshairSettings;
 		#define CROSSHAIR_BIND( type, field ) \
@@ -763,26 +779,6 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return (type)s_Settings.crosshair.field; }, \
 				[]( type v ) { EnsureConfigLoaded(); s_Settings.crosshair.field = v; PersistAndRepaint(); } )
 
-		// GROUP DECLARATION ORDER IS NOT THE READING ORDER (2026-09-06,
-		// request #2, requests-2026-09-07.md). The user asked for an exact
-		// two-column split -- left Crosshair/Line/Dot, right
-		// Outline/Auto-hide/Scaling -- but Shell.cpp's sheet has no per-group
-		// column API: DrawSheetBody() packs whole groups into columns
-		// greedily by running weight (shortest column gets the next group),
-		// in the order they were registered, and a group's ROWS always
-		// render in that same registration order within whichever column it
-		// lands in. So the six groups below are declared Crosshair, Outline,
-		// Line, Auto-hide, Dot, Scaling -- an order chosen by hand-simulating
-		// the packer against each group's row count (Crosshair 1, Outline 4,
-		// Line 6, Auto-hide 5 (2026-09-28: "Hide when cursor visible" added
-		// a fifth row), Dot 4, Scaling 5 rows since 2026-10-22 (Apply scaling, Scale from, two steppers, a button); a Composite colour row
-		// counts as 2) so it lands Crosshair/Line/Dot in column 0 and
-		// Outline/Auto-hide/Scaling in column 1, each in the requested
-		// top-to-bottom order. This is fragile to future row-count changes
-		// in any one group (adding or removing a row can tip the greedy
-		// balance and silently move a group to the other column) -- verify
-		// the two-column split with a screenshot after touching any group's
-		// row count, don't assume this order still holds.
 		// =================================================================
 		//  Crosshair
 		// =================================================================
@@ -809,8 +805,7 @@ namespace gamescope
 			.Help( "A border drawn around the arms and the dot, just outside them, so the "
 			       "crosshair stays visible over bright or busy scenes." )
 			.Default( S{}.outline_enabled )
-			.Keywords( "outline border stroke edge enable show" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "outline border stroke edge enable show" );
 
 		a.Slider( "crosshair.outline_width", "Width", CROSSHAIR_BIND( int, outline_width ) )
 			.Brief( "In pixels" )
@@ -825,7 +820,8 @@ namespace gamescope
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.Default( S{}.outline_opacity )
 			.Keywords( "outline opacity transparency alpha" )
-			.DisabledUnless( OutlineOn, kOutlineOffReason );
+			.DisabledUnless( OutlineOn, kOutlineOffReason )
+			.PartOf( "crosshair.outline_color" );
 
 		a.Composite( "crosshair.outline_color", "Colour", ui::CompositeKind::Color,
 			ui::AnyBind::Of<int>(
@@ -834,7 +830,8 @@ namespace gamescope
 			.Help( "Colour of the outline." )
 			.Default( S{}.outline_color )
 			.Keywords( "outline colour color tint rgb" )
-			.DisabledUnless( OutlineOn, kOutlineOffReason );
+			.DisabledUnless( OutlineOn, kOutlineOffReason )
+			.Alpha( "crosshair.outline_opacity" );
 
 		// =================================================================
 		//  Line
@@ -845,8 +842,7 @@ namespace gamescope
 			.Key( "crosshair.line_enabled" )
 			.Help( "The four arms of the crosshair. Turn them off for a dot-only crosshair." )
 			.Default( S{}.line_enabled )
-			.Keywords( "line arms enable show" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "line arms enable show" );
 
 		a.Slider( "crosshair.line_length", "Length", CROSSHAIR_BIND( int, line_length ) )
 			.Brief( "In pixels" )
@@ -882,14 +878,16 @@ namespace gamescope
 			.Help( "Colour of the arms." )
 			.Default( S{}.line_color )
 			.Keywords( "line colour color tint rgb" )
-			.DisabledUnless( LineOn, kLineOffReason );
+			.DisabledUnless( LineOn, kLineOffReason )
+			.Alpha( "crosshair.line_opacity" );
 
 		a.Slider( "crosshair.line_opacity", "Opacity", CROSSHAIR_BIND( float, line_opacity ) )
 			.Help( "How solid the arms are. All the way down makes them fully transparent." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.Default( S{}.line_opacity )
 			.Keywords( "line opacity transparency alpha see-through" )
-			.DisabledUnless( LineOn, kLineOffReason );
+			.DisabledUnless( LineOn, kLineOffReason )
+			.PartOf( "crosshair.line_color" );
 
 		// =================================================================
 		//  Auto-hide
@@ -906,8 +904,7 @@ namespace gamescope
 			       "sights, in most games -- and brings it back the instant you let go. Only a "
 			       "right-click that reaches the game counts; clicks inside this menu never do." )
 			.Default( S{}.hide_on_right_click )
-			.Keywords( "hide auto autohide right click mouse button aim ads scope" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "hide auto autohide right click mouse button aim ads scope" );
 
 		a.Choice( "crosshair.hide_mode", "Hide mode",
 			ui::AnyBind::Of<int>(
@@ -923,7 +920,8 @@ namespace gamescope
 			       "and the dot to nothing." )
 			.Default( 0 )
 			.Keywords( "hide mode fade focus shrink animation" )
-			.DisabledUnless( HideOn, kHideOffReason );
+			.DisabledUnless( HideOn, kHideOffReason )
+			.PartOf( "crosshair.hide" );
 
 		a.Slider( "crosshair.hide_time", "Time to hide", CROSSHAIR_BIND( int, hide_time_ms ) )
 			.Key( "crosshair.hide_time_ms" )
@@ -937,7 +935,8 @@ namespace gamescope
 			.ZeroMeans( "Instant" )
 			.Default( S{}.hide_time_ms )
 			.Keywords( "hide time duration milliseconds speed" )
-			.DisabledUnless( HideOn, kHideOffReason );
+			.DisabledUnless( HideOn, kHideOffReason )
+			.PartOf( "crosshair.hide" );
 
 		a.Switch( "crosshair.hide_animate_back", "Animate back", CROSSHAIR_BIND( bool, hide_animate_back ) )
 			.Picture( ui::PictureKind::CrosshairHide )
@@ -948,7 +947,8 @@ namespace gamescope
 			       "back instantly." )
 			.Default( S{}.hide_animate_back )
 			.Keywords( "hide animate back reverse release restore pop" )
-			.DisabledUnless( HideOn, kHideOffReason );
+			.DisabledUnless( HideOn, kHideOffReason )
+			.PartOf( "crosshair.hide" );
 
 		// A separate switch from the right-click hide above -- the two may
 		// both apply at once, and this one has no fade of its own (see
@@ -962,8 +962,7 @@ namespace gamescope
 			.Help( "Hides the crosshair whenever the game shows a mouse cursor, such as in menus, "
 			       "and brings it back as soon as the game hides its cursor again." )
 			.Default( S{}.hide_when_cursor_visible )
-			.Keywords( "hide cursor visible menu mouse pointer" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "hide cursor visible menu mouse pointer" );
 
 		// =================================================================
 		//  Dot
@@ -974,8 +973,7 @@ namespace gamescope
 			.Key( "crosshair.dot_enabled" )
 			.Help( "A small square in the exact centre, on its own or inside the arms' gap." )
 			.Default( S{}.dot_enabled )
-			.Keywords( "dot centre center point enable show" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "dot centre center point enable show" );
 
 		a.Slider( "crosshair.dot_size", "Size", CROSSHAIR_BIND( int, dot_size ) )
 			.Brief( "Width and height" )
@@ -992,14 +990,16 @@ namespace gamescope
 			.Help( "Colour of the dot." )
 			.Default( S{}.dot_color )
 			.Keywords( "dot colour color tint rgb" )
-			.DisabledUnless( DotOn, kDotOffReason );
+			.DisabledUnless( DotOn, kDotOffReason )
+			.Alpha( "crosshair.dot_opacity" );
 
 		a.Slider( "crosshair.dot_opacity", "Opacity", CROSSHAIR_BIND( float, dot_opacity ) )
 			.Help( "How solid the dot is. All the way down makes it fully transparent." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.Default( S{}.dot_opacity )
 			.Keywords( "dot opacity transparency alpha" )
-			.DisabledUnless( DotOn, kDotOffReason );
+			.DisabledUnless( DotOn, kDotOffReason )
+			.PartOf( "crosshair.dot_color" );
 
 		// =================================================================
 		//  Scaling
@@ -1015,16 +1015,14 @@ namespace gamescope
 			       "like the game is, with the same softly filtered edges -- a 4:3 game stretched "
 			       "to a 16:9 screen gets a wider crosshair, the way a stretched in-game one looks." )
 			.Default( S{}.apply_scaling )
-			.Keywords( "scaling stretch aspect ratio 4:3 game pixels resolution" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "scaling stretch aspect ratio 4:3 game pixels resolution" );
 
 		// Scale from: the resolution Apply scaling treats as 1:1. The default
 		// (the game's own) is the old behaviour; a fixed one keeps the
 		// crosshair looking the same when the game's resolution changes.
-		auto ScaleOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled && s_Settings.crosshair.apply_scaling; };
-		auto ScaleCustomOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled && s_Settings.crosshair.apply_scaling && s_Settings.crosshair.scale_from == "custom"; };
+		auto ScaleOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.apply_scaling; };
+		auto ScaleCustom = []{ EnsureConfigLoaded(); return s_Settings.crosshair.scale_from == "custom"; };
 		constexpr const char *kScaleOffReason = "Apply scaling is off";
-		constexpr const char *kScaleNotCustomReason = "turn on Apply scaling and pick a size in Scale from";
 
 		a.Choice( "crosshair.scale_from", "Scale from",
 			ui::AnyBind::Of<int>(
@@ -1040,21 +1038,26 @@ namespace gamescope
 			       "and it keeps looking exactly the same when the game's resolution changes." )
 			.Default( 0 )
 			.Keywords( "scale from reference resolution custom stretched 4:3 1280x960 1440x1080 cs2 fixed" )
-			.DisabledUnless( ScaleOn, kScaleOffReason );
+			.DisabledUnless( ScaleOn, kScaleOffReason )
+			.PartOf( "crosshair.apply_scaling" );
 
 		a.Stepper( "crosshair.scale_width", "Reference width", CROSSHAIR_BIND( int, scale_width ) )
 			.Help( "Width of the resolution to scale from, in pixels." )
 			.Range( (float)crosshair::kScaleRefMinW, (float)crosshair::kScaleRefMaxW ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.scale_width )
 			.Keywords( "scale from reference width custom pixels" )
-			.DisabledUnless( ScaleCustomOn, kScaleNotCustomReason );
+			.DisabledUnless( ScaleOn, kScaleOffReason )
+			.AlsoDisabledUnless( ScaleCustom, "Pick Custom in Scale from to type a size" )
+			.PartOf( "crosshair.apply_scaling" );
 
 		a.Stepper( "crosshair.scale_height", "Reference height", CROSSHAIR_BIND( int, scale_height ) )
 			.Help( "Height of the resolution to scale from, in pixels." )
 			.Range( (float)crosshair::kScaleRefMinH, (float)crosshair::kScaleRefMaxH ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.scale_height )
 			.Keywords( "scale from reference height custom pixels" )
-			.DisabledUnless( ScaleCustomOn, kScaleNotCustomReason );
+			.DisabledUnless( ScaleOn, kScaleOffReason )
+			.AlsoDisabledUnless( ScaleCustom, "Pick Custom in Scale from to type a size" )
+			.PartOf( "crosshair.apply_scaling" );
 
 		a.Action( "crosshair.scale_use_game", "Use current game resolution", "use", []
 		{
@@ -1071,7 +1074,8 @@ namespace gamescope
 			.Help( "Copies the resolution the game runs at right now into Scale from, so you can "
 			       "tune the crosshair at it and then change the game's resolution." )
 			.Keywords( "scale from use current game resolution copy reference" )
-			.DisabledUnless( ScaleOn, kScaleOffReason );
+			.DisabledUnless( ScaleOn, kScaleOffReason )
+			.PartOf( "crosshair.apply_scaling" );
 
 		#undef CROSSHAIR_BIND
 	}

@@ -24,9 +24,19 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
 - **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
   games are shown too.
+- **Cursor**: a switch for the custom cursor, and a new shape, Soft, with round corners.
+- **Menu look**: new settings for compact pages, separator lines, open categories and
+  how you pick a colour.
+- **Keyboard shape**: choose ANSI or ISO for the keyboard picture, or leave it on Auto.
+- **True Sens**: the page now names the next step, always shows the best value for your
+  game, and the recording shows its three steps over the game.
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.
+- **HUD**: your own number colour comes back when you switch Custom colour off and on
+  again.
+- **Cursor**: your own outline colour comes back when you switch Custom colour off and
+  on again.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
@@ -40,6 +50,10 @@ All notable user-facing changes, newest first. Categories:
   Current state.
 - **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing, and
   fine tuning sits under Expert settings.
+- **HUD**: one Margin setting for both edges instead of two.
+- **Pages of the menu**: the line under each page's name now says in plain words what is
+  going on.
+- **Name**: the menu says Gamescope-Ritz everywhere.
 
 ## 2026-12-24
 

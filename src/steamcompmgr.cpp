@@ -3396,12 +3396,13 @@ paint_all( global_focus_t *pFocus, bool async )
 	// bDrawOurCursor gate -- or the host would keep presenting its system
 	// cursor on top of ours (two cursors) whenever force-grab is off. See
 	// CursorPolicy.h's NestedHostCursorUsable() and this option's own
-	// GetCursorAppearance() comment.
+	// GetCursorAppearance() comment. The same argument carries the page's main switch, "Custom
+	// cursor": it only counts while the menu is open, which is where that switch asks for our own.
 	bool bHostCursorVisible = false;
 	if ( pConnector && pConnector->GetNestedHints() )
 		bHostCursorVisible = pConnector->GetNestedHints()->PresentOverlayCursor(
 			gamescope::SettingsOverlay_IsCapturingInput(),
-			gamescope::GetCursorAppearance().bEverywhere );
+			gamescope::GetCursorAppearance().bEnabled );
 
 	gamescope::SettingsOverlay_SetHostCursorVisible( bHostCursorVisible );
 

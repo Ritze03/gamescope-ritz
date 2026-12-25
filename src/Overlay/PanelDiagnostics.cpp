@@ -224,7 +224,16 @@ namespace gamescope
 		            "lost frame generation host nested wayland problem warning fix "
 		            "wiki docs documentation render options browser link open "
 		            "delay latency lag profiler milliseconds" );
-		a.Summary( []{ return Headline( Diagnostics_View() ); } );
+		// What needs attention comes first, then the two switches against what fits this desktop.
+		a.Summary( []
+		{
+			if ( Diagnostics_HasWarning() )
+				return Headline( Diagnostics_View() );
+			const auto rec = Diagnostics_Recommended();
+			const bool bAsRecommended = !Diagnostics_ScanoutApplicable() ||
+				( Diagnostics_BlockScanout() == rec.bBlockScanout && Diagnostics_CompressOutputImages() == rec.bCompress );
+			return ( bAsRecommended ? "Everything is set as recommended for " : "Not everything is set as recommended for " ) + Diagnostics_Facts().sDesktop;
+		} );
 		a.WarnWhen( []{ return Diagnostics_HasWarning(); } );
 
 		a.Columns( 2 );
@@ -233,7 +242,7 @@ namespace gamescope
 		// Global, never per profile: they belong to the machine, not to a game. They
 		// carry the config key of their global.json field (overlay.*), so the
 		// per-profile dot and "Reset to inherited" leave them Plain.
-		a.Group( "This machine" );
+		a.Group( "Output" );
 		a.GroupColumn( 0 );
 
 		a.Switch( "display.block_direct_scanout", "Block direct scanout",

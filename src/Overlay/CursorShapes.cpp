@@ -20,9 +20,20 @@ namespace gamescope::overlay
 		constexpr CursorPoint kPointy[] = {
 			{ 0.0f, 0.0f }, { 10.0f * kP, 6.0f * kP }, { 5.5f * kP, 7.5f * kP }, { 3.5f * kP, 12.0f * kP } };
 
+		// Soft: the Default triangle with rounded corners. The first point is the middle of the
+		// rounded tip, so CursorTipOffset() gives the visible tip for every outline width.
+		constexpr CursorPoint kSoft[] = {
+			{ 0.00f, 0.00f }, { 0.55f, -0.10f }, { 1.11f, 0.02f }, { 1.57f, 0.34f }, { 10.03f, 9.24f }, { 10.40f, 9.74f },
+			{ 10.64f, 10.32f }, { 10.74f, 10.93f }, { 10.69f, 11.56f }, { 10.49f, 12.15f }, { 10.16f, 12.68f }, { 9.71f, 13.11f },
+			{ 9.17f, 13.42f }, { 2.73f, 16.19f }, { 2.11f, 16.37f }, { 1.47f, 16.39f }, { 0.84f, 16.26f }, { 0.27f, 15.97f },
+			{ -0.22f, 15.56f }, { -0.59f, 15.03f }, { -0.82f, 14.44f }, { -0.90f, 13.80f }, { -0.90f, 1.33f }, { -0.79f, 0.78f },
+			{ -0.47f, 0.31f },
+		};
+
 		constexpr PointerShape kShapes[] = {
 			{ .pszId = "default", .pszLabel = "Default", .outline = kDefault },   // the fallback: keep it first
 			{ .pszId = "pointy",  .pszLabel = "Pointy",  .outline = kPointy },
+			{ .pszId = "soft",    .pszLabel = "Soft",    .outline = kSoft, .nTipVertex = 0 },
 		};
 	}
 

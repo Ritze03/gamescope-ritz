@@ -9,6 +9,8 @@
 // supplies". Nothing here places a pixel.
 #pragma once
 
+#include <string>
+
 namespace gamescope
 {
 	namespace ui { class Registry; }
@@ -17,4 +19,7 @@ namespace gamescope
 	// rows, a Licences row, and the embedded CHANGELOG.md plus the embedded
 	// licence texts as content lines.
 	void PanelChangelog_RegisterArea( ui::Registry &reg );
+
+	// The date of the newest changelog block: the version of this build.
+	std::string PanelChangelog_Version();
 }
