@@ -11,12 +11,12 @@ graph's ring and the breakdown, pure, `tests/test_delay_profile.cpp`), `src/Dela
 frame's parts and savings, pure), `DelayProfile_Note()` in `steamcompmgr.cpp`
 (one sample per new game frame shown), the row and its page in
 `src/Overlay/PanelDiagnostics.cpp`. The page is a readout page (`ui::Entry::ReadoutPage()`): the
-Inspector's CONFIGURE page draws the graph and the `.Live()` facts. Background:
+right column lists the `.Live()` facts; the graph is in the picture above them (`PictureKind::Delay`). Background:
 [low-latency analysis](../planning/low-latency-analysis.md#profiler-what-exists-and-what-is-missing).
 
 ## The page
 
-Short explanation, the graph and its caption, **Delay while playing** (total, its parts, then the
+Short explanation, **Delay while playing** (total, its parts, then the
 desktop apart, what the two low-latency switches save, Picture, New frames go out), then **What adds
 delay**, with short notes on what is measured and what is estimated. Every value is also a search
 keyword of the one row.

@@ -66,8 +66,9 @@ namespace gamescope::overlay
 		{
 			Rate  game;
 			float flOut = 60.0f;   // shown per second, if nothing stops it
-			int   m = 1;           // pictures shown for one of the game
+			int   m = 1;           // pictures shown for one of the game, rounded; 1: nothing is made
 			bool  bTarget = false, bSmooth = false;
+			float Ratio() const { return flOut / game.flFps; }   // the same, exactly: 40 fps on 60 Hz is 1.5
 		};
 		Flow FlowNow()
 		{
@@ -80,7 +81,7 @@ namespace gamescope::overlay
 			const float flWant = f.bTarget ? std::min( flHz, c.target_fps > 0 ? (float)c.target_fps : flHz ) : f.game.flFps * (float)c.multiplier;
 			f.flOut = std::max( f.game.flFps, std::min( flWant, flHz ) );
 			if ( c.enabled )
-				f.m = std::clamp( (int)std::round( f.flOut / f.game.flFps ), 1, fghost::kMaxMultiplier );
+				f.m = f.Ratio() < 1.05f ? 1 : std::clamp( (int)std::round( f.Ratio() ), 2, fghost::kMaxMultiplier );
 			return f;
 		}
 
@@ -178,12 +179,15 @@ namespace gamescope::overlay
 			}
 		}
 
+		// Pictures on the screen for one of the game.
+		const float r = m == 1 ? 1.0f : pr ? (float)m : gl ? std::max( 1.0f, std::min( (float)m, flHz / gIn ) ) : f.Ratio();
+
 		constexpr int n = 4;
 		const float P = lo ? 12.0f : 18.0f, x0 = P, x1 = w - P, lb = lo ? 17.0f : 24.0f, ft = lo ? 18.0f : 26.0f, gap = lo ? 6.0f : 14.0f;
 		const float rh = ( h - P - 2.0f * lb - gap - 8.0f - ft ) * 0.5f, ya = P * 0.6f + lb - 3.0f, yb = ya + rh + gap + lb;
-		const float T1w = ( x1 - x0 + 4.0f ) / n, z = T1w * 2.6f, gp = m > 4 ? 2.0f : 4.0f, fs = lo ? 12.5f : 13.5f;
+		const float T1w = ( x1 - x0 + 4.0f ) / n, z = T1w * 2.6f, gp = r > 4.5f ? 2.0f : 4.0f, fs = lo ? 12.5f : 13.5f;
 		// How far everything is held back, in frames of the game: without its jitter share, like the row of tiles.
-		const float flHoldShare = m > 1 ? ( ll ? 1.0f - 1.0f / (float)m : 1.0f ) : 0.0f;
+		const float flHoldShare = m > 1 ? ( ll ? 1.0f - 1.0f / r : 1.0f ) : 0.0f;
 		const float off = p.Glide( "fgo", flHoldShare * T1w );
 
 		const ImVec2 vGame = p.GameSize();
@@ -203,7 +207,7 @@ namespace gamescope::overlay
 			const double t0 = (double)aFrames[ i ].ulNs, dt = (double)aFrames[ i + 1 ].ulNs - t0;
 			const double t = t0 + dt * tau + hold.flShown * 1e6;
 			const Moment *pBest = nullptr;
-			double flBest = dt * 0.5 / (double)m;
+			double flBest = dt * 0.5 / (double)r;
 			for ( const Moment &o : aShown )
 				if ( const double d = std::fabs( (double)o.ulNs - t ); o.bMade == made && d < flBest )
 				{
@@ -262,7 +266,7 @@ namespace gamescope::overlay
 			p.Line( x0 + W - 0.75f, yb + 2.0f, x0 + W - 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			// What the pacing really holds back, live, where it is known; worked out otherwise.
 			const float G = 1000.0f / gIn;
-			const std::string s = "~" + Ms( bLive ? (float)hold.flShown : pictures::SteadyHold( G, G / (float)m, !ll ) );
+			const std::string s = "~" + Ms( bLive ? (float)hold.flShown : pictures::SteadyHold( G, G / r, !ll ) );
 			p.Tip( x0, yb, W, rh, "Held back", std::string( "A frame in between needs the next real frame first. So you see everything this much later." )
 				+ ( bLive ? "" : " Worked out from the rate of the game." ) );
 			const Pane::Style num{ .s = lo ? 12.5f : 14.0f, .c = Col( Role::OnPane ), .a = Align::Center, .bBold = true, .bEven = true };
@@ -274,13 +278,15 @@ namespace gamescope::overlay
 			}
 		}
 		// Low latency shows a frame as soon as it is there: the steps are not quite even.
-		const float step = T1w / (float)m;
+		const float step = T1w / r;
+		const int nTiles = (int)std::ceil( (float)n * r - 0.02f );
 		const auto Jit = [ & ]( int i ) { static constexpr float k[] = { 0.16f, -0.14f, 0.10f, -0.18f }; return ll && m > 1 && i ? k[ i % 4 ] * step : 0.0f; };
-		for ( int j = 0; j < n * m; j++ )
+		for ( int j = 0; j < nTiles; j++ )
 		{
-			const bool made = j % m != 0 || bAllMade;
-			const float d0 = (float)j / (float)( n * m ) * 0.3f, e = made ? p.Seg( 0.4f + d0, 0.7f + d0 ) : p.Seg( 0.25f + d0, 0.6f + d0 );
-			const float X = x0 + off + (float)j * step + Jit( j ), W = std::min( x1, x0 + off + (float)( j + 1 ) * step + Jit( j + 1 ) ) - X - ( j + 1 == n * m ? 0.0f : gp );
+			const float at = (float)j / r, tau = std::max( 0.0f, at - std::floor( at + 0.02f ) );
+			const bool made = tau > 0.02f || bAllMade;
+			const float d0 = (float)j / (float)nTiles * 0.3f, e = made ? p.Seg( 0.4f + d0, 0.7f + d0 ) : p.Seg( 0.25f + d0, 0.6f + d0 );
+			const float X = x0 + off + (float)j * step + Jit( j ), W = std::min( x1, x0 + off + (float)( j + 1 ) * step + Jit( j + 1 ) ) - X - ( j + 1 == nTiles ? 0.0f : gp );
 			if ( W < 2.0f )
 				continue;
 			if ( only && run && ll && !made )
@@ -289,7 +295,7 @@ namespace gamescope::overlay
 				p.Tip( X, yb, W, rh, "Left out", "A frame of the game, hidden by Only generated frames." );
 				continue;
 			}
-			Tile( X, yb, W, j / m, (float)( j % m ) / (float)m, made, e );
+			Tile( X, yb, W, (int)std::floor( at + 0.02f ), tau, made, e );
 			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "At this rate no picture falls on a frame of the game, so every one is made." : "Worked out from the two real frames around it." : "Shown as the game drew it." );
 			if ( made )
 				p.Rect( X, yb + rh + 4.0f, W, 3.0f, Accent( e ), 1.5f );
@@ -299,7 +305,7 @@ namespace gamescope::overlay
 			const ImVec2 v = p.Px( x0 + T1w * 2.1f, ya + rh * 0.45f );
 			CursorArt_Draw( kit::Dl(), v.x, v.y, Px( lo ? 0.9f : 1.2f ) );
 		}
-		const float flOut = only && run && ll && m > 1 && !bAllMade ? gIn * (float)( m - 1 ) : m == 1 ? gIn : gl || pr ? gIn * (float)m : f.flOut;
+		const float flOut = only && run && ll && m > 1 && !bAllMade ? gIn * ( r - 1.0f ) : gIn * r;
 		const auto Fps = [ & ]( float v ) { return Fmt( bExample ? "e.g. %.0f fps" : "%.0f fps", v ); };
 		p.Text( x0, ya - 8.0f, "The game draws", { .s = fs } );
 		p.Text( x1, ya - 8.0f, Fps( gIn ), { .s = fs, .c = Col( Role::OnPane ), .a = Align::Right, .bBold = true, .bEven = true } );
@@ -425,7 +431,7 @@ namespace gamescope::overlay
 			const Flow f = FlowNow();
 			const fghost::RenderStatus r = fghost::GetRenderStatus();
 			const delayprofile::LiveHold::Out hold = delayprofile::HoldNow();
-			const std::string a = Fmt( "%s  %.0f > %.0f fps  %dx", VersionOf( c.motion_version ).pszName, f.game.flFps, f.flOut, f.m ),
+			const std::string a = Fmt( "%s  %.0f > %.0f fps  %.2gx", VersionOf( c.motion_version ).pszName, f.game.flFps, f.flOut, f.Ratio() ),
 				b = ( hold.eState == delayprofile::LiveHold::State::Live ? Fmt( "delay %.1f ms", hold.flShown ) : std::string( "delay -" ) ) + ( r.lastPairGpuMs > 0.0f ? Fmt( "  gpu %.2f ms", r.lastPairGpuMs ) : std::string( "  gpu -" ) );
 			const Pane::Style o{ .s = 12.0f, .c = Col( Role::OnPane ), .bMono = true };
 			const float W = std::max( { 210.0f, p.TextW( a, o ) + 16.0f, p.TextW( b, o ) + 16.0f } );
@@ -486,8 +492,10 @@ namespace gamescope::overlay
 		const config::MotionBlurSettings &c = config::LiveSettings().motion_blur;
 		const float w = p.w, h = p.h;
 		const bool run = c.enabled, pz = Has( p, "pause_when" ), stop = pz && c.pause_when_cursor_visible, gf = Is( c.relative, "game" ), gs = Is( c.weights, "gaussian" );
-		const int n = std::clamp( c.samples, fghost::kMinBlurSamples, fghost::kMaxBlurSamples ), m = FlowNow().m;
-		const float un = gf ? 1.0f : 1.0f / (float)m, open = std::clamp( (float)c.amount / 100.0f, 0.0f, 1.0f ) * un;
+		const int n = std::clamp( c.samples, fghost::kMinBlurSamples, fghost::kMaxBlurSamples );
+		const Flow f = FlowNow();
+		const float r = f.m == 1 ? 1.0f : f.Ratio();
+		const float un = gf ? 1.0f : 1.0f / r, open = std::clamp( (float)c.amount / 100.0f, 0.0f, 1.0f ) * un;
 		const float am = p.Glide( "mb", run && !stop ? open : 0.0f ) * p.p, sp = 0.075f * am;
 
 		// The picture mixed with itself a little to each side, as when the view turns that far
@@ -514,12 +522,12 @@ namespace gamescope::overlay
 		}
 
 		const bool lo = h < 220.0f;
-		const float H = lo ? 56.0f : 74.0f, P = lo ? 14.0f : 20.0f, x0 = P, x1 = w - P, by = h - ( lo ? 24.0f : 32.0f ), FW = x1 - x0, bw = FW * p.Glide( "open", open ), sh = FW / (float)m;
+		const float H = lo ? 56.0f : 74.0f, P = lo ? 14.0f : 20.0f, x0 = P, x1 = w - P, by = h - ( lo ? 24.0f : 32.0f ), FW = x1 - x0, bw = FW * p.Glide( "open", open ), sh = FW / r;
 		p.Rect( 0.0f, h - H, w, H, palette::Black( 0.72f ) );
 		p.Rect( x0, by, FW, 3.0f, palette::White( 0.22f ), 1.5f );
-		for ( int i = 1; i < m; i++ )
+		for ( int i = 1; (float)i < r - 0.02f; i++ )
 			p.Line( x0 + (float)i * sh, by - 4.0f, x0 + (float)i * sh, by + 7.0f, palette::White( 0.45f ), 1.25f );
-		p.Tip( x0, by - 3.0f, FW, 9.0f, "One frame of the game", m > 1 ? Fmt( "Frame generation shows %d pictures in this time, the ticks part them.", m ) : std::string( "The time until the next one." ) );
+		p.Tip( x0, by - 3.0f, FW, 9.0f, "One frame of the game", r > 1.0f ? Fmt( "Frame generation shows %.2g pictures in this time, the ticks part them.", r ) : std::string( "The time until the next one." ) );
 		p.Rect( x0, by, bw, 3.0f, run ? Accent( 1.0f ) : palette::White( 0.5f ), 1.5f );
 		if ( bw > 2.0f )
 			p.Tip( x0, by - ( lo ? 22.0f : 28.0f ), bw, lo ? 20.0f : 26.0f, "The shutter is open",

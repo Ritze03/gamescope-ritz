@@ -107,9 +107,9 @@ namespace gamescope::ui::shell
 		const float xD = v.X( X3 - ( bWide ? 0.0f : 10.0f ) );
 		const auto Delay = [ & ]( bool bWord, bool bDraw ) { return DelayHeaderAt( Mid( xD, flRight - flClose - wP, 32.0f ), bWord, bDraw ); };
 		const float wD = Delay( false, false ), wDW = Delay( true, false );
-		if ( wD > 0.0f && flRoom > wP + wD + u( 24.0f ) )
+		if ( wD > 0.0f && flRoom > wP + wD + u( 4.0f ) )
 		{
-			const bool bWord = flRoom > wP + wDW + u( 24.0f );
+			const bool bWord = flRoom > wP + wDW + u( 4.0f );
 			const ImRect rc = Mid( xD, xD + ( bWord ? wDW : wD ), 32.0f );
 			const Hit h = Press( "delay", rc );
 			Fill( rc, Dim( Col( Role::Field2 ), kit::Hover( h.id, h.bHover ) ), 8.0f );
@@ -125,7 +125,7 @@ namespace gamescope::ui::shell
 			if ( h.bPressed )
 				CloseShell();
 
-			const bool bWord = flRoom > wP + wDW + w1 + u( 34.0f );
+			const bool bWord = flRoom > wP + wDW + w1 + u( 14.0f );
 			const float flName = W( TypeRole::BarStrong, sProfile.c_str() ), flTag = bGame ? u( 8.0f ) + W( TypeRole::Meta, "Game" ) + ur( 16.0f ) : 0.0f;
 			const float x1 = rc.Min.x - u( 2.0f ), x0 = ImMax( x1 - u( 20.0f ) - ( bWord ? w1 : 0.0f ) - flName - flTag, v.X( X1 + flSearch ) + u( 8.0f ) );
 			const ImRect rcP = Mid( x0, x1, 32.0f );
