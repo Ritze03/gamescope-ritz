@@ -664,7 +664,7 @@ namespace gamescope
 				return;
 			if ( bExport )
 			{
-				MetaLine( ctx, "Clipboard sync is off, so this copy stays inside gamescope and the desktop", ui::Role::TextMeta );
+				MetaLine( ctx, "Clipboard sync is off, so this copy stays inside Gamescope-Ritz and the desktop", ui::Role::TextMeta );
 				MetaLine( ctx, "will not see it. Turn it on in Settings > System > Clipboard sync.", ui::Role::TextMeta );
 			}
 			else
@@ -1471,31 +1471,32 @@ namespace gamescope
 					return ui::Fact{ "profiles directory", config::ProfilesDir() };
 				} );
 
-			if ( session.kind == config::ProfileKind::Game )
-			{
-				a.Choice( "profiles.inherits", "Inherits",
-					ui::AnyBind::Of<int>(
-						[]{
-							EnsureProfilesLoaded();
-							return panelconfig::InheritIndex( s_Profiles.inheritNames, SessionMeta().inherits );
-						},
-						SetInherits ),
-					s_InheritOptions.data(), s_InheritOptions.size() )
-					// Dropdown, not segmented (2026-09-06, user feedback: "The
-					// inheritance selector should be a dropdown. Not multiple
-					// buttons."). The option set is every saved general
-					// profile -- user-created and unbounded, not a fixed
-					// handful of words -- exactly ui-design-guide.md's
-					// Dropdown-vs-segmented rule for when to force this.
-					.Dropdown()
-					.Brief( "Where all other values come from" )
-					.Short( "Only what you change here is stored, everything else follows this profile. None "
-					        "keeps a full copy." )
-					.Help( "The general profile this game profile takes its values from. Only what you "
-					       "change here is stored in this profile; everything else follows the parent as "
-					       "it changes. None makes it stand alone with a full copy of the values." )
-					.Keywords( "inherits inherit parent base general profile" );
-			}
+			// A general profile inherits nothing: the row is hidden, and the search leads to the list.
+			const bool bGame = session.kind == config::ProfileKind::Game;
+			a.Choice( "profiles.inherits", "Inherits",
+				ui::AnyBind::Of<int>(
+					[]{
+						EnsureProfilesLoaded();
+						return panelconfig::InheritIndex( s_Profiles.inheritNames, SessionMeta().inherits );
+					},
+					SetInherits ),
+				s_InheritOptions.data(), s_InheritOptions.size() )
+				// Dropdown, not segmented (2026-09-06, user feedback: "The
+				// inheritance selector should be a dropdown. Not multiple
+				// buttons."). The option set is every saved general
+				// profile -- user-created and unbounded, not a fixed
+				// handful of words -- exactly ui-design-guide.md's
+				// Dropdown-vs-segmented rule for when to force this.
+				.Dropdown()
+				.Brief( "Where all other values come from" )
+				.Short( "Only what you change here is stored, everything else follows this profile. None "
+				        "keeps a full copy." )
+				.Help( "The general profile this game profile takes its values from. Only what you "
+				       "change here is stored in this profile; everything else follows the parent as "
+				       "it changes. None makes it stand alone with a full copy of the values." )
+				.ShownWhen( [ bGame ]{ return bGame; } )
+				.LeadsTo( "profiles.list" )
+				.Keywords( "inherits inherit parent base general profile" );
 
 			a.Switch( "profiles.filter", "Filter game profiles",
 				ui::AnyBind::Of<bool>(

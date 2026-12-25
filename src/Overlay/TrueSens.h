@@ -369,6 +369,70 @@ namespace gamescope::truesens
 	}
 
 	// "34.2 cm per 360°"; "not recorded" for 0 or anything invalid.
+	// "34.6 cm" / "not recorded": the page says once that it is one full turn.
+	inline std::string FormatCm( double inches )
+	{
+		return IsPositive( inches ) ? FormatFixed( CmFromInches( inches ), 1 ) + " cm" : std::string( "not recorded" );
+	}
+
+	// Three significant digits (0.435, 4.34, 43.4, 434), which is more than any game's own menu takes.
+	inline std::string FormatThreeDigits( double v )
+	{
+		if ( !IsPositive( v ) )
+			return "\xE2\x80\x93";
+		int nDecimals = 2;
+		for ( double d = v; d >= 10.0 && nDecimals > 0; d /= 10.0 )
+			nDecimals--;
+		for ( double d = v; d < 1.0 && nDecimals < 6; d *= 10.0 )
+			nDecimals++;
+		std::string s = FormatFixed( v, nDecimals );
+		if ( s.find( '.' ) != std::string::npos )
+		{
+			while ( s.back() == '0' )
+				s.pop_back();
+			if ( s.back() == '.' )
+				s.pop_back();
+		}
+		return s;
+	}
+
+	// Where the player stands: which recording is missing for the chosen Low or High and this game,
+	// and what the line under the page's name says.
+	struct Standing
+	{
+		bool   bRecording = false;  // one waits for its first click or runs
+		bool   bHigh = false;       // the chosen one
+		bool   bEnabled = false;    // this game's switch
+		double dInches = 0.0;       // the chosen one's hand distance, 0 = not recorded
+		double dCounts = 0.0;       // this game's effective counts for one turn, 0 = not recorded
+		int    nDpi = kDefaultDpi;
+
+		const char *Name() const { return bHigh ? "High" : "Low"; }
+		bool   Complete() const { return IsPositive( dInches ) && IsPositive( dCounts ); }
+		double Mult() const { return Complete() ? Multiplier( dCounts, dInches, nDpi ) : 0.0; }
+		bool   Same() const { return Complete() && std::fabs( Mult() - 1.0 ) < 0.005; }
+		// What to record next, Idle = nothing.
+		Target Next() const
+		{
+			return !IsPositive( dInches ) ? ( bHigh ? Target::High : Target::Low ) : !IsPositive( dCounts ) ? Target::Game : Target::Idle;
+		}
+		std::string Line() const
+		{
+			if ( bRecording )
+				return "A recording is waiting, close the menu to go on";
+			if ( Next() == Target::Game )
+				return "Now record this game";
+			if ( Next() != Target::Idle )
+				return std::string( "Start by recording your " ) + Name() + " sensitivity";
+			if ( !bEnabled )
+				return "Everything is recorded, turn it on to use it";
+			if ( Same() )
+				return std::string( "Ready: this game already feels like your " ) + Name();
+			return std::string( "Ready: your mouse is " ) + ( Mult() < 1.0 ? "slowed" : "sped up" ) + " to " +
+			       FormatFixed( Mult(), 2 ) + " \xC3\x97 in this game";
+		}
+	};
+
 	inline std::string FormatCmPer360( double inches )
 	{
 		if ( !IsPositive( inches ) )
@@ -462,20 +526,23 @@ namespace gamescope::truesens
 		std::string action; // what to do
 	};
 
+	// The three steps of a recording, the same words as in the menu's picture of them.
+	inline constexpr const char *kRecordingSteps[] = { "Aim, left click", "Turn around once", "Left click again" };
+
 	inline HintText HintLines( Target t, Phase phase )
 	{
 		HintText h;
 		switch ( t )
 		{
-			case Target::Low: h.title = "Recording Low sensitivity"; break;
-			case Target::High: h.title = "Recording High sensitivity"; break;
-			case Target::Game: h.title = "Recording game sensitivity"; break;
+			case Target::Low: h.title = "Recording your Low sensitivity"; break;
+			case Target::High: h.title = "Recording your High sensitivity"; break;
+			case Target::Game: h.title = "Recording this game"; break;
 			default: return h;
 		}
 		if ( phase == Phase::Armed )
 			h.action = "Aim at a spot you can find again, then left click";
 		else if ( phase == Phase::Recording || phase == Phase::Finished )
-			h.action = "Turn once around (360\xC2\xB0) to the same spot, then left click again";
+			h.action = "Turn around once until both pictures match, then left click again";
 		else
 			return HintText{};
 		return h;

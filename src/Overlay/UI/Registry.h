@@ -291,6 +291,7 @@ namespace gamescope::ui
 	{
 		std::string sLabel;
 		std::string sValue;
+		std::string sNote = {};   // the sentence below it (RowStyle::Ways)
 	};
 
 	// One line of a Composite(List) -- what Entry::Items() returns. Owned
@@ -585,6 +586,13 @@ namespace gamescope::ui
 		Entry &LeadsTo( std::function<std::string()> fn ) { m_LeadsTo = std::move( fn ); return *this; }
 		Entry &LeadsTo( const char *pszId ) { return LeadsTo( [ s = std::string( pszId ) ]{ return s; } ); }
 		std::string LeadsToId() const { return m_LeadsTo ? m_LeadsTo() : m_sPartOf; }
+
+		// An Action's button text when it changes with the state ("Record" / "Record again").
+		Entry &VerbText( std::function<std::string()> fn ) { m_VerbText = std::move( fn ); return *this; }
+
+		// True while this Action is what the user does next: its button is filled with the accent.
+		Entry &NextStepWhen( std::function<bool()> fn ) { m_NextStep = std::move( fn ); return *this; }
+		bool   IsNextStep() const { return m_NextStep && m_NextStep(); }
 
 		// Says in one line why changing this row has no effect right now although it can be
 		// changed ("" = it has one).
@@ -998,7 +1006,7 @@ namespace gamescope::ui
 		// Deliberately all const and all trivial: there is no way to reach
 		// the stored std::functions themselves, only to ask them for their
 		// current answer, so a renderer cannot rebind anything it draws.
-		const std::string &Verb() const  { return m_sVerb; }
+		std::string Verb() const         { return m_VerbText ? m_VerbText() : m_sVerb; }
 		void Invoke() const              { if ( m_Action ) m_Action(); }
 		std::string SummaryText() const  { return m_Summary ? m_Summary() : std::string(); }
 		double Scalar() const            { return m_Scalar ? m_Scalar() : 0.0; }
@@ -1098,6 +1106,8 @@ namespace gamescope::ui
 		std::function<void()>        m_Action;    // Action
 		std::function<SampleWindow()> m_Samples;  // Composite(Graph)
 		std::string m_sVerb;
+		std::function<std::string()> m_VerbText;     // VerbText()
+		std::function<bool()>        m_NextStep;     // NextStepWhen()
 
 		std::vector<std::unique_ptr<Parameter>> m_Params;
 		std::vector<std::pair<std::string, std::function<Fact()>>> m_Lives;

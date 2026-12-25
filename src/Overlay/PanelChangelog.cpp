@@ -142,7 +142,7 @@ namespace gamescope
 				AppendDoc( vec, nullptr,
 					g_Asset_THIRD_PARTY_LICENSES_Data,
 					g_Asset_THIRD_PARTY_LICENSES_Size );
-				AppendDoc( vec, "gamescope and gamescope-ritz",
+				AppendDoc( vec, "gamescope and Gamescope-Ritz",
 					g_Asset_LICENSE_Data, g_Asset_LICENSE_Size );
 				AppendDoc( vec, "SIL Open Font License 1.1 (Geist, Geist Mono)",
 					g_Asset_LICENSE_OFL_Data, g_Asset_LICENSE_OFL_Size );

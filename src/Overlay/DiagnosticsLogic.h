@@ -184,7 +184,7 @@ namespace gamescope::diagnostics
 				            "composites, so there is nothing for it to scan out. Only the Wayland "
 				            "backend sets that up.";
 			else
-				r.sReason = "This check is for gamescope running as a window inside another "
+				r.sReason = "This check is for Gamescope-Ritz running as a window inside another "
 				            "Wayland compositor, which this session is not.";
 			return r;
 		}
@@ -200,7 +200,7 @@ namespace gamescope::diagnostics
 		{
 			r.eState = ScanoutState::NoHyprland;
 			r.sHeadline = "Hyprland not detected";
-			r.sReason = "gamescope was not started under Hyprland, so there is nothing to check.";
+			r.sReason = "Gamescope-Ritz was not started under Hyprland, so there is nothing to check.";
 			return r;
 		}
 
@@ -266,8 +266,8 @@ namespace gamescope::diagnostics
 			return r;
 		ScanoutResult b = r;   // nValue stays: the host's own setting is still worth showing
 		b.eState = ScanoutState::Blocked;
-		b.sHeadline = "Blocked by gamescope";
-		b.sReason = "Block direct scanout is on (see This machine): gamescope keeps a transparent "
+		b.sHeadline = "Blocked by Gamescope-Ritz";
+		b.sReason = "Block direct scanout is on (see Output): Gamescope-Ritz keeps a transparent "
 		            "layer on top so the host composites the window itself. Frame generation shows a lower rate.";
 		return b;
 	}
