@@ -313,9 +313,11 @@ namespace gamescope::ui::shell
 		ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
 		if ( !s_bWasActive )
 			ImGui::SetKeyboardFocusHere();
-		const bool bEnter = ImGui::InputText( pszId, s_s.data(), s_s.capacity() + 1,
+		ImGui::PushID( pszId );   // not as the label, which is drawn beside the field
+		const bool bEnter = ImGui::InputText( "##edit", s_s.data(), s_s.capacity() + 1,
 			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackResize,
 			[]( ImGuiInputTextCallbackData *p ) { p->Buf = controls::TextBufferResize( *(std::string *)p->UserData, p->BufTextLen ); return 0; }, &s_s );
+		ImGui::PopID();
 		const bool bLeft = ImGui::IsItemDeactivated();
 		s_bWasActive |= ImGui::IsItemActive();
 		ImGui::PopStyleVar( 2 );
@@ -366,6 +368,8 @@ namespace gamescope::ui::shell
 
 	float NumberAt( const Ref &r, float x1, float cy, TypeRole eRole, const At &at, bool bDead )
 	{
+		if ( at.eWhere == Where::Search )
+			eRole = TypeRole::SideValue;   // its rows are lower than a page's
 		const std::string s = ValueText( r ), sWhere = WhereId( r.Id(), at.eWhere );
 		const float w = std::ceil( W( eRole, s.c_str() ) );
 		ImGui::PushID( r.Id().c_str() );
