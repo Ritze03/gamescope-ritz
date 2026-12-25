@@ -53,7 +53,8 @@ namespace gamescope::overlay::panetime
 
 	// Frame generation with today's settings: what it shows a second, and what one frame of the
 	// game costs the graphics card by the measured table. (PaneFrames.cpp)
-	struct FrameGenView { float flOut = 60.0f, flCost = 0.0f; bool bMeasured = false; };
+	// bIdle: it is on, but the game is fast enough alone and nothing is made.
+	struct FrameGenView { float flOut = 60.0f, flCost = 0.0f; bool bMeasured = false, bIdle = false; };
 	FrameGenView FrameGenNow();
 
 	// Sets a row as a click on it would (its limits and locks hold).

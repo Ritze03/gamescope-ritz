@@ -233,7 +233,11 @@ namespace gamescope::ui::shell
 		return h;
 	}
 	// In the top bar, from rc's left edge: its width. bWord: with "Added delay" in front.
-	inline float DelayHeaderAt( const ImRect &rc, bool bWord, bool bDraw ) { return overlay::DelayHeader( rc, bWord, bDraw ); }
+	inline float DelayHeaderAt( const ImRect &rc, bool bWord, bool bDraw ) 
+	{
+		const float p = std::round( u( 10.0f ) );   // the pointer's box is this much wider on both sides
+		return overlay::DelayHeader( ImRect( rc.Min.x + p, rc.Min.y, rc.Max.x, rc.Max.y ), bWord, bDraw ) + 2.0f * p;
+	}
 	// Below the help text of the selected row: its height.
 	inline float DelaySavingAt( const std::string &sRow, ImVec2 v, float w, bool bDraw ) { return overlay::DelaySavingLine( sRow, v, w, bDraw ); }
 	// How far a page that was just opened has faded in, and how much lower it still stands (px).

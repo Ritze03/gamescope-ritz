@@ -137,6 +137,8 @@ namespace gamescope::overlay
 					OnTop m{ .eId = dp::Id::FrameGen, .pEntry = &b[ dp::Id::FrameGen ] };
 					if ( h.eState != dp::LiveHold::State::Off )
 						m = { dp::Id::FrameGen, (float)h.flMs, Fmt( "~%.1f", h.flShown ), h.eState == dp::LiveHold::State::Live ? "live" : "last play", m.pEntry };
+					else if ( FrameGenNow().bIdle )
+						m = { dp::Id::FrameGen, 0.0f, "0", "paused", m.pEntry };
 					v.push_back( m );
 				}
 				if ( c.motion_blur.enabled )
@@ -521,7 +523,7 @@ namespace gamescope::overlay
 					Separator( g, x2, b, cw );
 				const bool bKnown = !m.sValue.empty();
 				Row( g, x2, b, cw, { .nCause = (int)m.eId, .sName = e.pszLabel, .sTag = m.pszTag, .sValue = bKnown ? m.sValue : std::string( "known when you play" ),
-					.sText = !bKnown ? "" : m.eId == dp::Id::FrameGen ? dp::HoldText( config::LiveSettings().framegen.priority != "smoothness" ) : "mixes in earlier moments",
+					.sText = !bKnown ? "" : m.sValue == "0" ? "the game is fast enough alone" : m.eId == dp::Id::FrameGen ? dp::HoldText( config::LiveSettings().framegen.priority != "smoothness" ) : "mixes in earlier moments",
 					.flBar = bKnown ? std::clamp( m.flMs / top, 0.0f, 1.0f ) : 0.0f, .col = ColorOf( m.eId ), .bOutline = true, .bMs = bKnown, .pszGo = e.pszGo, .pszGoLabel = e.pszGoLabel, .pszTip = e.pszTip }, psGo );
 			}
 			y = std::max( a, b );
@@ -595,7 +597,7 @@ namespace gamescope::overlay
 					q.Dashed( x, y, cw, 28.0f, col, 8.0f );
 					q.Text( x + 12.5f, y + 19.0f, v, num );
 					q.Text( x + 12.5f + nw + 7.0f, y + 19.0f, m.pEntry->pszLabel, word );
-					q.Point( x, y, cw, 28.0f, (int)m.eId, std::string( m.pEntry->pszLabel ) + ( m.sValue.empty() ? ", known when you play" : ", about " + m.sValue.substr( 1 ) + " ms" ), m.pEntry->pszTip );
+					q.Point( x, y, cw, 28.0f, (int)m.eId, std::string( m.pEntry->pszLabel ) + ( m.sValue.empty() ? ", known when you play" : m.sValue == "0" ? ", paused: the game is fast enough alone" : ", about " + m.sValue.substr( 1 ) + " ms" ), m.pEntry->pszTip );
 					x += cw + 8.0f;
 				}
 			}
@@ -633,9 +635,9 @@ namespace gamescope::overlay
 			const FrameGenView v = FrameGenNow();
 			struct Cell { std::string sValue, sUnit, sName, sTag, sTip; };
 			const Cell a[] = {
-				{ !bOn ? "0" : h.eState == dp::LiveHold::State::Off ? "-" : Fmt( "~%.1f", h.flShown ), "ms", "more delay", !bOn ? "" : h.eState == dp::LiveHold::State::Live ? "live" : h.eState == dp::LiveHold::State::LastPlay ? "last play" : "",
+				{ !bOn || v.bIdle ? "0" : h.eState == dp::LiveHold::State::Off ? "-" : Fmt( "~%.1f", h.flShown ), "ms", "more delay", !bOn || v.bIdle ? "" : h.eState == dp::LiveHold::State::Live ? "live" : h.eState == dp::LiveHold::State::LastPlay ? "last play" : "",
 				  "A frame in between can only be made once the next real frame is there. Live: what is held back right now." },
-				{ !bOn ? "0" : r.lastPairGpuMs > 0.0f ? Fmt( "%.1f", r.lastPairGpuMs ) : Fmt( "~%.1f", v.flCost ), "ms", "graphics card", bOn && r.lastPairGpuMs <= 0.0f ? "example" : "",
+				{ !bOn || v.bIdle ? "0" : r.lastPairGpuMs > 0.0f ? Fmt( "%.1f", r.lastPairGpuMs ) : Fmt( "~%.1f", v.flCost ), "ms", "graphics card", bOn && !v.bIdle && r.lastPairGpuMs <= 0.0f ? "example" : "",
 				  std::string( "How long it works on the new frames, for every frame of the game." ) + ( r.lastPairGpuMs > 0.0f ? " Measured on your graphics card." : " Not measured here yet: from a Radeon RX 7900 XTX at 1080p." ) },
 				{ Fmt( "%.0f", v.flOut ), "fps", "on your screen", v.bMeasured ? "" : "example", v.bMeasured ? "Worked out from the game's own rate and these settings." : "No game rate is known, so this is an example." },
 			};
@@ -648,8 +650,9 @@ namespace gamescope::overlay
 				const float nw = g.Text( x, 21.5f, a[ i ].sValue, { .s = 22.0f, .c = Col( Role::TextPrimary ), .bBold = true, .bEven = true, .k = -0.02f } );
 				g.Text( x + nw + 4.0f, 21.5f, a[ i ].sUnit, { .s = 14.0f } );
 				const float tw = g.Text( x, 41.0f, a[ i ].sName, {} );
-				if ( !a[ i ].sTag.empty() )
-					g.Text( x + tw + 8.0f, 41.0f, a[ i ].sTag, { .s = 12.0f, .c = Col( Role::TextMeta ) } );
+				// Where there is no room for it, "~" and the pointer's card say it.
+				if ( const Pen::Style t{ .s = 12.0f, .c = Col( Role::TextMeta ) }; !a[ i ].sTag.empty() && x + tw + 8.0f + Pen::W( a[ i ].sTag, t ) < cw * (float)( i + 1 ) - 6.0f )
+					g.Text( x + tw + 8.0f, 41.0f, a[ i ].sTag, t );
 				g.Point( cw * (float)i, 0.0f, cw, 46.0f, -1, std::string( 1, (char)std::toupper( a[ i ].sName[ 0 ] ) ) + a[ i ].sName.substr( 1 ), a[ i ].sTip.c_str() );
 			}
 			return 54.0f;
@@ -665,7 +668,9 @@ namespace gamescope::overlay
 			s_nHotNext = -1;
 			s_nHotFrame = n;
 		}
-		const Pen g{ vPos, bDraw };
+		// The number stands lower under the card's name than a row would.
+		const float flTop = eWhat == ui::CardPicture::DelayShort ? Pick( 11.0f, 8.0f ) : eWhat == ui::CardPicture::DelayProfiler ? Pick( 14.0f, 10.0f ) : 0.0f;
+		const Pen g{ ImVec2( vPos.x, vPos.y + Px( flTop ) ), bDraw };
 		const float w = flWidth / Scale();
 		ImGui::PushID( "delay" );
 		ImGui::PushID( (int)eWhat );
@@ -674,7 +679,7 @@ namespace gamescope::overlay
 			: eWhat == ui::CardPicture::FrameGenCost ? FgCost( g, w ) : 0.0f;
 		ImGui::PopID();
 		ImGui::PopID();
-		return std::ceil( Px( h ) );
+		return std::ceil( Px( flTop + h ) );
 	}
 
 	float DelayHeader( const ImRect &rc, bool bWord, bool bDraw )

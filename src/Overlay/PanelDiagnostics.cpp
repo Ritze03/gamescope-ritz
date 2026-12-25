@@ -193,6 +193,7 @@ namespace gamescope
 			a.GroupColumn( 0 );
 
 			ui::Entry &e = a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
+				.Picture( ui::PictureKind::Delay )
 				.Brief( "What Gamescope-Ritz adds" )
 				.Short( "From a finished game frame until Gamescope-Ritz hands it on, in the last second "
 				        "of play. This menu changes the delay itself." )

@@ -87,8 +87,8 @@ namespace gamescope::overlay
 		// ---- successive frames of the running game --------------------------------------------
 		struct Moment { ImTextureRef tex; ImVec2 uvMax; uint64_t ulNs = 0; bool bMade = false; };
 		struct Moments_t { std::vector<Moment> aGame, aShown; };
-		// The last n frames of the game and the last pictures on the screen, oldest first, each vDrawn screen pixels large. They are caught in one
-		// go and then stand still for a while: successive frames that run would only flicker.
+		// The last n frames of the game and the last pictures on the screen, oldest first, each vDrawn
+		// screen pixels large. They are caught in one go and then stand still for a while: successive frames that run would only flicker.
 		Moments_t Moments( int n, ImVec2 vDrawn, bool bShown )
 		{
 			constexpr double kStand = 4.0;
@@ -129,7 +129,7 @@ namespace gamescope::overlay
 			const Version &v = VersionOf( c.motion_version );
 			// Each further new frame adds about a fifth.
 			const float flCost = CostOf( v, Is( c.quality, "performance" ) ) * ( 1.0f + 0.22f * (float)( std::max( 2, f.m ) - 2 ) ) + GuardCost( v );
-			return { c.enabled ? f.flOut : f.game.flFps, flCost, f.game.bMeasured };
+			return { c.enabled ? f.flOut : f.game.flFps, flCost, f.game.bMeasured, c.enabled && f.game.bMeasured && f.m == 1 };
 		}
 		void SetRow( const char *pszId, int nValue )
 		{
