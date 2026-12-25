@@ -83,7 +83,7 @@ numbers lie higher by the time the beam takes to reach the marker.
 
 - A configuration can take additions with `+`: `hud+tear` (`--immediate-flips`: Allow tearing; a
   no-op in upstream gamescope nested), `default+vrr` (`--adaptive-sync`), `hud+nowake+noout` (Low-latency
-  wake-up and Low-latency output off), `fg-ll+hud`, `default+limit40` (FPS limit).
+  wake-up and Low-latency output off), `fg-ll+hud`, `default+limit72` (FPS limit).
 - `--client gl` (default): OpenGL. It never asks for async flips, so gamescope never tears for it.
 - `--client vk`: the same picture through a Vulkan swapchain without vsync (IMMEDIATE, else
   MAILBOX: gamescope's Wayland side has no tearing protocol, so MAILBOX is what is offered, and

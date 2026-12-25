@@ -2440,13 +2440,16 @@ namespace gamescope
         }
         const std::optional<FeedbackCommit_t> oCommit = TakeFeedbackCommit( pFeedback );
         const bool bVsyncKind = uFlags & WP_PRESENTATION_FEEDBACK_KIND_VSYNC;
+        // Whether the host says at all how it showed the picture (a headless one sets no flag).
+        const delaysave::Shown eShown = delaysave::ShownAs( bVsyncKind,
+            uFlags & ( WP_PRESENTATION_FEEDBACK_KIND_HW_CLOCK | WP_PRESENTATION_FEEDBACK_KIND_HW_COMPLETION ), uRefreshCycle != 0 );
         if ( oCommit && !oCommit->bNoNewBuffer && oCommit->bNewFrame )
         {
             const int nRefresh = GetVBlankTimer().GetRefresh();
             delayprofile::Global().Host( oCommit->ulCommitNs, ulTime, oCommit->ulTargetNs,
-                nRefresh > 0 ? mHzToRefreshCycle( nRefresh ) : 0, bVsyncKind && uRefreshCycle != 0 );
+                nRefresh > 0 ? mHzToRefreshCycle( nRefresh ) : 0, eShown );
         }
-        if ( oCommit && !oCommit->bAsync && !oCommit->bNoNewBuffer )
+        if ( oCommit && !oCommit->bAsync && !oCommit->bNoNewBuffer && eShown != delaysave::Shown::Unknown )
             fghostshown::Get().bTearsUnasked.store( m_TearProofUnasked.Note( !bVsyncKind ), std::memory_order_relaxed );
         // Proof that the host really tears, for painting composited frames on arrival. Only a
         // new picture sent with the async hint says anything.

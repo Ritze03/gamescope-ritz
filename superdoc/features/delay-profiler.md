@@ -65,7 +65,13 @@ case: it used to hide in the desktop's time, but it is our own timer waking earl
 - "Your desktop" is what the host reports, not what it would take without us (it may scan out a
   game's own window and draw ours). So it stays a "~" number. **Not reported** where a desktop
   exists but no feedback comes (SDL, OpenVR, headless); on DRM there is none (`Off`).
-- Without `presented` feedback head start and savings assume a picture shown on a refresh.
+- **How the host shows pictures** (`delaysave::ShownAs()`, 2026-12-25), from the kind flags of `presented`:
+  VSYNC = on a refresh; no VSYNC but HW_CLOCK or HW_COMPLETION = at once (KWin and Hyprland set these two on a torn
+  flip too); **no flag at all, or no feedback = unknown** (headless hosts, SDL). `Why:` a missing VSYNC flag alone
+  took a headless host for one that shows at once, against "Waiting for the screen: until its next refresh".
+  Unknown: the head start still counts (it is ours), no missed refresh is claimed, wake-up has no number, and both
+  it and Waiting say "your desktop does not report when pictures show". Shown at once but painted on the tick: Waiting
+  says "until the next refresh, then it shows at once". DRM is never unknown.
 - **All finished frames count, not only the shown one** (`delaysave::ArrivalMean`, 2026-12-25). `Why:` a game
   much faster than the refresh shows its newest frame, which waited half a *game* frame; what the player
   did waited half a refresh. The shown value for such games is therefore higher than before.
@@ -105,7 +111,8 @@ setting, and the output switch changes the tearing hint and fills queues.
 - Wake-up counts for the share of pictures the host reports as shown on a refresh.
 - **A switch that is off** gets the same formulas the other way round: "would save". Output needs a
   host known to tear for that; without the hint nothing proves it, so then: "unknown until switched on".
-  An FPS limit's queue is measured there (Frames in line).
+  An FPS limit's queue is measured there
+  (Frames in line), "at least": the frames behind it also wait inside the game.
 - After a slow draw the measured lead is the longer one for 60 draws. The mean keeps the sign; a
   negative result is shown as 0 with that reason.
 - **More than 10 % of the pictures a refresh late (`kLateShare`): no wake-up number**, but "N % of
@@ -119,7 +126,22 @@ setting, and the output switch changes the tearing hint and fills queues.
 - Side effect: upstream's average now runs while the switch is on too, so switching off starts from
   a settled lead instead of one from before.
 
-BENCH
+Held against `scripts/latency-bench` on 2026-12-25 (profiler's saving / difference of the bench's display
+part between runs with the switch on and off, ms):
+
+| Host, game, picture | Wake-up | Output |
+|---|---|---|
+| waits for its refresh, 144 Hz, 200 fps, HUD | 2.55 / 2.50 | 0 / 0 |
+| the same, 280 Hz | 2.07 / 1.98 | 0 / 0 |
+| tears, 280 Hz, 200 fps, HUD | 0 / 0 | 1.8 / 1.9 |
+| tears, 144 Hz, 500 fps, HUD | 0 / 0 | 3.5 / 4.0 |
+| VRR, 280 Hz | 0 / 0 | 0 / 0 |
+| waits, takes pictures 1.5 ms before the refresh, 280 Hz | text only (off is 2 ms **faster**) | 0 / 0 |
+| waits, 144 Hz, FPS limit 72 | 0.6 / 0.5 to 1.4 | words while on; "at least 13.9" while off / 17 |
+
+The FPS limit is the one place where the number is clearly too low: the frames in the game's own queue are
+not seen here (motion to picture differed by about 30 ms), hence "at least". Frame generation's hold was the same with the menu
+open and closed (16.6 to 16.9 ms at 30 fps).
 
 ## What adds delay
 

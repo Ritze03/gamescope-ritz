@@ -134,6 +134,7 @@ namespace delayprofile
 		double flGpu = -1, flMotionSearch = -1, flEffects = -1, flBehind = -1, flHold = -1, flBlur = -1;
 		double flLead = -1;
 		// The switches during play, and what each saves (on) or would save (off). Wake-up signed.
+		delaysave::Shown eShown = delaysave::Shown::OnRefresh;   // Unknown: the host reports nothing one can rely on
 		bool bWakeOn = true, bOutputOn = true, bOutputAtLeast = false;
 		double flWakeSaves = 0, flOutputSaves = 0;
 		delaysave::Why eWake = delaysave::Why::NoData, eOutput = delaysave::Why::NoData;
@@ -273,7 +274,7 @@ namespace delayprofile
 				x.flMs = flMs >= delaysave::kShown ? flMs : 0.0;
 				x.bAtLeast = bAtLeast && x.flMs > 0;
 				x.eNumber = x.flMs > 0 ? Saving::Number::Saves
-					: eWhy == Why::HostUnknown ? Saving::Number::Unknown
+					: eWhy == Why::HostUnknown || eWhy == Why::HostSilent ? Saving::Number::Unknown
 					: eWhy == Why::Limit || eWhy == Why::LateHost ? Saving::Number::WordsOnly
 					: Saving::Number::Nothing;
 				snprintf( x.szWhy, sizeof( x.szWhy ), "%s", delaysave::Text( eWhy ) );
@@ -368,7 +369,7 @@ namespace delayprofile
 				SwitchedOn( output, output.eWhy == delaysave::Why::Limit ? flLine : flWait, output.eWhy == delaysave::Why::Limit ? flWait : flLine );
 		}
 		b.bWorkedOut = wake.bOn != now.bWake || output.bOn != now.bOutput;
-		if ( output.eNumber == Saving::Number::Unknown && now.bOutput )
+		if ( output.eWhy == delaysave::Why::HostUnknown && now.bOutput )
 			snprintf( output.szWhy, sizeof( output.szWhy ), "unknown until you play with it" );
 		wake.bOn = now.bWake;
 		output.bOn = now.bOutput;
@@ -420,7 +421,9 @@ namespace delayprofile
 		b.pszGoOut = s.flExtraShare > 0.5 ? "on Frame generation's own timer" : s.flArrivalShare > 0.8 || s.bVrr ? "when they arrive"
 			: s.flArrivalShare > 0.2 ? "some at once, some on the refresh" : "on the refresh";
 		Text( Id::Line, "older pictures go first" );
-		Text( Id::Wait, s.bVrr ? "short, the screen adapts" : s.flArrivalShare > 0.5 ? "hardly any, it goes out at once" : "until its next refresh" );
+		Text( Id::Wait, s.bVrr ? "short, the screen adapts" : s.flArrivalShare > 0.5 ? "hardly any, it goes out at once"
+			: s.eShown == delaysave::Shown::Unknown ? delaysave::Text( delaysave::Why::HostSilent )
+			: s.eShown == delaysave::Shown::AtOnce ? "until the next refresh, then it shows at once" : "until its next refresh" );
 		if ( s.flLateShare > kLateShare && s.flMissed >= kShown )
 			snprintf( At( Id::Wait ).szText, sizeof( Entry::szText ), "%d %% of pictures miss their refresh", (int)std::lround( s.flLateShare * 100.0 ) );
 		if ( s.bComposited )
@@ -610,19 +613,20 @@ namespace delayprofile
 		}
 
 		// A new game frame's commit to the host, when its presentation feedback says "shown".
-		// ulTarget: the refresh it was painted for, 0 = none; bVsync: shown on a refresh.
-		void Host( uint64_t ulCommit, uint64_t ulPresented, uint64_t ulTarget = 0, uint64_t ulRefresh = 0, bool bVsync = true )
+		// ulTarget: the refresh it was painted for, 0 = none; eShown: how it says so.
+		void Host( uint64_t ulCommit, uint64_t ulPresented, uint64_t ulTarget = 0, uint64_t ulRefresh = 0, delaysave::Shown eShown = delaysave::Shown::OnRefresh )
 		{
 			if ( ulPresented < ulCommit || ulPresented - ulCommit > kWindow )
 				return;
-			const delaysave::HostSplit h = delaysave::SplitHost( ulCommit, ulPresented, ulTarget, ulRefresh, bVsync );
+			const delaysave::HostSplit h = delaysave::SplitHost( ulCommit, ulPresented, ulTarget, ulRefresh, eShown );
 			std::scoped_lock lock( m_Mutex );
 			if ( ulCommit < m_ulFrozenUntil )
 				return;
 			m_Host.Add( h.flDesktop, ulPresented );
 			m_Missed.Add( h.flMissed, ulPresented );
 			m_Late.Add( h.bLate ? 1.0 : 0.0, ulPresented );
-			m_Vsync.Add( bVsync ? 1.0 : 0.0, ulPresented );
+			if ( eShown != delaysave::Shown::Unknown )
+				m_Vsync.Add( eShown == delaysave::Shown::OnRefresh ? 1.0 : 0.0, ulPresented );
 		}
 
 		// True at most every kGpuEvery during play: time this composite on the GPU.
@@ -667,6 +671,7 @@ namespace delayprofile
 		Snapshot Read() const
 		{
 			using delaysave::Why;
+			using delaysave::Shown;
 			std::scoped_lock lock( m_Mutex );
 			const uint64_t t = m_ulPlayedUntil;
 			Snapshot s;
@@ -705,7 +710,16 @@ namespace delayprofile
 			s.flHead = flHead >= 0 ? flHead * flVsync : -1.0;
 			s.flWakeSaves = flWake == kNone ? 0.0 : flWake * flVsync;
 			s.eWake = m_WakeWhy.Get( s.flWakeSaves >= delaysave::kShown );
-			if ( flVsync < 0.5 && s.flWakeSaves < delaysave::kShown && ( s.eWake == Why::LateStart || s.eWake == Why::DrawLong || s.eWake == Why::SlowPicture ) )
+			// How the host shows pictures: told by its reports, and on DRM by us being the one.
+			s.eShown = !s.bDesktop ? ( m_Last.facts.bTorn ? Shown::AtOnce : Shown::OnRefresh )
+				: s.flVsyncShare < 0 ? Shown::Unknown : s.flVsyncShare < 0.5 ? Shown::AtOnce : Shown::OnRefresh;
+			const bool bTicks = s.eWake == Why::LateStart || s.eWake == Why::DrawLong || s.eWake == Why::SlowPicture;
+			if ( s.eShown == Shown::Unknown && bTicks )
+			{
+				s.flWakeSaves = 0.0;   // nobody knows
+				s.eWake = Why::HostSilent;
+			}
+			else if ( s.eShown == Shown::AtOnce && s.flWakeSaves < delaysave::kShown && ( bTicks || s.eWake == Why::OnArrival ) )
 				s.eWake = Why::AtOnce;
 			s.flOutputSaves = std::max( 0.0, flOutput );
 			s.eOutput = m_OutputWhy.Get( s.flOutputSaves >= delaysave::kShown );

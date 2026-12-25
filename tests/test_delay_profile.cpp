@@ -39,7 +39,7 @@ TEST_CASE( "delay profile: parts add up to the total, the desktop is never in it
 	CHECK( s.flHost < 0 );
 	CHECK( s.flTotal == Approx( 5.0 ) );
 	CHECK( Explain( s ).bHostMissing );
-	P.Host( p.ulEnd, p.facts.ulTarget + kMs, p.facts.ulTarget, p.facts.ulRefresh, true );
+	P.Host( p.ulEnd, p.facts.ulTarget + kMs, p.facts.ulTarget, p.facts.ulRefresh, delaysave::Shown::OnRefresh );
 	s = P.Read();
 	CHECK( s.flHost == Approx( 1.0 ) );
 	CHECK( s.flTotal == Approx( 5.0 ) );

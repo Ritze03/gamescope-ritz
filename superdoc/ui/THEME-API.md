@@ -140,7 +140,9 @@ float aft[ frametimes::kFrames ];  size_t m = frametimes::Global().Read( aft ); 
   (`pszTip`). `pszNote` is the text for an entry without a number, `pszArea` its own area.
 - A `Saving` says what to print in `eNumber`: `Saves` ("~1.4 ms", or "would save" if `!bOn`;
   `bAtLeast`: a lower bound), `Nothing` ("0 ms"), `WordsOnly` and `Unknown` (no number). `szWhy` always has
-  the reason. With "Unknown" while off it reads "unknown until switched on".
+  the reason, also for `Unknown`: "unknown until switched on", or, if the host does not report how it shows
+  pictures (`Snapshot::eShown`, headless hosts), "your desktop does not report when pictures show". Print `szWhy` as it
+  is; Waiting's `szText` uses the same words then.
 - `b.bWorkedOut`: a switch was changed since play, so every number carries "~". Other changes since play
   are the painter's to mark (`Pictures_PlayEnded()`).
 - `b[ Id::Host ]`: "Then your desktop, ~x ms". `NotMeasured`: "not reported" (`bHostMissing`); `Off`: no

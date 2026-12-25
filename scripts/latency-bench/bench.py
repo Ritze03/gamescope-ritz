@@ -48,8 +48,7 @@ MODS = {
     'nowake': ([], {'gamescope': {'low_latency_wakeup': False}}),
     'noout': ([], {'gamescope': {'low_latency_output': False}}),
     'hud': ([], HUD),
-    'limit40': ([], {'gamescope': {'fps_limit': 40}}),
-    'limit70': ([], {'gamescope': {'fps_limit': 70}}),
+    'limit72': ([], {'gamescope': {'fps_limit': 72}}),   # divides 144 Hz: on the refresh grid without Low-latency output
 }
 # What the host does (host.c). "hint" tears for surfaces that ask to.
 HOSTS = {'hint': [], 'tear': ['--force-tear'], 'notear': ['--no-tear'], 'vrr': ['--vrr'],

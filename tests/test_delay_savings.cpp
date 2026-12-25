@@ -131,7 +131,7 @@ TEST_CASE( "delay savings: wake-up saves only where a picture waits for a refres
 	CHECK( Wake( f ).eWake == Why::DrawLong );
 	f = Facts( Cause::Arrival );
 	CHECK( Wake( f ).flWake == 0 );
-	CHECK( Wake( f ).eWake == Why::AtOnce );
+	CHECK( Wake( f ).eWake == Why::OnArrival );
 	f = Facts( Cause::Extra );
 	f.bFrameGen = true;
 	CHECK( Wake( f ).eWake == Why::FrameGen );
@@ -255,21 +255,21 @@ TEST_CASE( "delay savings: in line is whole refreshes, one missed tick is not", 
 TEST_CASE( "delay savings: a commit until shown, split", "[delay_savings]" )
 {
 	const uint64_t ulTarget = kT0 + 2 * kMs;
-	HostSplit h = SplitHost( kT0, ulTarget + 700'000, ulTarget, k144, true );
+	HostSplit h = SplitHost( kT0, ulTarget + 700'000, ulTarget, k144, Shown::OnRefresh );
 	CHECK( h.flDesktop == Approx( 0.7 ) );
 	CHECK_FALSE( h.bLate );
-	h = SplitHost( kT0, ulTarget + k144 + 700'000, ulTarget, k144, true );
+	h = SplitHost( kT0, ulTarget + k144 + 700'000, ulTarget, k144, Shown::OnRefresh );
 	CHECK( h.bLate );
 	CHECK( h.flMissed == Approx( 6.944 ).margin( 0.001 ) );
 	CHECK( h.flDesktop == Approx( 0.7 ).margin( 0.001 ) );
 	// Shown at once, or painted for no refresh: all of it is the desktop's.
-	CHECK( SplitHost( kT0, kT0 + 5 * kMs, ulTarget, k144, false ).flDesktop == Approx( 5.0 ) );
-	CHECK( SplitHost( kT0, kT0 + 5 * kMs, 0, k144, true ).flDesktop == Approx( 5.0 ) );
+	CHECK( SplitHost( kT0, kT0 + 5 * kMs, ulTarget, k144, Shown::AtOnce ).flDesktop == Approx( 5.0 ) );
+	CHECK( SplitHost( kT0, kT0 + 5 * kMs, 0, k144, Shown::OnRefresh ).flDesktop == Approx( 5.0 ) );
 	// Whatever the times: head start + missed + desktop = commit to shown, none negative.
 	for ( uint64_t ulCommit = kT0; ulCommit < kT0 + 6 * kMs; ulCommit += 333'333 )
 		for ( uint64_t ulShown = ulCommit; ulShown < kT0 + 30 * kMs; ulShown += 777'777 )
 		{
-			const HostSplit x = SplitHost( ulCommit, ulShown, ulTarget, k144, true );
+			const HostSplit x = SplitHost( ulCommit, ulShown, ulTarget, k144, Shown::OnRefresh );
 			const double flHead = Ms( Since( ulCommit, std::min( ulTarget, ulShown ) ) );
 			REQUIRE( x.flDesktop >= -1e-9 );
 			REQUIRE( x.flMissed >= 0 );
@@ -399,7 +399,7 @@ TEST_CASE( "delay savings: now + saved = without, for every combination", "[dela
 			p.uWhy = dp::kHud;
 			P.Note( p );
 			// The desktop: another time in each round, and it must not matter.
-			P.Host( p.ulEnd, std::max( p.ulEnd, f.ulTarget ) + ( u % 7 ) * 300'000, f.ulTarget, k144, true );
+			P.Host( p.ulEnd, std::max( p.ulEnd, f.ulTarget ) + ( u % 7 ) * 300'000, f.ulTarget, k144, Shown::OnRefresh );
 		}
 		const dp::Snapshot s = P.Read();
 		const dp::Breakdown b = dp::Explain( s );
@@ -470,7 +470,7 @@ TEST_CASE( "delay savings: late pictures count as waiting and hide the wake-up's
 		p.ulStart = ulAt;
 		p.ulEnd = ulAt + 500'000;
 		P.Note( p );
-		P.Host( p.ulEnd, p.facts.ulTarget + ( i % 2 ? k144 : 0 ), p.facts.ulTarget, k144, true );
+		P.Host( p.ulEnd, p.facts.ulTarget + ( i % 2 ? k144 : 0 ), p.facts.ulTarget, k144, Shown::OnRefresh );
 	}
 	const dp::Snapshot s = P.Read();
 	CHECK( s.flLateShare == Approx( 0.5 ).margin( 0.05 ) );
@@ -491,13 +491,76 @@ TEST_CASE( "delay savings: a host that shows pictures at once has no head start"
 	p.ulReady = kT0 - 2 * kMs;
 	p.ulStart = kT0;
 	p.ulEnd = kT0 + 500'000;
-	P.Host( p.ulEnd - 10 * kMs, p.ulEnd - 9 * kMs, p.facts.ulTarget, k144, false );
+	P.Host( p.ulEnd - 10 * kMs, p.ulEnd - 9 * kMs, p.facts.ulTarget, k144, Shown::AtOnce );
 	P.Note( p );
 	const dp::Breakdown b = dp::Explain( P.Read() );
 	CHECK( b[ dp::Id::HeadStart ].flMs == 0 );
 	CHECK( b.aSavings[ 0 ].flMs == 0 );
 	CHECK( b.aSavings[ 0 ].eWhy == Why::AtOnce );
 	CHECK( b.flTotal == Approx( 2.5 ) );
+}
+
+TEST_CASE( "delay savings: a host that shows at once is not one that says nothing", "[delay_savings]" )
+{
+	CHECK( ShownAs( true, true, true ) == Shown::OnRefresh );
+	CHECK( ShownAs( true, false, true ) == Shown::OnRefresh );
+	CHECK( ShownAs( false, true, true ) == Shown::AtOnce );     // a torn picture on a real screen
+	CHECK( ShownAs( true, true, false ) == Shown::AtOnce );     // the host's own VRR
+	CHECK( ShownAs( false, false, true ) == Shown::Unknown );   // headless: no flag at all
+	CHECK( ShownAs( false, false, false ) == Shown::Unknown );
+
+	const char *const pszSilent = Text( Why::HostSilent );
+	for ( Cause eCause : { Cause::Tick, Cause::Arrival } )
+		for ( int nHost = 0; nHost < 4; nHost++ )   // the three kinds, and no report ever
+		{
+			dp::Profiler P;
+			for ( int i = 0; i < 3; i++ )
+			{
+				const uint64_t ulAt = kT0 + i * 600 * kMs;
+				dp::Paint p;
+				p.facts = Facts( eCause );
+				p.facts.ulWake = ulAt;
+				p.facts.ulTarget = eCause == Cause::Tick ? ulAt + p.facts.ulLead : 0;
+				p.bOnArrival = eCause == Cause::Arrival;
+				p.ulReady = ulAt - 2 * kMs;
+				p.ulStart = ulAt;
+				p.ulEnd = ulAt + 500'000;
+				if ( nHost < 3 )
+					P.Host( p.ulEnd, p.ulEnd + 2 * kMs, p.facts.ulTarget, k144, Shown( nHost ) );
+				P.Note( p );
+			}
+			const dp::Breakdown b = dp::Explain( P.Read() );
+			const std::string sWake = b.aSavings[ 0 ].szWhy, sWait = b[ dp::Id::Wait ].szText;
+			const Shown eShown = nHost < 3 ? Shown( nHost ) : Shown::Unknown;
+			INFO( sWake << " / " << sWait );
+			CheckSums( b );
+			if ( eCause == Cause::Arrival )
+			{
+				CHECK( sWait == "hardly any, it goes out at once" );
+				CHECK( sWake == Text( eShown == Shown::AtOnce ? Why::AtOnce : Why::OnArrival ) );
+				continue;
+			}
+			switch ( eShown )
+			{
+				case Shown::Unknown:
+					CHECK( sWake == pszSilent );
+					CHECK( sWait == pszSilent );
+					CHECK( b.aSavings[ 0 ].eNumber == dp::Saving::Number::Unknown );
+					CHECK( std::string( dp::Explain( P.Read(), { false, true } ).aSavings[ 0 ].szWhy ) == pszSilent );
+					CHECK( b[ dp::Id::HeadStart ].flMs == Approx( 1.0 ) );   // ours, whatever the host does
+					break;
+				case Shown::AtOnce:
+					CHECK( sWake == Text( Why::AtOnce ) );
+					CHECK( sWait == "until the next refresh, then it shows at once" );
+					CHECK( b.aSavings[ 0 ].eNumber == dp::Saving::Number::Nothing );
+					break;
+				case Shown::OnRefresh:
+					CHECK( sWake == Text( Why::LateStart ) );
+					CHECK( sWait == "until its next refresh" );
+					CHECK( b.aSavings[ 0 ].eNumber == dp::Saving::Number::Saves );
+					break;
+			}
+		}
 }
 
 // ---- frame generation's hold ----------------------------------------------------
