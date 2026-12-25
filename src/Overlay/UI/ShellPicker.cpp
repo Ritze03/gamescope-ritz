@@ -267,7 +267,7 @@ namespace gamescope::ui::shell
 					}
 				}
 				if ( bDone )
-					s_sEditing.clear();
+					EndTyping();
 			}
 			else
 			{
@@ -275,7 +275,7 @@ namespace gamescope::ui::shell
 				Fill( rcF, Black( 0.26f + 0.10f * kit::Hover( h2.id, h2.bHover ) ), 8.0f );
 				DrawText( rcF, TypeRole::Code, Col( Role::TextPrimary ), sCode.c_str(), TextAlign::Center );
 				if ( h2.bPressed )
-					s_sEditing = sWhere;
+					StartTyping( sWhere );
 			}
 			if ( ButtonAt( "copy", rcB, bCopied ? "Copied" : "Copy" ) )
 			{

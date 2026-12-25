@@ -286,8 +286,10 @@ namespace gamescope::ui::shell
 	{
 		static std::string s_s;
 		static bool s_bWasActive = false;
+		static ImGuiID s_id = 0;
 		const int nFrame = ImGui::GetFrameCount();
-		const bool bNew = nFrame - s_nEditSeen > 1;
+		const bool bNew = nFrame - s_nEditSeen > 1 || s_id != ImGui::GetID( pszId );
+		s_id = ImGui::GetID( pszId );
 		s_nEditSeen = nFrame;
 		*pbDone = false;
 		if ( bNew )
@@ -313,9 +315,14 @@ namespace gamescope::ui::shell
 		ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
 		if ( !s_bWasActive )
 			ImGui::SetKeyboardFocusHere();
-		const bool bEnter = ImGui::InputText( pszId, s_s.data(), s_s.capacity() + 1,
+		bool bEnter = ImGui::InputText( pszId, s_s.data(), s_s.capacity() + 1,
 			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackResize,
 			[]( ImGuiInputTextCallbackData *p ) { p->Buf = controls::TextBufferResize( *(std::string *)p->UserData, p->BufTextLen ); return 0; }, &s_s );
+		if ( ImGui::IsItemActive() && ImGui::IsKeyPressed( ImGuiKey_Tab, false ) )
+		{
+			bEnter = true;   // ImGui's own navigation, which would leave the field, is off here
+			ImGui::ClearActiveID();
+		}
 		const bool bLeft = ImGui::IsItemDeactivated();
 		s_bWasActive |= ImGui::IsItemActive();
 		ImGui::PopStyleVar( 2 );
@@ -325,6 +332,7 @@ namespace gamescope::ui::shell
 		if ( !bEnter && !bLeft )
 			return false;
 		*pbDone = true;
+		s_id = 0;
 		if ( !bEnter && ImGui::IsKeyPressed( ImGuiKey_Escape ) )
 			return false;
 		*ps = s_s.c_str();
@@ -377,7 +385,7 @@ namespace gamescope::ui::shell
 			if ( EditAt( "num", ImRect( x1 - ww, std::round( cy ) - hh, x1, std::round( cy ) + hh ), &sNew, &bDone, eRole, true ) )
 				CommitTyped( r, sNew );
 			if ( bDone )
-				s_sEditing.clear();
+				EndTyping();
 			ImGui::PopID();
 			return x1 - ww;
 		}
@@ -396,7 +404,7 @@ namespace gamescope::ui::shell
 			if ( h.bPressed )
 			{
 				Picked( r, at );
-				s_sEditing = sWhere;
+				StartTyping( sWhere );
 			}
 		}
 		// Beside another value (TypeRole::Control) it is as quiet as the words around it.
@@ -1060,7 +1068,7 @@ namespace gamescope::ui::shell
 				if ( EditAt( "text", rc, &s, &bDone, TypeRole::Code, false ) )
 					Commit( r, Value{ s } );
 				if ( bDone )
-					s_sEditing.clear();
+					EndTyping();
 			}
 			else
 			{
@@ -1070,7 +1078,7 @@ namespace gamescope::ui::shell
 				if ( h.bPressed )
 				{
 					Picked( r, at );
-					s_sEditing = sWhere;
+					StartTyping( sWhere );
 				}
 			}
 			ImGui::PopID();
@@ -1264,7 +1272,7 @@ namespace gamescope::ui::shell
 				[[fallthrough]];
 			case Kind::Stepper:
 			case Kind::Slider:
-				s_sEditing = WhereId( r.Id(), eWhere );
+				StartTyping( WhereId( r.Id(), eWhere ) );
 				return true;
 			case Kind::Action:
 				if ( r.pE->NeedsConfirm() && s_sArmedAction != r.Id() )

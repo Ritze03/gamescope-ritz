@@ -950,7 +950,7 @@ namespace gamescope::ui::shell
 						if ( EditAt( "text", rc, &s, &bDone, TypeRole::Code, false ) )
 							Commit( &e, Value{ s } );
 						if ( bDone )
-							s_sEditing.clear();
+							EndTyping();
 					}
 					else
 					{
@@ -958,7 +958,7 @@ namespace gamescope::ui::shell
 						Fill( rc, Black( 0.26f + 0.10f * kit::Hover( h.id, h.bHover ) ), 8.0f );
 						DrawText( kit::Inset( rc, u( 12.0f ), 0.0f ), TypeRole::Code, Col( s.empty() ? Role::TextMeta : Role::TextPrimary ), s.empty() ? e.Title().c_str() : s.c_str() );
 						if ( h.bPressed )
-							s_sEditing = sWhere;
+							StartTyping( sWhere );
 					}
 					ImGui::PopID();
 				}
