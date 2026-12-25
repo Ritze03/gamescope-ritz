@@ -87,6 +87,26 @@ TEST_CASE( "live view: live, starting, still, nothing", "[live_view]" )
 	REQUIRE( live::StatusOf( false, true, now, 0, now, now ) == LiveStatus::Nothing );
 }
 
+TEST_CASE( "live view: a request does not lapse while nothing is painted", "[live_view]" )
+{
+	constexpr uint64_t s = 1'000'000'000ull, ms = 1'000'000ull;
+	live::PaintClock clock;
+	uint64_t now = 100 * s;
+	const uint64_t asked = clock.At( now );
+	REQUIRE( asked != 0 );
+	// A still game: the next paint is a minute later.
+	REQUIRE( clock.At( now += 60 * s ) - asked < live::kLapseNs );
+	// The menu is closed and the game goes on at 60 Hz: 0.25 s, and ten seconds for the memory.
+	const uint64_t last = clock.At( now );
+	for ( int i = 0; i < 20; i++ )
+		clock.At( now += 16 * ms );
+	REQUIRE( clock.At( now ) - last > live::kLapseNs );
+	REQUIRE( clock.At( now ) - last < live::kReleaseNs );
+	for ( int i = 0; i < 625; i++ )
+		clock.At( now += 16 * ms );
+	REQUIRE( clock.At( now ) - last > live::kReleaseNs );
+}
+
 TEST_CASE( "live view: placing a picture, filled and whole", "[live_view]" )
 {
 	const Rect rc{ 100, 50, 608, 336 };   // 508 x 286

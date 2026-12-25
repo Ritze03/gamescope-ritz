@@ -633,6 +633,8 @@ gamescope::OwningRc<CVulkanTexture> vulkan_create_texture_from_wlr_buffer( struc
 // panel's first config load is neutral.
 struct NativeEffectsState_t
 {
+	bool operator==( const NativeEffectsState_t & ) const = default;
+
 	bool  bShadowLift = false;
 	float flShadowLift = 0.0f;           // 0..1, 0 neutral
 

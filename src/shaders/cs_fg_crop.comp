@@ -6,12 +6,14 @@
 // (src/Overlay/LiveView.cpp, superdoc/features/live-picture.md).
 //
 // Slot 0 is the game's frame bound the way every layer-0 pass binds it: raw
-// UNORM view (values as the game encoded them), unnormalised nearest sampler,
-// so each fetch is one exact source texel. One output pixel is the mean of the
-// u_step.x x u_step.y source texels under it, each counted by how much of it is
-// covered. A whole u_step on a whole u_origin is therefore a plain mean of whole
-// texels, and u_step = 1 an exact pixel-for-pixel copy, which is the point where
-// the user is judging individual pixels; a shrunk picture never aliases.
+// UNORM view (values as the game encoded them), unnormalised linear sampler.
+// One output pixel is the mean of the u_step.x x u_step.y source texels under it,
+// each counted by how much of it is covered. A whole u_step on a whole u_origin is
+// therefore a plain mean of whole texels, and u_step = 1 an exact pixel-for-pixel
+// copy (fetched, not sampled), which is the point where the user is judging
+// individual pixels; a shrunk picture never aliases. Two texels in a row are read
+// with one sample between them, placed by their weights: a quarter of the reads,
+// which is what makes a whole 4K frame cheap.
 //
 // c_ycbcrMask bit 0: the frame is a video format, read through the sampler that
 // converts it to (encoded) RGB.
@@ -75,11 +77,19 @@ vec3 hdrToSdr(vec3 nits709)
     return oetf(c);
 }
 
-vec3 fetchTexel(ivec2 t, ivec2 srcSize)
+vec3 sampleAt(vec2 at, vec2 srcSize)   // source texels; a texel's centre is at .5
 {
     if ((c_ycbcrMask & 1u) != 0u)
-        return textureLod(s_ycbcr_samplers[0], (vec2(t) + 0.5) / vec2(srcSize), 0.0).rgb;
-    return texelFetch(s_samplers[0], t, 0).rgb;
+        return textureLod(s_ycbcr_samplers[0], at / srcSize, 0.0).rgb;
+    return textureLod(s_samplers[0], at, 0.0).rgb;
+}
+
+// How much of [a, b) texels i and i + 1 cover together, and where to sample them.
+vec2 pairAt(int i, float a, float b)
+{
+    float w0 = min(b, float(i + 1)) - max(a, float(i));
+    float w1 = max(min(b, float(i + 2)) - float(i + 1), 0.0);
+    return vec2(w0 + w1, float(i) + 0.5 + w1 / max(w0 + w1, 1e-6));
 }
 
 void main()
@@ -92,20 +102,27 @@ void main()
 
     ivec2 srcSize = (c_ycbcrMask & 1u) != 0u ? textureSize(s_ycbcr_samplers[0], 0) : textureSize(s_samplers[0], 0);
     vec2 a = u_origin + vec2(p) * u_step, b = a + u_step;
-    ivec2 i0 = ivec2(floor(a)), i1 = ivec2(ceil(b));
-    vec3 sum = vec3(0.0);
-    float total = 0.0;
-    for (int y = i0.y; y < i1.y; y++)
+    vec3 c;
+    if (u_step.x == 1.0 && u_step.y == 1.0 && (c_ycbcrMask & 1u) == 0u)
+        c = texelFetch(s_samplers[0], clamp(ivec2(a), ivec2(0), srcSize - ivec2(1)), 0).rgb;
+    else
     {
-        float wy = min(b.y, float(y + 1)) - max(a.y, float(y));
-        for (int x = i0.x; x < i1.x; x++)
+        vec3 sum = vec3(0.0);
+        float total = 0.0;
+        ivec2 i0 = ivec2(floor(a)), i1 = ivec2(ceil(b));
+        for (int y = i0.y; y < i1.y; y += 2)
         {
-            float w = wy * (min(b.x, float(x + 1)) - max(a.x, float(x)));
-            sum += w * fetchTexel(clamp(ivec2(x, y), ivec2(0), srcSize - ivec2(1)), srcSize);
-            total += w;
+            vec2 py = pairAt(y, a.y, b.y);
+            for (int x = i0.x; x < i1.x; x += 2)
+            {
+                vec2 px = pairAt(x, a.x, b.x);
+                float w = px.x * py.x;
+                sum += w * sampleAt(vec2(px.y, py.y), vec2(srcSize));
+                total += w;
+            }
         }
+        c = sum / max(total, 1e-6);
     }
-    vec3 c = sum / max(total, 1e-6);
     if (u_transfer == 1u)
         c = oetf(c);
     else if (u_transfer == 2u)

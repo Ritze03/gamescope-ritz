@@ -76,6 +76,21 @@ namespace gamescope::overlay::live
 		return { Up( have.w, need.w, kMaxW ), Up( have.h, need.h, kMaxH ) };
 	}
 
+	// Time that only passes while something is painted. A still game brings no paints, and the menu
+	// over it is as open after a minute as after a second: neither a request nor the memory of its
+	// picture may lapse in a pause.
+	struct PaintClock
+	{
+		uint64_t ulTime = 1, ulLast = 0;   // never 0: that is "not asked"
+		uint64_t At( uint64_t ulNow )
+		{
+			if ( ulLast && ulNow > ulLast )
+				ulTime += std::min<uint64_t>( ulNow - ulLast, 50'000'000ull );
+			ulLast = ulNow;
+			return ulTime;
+		}
+	};
+
 	inline bool Due( uint64_t ulNow, uint64_t ulLast, uint64_t ulInterval = kMinIntervalNs )
 	{
 		return !ulLast || ulNow - ulLast >= ulInterval;

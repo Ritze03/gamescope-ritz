@@ -10,7 +10,7 @@
 #include "UI/Tokens.h"
 #include "convar.h"
 #include "log.hpp"
-#include "steamcompmgr.hpp"   // get_time_in_nanos()
+#include "steamcompmgr.hpp"   // get_time_in_nanos(), force_repaint()
 
 // HOW A PICTURE GETS FROM THE GAME INTO THE MENU WITHOUT ANYBODY WAITING
 //
@@ -44,6 +44,7 @@ namespace gamescope::overlay
 			uint32_t uGameW = 0, uGameH = 0;
 			uint64_t ulId = 0, ulNs = 0;
 			bool bAfter = false;
+			NativeEffectsState_t effects;   // that made the "after" half
 		};
 		struct Slot
 		{
@@ -88,11 +89,15 @@ namespace gamescope::overlay
 		uint64_t s_ulCompositeNs = 0;   // the newest composite
 		bool s_bAllocated = false;
 
-		bool Asked( uint64_t ulAskedNs, uint64_t ulNow, uint64_t ulFor = live::kLapseNs ) { return ulAskedNs && ulNow - ulAskedNs <= ulFor; }
+		// Every ulAskedNs is in this clock's time.
+		live::PaintClock s_Clock;
+		uint64_t PaintNs() { return s_Clock.At( get_time_in_nanos() ); }
 
-		void Ask( uint64_t ulNow )
+		bool Asked( uint64_t ulAskedNs, uint64_t ulPaintNs, uint64_t ulFor = live::kLapseNs ) { return ulAskedNs && ulPaintNs - ulAskedNs <= ulFor; }
+
+		void Ask( uint64_t ulPaintNs )
 		{
-			s_ulAskedNs = ulNow;
+			s_ulAskedNs = ulPaintNs;
 			if ( s_pCtx == ImGui::GetCurrentContext() )
 				return;
 			// Sets belong to a context's own pool.
@@ -122,11 +127,16 @@ namespace gamescope::overlay
 			return ImTextureRef( (ImTextureID)i.set );
 		}
 
-		bool Room( Image &i, live::Size need )
+		live::Size SizeOf( const Image &i ) { return i.tex ? live::Size{ i.tex->width(), i.tex->height() } : live::Size{}; }
+
+		// i as large as need, and the same size as its partner (one uvMax counts for both).
+		bool Room( Image &i, live::Size need, const Image *pPartner = nullptr )
 		{
-			const live::Size have = i.tex ? live::Size{ i.tex->width(), i.tex->height() } : live::Size{};
+			live::Size have = SizeOf( i );
+			if ( pPartner && pPartner->tex )
+				have = SizeOf( *pPartner );
 			const live::Size cap = live::Capacity( have, need );
-			if ( i.tex && cap == have )
+			if ( i.tex && cap == SizeOf( i ) )
 				return true;
 			CVulkanTexture::createFlags flags;
 			flags.bStorage = flags.bSampled = true;
@@ -233,9 +243,9 @@ namespace gamescope::overlay
 			return live::CopySize( r.W(), r.H(), v.x > 0.0f ? v.x : r.W(), v.y > 0.0f ? v.y : r.H() );
 		}
 
-		bool Copy( CVulkanCmdBuffer *pCmd, const Rc<CVulkanTexture> &pSrc, GamescopeAppTextureColorspace eColorspace, Image &to, const live::Rect &r, live::Size size )
+		bool Copy( CVulkanCmdBuffer *pCmd, const Rc<CVulkanTexture> &pSrc, GamescopeAppTextureColorspace eColorspace, Image &to, const live::Rect &r, live::Size size, const Image *pPartner = nullptr )
 		{
-			if ( !Room( to, size ) )
+			if ( !Room( to, size, pPartner ) )
 				return false;
 			s_Cost.uCopies++;
 			return vulkan_live_copy( pCmd, pSrc, eColorspace, to.tex, { r.x0, r.y0, r.W() / float( size.w ), r.H() / float( size.h ), size.w, size.h } );
@@ -252,6 +262,7 @@ namespace gamescope::overlay
 			c.ulId = in.ulCommitId;
 			c.ulNs = in.ulCommitNs;
 			c.bAfter = bool( in.pAfter );
+			c.effects = g_nativeEffects;
 
 			// The newest picture there is already shows this frame (an effect may change on a still one).
 			const Content &have = s.content[ s.bNewer ? !s.nFront : s.nFront ];
@@ -262,12 +273,16 @@ namespace gamescope::overlay
 				s.ulConfirmedNs = ulNow;
 				return;
 			}
+			// Changed effects are seen one paint after they are copied, and a still game brings none. Only
+			// a change asks: with "an effect is on" a still game would be painted without end.
+			if ( c.bAfter != have.bAfter || ( c.bAfter && !( c.effects == have.effects ) ) )
+				force_repaint();
 			if ( !live::Due( ulNow, s.ulRecordedNs ) )
 				return;
 
 			const int nBack = !s.nFront;
 			if ( !Copy( pCmd, in.pBefore, in.eColorspace, s.img[ nBack ][ 0 ], c.game, c.size )
-				|| ( c.bAfter && !Copy( pCmd, in.pAfter, in.eColorspace, s.img[ nBack ][ 1 ], c.game, c.size ) ) )
+				|| ( c.bAfter && !Copy( pCmd, in.pAfter, in.eColorspace, s.img[ nBack ][ 1 ], c.game, c.size, &s.img[ nBack ][ 0 ] ) ) )
 			{
 				s.bFailed = true;
 				return;
@@ -305,17 +320,17 @@ namespace gamescope::overlay
 	{
 		if ( !s_ulAskedNs )
 			return false;
-		const uint64_t ulNow = get_time_in_nanos();
-		if ( Asked( s_ulAskedNs, ulNow ) )
+		const uint64_t ulPaint = PaintNs();
+		if ( Asked( s_ulAskedNs, ulPaint ) )
 			return true;
-		if ( s_bAllocated && ulNow - s_ulAskedNs > live::kReleaseNs )
+		if ( s_bAllocated && ulPaint - s_ulAskedNs > live::kReleaseNs )
 			Release();
 		return false;
 	}
 
 	void LiveView_Record( CVulkanCmdBuffer *pCmd, const LiveViewInput &in )
 	{
-		const uint64_t ulNow = get_time_in_nanos();
+		const uint64_t ulNow = get_time_in_nanos(), ulPaint = PaintNs();
 		s_ulCompositeNs = ulNow;
 		if ( !in.pGame || !in.pBefore )
 			return;
@@ -323,10 +338,10 @@ namespace gamescope::overlay
 		const bool bTimed = bLog && CostBegin( pCmd );
 
 		for ( Slot *s : { &s_Whole, &s_Region[ 0 ], &s_Region[ 1 ], &s_Region[ 2 ], &s_Region[ 3 ] } )
-			if ( !s->bFailed && Asked( s->ulAskedNs, ulNow ) )
+			if ( !s->bFailed && Asked( s->ulAskedNs, ulPaint ) )
 				Record( pCmd, *s, in, ulNow );
 		for ( int i = 0; i < 2; i++ )
-			if ( !s_Strip[ i ].bFailed && !s_Strip[ i ].bHold && Asked( s_Strip[ i ].ulAskedNs, ulNow ) )
+			if ( !s_Strip[ i ].bFailed && !s_Strip[ i ].bHold && Asked( s_Strip[ i ].ulAskedNs, ulPaint ) )
 				Record( pCmd, s_Strip[ i ], i == int( LiveFrames::Game ), in, ulNow );
 
 		if ( bTimed )
@@ -342,29 +357,29 @@ namespace gamescope::overlay
 	bool LiveView_WantsFrame( uint64_t ulCommitId )
 	{
 		constexpr uint64_t kNow = 100'000'000ull;
-		const uint64_t ulNow = get_time_in_nanos();
-		if ( !Asked( s_ulAskedNs, ulNow, kNow ) )
+		const uint64_t ulPaint = PaintNs();
+		if ( !Asked( s_ulAskedNs, ulPaint, kNow ) )
 			return false;
 		for ( const Slot *s : { &s_Whole, &s_Region[ 0 ], &s_Region[ 1 ], &s_Region[ 2 ], &s_Region[ 3 ] } )
 		{
-			if ( s->bFailed || !Asked( s->ulAskedNs, ulNow, kNow ) )
+			if ( s->bFailed || !Asked( s->ulAskedNs, ulPaint, kNow ) )
 				continue;
 			const Content &c = s->content[ s->nFront ];
-			if ( !s->bHave || s->bNewer || c.bAfter || c.ulId != ulCommitId || s->pic.flShown < 0.5f )
+			if ( !s->bHave || s->bNewer || c.ulId != ulCommitId || s->pic.flShown < 0.5f )
 				return true;
 			const live::Rect r = GameRect( *s, c.uGameW, c.uGameH );
 			if ( !( c.game == r ) || !( c.size == PictureSize( *s, r ) ) )
 				return true;
 		}
 		for ( const Strip &s : s_Strip )
-			if ( !s.bFailed && !s.bHold && Asked( s.ulAskedNs, ulNow, kNow ) && ( !s.ulWritten || s.ulLastId != ulCommitId ) )
+			if ( !s.bFailed && !s.bHold && Asked( s.ulAskedNs, ulPaint, kNow ) && ( !s.ulWritten || s.ulLastId != ulCommitId ) )
 				return true;
 		return false;
 	}
 
 	void LiveView_BeforeRender( VkCommandBuffer cmd )
 	{
-		if ( !Asked( s_ulAskedNs, get_time_in_nanos() ) )
+		if ( !Asked( s_ulAskedNs, PaintNs() ) )
 			return;
 		// The semaphore wait on the last composite reaches the compute stage of this queue; carry it
 		// on to where ImGui samples. (Images are always in the GENERAL layout.)
@@ -379,11 +394,11 @@ namespace gamescope::overlay
 	// ---- the menu's side -------------------------------------------------------------------
 	static const LivePicture &Get( Slot &s, ImVec2 vBox )
 	{
-		const uint64_t ulNow = get_time_in_nanos();
-		Ask( ulNow );
-		if ( !Asked( s.ulAskedNs, ulNow ) )
+		const uint64_t ulNow = get_time_in_nanos(), ulPaint = PaintNs();
+		Ask( ulPaint );
+		if ( !Asked( s.ulAskedNs, ulPaint ) )
 			s.ulSinceNs = ulNow;
-		s.ulAskedNs = ulNow;
+		s.ulAskedNs = ulPaint;
 		if ( const int nFrame = ImGui::GetFrameCount(); s.nFrame != nFrame )
 		{
 			s.nFrame = nFrame;
@@ -438,13 +453,13 @@ namespace gamescope::overlay
 	const LivePicture &LiveView_GetRegion( const char *pszId, ImVec2 vCenter, ImVec2 vGame, ImVec2 vDrawn )
 	{
 		const ImGuiID id = std::max<ImGuiID>( 1, ImHashStr( pszId, 0, ImGui::GetCurrentWindowRead() ? ImGui::GetCurrentWindowRead()->ID : 0 ) );
-		const uint64_t ulNow = get_time_in_nanos();
+		const uint64_t ulPaint = PaintNs();
 		Slot *p = nullptr;
 		for ( Slot &s : s_Region )
 			if ( s.id == id )
 				p = &s;
 		for ( Slot &s : s_Region )
-			if ( !p && !Asked( s.ulAskedNs, ulNow ) )
+			if ( !p && !Asked( s.ulAskedNs, ulPaint ) )
 				p = &s;
 		if ( !p )
 			return LiveView_GetWhole( ImVec2( 960.0f, 600.0f ) );
@@ -550,12 +565,12 @@ namespace gamescope::overlay
 	std::span<const LiveFrame> LiveView_Frames( LiveFrames eWhat, int nFrames, ImVec2 vDrawn, float flEveryMs, bool bHold )
 	{
 		Strip &s = s_Strip[ int( eWhat ) ];
-		const uint64_t ulNow = get_time_in_nanos();
-		Ask( ulNow );
+		const uint64_t ulPaint = PaintNs();
+		Ask( ulPaint );
 		// Frames from before the menu was closed are not successive to the ones that come now.
-		if ( !Asked( s.ulAskedNs, ulNow ) && !bHold )
+		if ( !Asked( s.ulAskedNs, ulPaint ) && !bHold )
 			s.ulWritten = s.ulLastId = s.ulLastNs = 0;
-		s.ulAskedNs = ulNow;
+		s.ulAskedNs = ulPaint;
 		s.nWanted = std::clamp( nFrames, 1, kLiveFramesMax );
 		s.vBox = vDrawn;
 		s.ulEveryNs = uint64_t( std::max( flEveryMs, 0.0f ) * 1e6f );

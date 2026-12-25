@@ -4812,7 +4812,7 @@ bool vulkan_ui_crop_record( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 	pCmd->bindTexture( 0, pLayer0 );
 	pCmd->setTextureSrgb( 0, true );             // raw UNORM view: the game's encoded values
 	pCmd->setSamplerUnnormalized( 0, true );
-	pCmd->setSamplerNearest( 0, true );
+	pCmd->setSamplerNearest( 0, false );
 	pCmd->bindTarget( g_output.uiCrop );
 	pCmd->dispatch( div_roundup( req.uWidth, 8u ), div_roundup( req.uHeight, 8u ) );
 	pCmd->bindTexture( 0, nullptr );
@@ -4862,7 +4862,7 @@ bool vulkan_live_copy( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTextur
 	pCmd->bindTexture( 0, pSrc );
 	pCmd->setTextureSrgb( 0, true );   // the raw view: encoded values, as the effects pass reads them
 	pCmd->setSamplerUnnormalized( 0, !bYcbcr );
-	pCmd->setSamplerNearest( 0, true );
+	pCmd->setSamplerNearest( 0, false );
 	pCmd->bindTarget( pDst );
 	pCmd->dispatch( div_roundup( copy.uW + 1u, 8u ), div_roundup( copy.uH + 1u, 8u ) );   // + the copied edge
 	pCmd->bindTexture( 0, nullptr );

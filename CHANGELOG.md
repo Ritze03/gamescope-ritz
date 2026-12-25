@@ -9,6 +9,10 @@ All notable user-facing changes, newest first. Categories:
 
 ## 2026-12-25
 
+### Added
+- **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
+  games are shown too.
+
 ### Info
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 
