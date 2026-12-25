@@ -398,6 +398,10 @@ enormously — a lone `Shift` tap would fire every time the player crouches.
 
 ## The keyboard picture (2026-12-25)
 
+`View_Keyboard()` (`src/Overlay/PaneInput.cpp`) draws the session's own keyboard and the mouse. The keys of
+every action are lit, those of the selected action strongly (of the Reserved chord while Recovery is
+selected). While a chord is recorded the held keys light up (`keybinds::CaptureHeld()`).
+
 `KeyboardLayout.{h,cpp}` gives the picture of the keyboard its data: for the keys whose label depends on
 the layout (`TLDE`, `AE01`..`AB10`, `BKSL`, `LSGT`) the first symbol of level 0 as text, a dead key as its
 accent, letters in capitals (not in the number row), plus the symbol itself, which is what a chord names. It

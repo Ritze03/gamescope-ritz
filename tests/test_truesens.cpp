@@ -558,6 +558,9 @@ TEST_CASE( "truesens: recording hint lines", "[truesens]" )
 	CHECK( HintLines( Target::High, Phase::Armed ).title == "Recording your High sensitivity" );
 	CHECK( HintLines( Target::Game, Phase::Recording ).title == "Recording this game" );
 
+	// without the pictures the text does not speak of them
+	CHECK( HintLines( Target::Low, Phase::Recording, false ).action == "Turn around once to the same spot, then left click again" );
+
 	// no recording: nothing to show, whatever the other argument says
 	h = HintLines( Target::Idle, Phase::Armed );
 	CHECK( h.title.empty() );

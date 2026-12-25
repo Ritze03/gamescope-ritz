@@ -63,6 +63,13 @@ full control of the presets and the metering, and direct access to the samples f
 direction display. `Why a single gain for all channels:` per-channel gains would shift the
 stereo image whenever one side is louder; the direction of a footstep is the information.
 
+## The level for the picture
+
+`Dynamics` keeps the last block's input peak and a block counter as two relaxed atomics
+(`InputPeak()`, `Blocks()`, in `DynamicsStatus`). The loudness curve in the menu draws a point at
+that level while the counter moves. `Why so little:` one store per block costs nothing in the audio
+callback, and a real meter would need a window and a decay there.
+
 ## Config
 
 `audio.dynamics.*` — per profile, default preset **off** (`config::AudioDynamicsSettings`,

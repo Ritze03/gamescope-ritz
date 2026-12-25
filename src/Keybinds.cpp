@@ -716,6 +716,12 @@ namespace gamescope::keybinds
 		return g_bCapturing;
 	}
 
+	std::vector<xkb_keysym_t> CaptureHeld()
+	{
+		std::scoped_lock lock( g_Mutex );
+		return g_bCapturing ? std::vector<xkb_keysym_t>( g_setPeak.begin(), g_setPeak.end() ) : std::vector<xkb_keysym_t>{};
+	}
+
 	CaptureResult TakeCaptureResult()
 	{
 		std::scoped_lock lock( g_Mutex );

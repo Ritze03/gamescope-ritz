@@ -20,6 +20,20 @@ namespace gamescope::overlay
 	using namespace gamescope::ui;
 	using ui::PictureKind;
 
+	// PaneInput.cpp, PaneOther.cpp
+	void View_Keyboard( Pane &p );
+	void View_Autoclicker( Pane &p );
+	void View_NullBinds( Pane &p );
+	void View_RecordSteps( Pane &p );
+	void View_TrueSens( Pane &p );
+	void View_AudioCurve( Pane &p );
+	void View_Envelope( Pane &p );
+	void View_HdrCurve( Pane &p );
+	void View_Gamut( Pane &p );
+	void View_Ramp( Pane &p );
+	void View_About( Pane &p );
+	void View_ColorPicker( Pane &p );
+
 	// About frames and time: PaneFrames.cpp, PaneTiming.cpp, PaneDelay.cpp.
 	void View_Strip( Pane &p );
 	void View_Cost( Pane &p );
@@ -36,19 +50,6 @@ namespace gamescope::overlay
 	{
 		// ---- the pictures ---------------------------------------------------
 		void View_Live( Pane &p ) { p.Game( p.Cover() ); }
-
-		// Stand-in: the picture of the menu before this one, until a kind has its own function.
-		template <PictureKind E>
-		void View_Old( Pane &p )
-		{
-			const ImRect rc = p.Bounds();
-			const ImVec2 v = Pictures_Size( E, rc.GetWidth() );
-			if ( v.x < 2.0f )
-				return View_Live( p );
-			const float flH = std::min( v.y, rc.GetHeight() ), y = std::round( rc.Min.y + ( rc.GetHeight() - flH ) * 0.5f ),
-			            x = std::round( rc.Min.x + ( rc.GetWidth() - v.x ) * 0.5f );
-			Pictures_Draw( E, ImRect( x, y, x + v.x, y + flH ) );
-		}
 
 		struct View
 		{
@@ -75,11 +76,11 @@ namespace gamescope::overlay
 			{ PictureKind::FrameTiming,        View_Timing,                               true },
 			{ PictureKind::MotionBlur,         View_Shutter,                              false },
 			{ PictureKind::Scaling,            View_Screen,                               true },
-			{ PictureKind::AudioCurve,         View_Old<PictureKind::AudioCurve>,         true },
-			{ PictureKind::HdrCurve,           View_Old<PictureKind::HdrCurve>,           true },
-			{ PictureKind::NullBinds,          View_Old<PictureKind::NullBinds>,          true },
-			{ PictureKind::Autoclicker,        View_Old<PictureKind::Autoclicker>,        true },
-			{ PictureKind::TrueSens,           View_Old<PictureKind::TrueSens>,           true },
+			{ PictureKind::AudioCurve,         View_AudioCurve,                           true },
+			{ PictureKind::HdrCurve,           View_HdrCurve,                             true },
+			{ PictureKind::NullBinds,          View_NullBinds,                            true },
+			{ PictureKind::Autoclicker,        View_Autoclicker,                          true },
+			{ PictureKind::TrueSens,           View_TrueSens,                             true },
 			{ PictureKind::ToastPlacement,     View_Window,                               true },
 			{ PictureKind::SplitPreview,       View_ScreenSplit,                          false, Yes },
 			{ PictureKind::CrosshairHide,      View_CrosshairHide,                        true },
@@ -93,6 +94,13 @@ namespace gamescope::overlay
 			{ PictureKind::NumberTrace,        View_NumberTrace,                          true },
 			{ PictureKind::Rate,               View_Rate,                                 true },
 			{ PictureKind::Pace,               View_Pace,                                 true },
+			{ PictureKind::Keyboard,           View_Keyboard,                             true },
+			{ PictureKind::RecordSteps,        View_RecordSteps,                          true },
+			{ PictureKind::Envelope,           View_Envelope,                             true },
+			{ PictureKind::Gamut,              View_Gamut,                                true },
+			{ PictureKind::Ramp,               View_Ramp,                                 true },
+			{ PictureKind::About,              View_About,                                true },
+			{ PictureKind::ColorPicker,        View_ColorPicker,                          true },
 		};
 		const View &ViewOf( PictureKind eKind )
 		{
@@ -166,9 +174,19 @@ namespace gamescope::overlay
 	}
 	void Pane::Fill( const std::vector<ImVec2> &pts, ImU32 col ) const
 	{
+		// ImGui fills a shape with a dent only when its corners go round clockwise.
+		float flArea = 0.0f;
+		for ( size_t i = 0; i < pts.size(); i++ )
+		{
+			const ImVec2 &a = pts[ i ], &b = pts[ ( i + 1 ) % pts.size() ];
+			flArea += a.x * b.y - b.x * a.y;
+		}
 		ImDrawList *pDl = kit::Dl();
-		for ( const ImVec2 &v : pts )
+		for ( size_t i = 0; i < pts.size(); i++ )
+		{
+			const ImVec2 &v = pts[ flArea >= 0.0f ? i : pts.size() - 1 - i ];
 			pDl->PathLineTo( Px( v.x, v.y ) );
+		}
 		pDl->PathFillConcave( A( col ) );
 	}
 	void Pane::Disc( float x, float y, float r, ImU32 col ) const { kit::Dl()->AddCircleFilled( Px( x, y ), ui::Px( r ), A( col ) ); }

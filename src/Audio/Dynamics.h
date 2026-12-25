@@ -102,6 +102,12 @@ namespace gamescope::Audio::Dynamics
 		// bug; kept for the tests (and a debug line, if wanted).
 		uint64_t BackstopHits() const { return m_uBackstopHits.load( std::memory_order_relaxed ); }
 
+		// Any thread. For the picture of the curve: how loud the input is (linear peak, falling
+		// slowly) and how many blocks were processed, so a reader knows when it has stopped.
+		// Only while on.
+		float InputPeak() const { return m_flInputPeak.load( std::memory_order_relaxed ); }
+		uint32_t Blocks() const { return m_uBlocks.load( std::memory_order_relaxed ); }
+
 	private:
 		void Reset();
 
@@ -147,5 +153,7 @@ namespace gamescope::Audio::Dynamics
 		size_t m_nMinCount = 0;
 		uint64_t m_uFrame = 0;
 		std::atomic<uint64_t> m_uBackstopHits{ 0 }; // read by the UI thread
+		std::atomic<float> m_flInputPeak{ 0.0f };   // read by the UI thread
+		std::atomic<uint32_t> m_uBlocks{ 0 };
 	};
 }

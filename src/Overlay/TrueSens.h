@@ -529,7 +529,8 @@ namespace gamescope::truesens
 	// The three steps of a recording, the same words as in the menu's picture of them.
 	inline constexpr const char *kRecordingSteps[] = { "Aim, left click", "Turn around once", "Left click again" };
 
-	inline HintText HintLines( Target t, Phase phase )
+	// `bPair` = both pictures stand below the text, so it may speak of them.
+	inline HintText HintLines( Target t, Phase phase, bool bPair = true )
 	{
 		HintText h;
 		switch ( t )
@@ -542,7 +543,8 @@ namespace gamescope::truesens
 		if ( phase == Phase::Armed )
 			h.action = "Aim at a spot you can find again, then left click";
 		else if ( phase == Phase::Recording || phase == Phase::Finished )
-			h.action = "Turn around once until both pictures match, then left click again";
+			h.action = bPair ? "Turn around once until both pictures match, then left click again"
+			                 : "Turn around once to the same spot, then left click again";
 		else
 			return HintText{};
 		return h;

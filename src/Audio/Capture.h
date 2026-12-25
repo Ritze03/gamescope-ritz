@@ -462,6 +462,8 @@ namespace gamescope::Audio::Capture
 		uint32_t uChannels = 0;
 		float flLatencyMs = 0.0f;    // what the stage adds right now: 0 while off
 		uint64_t uBackstopHits = 0;  // samples the limiter's last-resort clamp caught (should stay 0)
+		float flInputPeak = 0.0f;     // how loud the input is, linear; only while on
+		uint32_t uBlocks = 0;         // grows with every block processed
 	};
 	DynamicsStatus GetDynamicsStatus();
 }

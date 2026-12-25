@@ -125,6 +125,16 @@ TEST_CASE( "motion: one helper answers for the Animations setting", "[overlay_ui
 	REQUIRE( AnimationsFromId( "nonsense" ) == Animations::Full );
 }
 
+TEST_CASE( "loaded: every movement starts and ends at rest", "[overlay_ui]" )
+{
+	using gamescope::LoadedStep;
+	REQUIRE( LoadedStep( 100.0f, 520.0f, 1220.0f ) == 0.0f );
+	REQUIRE( LoadedStep( 5000.0f, 520.0f, 1220.0f ) == 1.0f );
+	REQUIRE_THAT( LoadedStep( 870.0f, 520.0f, 1220.0f ), WithinAbs( 0.5f, 1e-5f ) );
+	REQUIRE( LoadedStep( 527.0f, 520.0f, 1220.0f ) < 0.0001f );   // no jump at the start
+	REQUIRE( LoadedStep( 1213.0f, 520.0f, 1220.0f ) > 0.9999f );
+}
+
 TEST_CASE( "loaded event: in, hold, out, over", "[overlay_ui]" )
 {
 	using gamescope::LoadedEvent;

@@ -8,56 +8,12 @@
 
 #include "DelayView.h"
 #include "Pane.h"
-#include "PicturesKit.h"
 #include "convar.h"
 #include "steamcompmgr.hpp"
 
 namespace gamescope::overlay
 {
 	using namespace gamescope::ui;
-
-	namespace
-	{
-		// Height as a share of the width, between two limits in base units.
-		ImVec2 Shape( float flWidth, float flShare, float flLow, float flHigh )
-		{
-			return ImVec2( flWidth, std::floor( std::clamp( flWidth * flShare, Px( flLow ), Px( flHigh ) ) ) );
-		}
-	}
-
-	ImVec2 Pictures_Size( PictureKind eKind, float flWidth )
-	{
-		switch ( eKind )
-		{
-			case PictureKind::Nothing:
-			case PictureKind::Count:
-				break;
-			case PictureKind::AudioCurve:
-			case PictureKind::HdrCurve:    return Shape( flWidth, 0.62f, 150.0f, 320.0f );
-			case PictureKind::NullBinds:   return Shape( flWidth, 0.48f, 135.0f, 240.0f );
-			case PictureKind::TrueSens:    return Shape( flWidth, 0.40f, 120.0f, 210.0f );
-			case PictureKind::Autoclicker: return Shape( flWidth, 0.26f, 76.0f, 130.0f );
-			default: break;   // declared by a page, no painter yet: the page shows the game
-		}
-		return ImVec2( 0.0f, 0.0f );
-	}
-
-	void Pictures_Draw( PictureKind eKind, const ImRect &rc )
-	{
-		if ( rc.GetWidth() < 2.0f || rc.GetHeight() < 2.0f )
-			return;
-		switch ( eKind )
-		{
-			case PictureKind::Nothing:
-			case PictureKind::Count:              break;
-			case PictureKind::AudioCurve:         pic::DrawAudioCurve( rc ); break;
-			case PictureKind::HdrCurve:           pic::DrawHdrCurve( rc ); break;
-			case PictureKind::NullBinds:          pic::DrawNullBinds( rc ); break;
-			case PictureKind::Autoclicker:        pic::DrawAutoclicker( rc ); break;
-			case PictureKind::TrueSens:           pic::DrawTrueSens( rc ); break;
-			default: break;
-		}
-	}
 
 	// ---- the test sheet ---------------------------------------------------------------
 	namespace

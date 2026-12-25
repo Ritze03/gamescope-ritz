@@ -31,6 +31,12 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Artifact safety and Static HUD protection can be switched off
   and on without losing their level.
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
+- **Start animation**: a new one with the icon and the name, which then opens onto your
+  game; it still tells you the key for the menu.
+- **Keyboard picture**: Keybinds shows your own keyboard with every key that is in use,
+  and the keys you press while you record new ones.
+- **New pictures**: Audio effects, HDR, Autoclicker, Null binds, True Sens and Artifact
+  safety have clearer pictures that follow each setting.
 - **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
   games are shown too.
 - **Pictures in the menu**: the HUD, crosshair, zoom, scaling, pointer, protection box and

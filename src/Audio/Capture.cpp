@@ -105,6 +105,8 @@ namespace gamescope::Audio::Capture
 		if ( st.bEnabled && st.uChannels )
 			st.flLatencyMs = 1000.0f * (float)Dynamics::Processor::LookaheadFrames( st.uSampleRate ) / (float)st.uSampleRate;
 		st.uBackstopHits = s_Dyn.BackstopHits();
+		st.flInputPeak = s_Dyn.InputPeak();
+		st.uBlocks = s_Dyn.Blocks();
 		return st;
 	}
 

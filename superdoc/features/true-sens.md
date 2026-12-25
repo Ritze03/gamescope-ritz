@@ -538,11 +538,11 @@ bottom: `Recording your Low sensitivity` / `your High sensitivity` / `this game`
 left click again`); the three steps, the current one filled, done ones ticked (`truesens::kRecordingSteps`, the
 words of the menu's picture); the picture pair; its captions `Starting point` and `Now, 12.4 cm moved`. Before
 the first click the left half says `Appears with your first click`. The texts come from the pure
-`truesens::HintLines( target, phase )`.
+`truesens::HintLines( target, phase, bPair )`; without the pictures the sentence does not speak of them.
 
-The live half is drawn by the composite UNDER this layer, so the plate is drawn in four clipped parts around a
-hole for it. The pair's outer corners are round (8 units): the frozen half by its own rounding, the live half by
-two corner pieces in the plate's colour. `Why not LiveView_Draw(), which can round:` it belongs to the menu's ImGui
+The live half is drawn by the composite UNDER this layer, so the plate has a hole there; its two round
+corners are drawn over it.
+`Why not LiveView_Draw(), which can round:` it belongs to the menu's ImGui
 context and only copies while the menu paints; this panel is in the HUD layer, with the menu closed.
 
 **Where it is drawn: the HUD layer, not a notification.** `TrueSens_DrawHud( pDrawList, w, h,
@@ -579,7 +579,7 @@ touch it. No second layer, no second ImGui context (layers are limited to 6).
   Launcher alone (no Shell) keeps the hint and the pair.
 
 **Look and size.** Everything scales with `clamp( output height / 1080, 0.75, 4 )`, and shrinks when the plate
-would be wider than 90 % of the output. Top margin 2.5 % of the height. If the FPS readout is anchored
+would be wider than 94 % of the output. Top margin 2.5 % of the height. If the FPS readout is anchored
 top-centre the plate starts below it (`flYOffset`).
 
 **The reference picture pair** is drawn by the same function into the same draw list, inside
@@ -622,12 +622,11 @@ the live request:
 | Recording | not shown | no | nothing |
 
 Idle and Finished: nothing. `liveFailed` = `g_nPlacedZoomFailure != 0` or Zoom active.
-- *The empty left half* is the hint plate's own fill (same colour and alpha) inside the pair's
-  border, divider at the first column of the right half as always, no centre mark on it (the
-  mark is on the right half). The frozen picture replaces the fill when it arrives; border,
-  divider and the right half stay at exactly the same pixels.
-- *Same pixels across the click:* `ReferencePair()` takes the plate's bottom; the plate has the
-  same height armed and recording (same two-line layout and fonts), so the rectangle is identical.
+- *The empty left half* is slightly lighter than the plate and says `Appears with your first click`,
+  without a centre mark. The frozen picture replaces it when it arrives; everything else stays at
+  exactly the same pixels.
+- *Same pixels across the click:* the pair's top is a fixed distance from the plate's top, so the
+  rectangle is identical armed and recording.
   (Only on an output so narrow that the text-fit shrink differs between the two texts would the
   scale, hence the top, differ; not handled.) The plate's width changes at the click, that is fine.
 - *The live source part while no frozen picture exists* is the crop the capture will have:
@@ -644,14 +643,12 @@ Idle and Finished: nothing. `liveFailed` = `g_nPlacedZoomFailure != 0` or Zoom a
 (`TrueSens.h`, unit-tested), used by the HUD drawing AND by the live request, so the halves can
 never drift apart. All numbers are whole output pixels:
 - S = 25 % of the output height, rounded to an even number (1080p: 270; 720p: 180; 1440p: 360;
-  4K: 540). Picture = 2S x S, centred horizontally, top at the plate's bottom + 8 px x scale
-  (1080p: x 690..1229, y 98..367). Left half = columns `[x, x+S)`, right half = `[x+S, x+2S)`.
+  4K: 540). Picture = 2S x S, centred horizontally, top 93 px x scale below the plate's top
+  (1080p: x 690..1229, y 120..389). Left half = columns `[x, x+S)`, right half = `[x+S, x+2S)`.
 - If the bottom would come closer than 8 % of the height to the screen centre, S shrinks (2:1
   kept, even); wider than the output, S shrinks to fit; below 24 px nothing is drawn.
-- Drawn over it by the HUD layer: a border around the whole 2S x S (1 px accent at
-  `max( 1, scale )`, like the plate's), a divider of the same colour and width at the first
-  column of the right half, and the ring-with-dot centre mark on the centre of EACH half. The
-  border covers the outermost pixel row/column, the divider the first column of the right half.
+- Drawn over it by the HUD layer: a dark divider between the halves and a white ring with a dot and a
+  dark edge on the centre of each. The outer corners are round (8 px x scale).
 
 **What both halves show.** The centre square of the game picture whose side is 12.5 % of the
 picture's HEIGHT (`kReferenceHeightFraction`), shown at S = 25 % of the OUTPUT height: 2x when
@@ -673,12 +670,12 @@ thing, with no relation to the output size to get out of step.
   loop:` that is a capture and an upload every frame; the composite already has the graded
   base layer and builds the zoom layer in a single dispatch, and the layer follows every repaint
   of the game by itself, so nothing in the HUD hash changes per frame. The HUD layer is drawn
-  ABOVE this layer, so the right half is transparent in the HUD: only border, divider and mark.
+  ABOVE this layer, so the right half is transparent in the HUD: only divider, mark and corners.
 - The placed request (new `Zoom_t` fields `bPlaced`, `flPlaceX/Y/W/H`, `flSrcCenterX/Y`,
   `flSrcHeightFrac`) names the projection rectangle in output pixels and the source part as
   fractions of the base texture: centre = the frozen crop's centre (so the half-texel offset of
   an odd-sized crop in an even picture is matched exactly), height = the crop's height fraction.
-  No outline ring (the HUD border and divider are the only edges: no doubled or mismatched edge),
+  No outline ring (the HUD's plate and divider are the only edges),
   no factor, no circle. `bNeedsDestinationBlend` is set only while the live half is requested (armed or recording),
   exactly as Zoom does (the base must be IN the composite).
 - *Frame generation:* the projection is built after the frame-generation substitution, so

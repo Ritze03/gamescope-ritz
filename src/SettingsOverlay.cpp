@@ -694,7 +694,14 @@ namespace gamescope
 			gamescope::fonts::WarmGlyphs( pDrawList, gamescope::ui::FontOf( (TypeRole)i ), gamescope::ui::FontSizeOf( (TypeRole)i ), flWrapWidth );
 
 		if ( const auto Warm = GetLoadedPainter().WarmGlyphs; Warm && s_bStartupAnnounceEnabled )
-			Warm( pDrawList, flWrapWidth, gamescope::palette::AutoScale() );
+		{
+			const std::string sHotkey = gamescope::keybinds::ChordTextFor( gamescope::keybinds::Action::Shell );
+			LoadedEvent ev;
+			ev.flScale = gamescope::palette::AutoScale();
+			ev.vScreen = ImGui::GetIO().DisplaySize;
+			ev.pszHotkey = sHotkey.c_str();
+			Warm( pDrawList, ev );
+		}
 	}
 
 	// Records the ImGui draw into s_pOverlayTexture on the general queue and
@@ -1010,7 +1017,15 @@ namespace gamescope
 				pFrameInfo->layers.count() - nLayersBefore );
 		}
 
-		if ( s_bStartupAnnounceEnabled && !s_bStartupAnnounceStarted &&
+		const int nLoadedFrozenMs = LoadedEvent_FrozenMs();   // tests: overlay_e2_loaded
+		const bool bLoadedForced = nLoadedFrozenMs >= 0 || LoadedEvent_TakeReplay();
+		static bool s_bLoadedWasFrozen = false;
+		if ( bLoadedForced )
+			s_bStartupAnnounceStarted = false;
+		else if ( s_bLoadedWasFrozen )
+			s_uStartupAnnounceStartMs -= 60000;   // over, not run to its end
+		s_bLoadedWasFrozen = nLoadedFrozenMs >= 0;
+		if ( ( s_bStartupAnnounceEnabled || bLoadedForced ) && !s_bStartupAnnounceStarted &&
 			g_nOutputWidth != 0 && g_nOutputHeight != 0 )
 		{
 			EnsureImguiInit();
@@ -1020,7 +1035,7 @@ namespace gamescope
 				s_uStartupAnnounceStartMs = get_time_in_milliseconds();
 			}
 		}
-		const unsigned int uStartupElapsedMs = s_bStartupAnnounceStarted
+		const unsigned int uStartupElapsedMs = nLoadedFrozenMs >= 0 ? (unsigned int)nLoadedFrozenMs : s_bStartupAnnounceStarted
 			? ( get_time_in_milliseconds() - s_uStartupAnnounceStartMs )
 			: 0;
 		LoadedEvent loaded;
@@ -1029,6 +1044,8 @@ namespace gamescope
 			&& LoadedEventAt( uStartupElapsedMs / 1000.0f,
 				ui::MotionDuration( loadedPainter.flIn, ui::Motion::Fade ), loadedPainter.flHold,
 				ui::MotionDuration( loadedPainter.flOut, ui::Motion::Fade ), &loaded );
+		if ( !bStartupAnnounceActive )
+			LoadedEvent_Over();
 
 		const bool bDrawPanels = s_flCurrentAlpha > 0.0f;
 		if ( !bDrawPanels )
@@ -1156,7 +1173,15 @@ namespace gamescope
 			loaded.flScale   = gamescope::palette::AutoScale();
 			loaded.vScreen   = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
 			loaded.pszHotkey = s_sHotkey.c_str();
-			loadedPainter.Paint( ImGui::GetForegroundDrawList(), loaded );
+			ImDrawList *pDl = ImGui::GetForegroundDrawList();
+			const int nFirst = pDl->VtxBuffer.Size;
+			loadedPainter.Paint( pDl, loaded );
+			// The menu was opened meanwhile, so the hint has done its work: it gives way at the
+			// pace the menu comes, and does not come back.
+			if ( bDrawPanels )
+				ui::kit::FadeVertices( pDl, nFirst, 1.0f - s_flCurrentAlpha );
+			if ( s_flCurrentAlpha >= 1.0f && nLoadedFrozenMs < 0 )
+				s_uStartupAnnounceStartMs -= 60000;
 		}
 
 		// Last thing in the frame, into the foreground draw list, so it sits
@@ -1173,7 +1198,13 @@ namespace gamescope
 		ImGui::Render();
 		ui::peek::FadeDrawData( ImGui::GetDrawData() );
 		ui::kit::ApplyFades( ImGui::GetDrawData() );
-		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( pFrameInfo->ulBaseCommitID ) )
+		// Both at once: the menu's own fade cannot be the layer's opacity, the message has its own.
+		if ( bDrawPanels && bStartupAnnounceActive )
+			for ( ImDrawList *pDl : ImGui::GetDrawData()->CmdLists )
+				if ( pDl != ImGui::GetForegroundDrawList() )
+					ui::kit::FadeVertices( pDl, 0, s_flCurrentAlpha );
+		// The message runs on a still game too (a loading screen that draws nothing).
+		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( pFrameInfo->ulBaseCommitID ) || ( bStartupAnnounceActive && nLoadedFrozenMs < 0 ) )
 			RequestRepaint();
 
 		if ( !RenderAndSubmit() )
@@ -1197,16 +1228,9 @@ namespace gamescope
 		layer->offset = { 0.0f, 0.0f };
 		layer->scale = { 1.0f, 1.0f };
 		// The settings-panel layer's own fade always drives this when the
-		// panels are actually drawing this frame; when only the startup
-		// toast is (the overwhelmingly common case -- the panels are closed
-		// by default), the toast's own baked-in-per-pixel alpha
-		// (the "loaded" painter fades itself, LoadedEvent.h) is the only fade that
-		// matters, so the layer itself can stay fully opaque. The one edge
-		// case this doesn't perfectly decouple -- the user toggles the
-		// overlay open in the ~2.6s the toast is still playing -- leaves the
-		// toast very slightly extra-dimmed by s_flCurrentAlpha's own fade-in
-		// for a moment; not worth a second Vulkan layer to close.
-		layer->opacity = bDrawPanels ? s_flCurrentAlpha : 1.0f;
+		// panels are drawing alone; while the "loaded" message is on screen its own alpha is baked
+		// in per pixel (LoadedEvent.h), and so is the panels' (above), so the layer stays opaque.
+		layer->opacity = bDrawPanels && !bStartupAnnounceActive ? s_flCurrentAlpha : 1.0f;
 		layer->filter = GamescopeUpscaleFilter::LINEAR;
 		layer->blackBorder = false;
 		layer->applyColorMgmt = false; // drm-plane-only; not exercised by the SDL/vkcube M1 test path
