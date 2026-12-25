@@ -1491,6 +1491,34 @@ namespace gamescope::config
             return true;
         }
 
+        // A file this build cannot read (broken text, or written by a newer build) is
+        // the user's to repair: it is copied to `<path>.broken` (`.broken-2`, ... if there
+        // is one) before the first write replaces it. False if the copy failed.
+        bool KeepUnreadable( const std::string &sPath )
+        {
+            std::optional<std::string> oText = ReadWholeFile( sPath );
+            if ( !oText || oText->empty() || ParseConfigFile( *oText, sPath ) )
+                return true;
+            for ( int n = 1; n < 100; n++ )
+            {
+                const std::string sCopy = sPath + ".broken" + ( n > 1 ? "-" + std::to_string( n ) : "" );
+                if ( ReadWholeFile( sCopy ) == oText )
+                    return true;
+                std::error_code ec;
+                if ( std::filesystem::copy_file( sPath, sCopy, ec ) )
+                {
+                    s_ConfigLog.warnf( "%s could not be read; kept it as %s", sPath.c_str(), sCopy.c_str() );
+                    return true;
+                }
+                if ( ec != std::errc::file_exists )
+                {
+                    s_ConfigLog.errorf( "%s could not be read and not be copied either (%s): not overwriting it", sPath.c_str(), ec.message().c_str() );
+                    return false;
+                }
+            }
+            return false;
+        }
+
         // Write-temp-then-rename: `rename()` within the same filesystem is
         // atomic on Linux, so a crash mid-write leaves either the old file
         // intact or the new one fully written, never a half-written JSON file.
@@ -1499,6 +1527,8 @@ namespace gamescope::config
             std::filesystem::path path( sPath );
             std::string sDir = path.parent_path().string();
             if ( !sDir.empty() && !EnsureDirExists( sDir ) )
+                return false;
+            if ( !KeepUnreadable( sPath ) )
                 return false;
 
             std::string sTempPath = sPath + ".tmp-" + std::to_string( (long)getpid() );

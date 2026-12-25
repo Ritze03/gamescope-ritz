@@ -241,6 +241,11 @@ to `input.general`/`PanelDisplay.cpp` to `PanelInput.cpp`, see
 a per-game config swap while running picks it up immediately, not only at the next
 launch.
 
+**Pushed by the main loop only (2026-12-25).** The setter marks the change and wakes the loop, which
+calls the backends (`push_force_grabs()`). `Why:` a console command runs on wlserver's thread; when it
+called `SetRelativeMouseMode()` itself while the loop did the same, the pointer lock was freed twice
+and gamescope crashed. Older builds have this too.
+
 **Re-pinned to the origin (2026-11-02).** `determine_and_apply_focus()`'s placement
 (`!w->placed` once-only move of a root-sized focus window to 0,0, upstream `8e72b0a`)
 now also runs every pass while this flag is set. `Why:` X confines the pointer to the

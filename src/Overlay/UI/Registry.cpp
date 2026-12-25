@@ -1746,6 +1746,9 @@ namespace gamescope::ui
 					if ( nNew == *p )
 						return false;
 					adj.pBind->Set( Value{ nNew } );
+					// A value that only holds its own steps (Sharpness: fives) takes the next of those.
+					if ( bFine && adj.pBind->Get() == vNow )
+						return AdjustValue( adj, nDir, false );
 					return true;
 				}
 				if ( const float *p = std::get_if<float>( &vNow ) )
@@ -1757,7 +1760,7 @@ namespace gamescope::ui
 					if ( flStep <= 0.0f )
 						flStep = adj.bHasRange ? ( adj.flHi - adj.flLo ) / 100.0f : 1.0f;
 					if ( bFine )
-						flStep = FineStep( flStep );
+						flStep = adj.flStep <= 0.0f && flStep > 1.0f ? 1.0f : FineStep( flStep );
 
 					float flNew = *p + (float)nDir * flStep;
 					// Quantise to the grid this step actually moved on

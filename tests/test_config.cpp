@@ -240,6 +240,37 @@ TEST_CASE( "a schema_version newer than this build refuses to guess", "[config]"
     REQUIRE( s.gamescope.filter == "LINEAR" ); // rejected wholesale, not partially trusted
 }
 
+TEST_CASE( "a file that cannot be read is kept beside the first write over it", "[config]" )
+{
+    TempConfigHome home;
+    const auto Text = []( const std::string &sPath )
+    {
+        std::ifstream f( sPath );
+        return std::string( std::istreambuf_iterator<char>( f ), {} );
+    };
+    const std::string sFile = ConfigRoot() + "/profiles/Mine.json";
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+
+    std::ofstream( sFile ) << "{ first !!";
+    REQUIRE( SaveProfile( ProfileMeta{ "Mine" }, Settings{} ) );
+    REQUIRE( Text( sFile + ".broken" ) == "{ first !!" );
+    REQUIRE( LoadProfile( "Mine" ).has_value() );
+
+    // A good file leaves nothing, and an older copy stays.
+    REQUIRE( SaveProfile( ProfileMeta{ "Mine" }, Settings{} ) );
+    REQUIRE_FALSE( std::filesystem::exists( sFile + ".broken-2" ) );
+    std::ofstream( sFile ) << "{ second !!";
+    REQUIRE( SaveProfile( ProfileMeta{ "Mine" }, Settings{} ) );
+    REQUIRE( Text( sFile + ".broken" ) == "{ first !!" );
+    REQUIRE( Text( sFile + ".broken-2" ) == "{ second !!" );
+    REQUIRE( ListProfiles().size() == 1 );
+
+    // global.json, also one of a newer build.
+    std::ofstream( GlobalConfigPath() ) << R"({"schema_version": 999})";
+    REQUIRE( SaveGlobal( Settings{} ) );
+    REQUIRE( Text( GlobalConfigPath() + ".broken" ) == R"({"schema_version": 999})" );
+}
+
 TEST_CASE( "a profile file round-trips the per-layer sections atomically", "[config]" )
 {
     TempConfigHome home;

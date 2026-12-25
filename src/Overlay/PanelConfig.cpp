@@ -671,7 +671,7 @@ namespace gamescope
 			}
 			else
 			{
-				MetaLine( ctx, "Clipboard sync is off, so the desktop clipboard does not reach gamescope.", ui::Role::TextMeta );
+				MetaLine( ctx, "Clipboard sync is off, so the desktop clipboard does not reach Gamescope-Ritz.", ui::Role::TextMeta );
 				MetaLine( ctx, "Paste only sees text copied inside it. Turn it on in Settings > System > Clipboard sync.", ui::Role::TextMeta );
 			}
 		}

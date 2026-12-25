@@ -57,7 +57,9 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Opening and closing**: the menu fades in and out more softly.
 - **Small steps**: Shift with the arrow keys now takes small steps for whole numbers
-  too.
+  too, and always at least one.
+- **Damaged settings file**: it is kept as a copy before anything is saved over it.
+- **Force grab cursor**: switching it from a command no longer crashes now and then.
 - **Messages over a still picture**: they appear at once and leave again, even when the
   game draws nothing.
 - **Bright games**: messages, the Launcher and the menu's shadow are as dark over a

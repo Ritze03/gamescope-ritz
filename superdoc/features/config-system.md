@@ -61,6 +61,9 @@ for reading a file and does, in order:
 2. Read `schema_version` (missing = 0). **Newer than this build** is refused loudly and the
    file is treated as absent. *Why:* guessing at, or silently dropping, fields written by a
    future build would destroy a user's settings on a downgrade.
+   Both kinds are copied to `<name>.json.broken` (`.broken-2`, ...) before the first save over them
+   (`KeepUnreadable()`); if that copy fails, nothing is written. *Why:* one comma too many in a file
+   edited by hand must not cost the settings in it.
 3. Run the steps whose range includes the file's version, oldest first:
 
 | Step | Runs when version is | What it does |

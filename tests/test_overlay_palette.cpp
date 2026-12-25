@@ -321,6 +321,17 @@ TEST_CASE( "palette: arrows step a slider by its declared step and clamp", "[ove
 	REQUIRE_THAT( ui::FineStep( 0.05f ), Catch::Matchers::WithinAbs( 0.01f, 1e-6f ) );
 	REQUIRE_THAT( ui::FineStep( 0.5f ), Catch::Matchers::WithinAbs( 0.1f, 1e-6f ) );
 
+	// A value that only holds fives takes the next of them, not nothing at all.
+	int nFive = 90;
+	const ui::AnyBind five = ui::AnyBind::Of<int>( [ & ] { return nFive; }, [ & ]( int n ) { nFive = ( n + 2 ) / 5 * 5; } );
+	REQUIRE( ui::AdjustValue( ui::Adjustable{ ui::Kind::Slider, &five, true, 0.0f, 100.0f, 5.0f }, -1, true ) );
+	REQUIRE( nFive == 85 );
+	// No declared step: one whole unit at least, where the range is wide.
+	float flHue = 218.0f;
+	const ui::AnyBind hue = ui::Bind( &flHue );
+	REQUIRE( ui::AdjustValue( ui::Adjustable{ ui::Kind::Slider, &hue, true, 0.0f, 360.0f }, +1, true ) );
+	REQUIRE( flHue == 219.0f );
+
 	// Clamps at the declared range, and reports "nothing changed" there so a
 	// held key does not repaint forever.
 	f.flSharp = 20.0f;

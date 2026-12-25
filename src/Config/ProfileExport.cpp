@@ -323,9 +323,9 @@ namespace gamescope::config::profile_export
                 return fail( "That is not a settings export." );
             auto itVer = j.find( "gamescope_ritz_export" );
             if ( itVer == j.end() || !itVer->is_number() )
-                return fail( "That is not a gamescope-ritz settings export." );
+                return fail( "That is not a Gamescope-Ritz settings export." );
             if ( itVer->get<double>() > kExportVersion )
-                return fail( "This export is from a newer version. Update gamescope-ritz to import it." );
+                return fail( "This export is from a newer version. Update Gamescope-Ritz to import it." );
             auto itSettings = j.find( "settings" );
             if ( itSettings == j.end() || !itSettings->is_object() )
                 return fail( "The export has no settings." );

@@ -1146,8 +1146,12 @@ void steamcompmgr_set_app_refresh_cycle_override( gamescope::GamescopeScreenType
 // pushes the new mode to every focused window's own INestedHints right now,
 // instead of relying on a startup-only call path. Turning the toggle off
 // works either way already (the per-frame path resumes and corrects the
-// mode within a frame), but pushing it explicitly here too keeps both
-// directions equally immediate rather than one edge lagging by a frame.
+// mode within a frame).
+//
+// The setter is also called from other threads (a console command runs on
+// wlserver's), and the per-frame path below sets the same mode, so the setter only
+// marks it and the loop pushes it. Pushing it right there freed the pointer
+// lock twice (crash, 2026-12-25).
 //
 // "Only in fullscreen" (ForceGrab.h): the argument is the WANTED grab (what the
 // switch, a profile or --force-grab-cursor asked for); g_bForceRelativeMouse
@@ -1167,13 +1171,7 @@ void steamcompmgr_set_force_relative_mouse( bool bForce )
 	s_bForceGrabCursorWanted = bForce;
 	const bool bEffective = gamescope::EffectiveForceGrab( bForce, s_bForceGrabFullscreenOnly, s_bOuterWindowFullscreen );
 	g_bForceRelativeMouse = bEffective;
-
-	for ( auto &iter : g_VirtualConnectorFocuses )
-	{
-		global_focus_t *pPaintFocus = &iter.second;
-		if ( pPaintFocus->GetNestedHints() )
-			pPaintFocus->GetNestedHints()->SetRelativeMouseMode( bEffective );
-	}
+	steamcompmgr_apply_force_grabs();
 }
 
 namespace gamescope
@@ -1186,7 +1184,17 @@ namespace gamescope
 // switch, Super+G); only the backends are told the effective value.
 void steamcompmgr_apply_force_grabs()
 {
-	steamcompmgr_set_force_relative_mouse( s_bForceGrabCursorWanted );
+	s_bForceGrabDirty = true;
+	nudge_steamcompmgr();
+}
+
+// Only on the steamcompmgr thread.
+static void push_force_grabs()
+{
+	g_bForceRelativeMouse = gamescope::EffectiveForceGrab( s_bForceGrabCursorWanted, s_bForceGrabFullscreenOnly, s_bOuterWindowFullscreen );
+	for ( auto &iter : g_VirtualConnectorFocuses )
+		if ( gamescope::INestedHints *pHints = iter.second.GetNestedHints() )
+			pHints->SetRelativeMouseMode( g_bForceRelativeMouse );
 	const bool bKeyboard = gamescope::EffectiveForceGrab( g_bGrabbed, s_bForceGrabFullscreenOnly, s_bOuterWindowFullscreen );
 #if HAVE_SDL2
 	gamescope::SDLBackend_SetKeyboardGrabbed( bKeyboard );
@@ -12047,7 +12055,7 @@ steamcompmgr_main(int argc, char **argv)
 			nIgnoredOverlayRepaints = 0;
 
 		if ( s_bForceGrabDirty.exchange( false ) )
-			steamcompmgr_apply_force_grabs();
+			push_force_grabs();
 
 		for ( auto &iter : g_VirtualConnectorFocuses )
 		{
