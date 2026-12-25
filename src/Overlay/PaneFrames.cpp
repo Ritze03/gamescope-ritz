@@ -287,7 +287,7 @@ namespace gamescope::overlay
 				continue;
 			}
 			Tile( X, yb, W, (int)std::floor( at + 0.02f ), tau, made, e );
-			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "At this rate no picture falls on a frame of the game, so every one is made." : "Worked out from the two real frames around it." : "Shown as the game drew it." );
+			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "No picture falls exactly on a frame of the game now, so every one is made from the two real frames around it." : "Worked out from the two real frames around it." : ll && !f.bTarget ? "Shown as the game drew it." : "Shown as the game drew it. With Smoothness or a target, every picture can be a made one." );
 			if ( made )
 				p.Rect( X, yb + rh + 4.0f, W, 3.0f, Accent( e ), 1.5f );
 		}
@@ -303,7 +303,7 @@ namespace gamescope::overlay
 		p.Text( x0, yb - 8.0f, "You see", { .s = fs } );
 		p.Text( x1, yb - 8.0f, Fps( flOut ), { .s = fs, .c = m > 1 ? Accent( 1.0f ) : Col( Role::OnPane ), .a = Align::Right, .bBold = true, .bEven = true } );
 		p.flAlpha = p.Seg( 0.6f, 1.0f );
-		p.Text( x0, h - ( lo ? 6.0f : 11.0f ), !note.empty() ? note : !run ? "Frame generation is off" : m == 1 ? "Nothing is made in between" : ll ? "Sooner, but not quite even" : "Evenly spaced",
+		p.Text( x0, h - ( lo ? 6.0f : 11.0f ), !note.empty() ? note : !run ? "Frame generation is off" : m == 1 ? "Nothing is made in between" : bAllMade ? "Every picture is a made one" : ll ? "Sooner, but not quite even" : "Evenly spaced",
 			{ .s = fs, .c = Col( Role::OnPane ), .bBold = true } );
 		p.flAlpha = 1.0f;
 	}
@@ -367,8 +367,8 @@ namespace gamescope::overlay
 		p.Rect( 0.0f, 0.0f, w, h, palette::Black( 0.12f * p.p ) );
 		// What the game puts over its picture is not known here: a stand-in map, health bar and ammunition count.
 		const float u = h / 100.0f;
-		struct Hud { const char *pszName; float x, y, w, h; };
-		const Hud hud[] = { { "Map", 5 * u, 5 * u, 22 * u, 22 * u }, { "Health", 5 * u, 86 * u, 40 * u, 7 * u }, { "Ammunition", w - 34 * u, 75 * u, 28 * u, 11 * u } };
+		struct Hud { float x, y, w, h; };
+		const Hud hud[] = { { 5 * u, 5 * u, 22 * u, 22 * u }, { 5 * u, 86 * u, 40 * u, 7 * u }, { w - 34 * u, 75 * u, 28 * u, 11 * u } };
 		if ( !Is( v, "ui_removed" ) )
 		{
 			const Hud &m = hud[ 0 ], &l = hud[ 1 ], &b = hud[ 2 ];
@@ -380,9 +380,6 @@ namespace gamescope::overlay
 			p.Rect( l.x, l.y, l.w, l.h, palette::Black( 0.55f ), 2.0f );
 			p.Rect( l.x + 1.5f * u, l.y + 1.5f * u, l.w * 0.68f, l.h - 3 * u, palette::White( 0.9f ), 1.0f );
 			p.Text( b.x + b.w, b.y + b.h - u, "24 / 90", { .s = 9 * u, .c = white, .a = Align::Right, .bBold = true, .bEven = true } );
-			for ( const Hud &o : hud )
-				if ( Is( v, "off" ) )
-					p.Tip( o.x, o.y, o.w, o.h, o.pszName, "An example of what a game puts over its picture. Your game's own is not known here." );
 		}
 		if ( Is( v, "ui_highlight" ) )
 		{

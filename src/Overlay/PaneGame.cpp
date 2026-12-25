@@ -11,6 +11,7 @@
 #include "Keybinds.h"
 #include "PaneFx.h"
 #include "Palette.h"
+#include "UI/Peek.h"
 #include "PicturesKit.h"
 #include "Zoom.h"
 #include "main.hpp"
@@ -305,7 +306,7 @@ namespace gamescope::overlay
 			const ImDrawListFlags nOld = pDl->Flags;
 			pDl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
 			for ( const CrosshairPixels::Rect &r : Crosshair_Pixels( fr, hs ).rects )
-				pDl->AddRectFilled( ImVec2( c.x + r.rc.x0 * n, c.y + r.rc.y0 * n ), ImVec2( c.x + r.rc.x1 * n, c.y + r.rc.y1 * n ), ui::Dim( r.col, flAlpha ) );
+				pDl->AddRectFilled( ImVec2( c.x + std::round( r.rc.x0 * n ), c.y + std::round( r.rc.y0 * n ) ), ImVec2( c.x + std::round( r.rc.x1 * n ), c.y + std::round( r.rc.y1 * n ) ), ui::Dim( r.col, flAlpha ) );
 			pDl->Flags = nOld;
 		}
 		// The same over the game's picture under this camera. The composite mixes a see-through
@@ -314,7 +315,8 @@ namespace gamescope::overlay
 		{
 			const auto &rects = Crosshair_Pixels( fr, {} ).rects;
 			const bool bClear = std::any_of( rects.begin(), rects.end(), [ & ]( const auto &r ) { return (float)( r.col >> IM_COL32_A_SHIFT ) * flAlpha < 254.5f; } );
-			if ( !bClear || !panefx::Begin( kit::Dl(), panefx::Fx::Blend ) )
+			// While the menu clears for a look at the game its colours fade, and that mixing cannot.
+			if ( !bClear || peek::Active() || !panefx::Begin( kit::Dl(), panefx::Fx::Blend ) )
 				return CrosshairPixelsAt( c, n, flAlpha, fr );
 			const ImVec2 o = p.Px( 0.0f, 0.0f );
 			for ( const CrosshairPixels::Rect &r : rects )
@@ -408,7 +410,7 @@ namespace gamescope::overlay
 		const float w = p.w, h = p.h, P = h < 220 ? 14.0f : 20.0f, cw = ( w - 2.0f * P ) / 5.0f, ch = h * 0.27f, ty = h < 220 ? 7.0f : 11.0f;
 		const float flReach = (float)( c.line_gap + c.line_length + 4 );
 		CrosshairFrame fr;
-		const float n = std::max( 1.0f, std::round( std::min( { 4.0f * Scale(), Px( cw * 0.36f ) / flReach, Px( ch * 0.42f ) / flReach } ) ) );
+		const float n = std::max( 1.0f, std::min( { 4.0f * Scale(), Px( cw * 0.36f ) / flReach, Px( ch * 0.42f ) / flReach } ) );
 		const crosshair::HideMode eMode = crosshair::ParseHideMode( c.hide_mode );
 		const float flShrink = crosshair::ShrinkSplit( (float)c.line_gap, (float)c.line_length );
 		const bool bRun = c.hide_on_right_click;

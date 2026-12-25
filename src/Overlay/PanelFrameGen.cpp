@@ -596,9 +596,9 @@ namespace gamescope
 			const fghost::PacingStatus ps = fghost::GetPacingStatus();
 			if ( ps.valid && ps.activeN >= 2 )
 			{
-				char sz[ 96 ];
-				std::snprintf( sz, sizeof( sz ), "%.0f fps from the game, %.0f fps on your screen", ps.gameFps, ps.presentedFps );
-				return std::string( sz );
+				// The rates the Cost card and the picture name, not a second reading of them.
+				if ( const overlay::panetime::FrameGenView v = overlay::panetime::FrameGenNow(); v.bMeasured )
+					return overlay::panetime::Fmt( "%.0f fps from the game, %.0f fps on your screen", overlay::panetime::GameRate().flFps, v.flOut );
 			}
 			return StatusLine( s_Settings.framegen, ps, fghost::GetRenderStatus() );
 		} );
