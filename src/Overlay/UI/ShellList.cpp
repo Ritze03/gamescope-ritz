@@ -211,8 +211,7 @@ namespace gamescope::ui::shell
 			return h;
 		}
 
-		// The whole screen in small: nine places to click, and the thing itself to drag. It is enlarged
-		// until one can take hold of it.
+		// The whole screen in small: nine places to click, and the thing itself to drag.
 		float Place( const Entry &e, const ImRect &rc, float y, bool bDead, bool bDraw )
 		{
 			const Entry::AnchorScene sc = e.GetAnchorScene();
@@ -239,8 +238,15 @@ namespace gamescope::ui::shell
 			int nV = AsInt( e.Binding().Get() ), nH = AsInt( e.BindingB().Get() );
 			int nMX = AsInt( e.AnchorMarginX().Get() ), nMY = AsInt( e.AnchorMarginY().Get() );
 			const float flTW = ImMax( 1.0f, sc.flW ), flTH = ImMax( 1.0f, sc.flH );
-			const float kk = ImClamp( ImMin( W_ * 0.27f / ( flTW * k ), h * 0.42f / ( flTH * k ) ), 1.0f, 4.0f );
-			const ImVec2 sz( flTW * kk, flTH * kk );   // screen px of the game
+			const ImVec2 sz( flTW, flTH );   // screen px of the game: in true proportion to the small screen
+			// The frame around it, which is what one takes hold of: never smaller than a place mark.
+			const auto Frame = [ & ]( ImVec2 a )
+			{
+				const float fw = ImMax( sz.x * k + u( 3.0f ), u( 18.0f ) ), fh = ImMax( sz.y * k + u( 3.0f ), u( 10.0f ) ), e = u( 1.5f );
+				const ImVec2 o( ImClamp( a.x + ( sz.x * k - fw ) * 0.5f, rcP.Min.x + e, ImMax( rcP.Min.x + e, rcP.Max.x - e - fw ) ),
+				                ImClamp( a.y + ( sz.y * k - fh ) * 0.5f, rcP.Min.y + e, ImMax( rcP.Min.y + e, rcP.Max.y - e - fh ) ) );
+				return ImRect( o, ImVec2( o.x + fw, o.y + fh ) );
+			};
 			using namespace gamescope::hudlayout;
 
 			ImGuiStorage *pSt = ImGui::GetStateStorage();
@@ -248,7 +254,7 @@ namespace gamescope::ui::shell
 			const ImVec2 mouse( ( ImGui::GetIO().MousePos.x - rcP.Min.x ) / k, ( ImGui::GetIO().MousePos.y - rcP.Min.y ) / k );
 			const auto At_ = [ & ]{ return ImVec2( PlaceAxis( nH, flSW, sz.x, ImMax( 3.0f / k, (float)nMX ) ), PlaceAxis( nV, flSH, sz.y, ImMax( 3.0f / k, (float)nMY ) ) ); };
 			ImVec2 at = At_();
-			const bool bOverThing = mouse.x >= at.x && mouse.y >= at.y && mouse.x < at.x + sz.x && mouse.y < at.y + sz.y;
+			const bool bOverThing = Frame( ImVec2( rcP.Min.x + at.x * k, rcP.Min.y + at.y * k ) ).Contains( ImGui::GetIO().MousePos );
 			const auto Store = [ & ]
 			{
 				if ( nV != AsInt( e.Binding().Get() ) ) e.Binding().Set( Value{ nV } );
@@ -260,8 +266,8 @@ namespace gamescope::ui::shell
 			{
 				s_bKeyNav = false;
 				Select( &e );
-				pSt->SetFloat( idX, bOverThing ? mouse.x - at.x : -1.0f );
-				pSt->SetFloat( idY, mouse.y - at.y );
+				pSt->SetFloat( idX, bOverThing ? ImClamp( mouse.x - at.x, 0.0f, sz.x ) : -1.0f );
+				pSt->SetFloat( idY, ImClamp( mouse.y - at.y, 0.0f, sz.y ) );
 				if ( !bOverThing )
 				{
 					nH = ImClamp( (int)( mouse.x * 3.0f / flSW ), 0, 2 );
@@ -300,9 +306,9 @@ namespace gamescope::ui::shell
 				kit::SetGlide( idT, at.x );
 				kit::SetGlide( idT ^ 1u, at.y );
 			}
-			const ImVec2 a( rcP.Min.x + kit::Glide( idT, at.x, 0.22f ) * k, rcP.Min.y + kit::Glide( idT ^ 1u, at.y, 0.22f ) * k ), b( a.x + sz.x * k, a.y + sz.y * k );
-			overlay::HudPreview_At( pDl, a, kk * k, -1, bDead ? 0.46f : 1.0f, bDead );
-			kit::Ring( ImRect( a.x - u( 1.5f ), a.y - u( 1.5f ), b.x + u( 1.5f ), b.y + u( 1.5f ) ), u( 5.0f ), bDead ? White( 0.36f ) : Col( Role::AccentBase ), u( 1.5f ) );
+			const ImVec2 a( rcP.Min.x + kit::Glide( idT, at.x, 0.22f ) * k, rcP.Min.y + kit::Glide( idT ^ 1u, at.y, 0.22f ) * k );
+			overlay::HudPreview_At( pDl, a, k, -1, bDead ? 0.46f : 1.0f, bDead );
+			kit::Ring( Frame( a ), u( 4.0f ), bDead ? White( 0.36f ) : Col( Role::AccentBase ), u( 1.5f ) );
 			ImGui::PopID();
 			ImGui::PopID();
 			return h;
