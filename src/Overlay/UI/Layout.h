@@ -70,7 +70,7 @@ namespace gamescope::ui
 		// (the caps were making the UI feel too small on high-res outputs)
 		// and SPEC.md §8.3 for the superseded formula this replaces.
 		inline constexpr float kSurfFrac   =   0.85f;   // the DEFAULT; Appearance's Outside margin changes it
-		inline constexpr float kMarginDefaultPct = 7.5f;  // OverlaySettings::outside_margin's default
+		inline constexpr float kMarginDefaultPct = 5.0f;  // OverlaySettings::outside_margin's default
 		inline constexpr float kMarginMaxPct     = 25.0f;
 
 		// ---- the command palette / launcher panel, base units ------------

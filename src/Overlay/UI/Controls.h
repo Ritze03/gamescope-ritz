@@ -57,6 +57,7 @@
 #pragma once
 
 #include "Icons.h"
+#include "Kit.h"
 #include "Registry.h"
 #include "Row.h"
 #include "Tokens.h"
@@ -70,12 +71,6 @@ namespace gamescope::ui
 	// ---- text, inside a rect the allocator already chose ------------------
 	// This alignment is text-within-its-own-rect, never control placement:
 	// the rect always came from RowCtx, so nothing here can move a control.
-	enum class TextAlign : unsigned char { Left, Right, Center };
-
-	ImVec2 MeasureText( TypeRole eRole, const char *pszText, const char *pszEnd = nullptr );
-	void   DrawText( const ImRect &rcClip, TypeRole eRole, ImU32 col, const char *pszText,
-	                 TextAlign eAlign = TextAlign::Left );
-
 	// ---- drawn glyphs (D18) -----------------------------------------------
 	// The shell's icons are STROKED PATHS, not characters. This is a decision
 	// with a hard constraint behind it, so it is recorded here rather than

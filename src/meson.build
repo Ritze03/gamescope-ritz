@@ -431,6 +431,7 @@ font_embed_gen = generator(
 font_headers = font_embed_gen.process([
   'Overlay/fonts/Geist-Regular.ttf',
   'Overlay/fonts/Geist-Medium.ttf',
+  'Overlay/fonts/Geist-SemiBold-Name.otf',
   'Overlay/fonts/GeistMono-Regular.ttf',
   'Overlay/fonts/GeistMono-Medium.ttf',
   'Overlay/fonts/GeistMono-SemiBold.ttf',
@@ -569,6 +570,7 @@ src = [
   'Overlay/UI/CommandPalette.cpp',
   'Overlay/UI/Icons.cpp',
   'Overlay/UI/Controls.cpp',
+  'Overlay/UI/Kit.cpp',
   'Overlay/UI/Layout.cpp',
   'Overlay/UI/Shell.cpp',
   'backend.cpp',

@@ -166,8 +166,9 @@ namespace gamescope::palette
 		// anything, the same dead-field shape as flDockScale above.
 		// flWindowOpacity replaces them: the E2 shell (Shell.cpp) is the
 		// one real reader now, via WindowOpacity() below.
-		float flWindowOpacity      = 0.95f; // OverlaySettings::window_opacity
-		float flOutsideMargin      = 7.5f;  // OverlaySettings::outside_margin, percent per side; Shell.cpp turns it into the slab fraction
+		float flWindowOpacity      = 0.94f; // OverlaySettings::window_opacity
+		float flOutsideMargin      = 5.0f;  // OverlaySettings::outside_margin, percent per side; Shell.cpp turns it into the slab fraction
+		float flDarkening          = 0.8f;  // what the backdrop does now (g_BackgroundLiveTheme); Shell.cpp keeps it here for Colors.cpp
 		// OverlaySettings::accent_hue, degrees, OKLCH hue -- issue #37.
 		// Default 218 reproduces today's #36BDDD family exactly (see
 		// Palette.cpp's per-token L/C table). Setting this alone does
@@ -215,6 +216,7 @@ namespace gamescope::palette
 	// follows the "fl + FieldName" pattern DisplayScale() itself breaks
 	// from too.
 	inline float WindowOpacity() { return g_LiveTheme.flWindowOpacity; }
+	inline float BackgroundDarkening() { return g_LiveTheme.flDarkening; }
 
 	// Loads the overlay's process-level theme (display_scale, accent hue,
 	// opacities) out of global.json into g_LiveTheme, exactly once per

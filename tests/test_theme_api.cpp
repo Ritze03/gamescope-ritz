@@ -13,13 +13,12 @@ using Catch::Matchers::WithinAbs;
 using namespace gamescope;
 
 // ---- theme defaults ------------------------------------------------------
-TEST_CASE( "theme defaults: on this branch every value reads as stored", "[theme_api]" )
+TEST_CASE( "theme defaults: without a chosen value the theme's stands", "[theme_api]" )
 {
 	config::OverlaySettings o;
 	for ( const config::ThemeFloat &t : config::kThemeFloats )
 	{
-		REQUIRE( t.flTheme == o.*t.pField );   // a theme branch changes this line with its table
-		REQUIRE( config::ThemeValue( o, t.pField ) == o.*t.pField );
+		REQUIRE( config::ThemeValue( o, t.pField ) == t.flTheme );
 		o.*t.pField = 0.5f;
 		REQUIRE( config::ThemeValue( o, t.pField ) == 0.5f );
 	}

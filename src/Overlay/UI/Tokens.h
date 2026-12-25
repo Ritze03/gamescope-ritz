@@ -153,52 +153,87 @@ namespace gamescope::ui
 		inline constexpr float kAnchorCell   = kControlH;  // the 3x3 grid sits on the control module
 	}
 
-	// ---- Type roles (SPEC §7.6) ------------------------------------------
-	// Six roles, down from E's seven and today's ten. The helper picks the
-	// family per role so "a caller cannot put a number in Sans".
-	//
-	// The sizes below are the LIVE ones (post-D23/D27), not the spec's
-	// originals -- see the long note over kTable in Tokens.cpp for both
-	// raises and why each role moved by the amount it did. Tokens.cpp is the
-	// single source; these comments are a reading aid and must be corrected
-	// alongside it if the table moves again.
+	// ---- Type roles --------------------------------------------------------
+	// Sizes are the design's own CSS pixels; TypeSizePx() turns them into the
+	// size ImGui wants. Two sizes per role: the window picks the second one
+	// (compact) when it is small, see SetCompact(). Tokens.cpp holds the table.
 	enum class Family : unsigned char { Sans, Mono };
 
 	enum class TypeRole : unsigned char
 	{
-		Title,    // Mono 600 14.5 UPPER -- slab title, region titles
-		Section,  // Mono 500 13.5 UPPER -- group bands, rail sections, mode strip
-		Label,    // Sans 400 16 -- row labels, list primaries
-		Body,     // Sans 400 16 -- Inspector prose only
-		Value,    // Mono 500 16.5 -- every numeric or state readout
-		Meta,     // Mono 400 13 -- units, marks, line numbers, chips, AND the
-		          // whole Log / Changelog content body (Shell.cpp's
-		          // DrawContentBody draws every line in this role)
+		Label,      // row labels
+		Value,      // values in a row, even digits
+		SideLabel,  // the same two under the picture, half a step smaller
+		SideValue,
+		Fact,       // a read-only value in a row
+		Tag,        // "72 fps" in the rail, "2 on" beside a caption
+		Brief,      // the one line under a label
+		Body,       // help
+		Meta,       // last line, labels on pictures, slider ends
+		Code,       // Mono: colour codes, config keys, log lines
+		Key,        // Mono: keycaps
+		Control,    // options, dropdowns
+		ControlStrong, // buttons
+		Chip,
+		Group,      // caption of a card, rail groups
+		RailGroup,
+		Area,       // rail areas
+		AreaOpen,
+		Sentence,   // the line under the area's name
+		Bar,        // top bar
+		BarStrong,
+		Name,       // "Gamescope-Ritz" beside the icon
+		Display,    // the area's name
+		Setting,    // the name under the picture
+		Hero,       // the value beside it
+		HeroWord,   // the same when it is a word
+		Dialog,     // dialog titles
+		Query,      // search input
+		Number,     // the delay on Compatibility
+		NumberSmall,// the delay on General
+		Title,      // short heads (dialog panes, small captions): Group's look, smaller
+		Section,
 		Count,
 	};
 
 	struct TypeSpec
 	{
 		Family eFamily;
-		int    nWeight;      // 400 / 500 / 600
-		float  flSizeBase;   // base units
-		bool   bUpper;
+		int    nWeight;      // 400 / 500 / 600 (600: the program's name only)
+		float  flSize;       // CSS px in a regular window
+		float  flCompact;    // ... and in a compact one
 		float  flTracking;   // letter-spacing, em
+		bool   bEvenDigits = false;   // 0-9 on one pitch, so a changing number does not tremble
 	};
 
-	// The table itself. Pure -- no font atlas is consulted.
+	// The whole table, one row per role. Tokens.cpp.
 	const TypeSpec &Type( TypeRole eRole );
 
-	// The role's size in physical pixels at the current display_scale.
-	inline float TypeSizePx( TypeRole eRole ) { return Px( Type( eRole ).flSizeBase ); }
+	// A small window (Layout.h's Frame decides) takes the second size column.
+	// Set once per frame next to SetScale().
+	void SetCompact( bool bCompact );
+	bool Compact();
+	inline float Pick( float flRegular, float flCompact ) { return Compact() ? flCompact : flRegular; }
+
+	// ImGui's font size is ascent plus descent, which is 1.3 em in Geist.
+	inline constexpr float kEmToFont = 1.3f;
+	inline float TypeSizePx( TypeRole eRole )
+	{
+		const TypeSpec &t = Type( eRole );
+		return Px( ( Compact() ? t.flCompact : t.flSize ) * kEmToFont );
+	}
 
 	// ---- Motion (SPEC §8.4) ----------------------------------------------
 	// Three durations, one easing, lerped against io.DeltaTime.
 	namespace tok
 	{
-		inline constexpr float kDurState   = 0.090f; // hover, knob travel, segment fill, focus ring
-		inline constexpr float kDurRegion  = 0.160f; // host change, rail collapse, inline expansion
-		inline constexpr float kDurSurface = 0.240f; // overlay open / close
+		inline constexpr float kDurState   = 0.090f; // hover
+		inline constexpr float kDurKnob    = 0.150f; // a switch
+		inline constexpr float kDurGlide   = 0.180f; // the rail's highlight, the field behind an option, what folds
+		inline constexpr float kDurPopIn   = 0.180f; // dropdowns, dialogs, search
+		inline constexpr float kDurPopOut  = 0.130f;
+		inline constexpr float kDurRegion  = 0.160f; // closing the menu, a picture appearing
+		inline constexpr float kDurSurface = 0.240f; // opening the menu, a value gliding
 	}
 
 	// SPEC §8.4's single easing: 1 - (1 - t)^3.

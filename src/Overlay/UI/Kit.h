@@ -1,0 +1,111 @@
+// The drawing kit of the overlay: text by role, soft shadows, animated numbers, smooth scrolling and
+// edges that fade. No state of the shell, no registry: Controls, Shell, Pane and the pictures use it.
+#pragma once
+
+#include "Colors.h"
+#include "Tokens.h"
+
+#include "imgui.h"
+#include "imgui_internal.h"   // ImRect
+
+#include <string>
+
+namespace gamescope::ui
+{
+	enum class TextAlign : unsigned char { Left, Right, Center };
+
+	ImFont *FontOf( TypeRole eRole );
+	float   FontSizeOf( TypeRole eRole );   // what to pass to AddText: TypeSizePx() on the raster grid
+
+	// One line of text. Roles with even digits (values) draw 0-9 on one pitch, so a changing number
+	// does not tremble; roles with tracking are set tighter. Measure and draw agree.
+	ImVec2 MeasureText( TypeRole eRole, const char *pszText, const char *pszEnd = nullptr );
+	// Vertically centred in rcClip; text that is too wide ends in "...".
+	void   DrawText( const ImRect &rcClip, TypeRole eRole, ImU32 col, const char *pszText,
+	                 TextAlign eAlign = TextAlign::Left );
+
+	namespace kit
+	{
+		ImDrawList *Dl();   // the current window's
+
+		inline ImRect Inset( const ImRect &rc, float flX, float flY ) { return ImRect( rc.Min.x + flX, rc.Min.y + flY, rc.Max.x - flX, rc.Max.y - flY ); }
+		inline ImRect CentreIn( const ImRect &rc, float flW, float flH )
+		{
+			const ImVec2 c = rc.GetCenter();
+			const ImVec2 a( ImFloor( c.x - flW * 0.5f + 0.5f ), ImFloor( c.y - flH * 0.5f + 0.5f ) );
+			return ImRect( a, ImVec2( a.x + flW, a.y + flH ) );
+		}
+
+		// ---- Text ---------------------------------------------------------
+		// flSize overrides the role's size (screen px, ImGui's font size), e.g. a name that shrinks to fit.
+		void  Text( ImDrawList *pDl, ImVec2 pos, TypeRole eRole, float flSize, ImU32 col, const char *pszText, const char *pszEnd = nullptr );
+		float TextWidth( TypeRole eRole, float flSize, const char *pszText, const char *pszEnd = nullptr );
+		// Wrapped prose with the design's line height (base units). Returns the height in screen px;
+		// col 0 only measures. nMaxLines > 0 cuts at a word and reports it.
+		float Prose( const ImVec2 &pos, float flWidth, TypeRole eRole, float flLineH, ImU32 col,
+		             const char *pszText, int nMaxLines = 0, bool *pbCut = nullptr, ImVec2 *pvEnd = nullptr );
+
+		// ---- Shapes ---------------------------------------------------------
+		ImU32 Mix( ImU32 a, ImU32 b, float t );
+		inline ImU32 Fade( ImU32 col, float flAlpha ) { return Dim( col, flAlpha ); }
+		void Rim( const ImRect &rc, float flRound, ImU32 col );                     // 1 px just inside
+		void Ring( const ImRect &rc, float flRound, ImU32 col, float flWidth );     // just inside, any width
+		void Line( ImVec2 a, ImVec2 b, ImU32 col, float flWidth );
+		// A blurred shadow around rc, nothing below it: the window is see-through.
+		void Shadow( ImDrawList *pDl, const ImRect &rc, float flRound, float flDown, float flBlur, float flAlpha );
+		// What floats: shadow, solid ground, rim.
+		void Floating( ImDrawList *pDl, const ImRect &rc, float flRound, ImU32 colGround, float flDown, float flBlur, float flAlpha );
+
+		// Small glyphs on the icon stroke (1.5 base). flTurn: degrees, clockwise.
+		void ChevronRight( ImVec2 c, ImU32 col, float flW = 4.5f, float flH = 9.0f );
+		void ChevronDown( ImVec2 c, ImU32 col, float flTurn = 0.0f );   // 8 x 4 (10 x 6 with its stroke)
+		void Cross( ImVec2 c, ImU32 col, float flSize = 10.0f );
+		void Plus( ImVec2 c, ImU32 col );
+		void Minus( ImVec2 c, ImU32 col );
+		void Loupe( ImVec2 c, ImU32 col );
+		void ArrowBack( ImVec2 c, ImU32 col );   // the mark: a way back to the default
+		void ArrowUp( ImVec2 c, ImU32 col );     // ... comes from the parent profile
+		void Mouse( ImVec2 c, ImU32 col );       // a mouse with its right button filled
+		void Radio( ImVec2 c, float flDiameter, bool bOn );   // base units
+		void Keycap( const ImRect &rc, const char *pszText, bool bHover );
+		float KeycapWidth( const char *pszText );  // px
+
+		// ---- Motion ---------------------------------------------------------
+		// A number that glides to its target: from where it is, over flSeconds, ease-out cubic. The
+		// first call for a key starts at flFirst (default: at the target). Honours Animations.
+		float Glide( ImGuiID id, float flTarget, float flSeconds, Motion eMotion = Motion::Move );
+		float GlideFrom( ImGuiID id, float flFirst, float flTarget, float flSeconds, Motion eMotion = Motion::Move );
+		void  SetGlide( ImGuiID id, float flValue );      // jump there
+		inline float Hover( ImGuiID id, bool bOn ) { return Glide( id ^ 0x5bd1e995u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade ); }
+		bool  Moving();         // something glided this frame: draw another one
+		void  NoteMoving();
+		void  BeginFrame();     // once per frame, before anything draws
+		void  Forget();         // the menu is gone
+
+		// ---- Scrolling --------------------------------------------------------
+		// One goal, one position. The wheel and keys move the goal, every frame covers half of what is
+		// left in 45 ms.
+		struct Scroll
+		{
+			float flPos = 0.0f, flGoal = 0.0f;   // screen px
+			float flView = 0.0f, flContent = 0.0f;
+
+			float Max() const { return ImMax( 0.0f, flContent - flView ); }
+			void  Jump( float fl ) { flPos = flGoal = ImClamp( fl, 0.0f, Max() ); }
+			void  To( float fl ) { flGoal = ImClamp( fl, 0.0f, Max() ); }
+			// Brings [y0, y1] (px from the content's top) into view; if it is taller than the room, y0 stays.
+			void  Reveal( float y0, float y1, float flMargin );
+			void  Step( float flViewPx, float flContentPx, bool bWheel );   // once per frame
+		};
+		float ScrollTowards( float flPos, float flGoal, float flDeltaTime );   // the rule, for tests
+
+		// Everything in the current window's draw list from here on fades out towards its edges:
+		// flTop px below rc's top, flBottom px above its bottom. Call at the end of the window's drawing;
+		// it is applied to the finished frame.
+		void FadeEdges( const ImRect &rc, float flTop, float flBottom );
+		// ... and to a whole draw list: everything drawn since nFirstVtx gets this much of its alpha.
+		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha );
+		void ScaleVertices( ImDrawList *pDl, int nFirstVtx, ImVec2 vPivot, ImVec2 vScale );
+		void ApplyFades( ImDrawData *pData );
+	}
+}

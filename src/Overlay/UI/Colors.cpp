@@ -2,89 +2,58 @@
 
 #include "../Palette.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace gamescope::ui
 {
 	namespace
 	{
-		// index.html's fixed status hues, which are deliberately NOT part of
-		// the accent family so they can never collide with it at any hue
-		// (SPEC §7.5: "a green 'delete permanently' is a bug"). Issue #93
-		// widened the accent hue to drive every neutral in the kit too (see
-		// TintedNeutral() below) -- these five are the deliberate exception,
-		// per the user's own call: "Ok/Warn/Danger keep their own hues, so
-		// green still means good and red still means bad" regardless of
-		// where the user parks the accent slider. Do not route these through
-		// TintedNeutral() or OklchToImU32(..., g_LiveTheme.flAccentHue, ...)
-		// -- that would let a user's hue choice wash out or collide with a
-		// status meaning, which is the exact bug SPEC §7.5 already forbade
-		// for the accent family.
-		constexpr ImU32 kOk        = IM_COL32( 0x6E, 0xD2, 0x74, 255 );
-		constexpr ImU32 kWarn      = IM_COL32( 0xF3, 0x82, 0x1D, 255 );
-		constexpr ImU32 kWarnText  = IM_COL32( 0xF7, 0xA8, 0x5C, 255 );
-		constexpr ImU32 kDanger    = IM_COL32( 0xEF, 0x6B, 0x5A, 255 );
-		constexpr ImU32 kDangerText= IM_COL32( 0xF2, 0xA9, 0x9E, 255 );
+		// Fixed on purpose: they mean the same with every accent.
+		constexpr ImU32 kOk     = IM_COL32( 0x7F, 0xD6, 0xA4, 255 );
+		constexpr ImU32 kWarn   = IM_COL32( 0xE8, 0xB4, 0x5A, 255 );
+		constexpr ImU32 kDanger = IM_COL32( 0xE5, 0x70, 0x7A, 255 );
 
-		// The active ScopedDim factor. 1.0 means "not dimmed"; a disabled row
-		// sets 0.55 for its own duration. File-static because the kit draws
-		// one row at a time on one thread -- the same single-thread contract
-		// every other piece of overlay state relies on.
 		float s_flDim = 1.0f;
 
-		// ---- Issue #93: hue-tinted neutrals --------------------------------
-		// The user's spec (verbatim): "convert the colors to HSV/OKLCH, and
-		// make H dependent on the accent color the user selected -- keep
-		// every color's own saturation/chroma and lightness exactly as they
-		// are, only the hue moves." The first pass here got this wrong: it
-		// manufactured a fixed kNeutralTintChroma (0.012) and pushed EVERY
-		// role through it regardless of what chroma that role actually had,
-		// which visibly over-tinted roles that were previously pure greys
-		// (pal::White()/pal::Black(), chroma exactly 0). That constant and
-		// the blanket routing are gone.
-		//
-		// The corrected rule: a role that was already chroma-0
-		// (pal::White()/pal::Black() -- true neutrals) has nothing for a hue
-		// to rotate, so it stays exactly pal::White()/pal::Black() -- a
-		// no-op, and that is correct, not a missed case. A role built from a
-		// literal that happens to carry its own small non-zero chroma
-		// (Role::Surface's 0x09,0x0A,0x0C; pal::Text()'s 0xEF,0xF5,0xFB, both
-		// slightly cool-cast rather than pure grey) keeps that exact chroma
-		// but now points at the live accent hue instead of its old hardcoded
-		// one -- TintedNeutral() below, reusing Palette.cpp's OklchToImU32()
-		// per the user's own framing ("OKLCH is this codebase's already-
-		// adopted, better-behaved equivalent" of the HSV they described).
-		//
-		// L/C pairs below are each base's own measured OKLCH decomposition
-		// (via Palette.cpp's ImU32ToOklch()), not tuned figures.
-		constexpr float kTextL = 0.9673f; // pal::Text() / kTextRgb (0xEF,0xF5,0xFB)
-		constexpr float kTextC = 0.0103f;
+		float Hue() { return gamescope::palette::g_LiveTheme.flAccentHue; }
 
-		constexpr float kSurfaceL = 0.1445f; // Role::Surface's own base (0x09,0x0A,0x0C)
-		constexpr float kSurfaceC = 0.0047f;
-
-		// ---- SurfaceInspector: a scoped, user-requested tint ---------------
-		// NOT a return of Issue #93's rejected global kNeutralTintChroma --
-		// that pushed a manufactured chroma onto every neutral role in the
-		// kit and was reverted for over-tinting roles that were previously
-		// pure grey. This is different: the user explicitly asked for the
-		// inspector rail specifically (and only the inspector) to read
-		// darker and subtly hue-tinted, closer to SurfaceRail's dark-base-
-		// at-low-alpha treatment, instead of its previous light wash off
-		// pal::White(). kInspectorAlpha matches SurfaceRail's own 0.22 so
-		// the two read as the same weight of darkening; kInspectorC is kept
-		// well below Issue #93's rejected 0.012 -- both are named here so
-		// either can be nudged in one place without hunting.
-		constexpr float kInspectorL     = 0.10f;
-		constexpr float kInspectorC     = 0.03f;
-		constexpr float kInspectorAlpha = 0.22f;
-
-		// flL/flC are a base's own OKLCH lightness/chroma (kTextL/kTextC,
-		// kSurfaceL/kSurfaceC, ...) -- unchanged from what the literal they
-		// replace already meant; only the hue argument is live.
-		ImU32 TintedNeutral( float flL, float flC, float flAlpha )
+		// The darkening behind the window decides how much text needs: with little of it, text gives
+		// way to a lower window opacity instead of becoming hard to read. 0 = as designed,
+		// 1 = quiet text takes the normal tone, 2 = normal text takes the main tone as well.
+		int TextLift()
 		{
-			return gamescope::palette::OklchToImU32(
-				flL, flC, gamescope::palette::g_LiveTheme.flAccentHue, flAlpha );
+			const float o = gamescope::palette::WindowOpacity(), d = gamescope::palette::BackgroundDarkening();
+			const auto At = [ d ]( float fl0, float fl5, float fl8 )
+			{
+				return d < 0.5f ? fl0 + ( fl5 - fl0 ) * ( d / 0.5f )
+				     : fl5 + ( fl8 - fl5 ) * std::min( ( d - 0.5f ) / 0.3f, 1.0f );
+			};
+			return o < At( 0.93f, 0.85f, 0.585f ) ? 2 : o < At( 0.97f, 0.93f, 0.80f ) ? 1 : 0;
 		}
+	}
+
+	float SurfaceHue( float h )
+	{
+		// Every dark surface leans up to 30 degrees towards 264. Why: pure teal or green tints look
+		// swampy, pure brown looks dirty; a lean towards blue keeps every hue clean.
+		float flWay = std::fmod( 264.0f - h, 360.0f );
+		if ( flWay > 180.0f )  flWay -= 360.0f;
+		if ( flWay < -180.0f ) flWay += 360.0f;
+		return h + std::clamp( flWay, -30.0f, 30.0f );
+	}
+
+	float SurfaceTint( float hf )
+	{
+		// Half the tint around yellow, where a dark one looks like mud.
+		float flAway = std::fabs( std::fmod( hf - 115.0f + 540.0f, 360.0f ) - 180.0f );
+		return 1.0f - 0.5f * std::clamp( ( 45.0f - flAway ) / 25.0f, 0.0f, 1.0f );
+	}
+
+	float AccentChroma( float h )
+	{
+		// sRGB ends earlier for blue-violet.
+		return 0.11f - 0.015f * std::clamp( ( 40.0f - std::fabs( h - 270.0f ) ) / 20.0f, 0.0f, 1.0f );
 	}
 
 	ScopedDim::ScopedDim( bool bDim, float flFactor )
@@ -117,46 +86,73 @@ namespace gamescope::ui
 			return Dim( col, flSaved );
 		}
 
+		const float h = Hue(), hf = SurfaceHue( h ), fk = SurfaceTint( hf ), C = AccentChroma( h );
+		const auto Tint  = [ & ]( float L, float c, float a = 1.0f ) { return pal::OklchToImU32( L, c * fk, hf, a ); };
+		const auto Hued  = [ & ]( float L, float c, float dh = 0.0f, float a = 1.0f ) { return pal::OklchToImU32( L, c, h + dh, a ); };
+		const auto Pane  = []( float a ) { return IM_COL32( 248, 250, 252, (int)( a * 255.0f + 0.5f ) ); };
+
 		switch ( eRole )
 		{
-			// Role::Surface and Role::SurfaceInspector carry their own small
-			// non-zero chroma (see TintedNeutral()'s and kInspectorC's own
-			// comments); every other Surface*/Line*/TrackOff role below is
-			// pal::White()/pal::Black() -- true chroma-0 neutrals, so a hue
-			// swap on them is a no-op and they stay exactly what they were
-			// before issue #93.
-			case Role::Surface:          return TintedNeutral( kSurfaceL, kSurfaceC, 0.88f );
-			case Role::SurfaceRail:      return pal::Black( 0.22f );        // over Surface
-			case Role::SurfaceInspector: return TintedNeutral( kInspectorL, kInspectorC, kInspectorAlpha ); // dark base + subtle hue tint, over Surface -- see comment above
-			case Role::SurfaceRaised:    return pal::White( 0.06f );
+			case Role::Surface:          return Tint( 0.195f, 0.028f, pal::WindowOpacity() );
+			case Role::SurfaceRail:      return IM_COL32( 0, 0, 0, 0 );
+			case Role::SurfaceInspector:
+			case Role::Card:             return Tint( 0.88f, 0.045f, 0.095f );
+			case Role::SurfaceRaised:
+			case Role::Field1:           return pal::White( 0.06f );
+			case Role::Field2:           return pal::White( 0.10f );
+			case Role::Field3:           return pal::White( 0.17f );
+			case Role::FieldPress:       return pal::White( 0.20f );
+			case Role::Popup:            return Tint( 0.265f, 0.024f );
+			case Role::Palette:          return Tint( 0.235f, 0.024f );
+			case Role::Tip:              return Tint( 0.225f, 0.024f );
+			case Role::PaneGround:       return Tint( 0.165f, 0.018f );
+			case Role::PanePlate:        return pal::Black( 0.66f );
 
-			case Role::Line:             return pal::White( 0.10f );
-			case Role::LineRegion:       return pal::White( 0.22f );
-			case Role::LineControl:      return pal::White( 0.42f );
-			case Role::TrackOff:         return pal::White( 0.34f );
+			case Role::Rim:              return pal::White( 0.05f );
+			case Role::Line:
+			case Role::LineRegion:       return pal::White( 0.085f );
+			case Role::LineControl:      return pal::White( 0.40f );
+			case Role::TrackOff:         return pal::White( 0.28f );
 
-			case Role::TextPrimary:      return TintedNeutral( kTextL, kTextC, 0.92f );
-			case Role::TextBody:         return TintedNeutral( kTextL, kTextC, 0.72f );
-			case Role::TextLabel:        return TintedNeutral( kTextL, kTextC, 0.68f );
-			case Role::TextMeta:         return TintedNeutral( kTextL, kTextC, 0.52f );
-			case Role::TextSegInactive:  return TintedNeutral( kTextL, kTextC, 0.50f );
-			case Role::TextStepGlyph:    return TintedNeutral( kTextL, kTextC, 0.40f );
-			case Role::TextKnobOff:      return TintedNeutral( kTextL, kTextC, 0.55f );
+			case Role::TextPrimary:
+			case Role::TextLabel:        return Hued( 0.985f, 0.004f, 0.0f, 0.97f );
+			case Role::TextBody:
+			case Role::TextSegInactive:
+			case Role::TextStepGlyph:    return Hued( 0.985f, 0.006f, 0.0f, TextLift() >= 2 ? 0.97f : 0.76f );
+			case Role::TextMeta:         return Hued( 0.985f, 0.006f, 0.0f, TextLift() >= 1 ? 0.76f : 0.64f );
+			case Role::TextKnobOff:      return pal::White( 0.92f );
+			case Role::OnPane:           return Pane( 0.96f );
+			case Role::OnPane2:          return Pane( 0.74f );
+			case Role::OnPane3:          return Pane( 0.58f );
 
-			case Role::AccentBase:       return pal::kAccent;
-			case Role::AccentValue:      return pal::kAccentValue;
-			case Role::AccentText:       return pal::kAccentText;
-			case Role::AccentSeg:        return pal::kAccentSegText;
-			case Role::AccentKnob:       return pal::kAccentKnob;
-			case Role::AccentHandle:     return pal::kAccentHandle;
-			case Role::AccentIcon:       return pal::kAccentIcon;
-			case Role::AccentGradHi:     return pal::kAccentGradHi;
+			case Role::AccentBase:
+			case Role::AccentValue:
+			case Role::AccentText:
+			case Role::AccentIcon:
+			case Role::AccentGradHi:     return pal::kAccent;
+			case Role::AccentHi:         return Hued( 0.89f, 0.7f * C );
+			case Role::AccentSeg:        return pal::Accent( 0.24f );
+			case Role::Ink:
+			case Role::AccentKnob:       return Tint( 0.19f, 0.022f );
+			case Role::AccentHandle:     return IM_COL32_WHITE;
+			case Role::Selection:        return pal::Accent( 0.13f );
+			case Role::SelectionHover:   return pal::Accent( 0.18f );
+			case Role::SelectionRail:    return pal::Accent( 0.14f );
+			case Role::IconBlock:        return IM_COL32( 0xF3, 0xF4, 0xF6, 255 );
+
+			case Role::DelayWait:        return pal::kAccent;
+			case Role::DelayDraw:        return Hued( 0.88f, 0.95f * C, -62.0f );
+			case Role::DelayEarly:       return Hued( 0.70f, 1.25f * C, 62.0f );
+			case Role::DelayHost:        return pal::White( 0.38f );
+			case Role::DelayFrameGen:    return Hued( 0.86f, 1.05f * C, -125.0f );
+			case Role::DelayMotionBlur:  return Hued( 0.76f, 1.15f * C, 178.0f );
+			case Role::DelaySaved:       return pal::White( 0.42f );
 
 			case Role::Ok:               return kOk;
-			case Role::Warn:             return kWarn;
-			case Role::WarnText:         return kWarnText;
+			case Role::Warn:
+			case Role::WarnText:         return kWarn;
 			case Role::Danger:           return kDanger;
-			case Role::DangerText:       return kDangerText;
+			case Role::DangerText:       return pal::OklchToImU32( 0.80f, 0.10f, 18.0f );
 
 			case Role::Count:            break;
 		}

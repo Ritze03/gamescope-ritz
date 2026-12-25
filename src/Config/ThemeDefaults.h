@@ -32,8 +32,8 @@ namespace gamescope::config
 
 	// On this branch the column holds the compiled defaults: nothing changes.
 	inline constexpr ThemeFloat kThemeFloats[] = {
-		{ "window_opacity",        &OverlaySettings::window_opacity,        0.95f  },
-		{ "outside_margin",        &OverlaySettings::outside_margin,        7.5f   },
+		{ "window_opacity",        &OverlaySettings::window_opacity,        0.94f  },
+		{ "outside_margin",        &OverlaySettings::outside_margin,        5.0f   },
 		{ "background_blur",       &OverlaySettings::background_blur,       1.0f   },
 		{ "background_darkening",  &OverlaySettings::background_darkening,  0.8f   },
 		{ "opacity_notifications", &OverlaySettings::opacity_notifications, 0.9f   },

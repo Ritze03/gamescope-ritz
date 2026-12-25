@@ -135,10 +135,10 @@ TEST_CASE( "auto scale: base factor of real output sizes", "[overlay_ui]" )
 	using gamescope::ui::AutoScaleFor;
 	REQUIRE_THAT( AutoScaleFor( 1280, 720 ),  WithinAbs( 1.0f, 1e-4f ) );
 	REQUIRE_THAT( AutoScaleFor( 1920, 1080 ), WithinAbs( 1.0f, 1e-4f ) );
-	REQUIRE_THAT( AutoScaleFor( 2560, 1440 ), WithinAbs( 1.3333f, 1e-3f ) );
-	REQUIRE_THAT( AutoScaleFor( 3440, 1440 ), WithinAbs( 1.3333f, 1e-3f ) );   // 21:9 follows its height
-	REQUIRE_THAT( AutoScaleFor( 3840, 2160 ), WithinAbs( 2.0f, 1e-4f ) );
-	REQUIRE_THAT( AutoScaleFor( 7680, 4320 ), WithinAbs( 2.0f, 1e-4f ) );
+	REQUIRE_THAT( AutoScaleFor( 2560, 1440 ), WithinAbs( 1.25f, 1e-3f ) );
+	REQUIRE_THAT( AutoScaleFor( 3440, 1440 ), WithinAbs( 1.25f, 1e-3f ) );   // 21:9 follows its height
+	REQUIRE_THAT( AutoScaleFor( 3840, 2160 ), WithinAbs( 1.75f, 1e-4f ) );
+	REQUIRE_THAT( AutoScaleFor( 7680, 4320 ), WithinAbs( 3.0f, 1e-4f ) );
 	REQUIRE_THAT( AutoScaleFor( 1440, 2560 ), WithinAbs( 1.0f, 1e-4f ) );      // portrait: its width holds it back
 	REQUIRE_THAT( AutoScaleFor( 0, 0 ),       WithinAbs( 1.0f, 1e-4f ) );
 }
@@ -217,89 +217,30 @@ TEST_CASE( "tokens: SetScale clamps to the config schema's range", "[overlay_ui]
 	SetScale( -3.0f ); REQUIRE_THAT( Scale(), WithinAbs( 0.5f, 1e-4f ) );
 }
 
-TEST_CASE( "tokens: the six type roles pick their own family and size", "[overlay_ui]" )
+TEST_CASE( "tokens: type roles, two sizes and no text below 12.5 px", "[overlay_ui]" )
 {
 	using namespace gamescope::ui;
 	ScopedScale s( 1.0f );
+	struct Regular { ~Regular() { SetCompact( false ); } } restore;
 
-	// SPEC §7.6: "Numbers are always Geist Mono, prose always Geist Sans, and
-	// the helper picks the font per zone so a caller cannot put a number in
-	// Sans." That guarantee is only real if the role table says so.
-	REQUIRE( Type( TypeRole::Value ).eFamily == Family::Mono );
-	REQUIRE( Type( TypeRole::Meta ).eFamily  == Family::Mono );
-	REQUIRE( Type( TypeRole::Label ).eFamily == Family::Sans );
-	REQUIRE( Type( TypeRole::Body ).eFamily  == Family::Sans );
-
-	REQUIRE( Type( TypeRole::Title ).bUpper );
-	REQUIRE( Type( TypeRole::Section ).bUpper );
-	REQUIRE_FALSE( Type( TypeRole::Label ).bUpper );
-
-	// Sizes are base units and scale like every other token.
-	const float flValue1x = TypeSizePx( TypeRole::Value );
-	{
-		ScopedScale s2( 2.0f );
-		REQUIRE_THAT( TypeSizePx( TypeRole::Value ), WithinAbs( flValue1x * 2.0f, 1e-3f ) );
-	}
-}
-
-TEST_CASE( "tokens: the type ladder is strictly ordered at every scale", "[overlay_ui]" )
-{
-	using namespace gamescope::ui;
-
-	// D23 and D27 both raised the small end of §7.6's table by hand, and D27
-	// raised Meta -- the role D23 deliberately froze -- by the most of any.
-	// Two hand-edits to six related constants is exactly where a third one
-	// silently inverts or collides two roles, so the ORDER and the minimum
-	// STEP are pinned here rather than the literals.
-	//
-	// Pinning literals was considered and rejected: it would fail on every
-	// future deliberate raise, training the next agent to edit the test
-	// instead of reading it. The invariant that actually matters is that a
-	// reader can tell the tiers apart.
-	//
-	// Ascending, quietest first. Body is omitted from the chain because it is
-	// tied to Label, not stacked above it -- asserted separately below.
-	const TypeRole kAscending[] = {
-		TypeRole::Meta, TypeRole::Section, TypeRole::Title,
-		TypeRole::Label, TypeRole::Value,
-	};
-
-	// Label and Body have shared one size since the original table: row
-	// labels and Inspector prose are meant to read as the same register.
-	REQUIRE_THAT( Type( TypeRole::Label ).flSizeBase,
-	              WithinAbs( Type( TypeRole::Body ).flSizeBase, 1e-4f ) );
-
-	// The minimum step D23 set and D27 kept. Below this two tiers stop being
-	// separable by size at all.
-	constexpr float kMinStepBase = 0.5f;
-
-	for ( size_t i = 1; i < std::size( kAscending ); ++i )
-	{
-		const float flLower = Type( kAscending[ i - 1 ] ).flSizeBase;
-		const float flUpper = Type( kAscending[ i ] ).flSizeBase;
-		INFO( "ladder step " << i );
-		REQUIRE( flUpper >= flLower + kMinStepBase );
-	}
-
-	// Meta is the floor and Value the ceiling -- the Log/Changelog body is
-	// drawn in Meta, so if anything ever slips under it the densest surface
-	// in the shell is the one that gets illegible first.
+	REQUIRE( Type( TypeRole::Code ).eFamily == Family::Mono );      // colour codes and config keys
+	REQUIRE( Type( TypeRole::Value ).bEvenDigits );
+	REQUIRE_FALSE( Type( TypeRole::Label ).bEvenDigits );
 	for ( int i = 0; i < (int)TypeRole::Count; ++i )
 	{
+		const TypeSpec &t = Type( (TypeRole)i );
 		INFO( "role " << i );
-		REQUIRE( Type( (TypeRole)i ).flSizeBase >= Type( TypeRole::Meta ).flSizeBase );
-		REQUIRE( Type( (TypeRole)i ).flSizeBase <= Type( TypeRole::Value ).flSizeBase );
+		REQUIRE( t.flSize >= 12.5f );
+		REQUIRE( t.flCompact >= 12.5f );
+		REQUIRE( t.flCompact <= t.flSize );
 	}
 
-	// The order survives the scale ladder's ends, where the multiply and the
-	// float rounding could in principle collapse a 0.5-unit step.
-	for ( float flScale : { 0.5f, 1.0f, 2.0f } )
-	{
-		ScopedScale s( flScale );
-		INFO( "scale " << flScale );
-		for ( size_t i = 1; i < std::size( kAscending ); ++i )
-			REQUIRE( TypeSizePx( kAscending[ i ] ) > TypeSizePx( kAscending[ i - 1 ] ) );
-	}
+	SetCompact( false );
+	REQUIRE_THAT( TypeSizePx( TypeRole::Label ), WithinAbs( 15.5f * kEmToFont, 1e-3f ) );
+	SetCompact( true );
+	REQUIRE_THAT( TypeSizePx( TypeRole::Label ), WithinAbs( 14.0f * kEmToFont, 1e-3f ) );
+	ScopedScale s2( 2.0f );
+	REQUIRE_THAT( TypeSizePx( TypeRole::Label ), WithinAbs( 28.0f * kEmToFont, 1e-3f ) );
 }
 
 TEST_CASE( "tokens: the one easing is monotone and lands on its endpoints", "[overlay_ui]" )

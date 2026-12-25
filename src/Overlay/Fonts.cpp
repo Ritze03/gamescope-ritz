@@ -103,6 +103,7 @@
 
 #include "Geist-Regular.h"
 #include "Geist-Medium.h"
+#include "Geist-SemiBold-Name.h"
 #include "GeistMono-Regular.h"
 #include "GeistMono-Medium.h"
 #include "GeistMono-SemiBold.h"
@@ -116,7 +117,7 @@ namespace gamescope::fonts
 {
 	namespace
 	{
-		constexpr int kStyleCount = 10; // keep in sync with Style's enumerator count
+		constexpr int kStyleCount = 11; // keep in sync with Style's enumerator count
 
 		int IndexForStyle( Style style )
 		{
@@ -142,6 +143,9 @@ namespace gamescope::fonts
 		const FontFace kMonoRegular   = { g_Font_GeistMono_Regular_Data,   g_Font_GeistMono_Regular_Size };
 		const FontFace kMonoMedium    = { g_Font_GeistMono_Medium_Data,    g_Font_GeistMono_Medium_Size };
 		const FontFace kMonoSemiBold  = { g_Font_GeistMono_SemiBold_Data,  g_Font_GeistMono_SemiBold_Size };
+
+		// Cut down to the letters of the program's name: nothing else is set in it.
+		const FontFace kSansName      = { g_Font_Geist_SemiBold_Name_Data, g_Font_Geist_SemiBold_Name_Size };
 
 		struct StyleSpec
 		{
@@ -170,6 +174,7 @@ namespace gamescope::fonts
 			{ Style::SegmentActive, &kMonoSemiBold, 14.0f, "Geist Mono SemiBold 14px (Segment active)" },
 			{ Style::ScaleMark,     &kMonoRegular,  11.5f, "Geist Mono Regular 11.5px (Scale mark)" },
 			{ Style::DockHotkey,    &kMonoMedium,    8.0f, "Geist Mono Medium 8px (Dock hotkey)" }, // dock-owned, unchanged
+			{ Style::Name,          &kSansName,     19.0f * 1.3f, "Geist Sans SemiBold (Name)" },
 		};
 
 		struct FontSet
