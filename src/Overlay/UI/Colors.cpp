@@ -13,8 +13,6 @@ namespace gamescope::ui
 		constexpr ImU32 kWarn   = IM_COL32( 0xE8, 0xB4, 0x5A, 255 );
 		constexpr ImU32 kDanger = IM_COL32( 0xE5, 0x70, 0x7A, 255 );
 
-		float s_flDim = 1.0f;
-
 		float Hue() { return gamescope::palette::g_LiveTheme.flAccentHue; }
 
 		// The darkening behind the window decides how much text needs: with little of it, text gives
@@ -55,35 +53,9 @@ namespace gamescope::ui
 		return 0.11f - 0.015f * std::clamp( ( 40.0f - std::fabs( h - 270.0f ) ) / 20.0f, 0.0f, 1.0f );
 	}
 
-	ScopedDim::ScopedDim( bool bDim, float flFactor )
-		: m_flPrev( s_flDim )
-	{
-		// Multiplies rather than assigns, so a dimmed param inside a dimmed
-		// parent does not accidentally brighten back up.
-		if ( bDim )
-			s_flDim *= flFactor;
-	}
-
-	ScopedDim::~ScopedDim() { s_flDim = m_flPrev; }
-
-	ScopedUndim::ScopedUndim() : m_flPrev( s_flDim ) { s_flDim = 1.0f; }
-	ScopedUndim::~ScopedUndim() { s_flDim = m_flPrev; }
-
 	ImU32 Col( Role eRole )
 	{
 		namespace pal = gamescope::palette;
-
-		if ( s_flDim < 1.0f )
-		{
-			// Recurse ONCE with the dim lifted, then scale the result -- so
-			// there is still exactly one table below and no dimmed copy of it
-			// to keep in step.
-			const float flSaved = s_flDim;
-			s_flDim = 1.0f;
-			const ImU32 col = Col( eRole );
-			s_flDim = flSaved;
-			return Dim( col, flSaved );
-		}
 
 		const float h = Hue(), hf = SurfaceHue( h ), fk = SurfaceTint( hf ), C = AccentChroma( h );
 		const auto Tint  = [ & ]( float L, float c, float a = 1.0f ) { return pal::OklchToImU32( L, c * fk, hf, a ); };
@@ -151,14 +123,13 @@ namespace gamescope::ui
 
 	ImU32 Accent( float flAlpha )
 	{
-		return Dim( gamescope::palette::Accent( flAlpha ), s_flDim );
+		return gamescope::palette::Accent( flAlpha );
 	}
 
 	ImU32 Dim( ImU32 col, float flFactor )
 	{
 		// Scale the alpha, not the RGB: dimming toward the background is what
-		// keeps the measured ratio predictable (SPEC §7.3's disabled row is a
-		// measurement of exactly this operation on TextLabel).
+		// keeps the contrast predictable.
 		const unsigned nA = ( col >> IM_COL32_A_SHIFT ) & 0xFF;
 		const unsigned nNew = (unsigned)( (float)nA * flFactor + 0.5f );
 		return ( col & ~( 0xFFu << IM_COL32_A_SHIFT ) ) | ( ( nNew & 0xFF ) << IM_COL32_A_SHIFT );

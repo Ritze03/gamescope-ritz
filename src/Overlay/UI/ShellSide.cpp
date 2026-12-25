@@ -547,7 +547,7 @@ Graph( rc, win );
 			if ( bFact )
 				s = eKind == Kind::Action ? "" : "Read only";
 			else if ( InGameProfile() && m == Mark::Own )
-				s = ( c ? "" : "Set for this game, " ) + Reg().InheritedParent() + " has " + sDef;
+				s = ( c ? "Not from " : "Set for this game, not from " ) + Reg().InheritedParent();
 			else if ( m == Mark::Parent )
 				s = "Comes from the profile " + Reg().InheritedParent();
 			else if ( !sDef.empty() )

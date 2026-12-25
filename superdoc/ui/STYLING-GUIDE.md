@@ -1,296 +1,174 @@
-# Styling Guide
+# Styling guide
 
-Layout and control rules for the settings overlay (the **Shell**, `src/Overlay/UI/`). The reusable
-helpers are `Tokens.h` (geometry, spacing, type, motion), `Colors.h` (colour roles), `Row.h` /
-`Lane.h` / `Band.h` / `Layout.h` (where things go) and `Controls.h` (the atoms). The framework is
-described in [../features/overlay-shell.md](../features/overlay-shell.md); the full design history
-(every round of user feedback, the original mockup analysis) is in
-`superdoc/planning/ui-design-guide.md` and is **not** a style reference: parts of it describe the
-2026-08 mockup handoff, which the code has since replaced (the code won every disagreement).
+How the settings menu (the **Shell**, `src/Overlay/UI/`) looks, and what a new part of it must do.
+The framework is on [../features/overlay-shell.md](../features/overlay-shell.md), the parts a new
+setting can use on [THEME-API.md](THEME-API.md). The look is the approved design of 2026-12-25; the
+notes on earlier looks (`superdoc/planning/ui-design-guide.md`, `planning/redesign/`) are history, not
+a reference.
 
-**The top-level rule:** reference a colour by `Role`, a size by a `tok::` constant (through `Px()`),
-a font by `TypeRole`, a position by a `RowCtx`. Do NOT write a literal colour, pixel value, font
-size or x coordinate at a call site. `Why:` a number that means the same thing in two places is one
-token, so a contrast or spacing fix is one edit instead of a hunt, and `Tokens.h` / `Colors.h`
-carry no ImGui dependency of their own so the arithmetic is unit-testable.
+**The idea.** A calm list of cards in the middle, one line per setting, and beside it a picture that
+shows what the page or the selected setting does. Grounds separate things, not lines or frames.
+Colour means state. Nothing is written twice on one screen.
 
-Most of what follows is enforced by API shape (there is simply no way to say the wrong thing).
-Where it is only a convention, the rule says so.
+**The rule behind all rules:** ask for a colour by `Role`, for text by `TypeRole`, for a time by a
+`tok::kDur...` through `MotionDuration()`, and pass every size through `u()` / `Px()`. `Why:` hue,
+UI scale, compact mode and Animations then work by themselves, and a fix is one edit.
 
-## Adding a setting (the only way to put a control on screen)
+## Adding a setting
 
-Declare it once in an area's `*_RegisterArea()`; the sheet row, palette entry and Inspector page all
-come from it.
+Declare it once in its area's `*_RegisterArea()`. The row, the right column and the search all come
+from that. Nothing else is needed; everything marked optional only makes it nicer.
 
 ```cpp
-ui::Area &a = reg.Add( "overlay.example", "Example", ui::Section::System );
+ui::Area &a = reg.Add( "system.example", "Example", ui::Section::System );
 a.Group( "Look" );
-a.Slider( "overlay.example.opacity", "Opacity",
+a.Slider( "example.opacity", "Opacity",
           ui::AnyBind::Of<float>( []{ return s_fOpacity; },
                                   []( float f ){ s_fOpacity = f; QueueSave(); } ) )
     .Range( 0.0f, 1.0f ).Step( 0.05f ).Unit( "%" )
-    .Key( "overlay.example.opacity" )
-    .Default( 1.0f )
-    .Help( "How opaque the example is." )                       // required
-    .Keywords( "transparency alpha see-through" )
-    .Param( "fade_ms", "Fade", ui::AnyBind::Of<int>( &s_nFadeMs ) );   // id: overlay.example.opacity.fade_ms
+    .Key( "overlay.example.opacity" ).Default( 1.0f )
+    .Help( "How opaque the example is." )                   // required
+    .Keywords( "transparency alpha see-through" )           // optional, for the search
+    .Brief( "How much shines through" )                     // optional: the line under the name
+    .Picture( ui::PictureKind::Window );                    // optional: the picture for this row
+a.Card( "Look", { "example.opacity" } );                    // optional: which card, in which order
 ```
 
-- Do NOT call ImGui directly from a panel file. There is no custom-draw callback and no `Escape()`,
-  on purpose; if a row kind is missing, extend `Registry.h`. `Why:` the escape hatch it replaced
-  took the drawing away from the shell and suspended every law.
-- Explain a row with a picture by naming it, `.Picture( ui::PictureKind::X )`; only
-  `src/Overlay/Pictures.cpp` draws it (list and rules: [THEME-API.md](THEME-API.md) section 8). Mark an area whose effect shows in the game `.SeenInGame()`
-  and one that can be on or off `.MainSwitch( id )`. Every animation takes its length from
-  `ui::MotionDuration()`. See [THEME-API.md](THEME-API.md).
-- Do NOT omit `.Help()`, reuse an id, give a Param a dotted leaf, or exceed `ParamBudget()` (10)
-  Params on a row: each aborts at startup. Do NOT add a second hand-copied "of 10" anywhere; read
-  `ui::ParamBudget()`.
-- Do NOT add a disabled state without a reason: `.DisabledUnless( pred, "Why it is off." )` has no
-  overload without one, and the reason renders in the Inspector. Two different causes that need
-  different reasons: add `.AlsoDisabledUnless( pred2, "..." )`; do not call `DisabledUnless`
-  twice. Do NOT fold a launch-flag lock into it; use `.LockedByLaunchOption()` (a separate slot, because a row can need both).
-- Do NOT put a `Facts`/`Meter`/`Note` where a setting belongs: they are read-only kinds, excluded
-  from the palette, and have no setter.
-- Use `Note` for running text the player must read in the sheet (a tip at the top of an area, the
-  outcome of an action): `a.Note( id, "Title", fnText ).Lines( n ).Help( "..." )`, plus
-  `.FullWidth()` for a band across the sheet above the columns (declare it first) and
-  `.Tone( fn )` for orange (`NoteTone::Warn`) when it is a warning. Do NOT use it for a value
-  (that is a `Facts`: label left, one short value right), as a substitute for a label or for the
-  row's `.Help()`, or for more than one or two sentences. `Lines( n )` is the height it reserves
-  whatever the text, so rows beside and below never move; longer text ends in "..." and the
-  Inspector shows it whole. Pick n for the longest text at the narrowest two-column width.
-  `Why:` True Sens's tip and last-recording outcome had no row that could hold a sentence; they
-  were faked with group captions and eight Facts rows, and the owner's rule is that the controls
-  must not move around while the text changes.
-- Use `.Dropdown()` on a `Choice` only when the option set is user-created or unbounded; a fixed few
-  words stays a plain `Choice`, which picks segmented vs dropdown by measurement. `Why:` a caller
-  cannot pick wrong because a caller does not pick.
-- Use `Entry::Confirm( "prompt" )` on any `Action` that destroys something. `Why:` the user, after
-  an agent wiped a config: *"There can be a button for it, but never delete configs automatically."*
+- Without a card it lands in a card named after its group; without `.Brief()` the first sentence of
+  the help stands under its name; without a picture the game is shown. Nothing can get lost.
+- Do NOT draw from a panel file. If a kind of row is missing, extend `Registry.h`. `Why:` the escape
+  hatch that existed once took keyboard, search and scale away from whatever used it.
+- Do NOT omit `.Help()`, reuse an id, give a Param a dotted leaf or exceed `ParamBudget()` Params:
+  each aborts at startup.
+- A row that cannot be used **says why** (`.DisabledUnless( fn, "reason" )`; a second cause:
+  `.AlsoDisabledUnless()`; a launch option: `.LockedByLaunchOption()`). A row that has **no meaning**
+  in the current state is not there at all (`.ShownWhen( fn )`), with `.LeadsTo( fn )` so the search
+  still finds it. `Why:` the owner wants no grey rows that belong to another choice.
+- A setting that only refines another one is `.PartOf( id )` that one: it stands in the right column.
+- `Note` is running text on the page, one or two sentences; `.Tone()` makes it orange. `Facts` is
+  one short value. Neither is a setting.
+- `.Confirm( "question" )` on everything that destroys something. `Why`, the user: *"There can be a
+  button for it, but never delete configs automatically."*
+- Every text in the menu says **Gamescope-Ritz**; paths, keys, commands and app ids keep their names.
+
+## Words
+
+- Name: what it is, 1 to 3 words, normal case. Line under it: what it does, at most about seven
+  words, no full stop. Help: plain sentences, the effect first.
+- State the effect, not the mechanism. No sales words, no comparison that is not true everywhere
+  (Motion version 3 is never "the most fluid").
+- Reasons are whole sentences with a way out: "Works once Frame generation is on".
+- Numbers: a multiplication sign for factors, a space before units, whole percent. `ValueTextOf()`
+  formats every value everywhere; a row may add `.ValueText()`.
 
 ## Colour
 
 ```cpp
-const ImU32 col  = ui::Col( ui::Role::TextLabel );     // a named job, never "white at 68%"
-const ImU32 wash = ui::Accent( 0.16f );                // accent at a stated alpha, for fills
-const ImU32 off  = ui::Dim( col );                     // x0.55, disabled
-ui::ScopedDim dim( bDisabled );                        // dims everything drawn under it
+const ImU32 col = ui::Col( ui::Role::TextBody );   // a job, never "white at 76 %"
+const ImU32 off = ui::Dim( col );                  // x0.55: cannot be used
 ```
 
-- **Accent is state, nothing else.** Active edge, on-switch, handle, focus: yes. Decoration: no.
-  The accent family follows the live hue (`palette::UpdateAccentFamily()`); a call site never sees
-  a hue.
-- Do NOT write `IM_COL32(...)` or an alpha literal. The sole exception is `glyph::kWarnDotColor`
-  (a literal yellow; `Role::Warn` is orange and the dot must read on the rail's idle and selected
-  backgrounds).
-- Do NOT draw a disabled control by hand-dimming one atom. `Dim()` / `ScopedDim` sit under
-  `Col()` and `Accent()`, which every pixel in the kit goes through, so no atom can opt out and a
-  new atom is dimmed correctly before it is written. Disabled means the whole row at 0.55
-  (label, value and control); a reason must be shown.
-- Interactive boundary = `Role::LineControl` (white 42%); `Role::Line` / `Role::LineRegion` are
-  decorative rules and exempt from contrast. `Why:` `Line` on a clickable thing makes it dissolve
-  into the background (a rail header once did).
-- To make a colour a stated opacity (window transparency) use `WithAlpha( col, a )`, which
-  *replaces* alpha. Do NOT use `Dim( Col( Role::Surface ), 1.0f )` for "opaque": the surface role
-  is baked at 88% alpha, so that stayed translucent.
-- Text roles: `TextPrimary` selected labels / hero values; `TextBody` Inspector prose; `TextLabel`
-  row labels; `TextMeta` units, marks, chips, placeholders. There is no fifth "faint" role.
-- Do NOT use red for anything but `Role::Danger` / `DangerText` (destructive confirmations).
+- **Everything comes from one hue** (`overlay.accent_hue`): grounds, text and accent. `Colors.h`
+  lists the roles, `Colors.cpp` the rules. The surfaces' hue moves a little away from the accent and
+  their tint is halved around yellow, where a dark surface would look dirty.
+- **The accent is state**: switch on, slider fill, chosen option, selected row, link, the filled part
+  of a lit page icon. Never decoration.
+- **Grounds**: window (its opacity is a setting) > card > field > hovered field. What floats
+  (dropdown, dialog, search, explanation) is solid: text over moving text cannot be read.
+- **The rim** (`Role::Rim`, 1 px, 5 % white) is the only outline there is. `Role::Line` separates rows.
+- `Danger` is for buttons that destroy, `Warn` for states that need a look.
+- The colours of the delay (`Delay...`) mean one cause each, everywhere, and nothing else.
+- `Col()` on a literal is allowed in two places: `glyph::kWarnDotColor` and what shows the user's own
+  colours (crosshair, cursor, picker).
+- Every colour that can be chosen uses the one picker (`ShellPicker.cpp`). Codes are monospaced, so
+  they do not jump while dragging: `#RRGGBB`, `#RRGGBBAA` where there is an opacity.
 
 ## Type
 
-```cpp
-ui::controls::DrawText( rcCell, ui::TypeRole::Value, ui::Col( ui::Role::AccentValue ), "42%",
-                        ui::controls::TextAlign::Right );
-```
+Roles in `Tokens.h`, sizes in `Tokens.cpp`: two per role, the second for small windows
+(`SetCompact()`). One sans family; Mono only for `Code` (colour codes, keys of the config, log lines)
+and `Key` (keycaps).
 
-Six roles: `Title` (Mono 600 UPPER, slab and region titles), `Section` (Mono 500 UPPER, group
-bands), `Label` (Sans 400, row labels), `Body` (Sans 400, Inspector prose), `Value` (Mono 500, every
-numeric or state readout), `Meta` (Mono 400, units, chips, and the Log/About body). Sizes are in
-`Tokens.cpp`'s table.
+- Weight 400 and 500. 600 is the program's name and nothing else.
+- Values have even digits (`TypeSpec`'s last field), so a changing number does not tremble.
+- Normal case everywhere, no capitals for headings. `Why:` weight and place already say it.
+- Smallest size 12.5 px at 1080p and UI scale 1.
+- Text that does not fit ends in "..." (`DrawText`), a name may shrink first. Both show the whole
+  text under the pointer.
+- `Fonts.cpp` bakes Basic Latin, Latin-1 and the few signs listed there. Every other mark is drawn
+  (`kit::ChevronDown`, `Cross`, `ArrowBack`, `Icons.cpp`). No icon font: it would be baked again at
+  every scale.
 
-- Do NOT put a number in a Sans run. Numbers and state words are `Value` or `Meta` (Mono).
-  `Why:` the font family is the role's, so the helper picks it and a caller cannot get it wrong.
-- Do NOT use a glyph outside Basic Latin + Latin-1 in a string. `Fonts.cpp` bakes only those ranges
-  and the bundled faces lack the arrows and magnifier code points entirely, so anything else draws
-  as the fallback box. Marks are **drawn**: `glyph::Chevron`, `Magnifier`, `Lock`, `WarnDot`,
-  `RailIcon`. `Why:` widening the range could not help (the faces have no such glyph) and the atlas
-  is rebuilt per scale, so every baked range is paid again at each scale change.
-- Do NOT ship an icon font or an icon file. Area icons are stroked paths on a 24-unit grid in
-  `Icons.cpp` (the constants `kIconGrid`, `kIconStroke` 1.7 live in `Icons.h`); fills only where a fill carries meaning. A missing
-  icon falls back to the area's initial, never a blank.
+## Sizes
 
-## Size, spacing and the scale
+- **Base units**: 1 = 1 px at 1080p and UI scale 1. `u( x )` converts, `ur( x )` rounds to whole px:
+  use it for edges. A 1 px rule is `Hairline()`, never `Px( 1 )`.
+- Where window, rail, list, right column and rows stand is decided in **one** place, `Frame.h`, tested
+  without a window. Do NOT compute a second time how wide something is.
+- Row heights are steps (roomy 64 to 56 with the short explanation, tight 44 to 40 without); the page
+  takes the largest that fits (`PlanColumn()`). Text that wraps makes its row higher.
+- **Sliders in one block have one width** (`SliderFor()`), and everything set in a row ends at the
+  same right edge.
+- Radii: window 16, card 12, dropdown 10, field 9, small things 7.
+- Corners, gaps and paddings are literals at their one call site, in base units, as in the design's
+  sheet; only what several files share is in `tok::`.
+- It must work from 1280x720 to 3840x2160 and in 21:9, at UI scale 0.5 to 2. The **UI scale changes
+  only the inside** of the window, never its size.
 
-All geometry is authored in **base units** (px at `display_scale` 1.0) and converted once.
+## Parts
 
-```cpp
-const float flPad  = ui::Px( ui::tok::kM );     // spacing: kXS 4, kS 8, kM 12, kL 16, kXL 24, kXXL 32
-const float flRule = ui::Hairline();            // max(1, floor(scale)): 1 px up to 1.99x, 2 px at 2x
-```
-
-- Do NOT write `Px( 1 )` for a rule or a literal `12.0f` for a gap. A rule is `Hairline()`; a gap is
-  one of the spacing steps or a named gap (`kGapAtom`, `kGapSeg`, `kGapLabel`). `Why:` `Px( 1 )`
-  vanishes at 0.5x and thickens into a border at 2x.
-- One control height: every hit box is `tok::kControlH` (28) tall; a graphic deliberately shorter
-  (switch 40x20, slider, meter) is centred in it. One row height: `tok::kRowH` (44), for sheet and
-  Inspector rows alike. Do NOT invent a third row height.
-- Region padding: sheet `kSheetPad` (24), Inspector `kInspectorPad` (16). Group band rhythm: 16
-  above, 8 below (`kGroupSpaceAbove` / `kGroupSpaceBelow`).
-- Rail metrics are `railmetrics::` constants in `Registry.h` (`kItemH` 40, `kHeaderH == kItemH`,
-  `kHeaderGap` 12, `kHeaderGapOpen` 6). Do NOT retype them in `Shell.cpp`; `RailContentHeightPx()`
-  and `DrawRail()` read the same ones so they cannot disagree.
-- Slab, rail, Inspector and palette sizes live in `Layout.h` (`shelltok::`). Do NOT add a pixel cap
-  to the slab: it is a flat 85% of the surface.
-
-## Rows and the lane
-
-A row has four columns: a 2 px state edge and left-bound label, a right-bound value, the control,
-and a 28-unit affordance. Two vertical lines run the whole sheet: the value's right edge at `Lw`
-(`clamp( round( 0.46 x W ), 200, 420 )`, computed once per column by `Lane::ForColumn()`; content
-never moves it) and the control's right edge at `W - 28`. The only allocator is `RowCtx`, and it is
-**right-anchored**:
-
-```cpp
-const ui::RowCtx row = ui::RowCtx::ForRow( lane, flOriginPx, flTopPx );
-bool bChanged = ui::controls::Switch( row, "##my_switch", &bValue );
-```
-
-- Do NOT look for a `Left()`, `Centre()`, `SameLine` or `SetCursorPosX`: there is none, so
-  left-aligned controls are unrepresentable. An atom receives a rect and draws inside it.
-- Do NOT pass an x or a width to an atom. Per-control widths are constants in `Controls.cpp`;
-  `Place()` clamps to the lane so an over-wide atom shrinks rather than escaping left.
-- Do NOT draw a value readout beside a control that displays its own value. `UsesValueColumn( Kind )`
-  decides: `Switch`, `Slider`, `Stepper`, `Meter`, `Composite` use the value column; `Choice`,
-  `Text`, `Bank`, `Action`, `Facts`, `Note` self-display.
-- A `Note` is the one row that is not 44 units tall: its height is 44 plus 22 (`notemetrics::kLineH`)
-  per line after the first, so `Lines( 1 )` is exactly a row. Its text is `TypeRole::Label`
-  (normal case, not the caption style) in `Role::TextBody` (`TextPrimary` while selected,
-  `Role::WarnText` for the warning tone), from the label edge to the control edge of the lane,
-  with the same hover and selected fills and bottom rule as a row. It has no value, control or
-  affordance chevron. Any new code that advances a y cursor past an entry must use
-  `EntryHeightPx()` in `Shell.cpp`, never `kRowH * LinesFor()`.
-- Use `SplitLabelZone()` (label and value from one subdivision) rather than computing two rects.
-  For a fixed-size atom well inside the control zone (a switch, a stepper) pass the control's left edge
-  so the value sits next to it instead of stranded at `Lw`.
-
-## Controls
-
-Every atom has one shape, `bool Atom( const RowCtx &row, const char *pszId, <binding>, ... )`: it
-registers **one rect** with ImGui and draws inside **that same rect**, so the drawn and hit-tested
-geometry cannot diverge (the slider-grab bug class).
-
-- `Switch` is every binary in a settings row. `controls::Checkbox` / `CheckboxAt` exist **only**
-  for selection trees in dialogs (Export / Import) and the one option beside such a tree; do NOT
-  use one for a setting. `Why:` a Switch cannot show a partly ticked parent (`CheckState::Mixed`),
-  and the user approved the tree and asked for a checkbox. Three states, one rect, a click cycles
-  Mixed to On (`CheckNext()`), a parent's state is `CheckAggregate()`, disabled greys it.
-- **Sliders**: the fill end, the handle centre and the default tick all come from
-  `SliderValueX()`, and `SliderGrab()` always drives `SliderBehavior` with a float (`SliderInt`
-  rounds). Do NOT paint a handle at a different x than the one that is hit-tested, and do NOT use
-  ImGui's int-grab path. `Why:` its grab widens to "represent one unit" and insets its travel, so the
-  handle sat off where the fill ended (Motion blur Samples 2..8, 1/14 of the track off at each end;
-  the user: *"the dragger is wrong compared to where the line actually fills to"*). The handle is a
-  constant `kHandleW` wide whatever the range. Do NOT make a slider's width depend on its range.
-- **Segmented vs dropdown**: `MeasureCells()` decides how wide a segmented group is, and both the
-  fit test and the layout read it. Do NOT hand-measure a Choice. `Entry::Segmented()` lifts only the
-  8-character label rule; the 5-option cap and the fit test stay, so a too-wide row is still a
-  dropdown. `controls::Segmented(rc, id, &v, opts, n)` is the same cells forced segmented, for a
-  modal (it cannot host the dropdown popup); the caller makes sure the labels fit.
-- **Stepper** is borderless `- +` glyphs; the number is in the value column and can be typed.
-- **Settings that resize the UI** (`overlay.display_scale`) must hand the reflowing half of their
-  write to `controls::DeferToRelease()` while `ui::IsPointerDragActive()` is true. `Why:` the track is
-  laid out from the very scale being dragged, so applying it live slides the slider out from under
-  the pointer (user: *"The UI scale should update, when the slider is released. Otherwise, it is
-  almost impossible, to adjust."*).
-- **Selection follows edit**: any press on a row's own control selects the row so the Inspector
-  shows it. New control atoms and composite bands must route their press through the same rule
-  (`ShouldSelectRow()` / `ControlEngaged()`); do NOT rely on the row's full-width selector button,
-  which an atom's press never reaches.
-- **Dialogs**: `ui::OpenModal( ModalSpec )`, one at a time; the body is ordinary rows from
-  `ModalNextRow( ctx )` using the unmodified atoms, with errors drawn inline (`fnValidate`) rather
-  than as a toast. State `flMinBodyRows` if you know the row count, or it opens one row tall and grows.
-  Dialog errors and warnings use the orange `Role::Warn`, never red (red stays for destructive
-  confirmations). A **wide** dialog sets `ModalSpec::flWidthBase` (760 for Export / Import) and lays
-  out titled panes with `ModalPaneRow()` (one row = 1 or 2 panes; call it twice for a 2x2 grid);
-  each pane's content scrolls through `ModalPaneBegin()` / `ModalPaneNextRow()` / `ModalPaneEnd()`
-  (a child over `ui::ScrollView`). `bCloseOnBackdrop` lets a click outside close a dialog that is
-  safe to dismiss; leave it off for confirmations. `fnPrimaryEnabled` greys the primary button
-  while the input is not usable (`fnValidate` is the press-time gate with an inline message).
-  Multi-line input is `controls::TextMultiline` (no 256-byte limit; read-only mode selects and
-  scrolls), not `Text`.
-- **Composites** (a control taller than one row) are full-width bands of exactly n x 44
-  (`Band( CompositeKind )`, `LayOutBand()`), with line 1 reading as a normal row and the body
-  right-bound to the control lane. Do NOT put anything in the label column on lines 2..n, and do NOT
-  choose n or the body size yourself. A **List** may declare verbs on a second strip
-  (`Entry::ListActionRow2()`); that makes the band exactly one 44-unit line taller (`Band( kind,
-  nListStrips )`) and a list without one is unchanged.
-
-- For "where on the screen" use `Composite( Anchor )`. When the thing placed has a size and margins,
-  add `.AnchorPicture()`: the band (same three lines) shows the screen in its own shape, the thing to
-  scale and its margins as lines, and it can be dragged (`controls::AnchorPicture()`, used by the
-  HUD's Placement). A restyle only has to touch that one body.
-
-## Scrolling bodies and frame rules
-
-```cpp
-const ui::ScrollView sv = ui::ScrollView::Begin( rcRegion, ImGui::GetCursorScreenPos().y );
-// ... paint rows at absolute y starting from sv.flOriginY ...
-ImGui::Dummy( ImVec2( 0, sv.ContentHeight( flBottomY, flPad ) ) );
-```
-
-- A body paints at absolute y but MUST **start at the child's cursor and hand back the height it
-  used**. `Why:` ImGui scrolls by moving the cursor, not by translating the draw list; a body that
-  ignores the cursor is nailed to the screen ("scrollbar moves, content doesn't") and one that
-  reports no height has no scroll range. It was missed twice (Inspector, then the sheet).
-- **Every rule pixel is painted by exactly one draw call.** `Role::Line` / `LineRegion` are
-  translucent, so two stacked composite to a brighter tone. Where rules meet, make one yield: inset
-  an `HLine` by `Hairline()` at each end against a frame border (`HLine( x0 + Hairline(), x1 -
-  Hairline(), y, col )`), split a vertical into two segments around a horizontal rule, draw row
-  washes one `Hairline()` short of a divider and draw the divider after the rows. Also: a
-  `PushStyleColor( ImGuiCol_ChildBg )` outlives its `BeginChild`, so a nested child re-paints the
-  fill over the parent's divider unless it pushes a transparent one. `Why` not pre-blended opaque
-  rule colours: that would need one authored colour per background a rule can sit over.
-- The sheet body scrolls with the mouse wheel; keep `ApplyChildWheelScroll()` in the path of any
-  new scrolling region.
+- **Everything that can be pressed is a `Press( id, rect )`**, or a control from `ShellControl.cpp`.
+  What is drawn is what can be hit. `s_bInput` blocks presses under something that floats; do not
+  test the mouse by hand.
+- Switch for on and off. A checkbox only in the trees of the Export and Import dialogs: a switch cannot be half on.
+- A `Choice` is drawn as segments if it has 2 to 5 options of at most 12 letters and there is room,
+  else as a dropdown (`IsSegmented()`). A caller does not pick; `.Segmented()` / `.Dropdown()` only for
+  a good reason. An option can explain itself: `Option{ value, label, "one line" }`.
+- A number can be typed: press it, Enter takes it, Esc gives up. Typed numbers are clamped, not snapped.
+- A value that is not the default has a small arrow in front, a press resets it. In a game profile an
+  arrow up means "comes from the parent".
+- **What opens scrolls into view** (`Scroll::Reveal`), and opens where the pointer is.
+- Lists in the middle have separator lines between rows (a setting); the right column has none.
+- Anything that resizes the menu while it is dragged goes through `controls::DeferToRelease()`: or the
+  slider moves away from under the pointer (the user: *"it is almost impossible, to adjust"*).
+- **Dialogs** (`OpenModal()`, `Dialog.cpp`): width 440, more only for panes. The button says the verb
+  ("Delete profile"), not "OK". `fnPrimaryEnabled` for "not yet", `fnValidate` for "no, because".
+- **Pictures**: [THEME-API.md](THEME-API.md) section 8. Real data, or it says "e.g.". Hatched means
+  estimated. If the design shows a game, it is the running game.
+- **Icons** of pages: `Icons.cpp`, strokes 1.5 on a 24 grid, one filled part (`bHeart`) that takes the
+  accent while the page is on.
 
 ## Motion
 
-Three durations, one easing: `tok::kDurState` (90 ms: hover, knob travel, focus), `kDurRegion`
-(160 ms: host change, rail collapse, inline expansion), `kDurSurface` (240 ms: overlay open and
-close); `Ease()` is `1 - (1 - t)^3`.
+| Constant | s | For |
+| --- | --- | --- |
+| `kDurState` | .09 | hover |
+| `kDurPopOut` | .13 | something floating goes |
+| `kDurKnob` | .15 | a switch's knob |
+| `kDurRegion` | .16 | the menu closes, a picture appears |
+| `kDurGlide` | .18 | the rail's highlight, the field behind an option, what folds |
+| `kDurPopIn` | .18 | something floating comes |
+| `kDurSurface` | .24 | the menu opens, a value in a picture |
 
 ```cpp
-flAnim = ui::Approach( flAnim, flTarget, ui::tok::kDurRegion, ImGui::GetIO().DeltaTime );
+const float x = kit::Glide( id, bOn ? 1.0f : 0.0f, tok::kDurKnob );   // from where it is, any time
+const float h = kit::Hover( id, hit.bHover );
 ```
 
-- Do NOT lerp with a fixed per-frame constant: it animates four times faster at 240 Hz than at
-  60 Hz. `Approach()` takes `io.DeltaTime`.
-- Do NOT add a fourth duration or a second easing.
+- One easing, `Ease()` = 1 - (1 - t)^3. `Glide()` starts from where it is, so a change of mind in the
+  middle turns around instead of jumping.
+- **What the hand moves follows at once**: a dragged slider, a scrollbar, a typed letter have no
+  animation. Only what follows from it glides.
+- `MotionDuration( s, Motion::Move | Fade )` is in `Glide()`: Reduced keeps fades of at most .09 s and
+  drops movement, Off drops both. Test all three.
+- Something that moves asks for the next frame (`kit::NoteMoving()`, done by `Glide()`), something that
+  stands does not. A menu at rest over a still game draws nothing.
+- Do NOT use a fixed step per frame: 240 Hz would be four times as fast as 60 Hz.
 
-## Rail and Inspector conventions
+## Before you finish
 
-- Rail group heading: `TypeRole::Title`, `Role::TextPrimary` (92%, above even an active module's
-  label); closed = `SurfaceRaised` fill + `LineControl` ring, hover/pressed/open add accent **tints**
-  and an `AccentBase` ring, open adds a full-height left accent bar with its left corners rounded to
-  the pill. Height `kHeaderH == kItemH`. Boxed pill = category, bare glyph = module (icon rail).
-  Do NOT make states differ by a few percent of white; use a hue tint or a different outline role.
-- A new rail group needs a glyph in `IconForRailGroup()`; area icons live in a separate table
-  (`IconFor()`) so the area-to-icon bijection test stays true.
-- Warnings on the rail are `Area::WarnWhen()`'s plain filled dot; the predicate must be a cheap
-  read of published state (it runs every frame on the paint thread).
-- A button that belongs only in the Inspector is `Entry::InspectorVerb()`, not a sheet row; a
-  switch that does is `Entry::InspectorSwitch()`.
-- One read-only row with many values behind it: `Entry::ReadoutPage()` with `.Live()` facts (and
-  `.Samples()` for a graph), not a column of `Facts` rows.
-- Launch-flag lock tag ("LAUNCH OPTION"): drawn under `ScopedUndim` so the explanation does not fade
-  with the dim row it explains.
-
-## Checks before you finish
-
-1. `grep -nE 'IM_COL32|ImVec4\(|[0-9]+\.[0-9]+f' ` over your new UI code: any literal is a smell.
-2. Run `tests/gamescope_tests '[overlay_ui]'` (via the build script in `scripts/`, see
-   [../features/gentle-build.md](../features/gentle-build.md)): it pins the laws, lane
-   arithmetic, rail table and accordion.
-3. Check at display scale 0.5, 1.0 and 2.0; the slab, lane and drawer behaviour change between them.
+1. Screenshots at 1280x720, 1920x1080, 3440x1440 and 3840x2160, UI scale 0.5, 1, 2, and once with a
+   yellow hue (90): where contrast is weakest.
+2. `scripts/gentle-build.sh --test`: `test_overlay_ui.cpp` pins the laws, the frame and the rail,
+   `test_overlay_atoms.cpp` the behaviour of the controls.
+3. Use it with the keyboard only: Tab, arrows, Space, Enter, Esc.
