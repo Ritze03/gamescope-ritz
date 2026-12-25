@@ -2482,6 +2482,7 @@ TEST_CASE( "the search finds a hidden row and opens the one that decides about i
 	Area &a = reg.Add( "t.s", "S", Section::Display );
 	a.Switch( "t.gate", "Gate", B ).Help( "H." );
 	a.Switch( "t.zebra", "Zebra", B ).Help( "H." ).ShownWhen( []{ return s_b; } ).LeadsTo( "t.gate" );
+	a.Switch( "t.zebra2", "Zebra", B ).Help( "H." ).ShownWhen( []{ return false; } ).LeadsTo( "t.gate" );   // same name: listed once
 	a.Switch( "t.zebra_lost", "Zebra lost", B ).Help( "H." ).ShownWhen( []{ return false; } );
 	auto items = Build( reg, "zebra" );
 	REQUIRE( items.size() == 1 );

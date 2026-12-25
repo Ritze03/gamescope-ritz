@@ -120,6 +120,7 @@ namespace gamescope::ui
 		const std::string sQ = ToLowerAscii( sQuery );
 
 		std::vector<PaletteItem> out;
+		size_t nAreaFrom = 0;   // where this area's hits begin
 		std::vector<const Area *> areas = reg.RailAreas();
 		// An area the machine cannot offer is not searchable either -- otherwise the palette is a
 		// route to a row the rail deliberately hides.
@@ -130,6 +131,7 @@ namespace gamescope::ui
 		for ( const Area *pArea : areas )
 		{
 			const Area &area = *pArea;
+			nAreaFrom = out.size();
 			if ( !sQ.empty() )
 				if ( const int n = Score( ToLowerAscii( area.Title() ), {}, {}, sQ ); n != kScoreNoMatch )
 					out.push_back( PaletteItem{ .sId = area.Id(), .sPath = area.Id(), .sLabel = area.Title(), .bPage = true, .nScore = n } );
@@ -143,9 +145,13 @@ namespace gamescope::ui
 					return;
 				const Entry *pParent = e.IsPart() ? reg.FindEntry( e.PartOfId() ) : nullptr;
 				const std::string sParent = pParent ? pParent->Title() : std::string();
+				const std::string sLabel = pParent ? sParent + ": " + e.Title() : e.Title();
+				// A hidden one of the same name as a hit (the HUD's three font sizes) would open the same place.
+				if ( pGate && std::any_of( out.begin() + (ptrdiff_t)nAreaFrom, out.end(), [ & ]( const PaletteItem &o ) { return o.sLabel == sLabel; } ) )
+					return;
 				if ( const int n = ScoreOf( e, sParent, sQ ); n != kScoreNoMatch )
 					out.push_back( PaletteItem{ .sId = pGate ? pGate->Id() : e.Id(), .sPath = Registry::KeyOf( e ),
-					                            .sLabel = pParent ? sParent + ": " + e.Title() : e.Title(), .bParam = pParent != nullptr,
+					                            .sLabel = sLabel, .bParam = pParent != nullptr,
 					                            .nScore = n, .bReadOnly = e.ReadOnly(), .sHiddenId = pGate ? e.Id() : std::string() } );
 			};
 
