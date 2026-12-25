@@ -15,6 +15,18 @@ namespace gamescope::overlay
 	using namespace gamescope::ui;
 	using ui::PictureKind;
 
+	// About frames and time: PaneFrames.cpp, PaneTiming.cpp, PaneDelay.cpp.
+	void View_Strip( Pane &p );
+	void View_Cost( Pane &p );
+	void View_DebugViews( Pane &p );
+	void View_MouseTurn( Pane &p );
+	void View_Shutter( Pane &p );
+	void View_Timing( Pane &p );
+	void View_Rate( Pane &p );
+	void View_Pace( Pane &p );
+	void View_NumberTrace( Pane &p );
+	void View_Delay( Pane &p );
+
 	namespace
 	{
 		// ---- the pictures ---------------------------------------------------
@@ -51,12 +63,12 @@ namespace gamescope::overlay
 			{ PictureKind::UiBox,              View_Old<PictureKind::UiBox>,              false },
 			{ PictureKind::Hud,                View_Old<PictureKind::Hud>,                false, [] { return config::LiveSettings().fps_display.enabled; } },
 			{ PictureKind::Crosshair,          View_Old<PictureKind::Crosshair>,          false, [] { return config::LiveSettings().crosshair.enabled; } },
-			{ PictureKind::Delay,              View_Old<PictureKind::Delay>,              true },
+			{ PictureKind::Delay,              View_Delay,                                true },
 			{ PictureKind::Zoom,               View_Old<PictureKind::Zoom>,               false },
 			{ PictureKind::Cursor,             View_Old<PictureKind::Cursor>,             true },
-			{ PictureKind::FrameGen,           View_Old<PictureKind::FrameGen>,           true },
-			{ PictureKind::FrameTiming,        View_Old<PictureKind::FrameTiming>,        true },
-			{ PictureKind::MotionBlur,         View_Old<PictureKind::MotionBlur>,         true },
+			{ PictureKind::FrameGen,           View_Strip,                                true },
+			{ PictureKind::FrameTiming,        View_Timing,                               true },
+			{ PictureKind::MotionBlur,         View_Shutter,                              false },
 			{ PictureKind::Scaling,            View_Old<PictureKind::Scaling>,            true },
 			{ PictureKind::AudioCurve,         View_Old<PictureKind::AudioCurve>,         true },
 			{ PictureKind::HdrCurve,           View_Old<PictureKind::HdrCurve>,           true },
@@ -65,8 +77,12 @@ namespace gamescope::overlay
 			{ PictureKind::TrueSens,           View_Old<PictureKind::TrueSens>,           true },
 			{ PictureKind::ToastPlacement,     View_Old<PictureKind::ToastPlacement>,     true },
 			{ PictureKind::SplitPreview,       View_Live,                                 false, Yes },
-			{ PictureKind::Rate,               View_Old<PictureKind::FrameTiming>,        true },
-			{ PictureKind::Pace,               View_Old<PictureKind::FrameTiming>,        true },
+			{ PictureKind::Cost,               View_Cost,                                 true },
+			{ PictureKind::MouseTurn,          View_MouseTurn,                            false },
+			{ PictureKind::DebugViews,         View_DebugViews,                           false },
+			{ PictureKind::NumberTrace,        View_NumberTrace,                          true },
+			{ PictureKind::Rate,               View_Rate,                                 true },
+			{ PictureKind::Pace,               View_Pace,                                 true },
 		};
 		const View &ViewOf( PictureKind eKind )
 		{

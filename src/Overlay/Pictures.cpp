@@ -59,15 +59,10 @@ namespace gamescope::overlay
 			case PictureKind::Scaling:
 			case PictureKind::ToastPlacement:
 				return Screen( flWidth );
-			case PictureKind::Delay:       return Shape( flWidth, 0.95f, 250.0f, 420.0f );
-			case PictureKind::DelayLine:   return ImVec2( flWidth, pic::LineH( TypeRole::Value ) );
 			case PictureKind::Cursor:      return Shape( flWidth, 0.55f, 135.0f, 300.0f );
 			case PictureKind::AudioCurve:
 			case PictureKind::HdrCurve:    return Shape( flWidth, 0.62f, 150.0f, 320.0f );
-			case PictureKind::NullBinds:
-			case PictureKind::FrameGen:    return Shape( flWidth, 0.48f, 135.0f, 240.0f );
-			case PictureKind::FrameTiming:
-			case PictureKind::MotionBlur:
+			case PictureKind::NullBinds:   return Shape( flWidth, 0.48f, 135.0f, 240.0f );
 			case PictureKind::TrueSens:    return Shape( flWidth, 0.40f, 120.0f, 210.0f );
 			case PictureKind::Autoclicker: return Shape( flWidth, 0.26f, 76.0f, 130.0f );
 			default: break;   // declared by a page, no painter yet: the page shows the game
@@ -88,14 +83,9 @@ namespace gamescope::overlay
 			case PictureKind::LiveCompare:        pic::DrawLiveCompare( rc ); break;
 			case PictureKind::Hud:                HudPreview_Draw( rc ); break;
 			case PictureKind::SharpCompare:       pic::DrawSharpCompare( rc ); break;
-			case PictureKind::Delay:              pic::DrawDelay( rc ); break;
-			case PictureKind::DelayLine:          pic::DrawDelayLine( rc ); break;
 			case PictureKind::Crosshair:          pic::DrawCrosshair( rc ); break;
 			case PictureKind::Zoom:               pic::DrawZoom( rc ); break;
 			case PictureKind::Cursor:             pic::DrawCursor( rc ); break;
-			case PictureKind::FrameGen:           pic::DrawFrameGen( rc ); break;
-			case PictureKind::FrameTiming:        pic::DrawFrameTiming( rc ); break;
-			case PictureKind::MotionBlur:         pic::DrawMotionBlur( rc ); break;
 			case PictureKind::Scaling:            pic::DrawScaling( rc ); break;
 			case PictureKind::AudioCurve:         pic::DrawAudioCurve( rc ); break;
 			case PictureKind::HdrCurve:           pic::DrawHdrCurve( rc ); break;

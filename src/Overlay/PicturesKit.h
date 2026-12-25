@@ -176,18 +176,12 @@ namespace gamescope::overlay::pic
 	GameOnScreen OnScreen();
 
 	// ---- the families, one per file ----------------------------------------------
-	void DrawDelay( const ImRect &rc );
-	void DrawDelayLine( const ImRect &rc );
-
 	void DrawLiveCompare( const ImRect &rc );
 	void DrawSharpCompare( const ImRect &rc );
 	void DrawCrosshair( const ImRect &rc );
 	void DrawZoom( const ImRect &rc );
 	void DrawCursor( const ImRect &rc );
 
-	void DrawFrameGen( const ImRect &rc );
-	void DrawFrameTiming( const ImRect &rc );
-	void DrawMotionBlur( const ImRect &rc );
 	void DrawNullBinds( const ImRect &rc );
 	void DrawAutoclicker( const ImRect &rc );
 
