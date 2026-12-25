@@ -176,8 +176,10 @@ namespace gamescope::overlay
 			return q;
 		};
 		const bool bNumber = c.style == "number";
-		const float flTimes = bNumber ? std::max( 1.0f, std::floor( std::min( 2.0f, w * 0.4f / ( size.x * u ) ) ) )
-		                              : std::min( { 1.0f, w * 0.78f / ( size.x * u ), h * 0.74f / ( size.y * u ) } );
+		// Screen pixels per HUD pixel: the plain number twice as large, on a finely drawn menu more.
+		const float flFine = std::max( 1.0f, Scale() );
+		const float flTimes = bNumber ? std::max( 1.0f, std::floor( std::min( 2.0f * flFine, w * 0.4f / ( size.x * u ) ) ) )
+		                              : std::min( { flFine, w * 0.78f / ( size.x * u ), h * 0.74f / ( size.y * u ) } );
 		static bool s_bDragging = false;
 		const float flNear = screen.x * u * std::min( flTimes, std::max( 0.2f, w * 0.9f / ( size.x * u ) ) );
 		Pane::Cam cam = Fit( { place.nHoriz * 0.5f, place.nVert * 0.5f, GlideTimes( p, "zoom", s_bDragging ? w : flNear ) } );
