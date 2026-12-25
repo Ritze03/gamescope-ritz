@@ -124,6 +124,10 @@ namespace gamescope
 	// Called from wlserver's Ctrl+Shift+O hotkey check (main thread).
 	void SettingsOverlay_ToggleVisible();
 
+	// 0 to 1: how far the menu hides what this program draws over the game (HUD, crosshair).
+	// Follows the menu's own fade. Render thread.
+	float SettingsOverlay_Covers();
+
 	// D22. Show/hide without toggling. The palette shortcut needs "make sure
 	// it is open" -- the palette is drawn inside the overlay, so opening it
 	// while the overlay is hidden would open a surface nobody can see, and

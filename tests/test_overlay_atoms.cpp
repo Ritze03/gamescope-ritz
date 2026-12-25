@@ -491,7 +491,7 @@ TEST_CASE( "menu: a value as text, its mark and the way back to the default", "[
 	REQUIRE( shell::ValueText( sl ) == "0 %" );
 	REQUIRE( shell::ValueText( ch ) == "Three" );
 	REQUIRE( shell::DefaultText( ch ) == "One" );
-	REQUIRE( shell::ValueText( sw ) == "On" );
+	REQUIRE( shell::ValueText( sw ) == "on" );
 	REQUIRE( shell::MarkOf( sl ) == shell::Mark::Nothing );
 	REQUIRE( shell::MarkOf( ch ) == shell::Mark::Own );
 	REQUIRE( shell::ChangedOn( page ).size() == 2 );

@@ -516,6 +516,9 @@ namespace gamescope::ui
 		Entry &OnRow( const char *pszSuffix = "" ) { m_bOnRow = true; m_sRowSuffix = pszSuffix; return *this; }
 		bool  IsOnRow() const { return m_bOnRow; }
 		const std::string &RowSuffix() const { return m_sRowSuffix; }
+		// In the right column of its parent this part has a slider over the whole width, with its ends.
+		Entry &BigSlider() { m_bBigSlider = true; return *this; }
+		bool  IsBigSlider() const { return m_bBigSlider; }
 		const Entry *RowPart() const;
 		const Parameter *RowParam() const;
 
@@ -974,7 +977,7 @@ namespace gamescope::ui
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
 		std::string m_sBrief, m_sShort, m_sPartOf, m_sRowSuffix, m_sAlpha;
-		bool        m_bOnRow = false;
+		bool        m_bOnRow = false, m_bBigSlider = false;
 		RowStyle    m_eRowStyle = RowStyle::Plain;
 		std::function<std::string()>      m_LeadsTo, m_NoEffect;
 		std::function<std::string( int )> m_OptionValue;

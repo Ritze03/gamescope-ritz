@@ -147,18 +147,20 @@ namespace gamescope::ui::shell
 				ImGui::PopID();
 				const bool bOn = opts[ i ].nValue == nNow;
 				const float hv = kit::Hover( hit.id, hit.bHover ), t = kit::Glide( hit.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade );
-				const float flDim = bDead ? 0.46f : 1.0f;
-				Fill( rcT, Dim( kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), Col( Role::Selection ), t ), flDim ), 9.0f );
-				kit::Rim( rcT, u( 9.0f ), Dim( Accent( 0.55f * t ), flDim ) );
+				const int nVtx = kit::Dl()->VtxBuffer.Size;
+				Fill( rcT, kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), Col( Role::Selection ), t ), 9.0f );
+				kit::Rim( rcT, u( 9.0f ), Accent( 0.55f * t ) );
 				const float cy = rcT.Min.y + u( 21.0f ), x = rcT.Min.x + u( 10.0f );
 				kit::Radio( ImVec2( x + u( 7.0f ), cy ), 14.0f, bOn );
 				const std::string sVal = e.OptionValueText( opts[ i ].nValue );
 				const float flName = W( TypeRole::AreaOpen, opts[ i ].pszLabel ), flVal = sVal.empty() ? 0.0f : W( TypeRole::Tag, sVal.c_str() );
-				DrawText( ImRect( x + u( 21.0f ), cy - u( 11.0f ), rcT.Max.x - u( 6.0f ), cy + u( 11.0f ) ), TypeRole::AreaOpen, Dim( Col( Role::TextPrimary ), flDim ), opts[ i ].pszLabel );
+				DrawText( ImRect( x + u( 21.0f ), cy - u( 11.0f ), rcT.Max.x - u( 6.0f ), cy + u( 11.0f ) ), TypeRole::AreaOpen, Col( Role::TextPrimary ), opts[ i ].pszLabel );
 				if ( flVal > 0.0f && flName + flVal + u( 50.0f ) < w )
-					DrawText( ImRect( rcT.Max.x - u( 10.0f ) - flVal - 1.0f, cy - u( 11.0f ), rcT.Max.x - u( 10.0f ) + 1.0f, cy + u( 11.0f ) ), TypeRole::Tag, Dim( Col( Role::TextBody ), flDim ), sVal.c_str(), TextAlign::Right );
+					DrawText( ImRect( rcT.Max.x - u( 10.0f ) - flVal - 1.0f, cy - u( 11.0f ), rcT.Max.x - u( 10.0f ) + 1.0f, cy + u( 11.0f ) ), TypeRole::Tag, Col( Role::TextBody ), sVal.c_str(), TextAlign::Right );
 				if ( bNotes && opts[ i ].pszNote )
-					kit::Prose( ImVec2( x, rcT.Min.y + u( 36.0f ) ), w - u( 20.0f ), TypeRole::Meta, 18.0f, Dim( Col( Role::TextBody ), flDim ), opts[ i ].pszNote );
+					kit::Prose( ImVec2( x, rcT.Min.y + u( 36.0f ) ), w - u( 20.0f ), TypeRole::Meta, 18.0f, Col( Role::TextBody ), opts[ i ].pszNote );
+				if ( bDead )
+					kit::FadeVertices( kit::Dl(), nVtx, 0.46f, 1.0f );
 				if ( hit.bPressed )
 				{
 					s_bKeyNav = false;
@@ -602,14 +604,15 @@ namespace gamescope::ui::shell
 			float x = x0 + wN;
 			if ( !s2.empty() )
 			{
-				DrawText( ImRect( x + u( 6.0f ), y - u( 14.0f ), x1, y + u( 15.0f ) ), TypeRole::Meta, Col( Role::TextBody ), s2.c_str() );
-				x += u( 6.0f ) + W( TypeRole::Meta, s2.c_str() );
+				x += MeasureText( TypeRole::Group, " " ).x;
+				DrawText( ImRect( x, y - u( 14.0f ), x1, y + u( 15.0f ) ), TypeRole::Chip, Dim( Col( Role::TextBody ), bDead ? 0.60f : 1.0f ), s2.c_str() );
+				x += W( TypeRole::Chip, s2.c_str() );
 			}
 			if ( c.pHead )
 			{
 				if ( HasMore( *c.pHead ) )
 				{
-					kit::ChevronRight( ImVec2( x + u( 12.5f ), y + u( 0.5f ) ), Col( Role::TextMeta ) );
+					kit::ChevronRight( ImVec2( x + u( 12.5f ), y + u( 0.5f ) ), Dim( Col( Role::TextMeta ), bDead ? 0.60f : 1.0f ) );
 					x += u( 16.0f );
 				}
 				MarkAt( *c.pHead, c.pHead, x + u( 5.0f ), y, bDead );
@@ -702,7 +705,11 @@ namespace gamescope::ui::shell
 			}
 			if ( !grid.empty() )
 			{
-				const int nCols = wr >= u( 500.0f ) ? 3 : 2;
+				// Three beside each other only where every name fits.
+				float flNeed = 0.0f;
+				for ( const Entry *p : grid )
+					flNeed = ImMax( flNeed, W( TypeRole::Label, p->Title().c_str() ) + ( RowMark( *p ) != Mark::Nothing ? u( 27.0f ) : 0.0f ) + u( 12.0f + 42.0f ) + 2.0f * ur( Pad() ) );
+				const int nCols = wr >= u( 500.0f ) && ( wr - 2.0f * ur( 4.0f ) ) / 3.0f >= flNeed ? 3 : 2;
 				const float gw = std::floor( ( wr - (float)( nCols - 1 ) * ur( 4.0f ) ) / (float)nCols ), gh = ur( s_View.f.small );
 				for ( size_t i = 0; bDraw && i < grid.size(); i++ )
 				{

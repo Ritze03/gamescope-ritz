@@ -116,7 +116,7 @@ namespace gamescope::ui::shell
 	std::string ValueTextOf( const Ref &r, const Value &v )
 	{
 		if ( std::holds_alternative<bool>( v ) )
-			return std::get<bool>( v ) ? "On" : "Off";
+			return std::get<bool>( v ) ? "on" : "off";
 		if ( r.GetKind() == Kind::Choice )
 			return OptionLabel( r, AsInt( v ) );
 		if ( r.GetKind() == Kind::Bank )
@@ -280,7 +280,7 @@ namespace gamescope::ui::shell
 			out.push_back( p );
 		return out;
 	}
-	bool HasMore( const Entry &e ) { return !SideRows( e ).empty(); }
+	bool HasMore( const Entry &e ) { return !SideRows( e ).empty() || e.AlphaRow(); }
 
 	// ---- selection ---------------------------------------------------------------------------------------
 	const Area *SelectedArea()

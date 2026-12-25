@@ -1022,6 +1022,7 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); SetBoxPx( n ); PersistAndPush(); } ) )
 			.PartOf( "framegen.ui_protection" )
 			.OnRow( " box" )
+			.BigSlider()
 			.Picture( ui::PictureKind::UiBox )
 			.Brief( "Where it looks" )
 			.Short( "The square in the middle where the crosshair is looked for, in pixels of the "
