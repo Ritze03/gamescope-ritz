@@ -281,7 +281,8 @@ namespace
 {
 	bool  s_bSwitch = false;
 	float s_flSlider = 0.0f;
-	int   s_nChoice = 0;
+	int   s_nChoice = 0, s_nColor = 0;
+	float s_flOpacity = 1.0f;
 	bool s_bLocked = false, s_bLaunch = false;
 	std::string s_sText;
 	struct All { bool bSw = false, bDead = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
@@ -311,6 +312,10 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	b.Action( "a.go", "Action", "Go", []{ s_all.nGone++; } ).Help( "h" );
 	b.Switch( "a.dead", "Dead switch", Bind( &s_all.bDead ) ).Default( false ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
 	b.Stepper( "a.deadst", "Dead stepper", Bind( &s_all.nDead ) ).Range( 0.0f, 9.0f ).Step( 1.0f ).Default( 0.0f ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
+
+	Area &c = reg.Add( "t.color", "Colour", Section::Display );
+	c.Slider( "c.op", "Opacity", Bind( &s_flOpacity ) ).Range( 0.0f, 1.0f ).Step( 0.05f ).Default( 1.0f ).Help( "h" ).PartOf( "c.col" );
+	c.Composite( "c.col", "Colour", CompositeKind::Color, Bind( &s_nColor ) ).Default( 0 ).Help( "h" ).Alpha( "c.op" );
 
 	Area &k = reg.Add( "t.keys", "Keys", Section::Display );
 	static std::string s_sKeys;
@@ -1019,6 +1024,71 @@ TEST_CASE( "controls: a typed number is read, kept inside its range, never put o
 	shell::Select( nullptr );
 }
 
+TEST_CASE( "colour code: typed or pasted in every form, and the menu goes on afterwards", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	const Entry &e = *shell::Reg().FindEntry( "c.col" );
+	int nPressed = 0;
+	const ImRect rcOther( 700.0f, 600.0f, 800.0f, 630.0f );
+	Session t( [ & ]
+	{
+		float y = 100.0f;
+		shell::DrawPicker( e, 100.0f, &y, 460.0f, false );
+		if ( shell::ButtonAt( "other", rcOther, "Other" ) )
+			nPressed++;
+	} );
+	t.Frame( 2 );
+	const ImVec2 vCode( 560.0f - shell::ButtonWidth( "Copy" ) - 8.0f - 50.0f, 115.0f );   // no kind above it here
+	const auto Type = [ & ]( const char *psz )
+	{
+		t.Click( vCode );
+		REQUIRE_FALSE( shell::s_sEditing.empty() );
+		t.Frame( 3 );
+		REQUIRE_FALSE( shell::s_sEditing.empty() );
+		for ( const char *p = psz; *p; p++ )
+			ImGui::GetIO().AddInputCharacter( (unsigned)*p );
+		t.Frame( 2 );
+	};
+	const auto Enter = [ & ]( const char *psz ) { Type( psz ); t.Key( ImGuiKey_Enter ); t.Frame( 2 ); REQUIRE( shell::s_sEditing.empty() ); };
+	Enter( "#ff8800" );   REQUIRE( s_nColor == 0xFF8800 );
+	Enter( "00Aa11" );    REQUIRE( s_nColor == 0x00AA11 );
+	Enter( "#f80" );      REQUIRE( s_nColor == 0xFF8800 );
+	Enter( "123" );       REQUIRE( s_nColor == 0x112233 );
+	REQUIRE( s_flOpacity == 1.0f );
+	Enter( "#44556680" ); REQUIRE( s_nColor == 0x445566 );
+	REQUIRE_THAT( s_flOpacity, Catch::Matchers::WithinAbs( 128.0f / 255.0f, 0.001f ) );
+	Enter( "hello" );     REQUIRE( s_nColor == 0x445566 );
+	Enter( "12345" );     REQUIRE( s_nColor == 0x445566 );
+	Type( "#abcdef" );
+	t.Key( ImGuiKey_Escape );
+	t.Frame( 2 );
+	REQUIRE( ( shell::s_sEditing.empty() && s_nColor == 0x445566 ) );
+
+	// A click elsewhere takes the code over, and the next one presses what is there.
+	Type( "#010203" );
+	t.Click( ImVec2( 900.0f, 800.0f ) );
+	REQUIRE( ( shell::s_sEditing.empty() && s_nColor == 0x010203 ) );
+	t.Click( rcOther.GetCenter() );
+	REQUIRE( nPressed == 1 );
+
+	// Pasted over what is selected.
+	ImGuiPlatformIO &pio = ImGui::GetPlatformIO();
+	const auto fnRead = pio.Platform_GetClipboardTextFn;
+	const auto fnWrite = pio.Platform_SetClipboardTextFn;
+	controls::SetClipboardHooks( [] { return std::string( " #A1B2C3 " ); }, []( std::string ) {} );
+	controls::InstallImGuiClipboard();
+	Type( "" );
+	ImGui::GetIO().AddKeyEvent( ImGuiMod_Ctrl, true );
+	t.Key( ImGuiKey_V );
+	ImGui::GetIO().AddKeyEvent( ImGuiMod_Ctrl, false );
+	t.Key( ImGuiKey_Enter );
+	controls::SetClipboardHooks( nullptr, nullptr );
+	pio.Platform_GetClipboardTextFn = fnRead;
+	pio.Platform_SetClipboardTextFn = fnWrite;
+	REQUIRE( s_nColor == 0xA1B2C3 );
+}
+
 TEST_CASE( "dropdown: opens, writes once, and Esc or a press beside it changes nothing", "[overlay_atoms]" )
 {
 	const ScopedScale scale( 1.0f );
@@ -1306,7 +1376,7 @@ TEST_CASE( "scrolling: just far enough, never past the end, and the wheel is not
 	REQUIRE( s.flPos == 0.0f );
 }
 
-TEST_CASE( "dialog: Enter in a field ends the typing, the next one takes the dialog", "[overlay_atoms]" )
+TEST_CASE( "dialog: Enter in its field takes the text and the dialog", "[overlay_atoms]" )
 {
 	const ScopedScale scale( 1.0f );
 	int nTaken = 0;
@@ -1327,9 +1397,6 @@ TEST_CASE( "dialog: Enter in a field ends the typing, the next one takes the dia
 	t.Frame( 3 );
 	t.Key( ImGuiKey_Enter );
 	REQUIRE( sText == "hi" );
-	REQUIRE( ( nTaken == 0 && IsModalOpen() ) );
-	t.Frame( 3 );
-	t.Key( ImGuiKey_Enter );
 	REQUIRE( ( nTaken == 1 && !IsModalOpen() ) );
 	t.Frame( 20 );
 }

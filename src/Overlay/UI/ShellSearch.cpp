@@ -196,6 +196,8 @@ namespace gamescope::ui::shell
 			// A long query shows its end.
 			ImGui::PushClipRect( ImVec2( xx, rc.Min.y ), ImVec2( xx + flRoom, rc.Min.y + hQ ), true );
 			const float xo = ImMin( 0.0f, flRoom - wQ - u( 6.0f ) );
+			if ( s_bPaletteAll )
+				Fill( ImRect( xx + xo, cy - u( 13.0f ), xx + xo + wQ, cy + u( 13.0f ) ), Accent( 0.35f ), 3.0f );
 			kit::Text( pDl, ImVec2( xx + xo, kit::Baseline( cy, FontSizeOf( TypeRole::Query ) ) ), TypeRole::Query, FontSizeOf( TypeRole::Query ), Col( Role::TextPrimary ), s_sPaletteQuery.c_str() );
 			xx += xo + wQ + u( s_sPaletteQuery.empty() ? 0.0f : 2.0f );
 			const bool bLit = std::fmod( flNow - s_flPaletteCaretAt, 1.06 ) < 0.60;

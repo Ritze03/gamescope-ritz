@@ -238,8 +238,8 @@ namespace gamescope::ui
 			if ( bLive && s.nFrame != ImGui::GetFrameCount() )
 			{
 				const bool bEsc = ImGui::IsKeyPressed( ImGuiKey_Escape, false );
-				// Enter in a field ends the typing only.
-				const bool bEnter = ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) ) && !ImGui::IsAnyItemActive() && s_nEditSeen < ImGui::GetFrameCount() - 1 && bOk;
+				// In the field of one line, too: the body has taken over what was typed.
+				const bool bEnter = ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) ) && !ImGui::IsAnyItemActive() && bOk;
 				const bool bBackdrop = s.spec.bCloseOnBackdrop && ClickBeside( rc, s.flAt );
 				// The callback may open the next dialog: this one is closed first.
 				if ( bCancel || bEsc || bBackdrop )
@@ -309,7 +309,7 @@ namespace gamescope::ui
 			ImGui::PushID( pszId );
 			if ( bError )
 				kit::Ring( rc, u( 9.0f ), Col( Role::Warn ), u( 1.5f ) );
-			ImGui::PushFont( FontOf( TypeRole::Code ), FontSizeOf( TypeRole::Code ) );
+			ImGui::PushFont( FontOf( TypeRole::Code ), u( 12.0f * 1.3f ) );   // 12 px type
 			ImGui::SetCursorScreenPos( rc.Min );
 			ImGui::PushStyleColor( ImGuiCol_FrameBg, IM_COL32_BLACK_TRANS );
 			ImGui::PushStyleColor( ImGuiCol_Text, Col( bReadOnly ? Role::TextBody : Role::TextPrimary ) );

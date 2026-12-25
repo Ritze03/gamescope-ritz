@@ -40,6 +40,7 @@
 #include "steamcompmgr.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <atomic>
 #include <cmath>
 #include <string>
@@ -100,7 +101,10 @@ namespace gamescope::ui::shell
 	void OpenPalette()
 	{
 		CloseDrop();
+		if ( s_bPaletteOpen )   // asked for again: what is typed stays
+			return;
 		s_bPaletteOpen = true;
+		s_bPaletteAll = false;
 		if ( !s_bPreserveQueryOnNextOpen.exchange( false, std::memory_order_acq_rel ) )
 			s_sPaletteQuery.clear();
 		s_nPaletteSel = 0;
@@ -197,7 +201,7 @@ namespace gamescope::ui::shell
 			if ( IsModalOpen() )
 				return;
 			if ( io.KeyCtrl && Down( ImGuiKey_F ) )
-				return s_bPaletteOpen ? void() : OpenPalette();   // again: what was typed stays
+				return OpenPalette();
 			if ( s_bPaletteOpen )
 				return;   // RunPaletteKeyboard() has the keys
 			if ( DropKeyboard() )
@@ -356,15 +360,20 @@ namespace gamescope::ui::shell
 				}
 			}
 			bool bTyped = false;
+			const auto Replace = [] { if ( std::exchange( s_bPaletteAll, false ) ) s_sPaletteQuery.clear(); };
+			if ( io.KeyCtrl && Down( ImGuiKey_A ) )
+				s_bPaletteAll = !s_sPaletteQuery.empty();
 			for ( int i = 0; i < io.InputQueueCharacters.Size; i++ )
 				if ( const ImWchar c = io.InputQueueCharacters[ i ]; c >= 0x20 && c != 0x7F )
 				{
+					Replace();
 					AppendUtf8( s_sPaletteQuery, (unsigned int)c );
 					bTyped = true;
 				}
 			io.InputQueueCharacters.resize( 0 );
 			if ( Down( ImGuiKey_Backspace, true ) )
 			{
+				Replace();
 				io.KeyCtrl ? PopWord( s_sPaletteQuery ) : PopUtf8( s_sPaletteQuery );
 				bTyped = true;
 			}

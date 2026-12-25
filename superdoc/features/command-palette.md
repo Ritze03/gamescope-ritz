@@ -72,7 +72,7 @@ directly into `s_sPaletteQuery` (`AppendUtf8()`, `PopUtf8()` for Backspace, `Pop
 - it buys no IME here anyway: this ImGui context has no platform backend (custom Wayland input,
   `ImGui_ImplVulkan` for rendering), so the IME-position callback is null either way.
 
-What is lost (selection, caret placement, paste, dead keys) is acceptable for a search box a couple
+What is lost (selecting a part, caret placement, paste, dead keys) is acceptable for a search box a couple
 of words long. wlserver fills the queue from the compositor's own xkb state, so the text arrives as
 layout-correct UTF-8. The palette is the sole consumer while open and clears the queue. Any edit
 resets the highlight to the top: the old index would otherwise point at a different setting, and an
@@ -90,8 +90,9 @@ arrow key after typing could silently adjust the wrong row.
 - **Esc** closes the palette only. Over a shell the shell stays; in the Launcher Esc **gives the game
   back** (the launcher branch notices `!s_bPaletteOpen` and calls `CloseShell()`), and so does a
   click outside of it. The line at the bottom says what the keys do for the highlighted row.
-- **Ctrl+F** opens the search from inside the menu (checked first, so it also works while the
-  palette is open; reopening clears the query, as every palette in every editor does).
+- **Ctrl+F** opens the search from inside the menu; pressed again while it is open, nothing is lost: what
+  is typed stays. Opening it anew starts empty.
+- **Ctrl+A** marks the whole query (`s_bPaletteAll`): the next letter replaces it, Backspace empties it.
 - A click-guard: the pointer position is `-FLT_MAX` until the first motion event and counts as
   "outside the panel" for any rect test, so without a check the first click of a session dismissed
   the Launcher wherever it was aimed (found in the acceptance run).

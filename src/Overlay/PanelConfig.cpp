@@ -1122,7 +1122,8 @@ namespace gamescope
 				i.sError.clear();
 			}
 
-			const ImRect rcRow( rcBox.Min.x + flPad, rcList.Max.y, rcBox.Max.x - flPad, rcList.Max.y + flRowH );
+			const float flRowY = rcList.Max.y - ui::Px( 6.0f );   // the list keeps free space at its end
+			const ImRect rcRow( rcBox.Min.x + flPad, flRowY, rcBox.Max.x - flPad, flRowY + flRowH );
 			if ( bNew )
 			{
 				const ui::RowCtx row{ rcRow };
