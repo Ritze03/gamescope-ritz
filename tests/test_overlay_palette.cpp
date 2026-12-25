@@ -13,6 +13,7 @@
 //   superdoc/planning/redesign/round-2/e2-inspector-plus/API.md   (§10)
 //   superdoc/planning/redesign/round-2/e2-inspector-plus/index.html  (the tiebreaker: score())
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "Overlay/UI/CommandPalette.h"
 #include "Overlay/UI/Registry.h"
@@ -313,10 +314,12 @@ TEST_CASE( "palette: arrows step a slider by its declared step and clamp", "[ove
 	REQUIRE( ui::AdjustValue( ui::Adjustable::Of( *pE ), -1, false ) );
 	REQUIRE( f.flSharp == 5.0f );
 
-	// Shift is SPEC §3.4's x0.1 fine step.
+	// Shift: the smallest step that shows, whole numbers here.
 	REQUIRE( ui::AdjustValue( ui::Adjustable::Of( *pE ), +1, true ) );
-	REQUIRE( f.flSharp > 5.0f );
-	REQUIRE( f.flSharp < 5.5f );
+	REQUIRE( f.flSharp == 6.0f );
+	REQUIRE( ui::FineStep( 5.0f ) == 1.0f );
+	REQUIRE_THAT( ui::FineStep( 0.05f ), Catch::Matchers::WithinAbs( 0.01f, 1e-6f ) );
+	REQUIRE_THAT( ui::FineStep( 0.5f ), Catch::Matchers::WithinAbs( 0.1f, 1e-6f ) );
 
 	// Clamps at the declared range, and reports "nothing changed" there so a
 	// held key does not repaint forever.
@@ -357,7 +360,7 @@ TEST_CASE( "palette: stepping a float param down and back up returns exactly to 
 	// print a plain "0" rather than scientific notation.
 	REQUIRE( flStrength == 0.0f );
 
-	// A held Shift (SPEC 3.4's x0.1 fine step) drifts on its own finer grid
+	// A held Shift (FineStep()) drifts on its own finer grid
 	// exactly the same way, and must also land back on the start.
 	for ( int i = 0; i < 15; i++ )
 		REQUIRE( ui::AdjustValue( ui::Adjustable::Of( *pE ), +1, true ) );

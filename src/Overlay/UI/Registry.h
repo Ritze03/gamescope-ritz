@@ -796,7 +796,8 @@ namespace gamescope::ui
 		// Instead of the 3x3 grid the band shows a small screen with the placed thing
 		// on it, to scale; it can be clicked and dragged. `scene` gives the sizes in
 		// screen pixels, the two bindings are the margins from the anchored edges
-		// (int, px), which a drag sets too. See superdoc/ui/STYLING-GUIDE.md.
+		// (int, px). A drag sets one margin for both edges, the smaller of the two, through
+		// marginX; an older config can hold two, so both are read. See superdoc/ui/STYLING-GUIDE.md.
 		struct AnchorScene { float flScreenW = 0, flScreenH = 0, flW = 0, flH = 0; };
 		Entry &AnchorPicture( std::function<AnchorScene()> scene, AnyBind marginX, AnyBind marginY )
 		{
@@ -805,13 +806,6 @@ namespace gamescope::ui
 			m_AnchorMarginY = std::move( marginY );
 			return *this;
 		}
-		// One margin for both edges: a drag to a corner sets the smaller of the two distances.
-		Entry &AnchorPicture( std::function<AnchorScene()> scene, AnyBind margin )
-		{
-			m_bAnchorOneMargin = true;
-			return AnchorPicture( std::move( scene ), margin, margin );
-		}
-		bool AnchorOneMargin() const  { return m_bAnchorOneMargin; }
 		bool HasAnchorPicture() const { return (bool)m_AnchorScene; }
 		AnchorScene GetAnchorScene() const { return m_AnchorScene(); }
 		const AnyBind &AnchorMarginX() const { return m_AnchorMarginX; }
@@ -1029,7 +1023,6 @@ namespace gamescope::ui
 		AnyBind     m_Bind, m_BindB;
 		std::function<AnchorScene()> m_AnchorScene;   // AnchorPicture()
 		AnyBind     m_AnchorMarginX, m_AnchorMarginY;
-		bool        m_bAnchorOneMargin = false;
 		void SyncRange() const
 		{
 			if ( m_DefaultFn )
@@ -1825,14 +1818,15 @@ namespace gamescope::ui
 		static Adjustable Of( const Parameter &p );
 	};
 
-	// Steps the bound value by `nDir` (-1 / +1). `bFine` is SPEC §3.4's
-	// Shift modifier: x0.1 of the normal step on a continuous range.
+	// Steps the bound value by `nDir` (-1 / +1). `bFine` is Shift:
+	// the smallest step that shows and can be typed (FineStep()), as in a drag with Shift.
 	//
 	// Returns false and writes nothing when the declaration cannot be
 	// stepped -- a read-only kind, an unbound binding, or a kind whose value
 	// is not ordered (Text, Bank, Action, Facts, Meter). A caller therefore
 	// never has to know the taxonomy to decide whether an arrow key applies.
 	bool AdjustValue( const Adjustable &adj, int nDir, bool bFine );
+	float FineStep( float flStep );   // 0.05: 0.01, 5: 1, 0.5: 0.1
 
 	// D25: whether an arrow key means ANYTHING on this declaration -- i.e.
 	// whether the launcher can offer it in place, or has to send the user to

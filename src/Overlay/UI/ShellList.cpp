@@ -259,8 +259,8 @@ namespace gamescope::ui::shell
 			{
 				if ( nV != AsInt( e.Binding().Get() ) ) e.Binding().Set( Value{ nV } );
 				if ( nH != AsInt( e.BindingB().Get() ) ) e.BindingB().Set( Value{ nH } );
-				if ( nMX != AsInt( e.AnchorMarginX().Get() ) ) e.AnchorMarginX().Set( Value{ nMX } );
-				if ( !e.AnchorOneMargin() && nMY != AsInt( e.AnchorMarginY().Get() ) ) e.AnchorMarginY().Set( Value{ nMY } );
+				if ( nMX != AsInt( e.AnchorMarginX().Get() ) || nMY != AsInt( e.AnchorMarginY().Get() ) )
+					e.AnchorMarginX().Set( Value{ nMX } );   // both of them
 			};
 			if ( hAll.bPressed )
 			{
@@ -287,8 +287,8 @@ namespace gamescope::ui::shell
 				DragAxis( ImClamp( mouse.y - pSt->GetFloat( idY ), 0.0f, flSH - sz.y ), sz.y, flSH, nV, nMY );
 				if ( nH == 1 ) nMX = nKeepX;
 				if ( nV == 1 ) nMY = nKeepY;
-				if ( e.AnchorOneMargin() )   // one margin for both edges: the nearer one
-					nMX = nMY = nH == 1 ? nMY : nV == 1 ? nMX : std::min( nMX, nMY );
+				// One margin for both edges: the nearer one.
+				nMX = nMY = nH == 1 ? nMY : nV == 1 ? nMX : std::min( nMX, nMY );
 				Store();
 			}
 			at = At_();

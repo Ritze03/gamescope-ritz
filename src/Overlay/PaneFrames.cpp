@@ -89,32 +89,14 @@ namespace gamescope::overlay
 		struct Moment { ImTextureRef tex; ImVec2 uvMax; uint64_t ulNs = 0; bool bMade = false; };
 		struct Moments_t { std::vector<Moment> aGame, aShown; };
 		// The last n frames of the game and the last pictures on the screen, oldest first, each vDrawn
-		// screen pixels large. They are caught in one go and then stand still for a while: successive frames that run would only flicker.
+		// screen pixels large. Every tile goes on with the game, like the live picture.
 		Moments_t Moments( int n, ImVec2 vDrawn, bool bShown )
 		{
-			constexpr double kStand = 4.0;
-			static double s_flFull = 0.0;
-			static int s_nSeen = -9;
-			const double flNow = ImGui::GetTime();
-			const int nFrame = ImGui::GetFrameCount();
-			if ( nFrame - s_nSeen > 1 )
-				s_flFull = 0.0;   // on screen again: today's frames
-			s_nSeen = nFrame;
-			const bool bHold = s_flFull > 0.0 && ( flNow - s_flFull < kStand || GetAnimations() != Animations::Full );
-			const std::span<const LiveFrame> a = LiveView_Frames( LiveFrames::Game, n, vDrawn, 0.0f, bHold );
-			static uint64_t s_ulFirst = 0;
-			// Full, and nothing of the last catch is in it any more.
-			if ( !bHold && (int)a.size() == n && ( s_flFull <= 0.0 || a.front().ulNs > s_ulFirst ) )
-			{
-				s_flFull = flNow;
-				s_ulFirst = a.back().ulNs;
-			}
 			Moments_t v;
-			for ( const LiveFrame &f : a )
+			for ( const LiveFrame &f : LiveView_Frames( LiveFrames::Game, n, vDrawn ) )
 				v.aGame.push_back( { f.tex, f.uvMax, f.ulNs } );
-			// Caught and held together, so that their times belong together.
 			if ( bShown )
-				for ( const LiveFrame &f : LiveView_Frames( LiveFrames::Shown, kLiveFramesMax, vDrawn, 0.0f, bHold ) )
+				for ( const LiveFrame &f : LiveView_Frames( LiveFrames::Shown, kLiveFramesMax, vDrawn ) )
 					v.aShown.push_back( { f.tex, f.uvMax, f.ulNs, f.bMade } );
 			if ( const LivePicture &g = LiveView_GetWhole( vDrawn ); v.aGame.empty() && g.Has() )
 				v.aGame.push_back( { g.texBefore, g.uvMax } );

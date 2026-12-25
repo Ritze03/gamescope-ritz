@@ -172,7 +172,7 @@ namespace gamescope::config
                 s.fps_display.font_size = std::max( s.fps_display.font_size, 10.0f );
                 s.fps_display.font_scale_3x5 = std::clamp( JGetInt( *pFps, "font_scale_3x5", s.fps_display.font_scale_3x5 ), 1, 4 );
                 s.fps_display.font_scale_5x7 = std::clamp( JGetInt( *pFps, "font_scale_5x7", s.fps_display.font_scale_5x7 ), 1, 4 );
-                s.fps_display.text_opacity = JGetFloat( *pFps, "text_opacity", s.fps_display.text_opacity );
+                s.fps_display.text_opacity = std::clamp( JGetFloat( *pFps, "text_opacity", s.fps_display.text_opacity ), 0.0f, 1.0f );
                 // fps_enabled/fps_label_enabled removed 2026-09-03 -- `enabled`
                 // above already covers the module, and the unit-label suffix
                 // is gone entirely (the readout is a bare integer), see
@@ -196,8 +196,8 @@ namespace gamescope::config
                 // Placement (scope reduction 2026-09-03): 9-point anchor +
                 // pixel margins, see ConfigSchema.h's own comment.
                 s.fps_display.anchor = JGetString( *pFps, "anchor", s.fps_display.anchor );
-                s.fps_display.margin_x = JGetInt( *pFps, "margin_x", s.fps_display.margin_x );
-                s.fps_display.margin_y = JGetInt( *pFps, "margin_y", s.fps_display.margin_y );
+                s.fps_display.margin_x = std::clamp( JGetInt( *pFps, "margin_x", s.fps_display.margin_x ), 0, 8192 );
+                s.fps_display.margin_y = std::clamp( JGetInt( *pFps, "margin_y", s.fps_display.margin_y ), 0, 8192 );
                 if ( const auto o = JGetOptInt( *pFps, "margin" ) )
                     s.fps_display.margin = std::clamp( *o, 0, 128 );
                 // Phase 2 (2026-09-03): update mode, hide-above-X, text
@@ -212,7 +212,7 @@ namespace gamescope::config
                 // carrying it falls back to outline_strength's default,
                 // the same "just stop reading an old key" precedent the
                 // removed backdrop keys above follow.
-                s.fps_display.outline_strength = JGetFloat( *pFps, "outline_strength", s.fps_display.outline_strength );
+                s.fps_display.outline_strength = std::clamp( JGetFloat( *pFps, "outline_strength", s.fps_display.outline_strength ), 0.0f, 4.0f );
                 s.fps_display.lag_detection_enabled = JGetBool( *pFps, "lag_detection_enabled", s.fps_display.lag_detection_enabled );
                 s.fps_display.leading_zeros = JGetBool( *pFps, "leading_zeros", s.fps_display.leading_zeros );
                 // Superseded key (2026-10-04): count_generated_frames=true with
@@ -248,27 +248,29 @@ namespace gamescope::config
                 }
             }
 
+            // Out of range is read as what the drawing has always made of it: an opacity ends at 0 and 1,
+            // a length below 0 is none. A length above the slider's end stays, it was always drawn.
             if ( const nlohmann::json *pCross = JGetObject( j, "crosshair" ) )
             {
                 auto &c = s.crosshair;
                 c.enabled = JGetBool( *pCross, "enabled", c.enabled );
                 c.line_enabled = JGetBool( *pCross, "line_enabled", c.line_enabled );
-                c.line_length = JGetInt( *pCross, "line_length", c.line_length );
-                c.line_width = JGetInt( *pCross, "line_width", c.line_width );
-                c.line_gap = JGetInt( *pCross, "line_gap", c.line_gap );
+                c.line_length = std::clamp( JGetInt( *pCross, "line_length", c.line_length ), 0, 8192 );
+                c.line_width = std::clamp( JGetInt( *pCross, "line_width", c.line_width ), 0, 8192 );
+                c.line_gap = std::clamp( JGetInt( *pCross, "line_gap", c.line_gap ), 0, 8192 );
                 c.line_color = JGetInt( *pCross, "line_color", c.line_color );
-                c.line_opacity = JGetFloat( *pCross, "line_opacity", c.line_opacity );
+                c.line_opacity = std::clamp( JGetFloat( *pCross, "line_opacity", c.line_opacity ), 0.0f, 1.0f );
                 c.dot_enabled = JGetBool( *pCross, "dot_enabled", c.dot_enabled );
-                c.dot_size = JGetInt( *pCross, "dot_size", c.dot_size );
+                c.dot_size = std::clamp( JGetInt( *pCross, "dot_size", c.dot_size ), 0, 8192 );
                 c.dot_color = JGetInt( *pCross, "dot_color", c.dot_color );
-                c.dot_opacity = JGetFloat( *pCross, "dot_opacity", c.dot_opacity );
+                c.dot_opacity = std::clamp( JGetFloat( *pCross, "dot_opacity", c.dot_opacity ), 0.0f, 1.0f );
                 c.outline_enabled = JGetBool( *pCross, "outline_enabled", c.outline_enabled );
-                c.outline_width = JGetInt( *pCross, "outline_width", c.outline_width );
-                c.outline_opacity = JGetFloat( *pCross, "outline_opacity", c.outline_opacity );
+                c.outline_width = std::clamp( JGetInt( *pCross, "outline_width", c.outline_width ), 0, 8192 );
+                c.outline_opacity = std::clamp( JGetFloat( *pCross, "outline_opacity", c.outline_opacity ), 0.0f, 1.0f );
                 c.outline_color = JGetInt( *pCross, "outline_color", c.outline_color );
                 c.hide_on_right_click = JGetBool( *pCross, "hide_on_right_click", c.hide_on_right_click );
                 c.hide_mode = JGetString( *pCross, "hide_mode", c.hide_mode );
-                c.hide_time_ms = JGetInt( *pCross, "hide_time_ms", c.hide_time_ms );
+                c.hide_time_ms = std::clamp( JGetInt( *pCross, "hide_time_ms", c.hide_time_ms ), 0, 60000 );
                 c.hide_animate_back = JGetBool( *pCross, "hide_animate_back", c.hide_animate_back );
                 c.hide_when_cursor_visible = JGetBool( *pCross, "hide_when_cursor_visible", c.hide_when_cursor_visible );
                 c.apply_scaling = JGetBool( *pCross, "apply_scaling", c.apply_scaling );
@@ -283,15 +285,15 @@ namespace gamescope::config
                 z.enabled = JGetBool( *pZoom, "enabled", z.enabled );
                 z.mode = JGetString( *pZoom, "mode", z.mode );
                 z.shape = JGetString( *pZoom, "shape", z.shape );
-                z.size = JGetFloat( *pZoom, "size", z.size );
-                z.width = JGetFloat( *pZoom, "width", z.width );
-                z.height = JGetFloat( *pZoom, "height", z.height );
-                z.factor = JGetFloat( *pZoom, "factor", z.factor );
+                z.size = std::clamp( JGetFloat( *pZoom, "size", z.size ), 0.05f, 1.0f );
+                z.width = std::clamp( JGetFloat( *pZoom, "width", z.width ), 0.05f, 1.0f );
+                z.height = std::clamp( JGetFloat( *pZoom, "height", z.height ), 0.05f, 1.0f );
+                z.factor = std::clamp( JGetFloat( *pZoom, "factor", z.factor ), 1.5f, 5.0f );
                 z.mouse_scale = JGetBool( *pZoom, "mouse_scale", z.mouse_scale );
                 z.mouse_scale_hidden_only = JGetBool( *pZoom, "mouse_scale_hidden_only", z.mouse_scale_hidden_only );
                 z.consume_button = JGetBool( *pZoom, "consume_button", z.consume_button );
                 z.scroll_adjust = JGetBool( *pZoom, "scroll_adjust", z.scroll_adjust );
-                z.fade_ms = JGetInt( *pZoom, "fade_ms", z.fade_ms );
+                z.fade_ms = std::clamp( JGetInt( *pZoom, "fade_ms", z.fade_ms ), 0, 60000 );
                 z.sharpen = std::clamp( JGetFloat( *pZoom, "sharpen", z.sharpen ), 0.0f, 1.0f );
             }
 
@@ -302,7 +304,7 @@ namespace gamescope::config
             {
                 auto &a = s.autoclicker;
                 a.enabled = JGetBool( *pAuto, "enabled", a.enabled );
-                a.cps = JGetInt( *pAuto, "cps", a.cps );
+                a.cps = std::clamp( JGetInt( *pAuto, "cps", a.cps ), 1, 1000 );
                 a.mode = JGetString( *pAuto, "mode", a.mode );
                 a.button = JGetString( *pAuto, "button", a.button );
             }
@@ -802,8 +804,8 @@ namespace gamescope::config
                 s.overlay.cursor_style = JGetString( *pOverlay, "cursor_style", s.overlay.cursor_style ) == "pointy"
                     ? "pointy" : "default";
                 s.overlay.cursor_shape = JGetString( *pOverlay, "cursor_shape", s.overlay.cursor_shape );
-                s.overlay.cursor_scale = JGetFloat( *pOverlay, "cursor_scale", s.overlay.cursor_scale );
-                s.overlay.cursor_outline_width = JGetFloat( *pOverlay, "cursor_outline_width", s.overlay.cursor_outline_width );
+                s.overlay.cursor_scale = std::clamp( JGetFloat( *pOverlay, "cursor_scale", s.overlay.cursor_scale ), 0.5f, 3.0f );
+                s.overlay.cursor_outline_width = std::clamp( JGetFloat( *pOverlay, "cursor_outline_width", s.overlay.cursor_outline_width ), 1.0f, 6.0f );
                 s.overlay.cursor_outline_color = JGetOptInt( *pOverlay, "cursor_outline_color" );
                 s.overlay.cursor_outline_color_own = s.overlay.cursor_outline_color
                     ? s.overlay.cursor_outline_color : JGetOptInt( *pOverlay, "cursor_outline_color_own" );

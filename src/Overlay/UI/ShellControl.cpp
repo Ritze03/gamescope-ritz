@@ -90,20 +90,6 @@ namespace gamescope::ui::shell
 			s_Recording.nFrame = ImGui::GetFrameCount();
 			s_Recording.rc.push_back( rc );
 		}
-
-		float FineStep( float flStep )
-		{
-			if ( flStep <= 0.0f )
-				return 0.0f;
-			float f = 1.0f;
-			while ( f > flStep + 1e-6f || std::fabs( flStep / f - std::round( flStep / f ) ) > 1e-3f )
-			{
-				f *= 0.1f;
-				if ( f < 1e-4f )
-					break;
-			}
-			return f;
-		}
 	}
 
 	Slide SliderAt( const char *pszId, const ImRect &rc, float fl, bool bDead, float flEndPad )
@@ -742,15 +728,10 @@ namespace gamescope::ui::shell
 			CloseDrop();
 		else if ( nStep )
 		{
-			if ( s_Drop.nFocus < 0 )
-			{
-				s_Drop.nFocus = 0;
-				for ( int i = 0; i < nCount; i++ )
-					if ( s_Drop.opts[ i ].nValue == s_Drop.nValue )
-						s_Drop.nFocus = i;
-			}
-			else
-				s_Drop.nFocus = std::clamp( s_Drop.nFocus + nStep, 0, nCount - 1 );
+			for ( int i = 0; i < nCount && s_Drop.nFocus < 0; i++ )   // from the chosen one on
+				if ( s_Drop.opts[ i ].nValue == s_Drop.nValue )
+					s_Drop.nFocus = i;
+			s_Drop.nFocus = std::clamp( s_Drop.nFocus + nStep, 0, nCount - 1 );
 			s_Drop.scroll.Reveal( (float)s_Drop.nFocus * ur( 32.0f ), (float)( s_Drop.nFocus + 1 ) * ur( 32.0f ), 0.0f );
 		}
 		else if ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) || ImGui::IsKeyPressed( ImGuiKey_Space, false ) )

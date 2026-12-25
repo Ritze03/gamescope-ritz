@@ -259,13 +259,6 @@ namespace gamescope
 		return cv_settings_overlay_keyboard_nav.Get();
 	}
 
-	// Fade in/out on toggle (decision: replaces the dropped backdrop-blur
-	// treatment, see DECISIONS.md #5). SPEC leaves the exact duration as a
-	// design decision, not an engineering one -- 200ms is picked here as a
-	// reasonable default, matching gamescope's own fade-out duration order of
-	// magnitude elsewhere (g_FadeOutDuration).
-	static constexpr unsigned int k_uOverlayFadeMs = 100;
-
 	// EXPERIMENTAL (blurred-background branch): DECISIONS.md #5 dropped true
 	// backdrop blur because ImGui itself cannot sample-and-blur what's behind
 	// a window. But gamescope's *compositor* already can: FrameInfo_t::
@@ -630,15 +623,16 @@ namespace gamescope
 		}
 
 		const float flElapsed = float( uNow - s_uFadeAnchorTimeMs );
-		const float flFadeMs = ui::MotionDuration( (float)k_uOverlayFadeMs / 1000.0f, ui::Motion::Fade ) * 1000.0f;
+		const float flFadeMs = ui::MotionDuration( bVisible ? ui::tok::kDurSurface : ui::tok::kDurRegion, ui::Motion::Fade ) * 1000.0f;
 		const float flT = flFadeMs > 0.0f ? std::clamp( flElapsed / flFadeMs, 0.0f, 1.0f ) : 1.0f;
 		const float flTarget = bVisible ? 1.0f : 0.0f;
 
-		s_flCurrentAlpha = s_flFadeAtAnchor + ( flTarget - s_flFadeAtAnchor ) * flT;
+		// Closed while it opens, or the other way round: on from where it is.
+		s_flCurrentAlpha = flT < 1.0f ? s_flFadeAtAnchor + ( flTarget - s_flFadeAtAnchor ) * ui::Ease( flT ) : flTarget;
 
 		// Issue #100: a fade is an animation, so it has to keep asking for the
 		// next frame. Self-terminating -- flT saturates at 1.0f exactly once
-		// k_uOverlayFadeMs has elapsed, after which this stops re-arming and
+		// the fade's time has elapsed, after which this stops re-arming and
 		// the compositor goes back to idle.
 		if ( flT < 1.0f )
 			RequestRepaint();

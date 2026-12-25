@@ -9,6 +9,7 @@
 #include "PanelCursor.h"
 #include "PicturesKit.h"
 #include "PointerMapping.h"
+#include "UI/ShellState.h"
 #include "main.hpp"
 
 #include <algorithm>
@@ -155,6 +156,9 @@ namespace gamescope::overlay
 	// ---- this menu -------------------------------------------------------------------
 	namespace
 	{
+		// What a row says. The menu itself takes its size only when the slider is let go.
+		float SetNow( const char *pszId ) { return shell::AsFloat( shell::Reg().FindEntry( pszId )->Binding().Get() ); }
+
 		// The menu's own proportions in base units, as the Shell lays them out for this screen.
 		struct Lay
 		{
@@ -192,8 +196,8 @@ namespace gamescope::overlay
 		const config::OverlaySettings &o = config::LiveSettings().overlay;
 		const ImVec2 screen = Screen();
 		const float a = screen.x / screen.y, w = p.w, h = p.h, W = std::min( w, h * a ), H = W / a, x0 = ( w - W ) * 0.5f, y0 = ( h - H ) * 0.5f;
-		const float flScale = p.Glide( "scale", palette::g_LiveTheme.flDisplayScale );
-		const Lay l = LayNow( screen.x, screen.y, flScale, config::ThemeValue( o, &config::OverlaySettings::outside_margin ) / 100.0f );
+		const float flScale = p.Glide( "scale", SetNow( "overlay.display_scale" ) );
+		const Lay l = LayNow( screen.x, screen.y, flScale, p.Glide( "margin", SetNow( "overlay.outside_margin" ) / 100.0f ) );
 		const float u = W / screen.x * l.k, OX = x0 + l.wx * W / screen.x, OY = y0 + l.wy * W / screen.x;
 		if ( !p.GamePart( p.In( x0, y0, W, H ), x0, y0, W, H ) )
 			p.Rect( x0, y0, W, H, White( 0.05f ) );
@@ -310,7 +314,7 @@ namespace gamescope::overlay
 		for ( size_t i = 0; i < std::min<size_t>( 14, small.size() ); i++ )
 			T( small[ i ].x, small[ i ].y, small[ i ].w, small[ i ].h, "Short explanation", "Compact mode decides whether it stays." );
 
-		const int d = (int)std::lround( ( palette::g_LiveTheme.flDisplayScale - 1.0f ) * 100.0f );
+		const int d = (int)std::lround( ( SetNow( "overlay.display_scale" ) - 1.0f ) * 100.0f );
 		std::string s;
 		if ( Has( p, "scale" ) )
 			s = !d ? "Normal size" : Fmt( "%d %% %s", std::abs( d ), d > 0 ? "larger" : "smaller" );
@@ -330,7 +334,7 @@ namespace gamescope::overlay
 		using O = config::OverlaySettings;
 		const ImVec2 screen = Screen();
 		const float a = screen.x / screen.y, w = p.w, h = p.h, W = std::min( w, h * a ), H = W / a, x0 = ( w - W ) * 0.5f, y0 = ( h - H ) * 0.5f, k = p.p;
-		const float flMargin = config::ThemeValue( o, &O::outside_margin ), m = p.Glide( "margin", flMargin / 100.0f );
+		const float flMargin = SetNow( "overlay.outside_margin" ), m = p.Glide( "margin", flMargin / 100.0f );
 		const float flBlur = config::ThemeValue( o, &O::background_blur ), flDark = config::ThemeValue( o, &O::background_darkening ), flOpacity = palette::g_LiveTheme.flWindowOpacity;
 
 		// Blurred: the mean of the picture drawn at many places, each layer 1/n strong. The radius

@@ -74,7 +74,7 @@ namespace gamescope::overlay
 			int nWanted = 0;
 			ImVec2 vBox;
 			uint64_t ulEveryNs = 0;
-			bool bHold = false, bFailed = false;
+			bool bFailed = false;
 			Image img[ kStripImages ];
 			LiveFrame frame[ kStripImages ];
 			live::Size size[ kStripImages ];
@@ -341,7 +341,7 @@ namespace gamescope::overlay
 			if ( !s->bFailed && Asked( s->ulAskedNs, ulPaint ) )
 				Record( pCmd, *s, in, ulNow );
 		for ( int i = 0; i < 2; i++ )
-			if ( !s_Strip[ i ].bFailed && !s_Strip[ i ].bHold && Asked( s_Strip[ i ].ulAskedNs, ulPaint ) )
+			if ( !s_Strip[ i ].bFailed && Asked( s_Strip[ i ].ulAskedNs, ulPaint ) )
 				Record( pCmd, s_Strip[ i ], i == int( LiveFrames::Game ), in, ulNow );
 
 		if ( bTimed )
@@ -372,7 +372,7 @@ namespace gamescope::overlay
 				return true;
 		}
 		for ( const Strip &s : s_Strip )
-			if ( !s.bFailed && !s.bHold && Asked( s.ulAskedNs, ulPaint, kNow ) && ( !s.ulWritten || s.ulLastId != ulCommitId ) )
+			if ( !s.bFailed && Asked( s.ulAskedNs, ulPaint, kNow ) && ( !s.ulWritten || s.ulLastId != ulCommitId ) )
 				return true;
 		return false;
 	}
@@ -562,19 +562,18 @@ namespace gamescope::overlay
 		return d;
 	}
 
-	std::span<const LiveFrame> LiveView_Frames( LiveFrames eWhat, int nFrames, ImVec2 vDrawn, float flEveryMs, bool bHold )
+	std::span<const LiveFrame> LiveView_Frames( LiveFrames eWhat, int nFrames, ImVec2 vDrawn, float flEveryMs )
 	{
 		Strip &s = s_Strip[ int( eWhat ) ];
 		const uint64_t ulPaint = PaintNs();
 		Ask( ulPaint );
 		// Frames from before the menu was closed are not successive to the ones that come now.
-		if ( !Asked( s.ulAskedNs, ulPaint ) && !bHold )
+		if ( !Asked( s.ulAskedNs, ulPaint ) )
 			s.ulWritten = s.ulLastId = s.ulLastNs = 0;
 		s.ulAskedNs = ulPaint;
 		s.nWanted = std::clamp( nFrames, 1, kLiveFramesMax );
 		s.vBox = vDrawn;
 		s.ulEveryNs = uint64_t( std::max( flEveryMs, 0.0f ) * 1e6f );
-		s.bHold = bHold;
 
 		const int n = int( std::min<uint64_t>( s.ulWritten, uint64_t( s.nWanted ) ) );
 		for ( int i = 0; i < n; i++ )

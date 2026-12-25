@@ -22,6 +22,7 @@ This is the design of 2026-12-25. It replaced a denser one (slab, sheet, Inspect
 | `Shell.{h,cpp}` | The list of areas (`RegisterAll()`), the keyboard, `Draw()`. `Shell.h` is all the rest of the program sees. |
 | `ShellState.{h,cpp}` | What is selected, folded, opened; a setting as text; shared declarations of all `Shell*.cpp`. |
 | `ShellFrame.cpp`, `ShellList.cpp`, `ShellSide.cpp` | Top bar, rail and page header; the cards; the right column. |
+| `ShellKeys.cpp` | The keyboard. |
 | `ShellControl.cpp`, `ShellPicker.cpp` | Every control, on rectangles; dropdowns; the colour picker. |
 | `ShellSearch.cpp`, `CommandPalette.{h,cpp}` | Search and Launcher, drawn; finding and ranking. |
 | `ShellCommands.cpp` | The `overlay_e2_*` console commands. |
@@ -257,19 +258,25 @@ The membership is the user's own; how it came about (names in capitals in the ol
   are independent of the group).
 - **Diagnostics (2026-11-05)** joined OTHER as its last area (see [diagnostics.md](diagnostics.md)).
 
+## Opening and closing
+
+The whole menu fades as one piece, in 240 ms and out in 160 ms, with the one easing (`UpdateFadeAlpha()` in
+`SettingsOverlay.cpp`); Reduced caps both at 90 ms, Off is at once. It takes input from the first frame, and
+closed while it opens it turns round from where it is.
+
 ## Keyboard
 
-`RunKeyboard()` in `Shell.cpp`. ImGui's own keyboard navigation stays off: it would take the arrow keys.
+`RunKeyboard()` in `ShellKeys.cpp`. ImGui's own keyboard navigation stays off: it would take the arrow keys.
 
 | Key | Does |
 | --- | --- |
 | Tab, Shift+Tab | rail, list, right column |
 | Up, Down | next row; in the rail next page |
-| Left, Right | change the value; with Shift finer. In the rail: into the list |
+| Left, Right | change the value; with Shift by the smallest step that shows (`FineStep()`). In the rail: into the list |
 | Space, Enter | use the row: flip, open, press |
 | Ctrl+Left, Ctrl+Right | page before, page after, round at the ends |
 | Ctrl+F | search |
-| Ctrl+D | the selected row back to its default |
+| Ctrl+D | the selected row back to its default; in a game's profile back to the parent's value, as the mark does |
 | Ctrl+I | right column: always, only for a selected row, never |
 | `?`, Ctrl+/ | the whole help text of the selected row |
 | V, held | the game without the menu |

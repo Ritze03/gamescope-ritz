@@ -338,6 +338,7 @@ namespace gamescope
 	std::string PanelChangelog_Version() { return "0"; }
 	void ui::shell::OpenPalette() {}
 	void ui::shell::CloseShell() {}
+	bool SettingsOverlay_IsShellKeyboardNavEnabled() { return true; }
 	bool panefx::Begin( ImDrawList *, Fx ) { return false; }
 	void panefx::End( ImDrawList * ) {}
 	namespace overlay
@@ -906,6 +907,52 @@ TEST_CASE( "controls: a game's profile names its parent's real value", "[overlay
 	shell::Reg().Inheritance( nullptr, nullptr, nullptr );
 }
 
+TEST_CASE( "keys: pages go round, Shift steps small, Ctrl+D goes back to the parent", "[overlay_atoms]" )
+{
+	Headless::Get();
+	s_all = {};
+	Session t( [] { shell::RunKeyboard(); } );
+	const auto With = [ & ]( ImGuiKey mod, ImGuiKey k )
+	{
+		ImGui::GetIO().AddKeyEvent( mod, true );
+		t.Key( k );
+		ImGui::GetIO().AddKeyEvent( mod, false );
+		t.Frame();
+	};
+	const auto areas = shell::Reg().RailAreas();
+	REQUIRE( areas.size() > 2 );
+	shell::SetSelectedArea( areas.front()->Id() );
+	With( ImGuiMod_Ctrl, ImGuiKey_LeftArrow );
+	REQUIRE( shell::s_sSelectedArea == areas.back()->Id() );
+	With( ImGuiMod_Ctrl, ImGuiKey_RightArrow );
+	REQUIRE( shell::s_sSelectedArea == areas.front()->Id() );
+
+	shell::SetSelectedArea( "t.all" );
+	shell::s_eFocusRegion = shell::Region::Sheet;
+	s_all.nStep = 20;
+	shell::Select( shell::FindRef( "a.st" ).pE );
+	t.Key( ImGuiKey_RightArrow );
+	REQUIRE( s_all.nStep == 25 );
+	With( ImGuiMod_Shift, ImGuiKey_RightArrow );
+	REQUIRE( s_all.nStep == 26 );
+	s_all.fl = 1.0f;
+	shell::Select( shell::FindRef( "a.sl" ).pE );
+	With( ImGuiMod_Shift, ImGuiKey_LeftArrow );
+	REQUIRE_THAT( s_all.fl, WithinAbs( 0.9f, 1e-5f ) );
+
+	// In a game's profile the key is dropped, as by the mark; the default is not written.
+	std::string sDropped;
+	shell::Reg().Inheritance( []{ return std::string( "Parent" ); }, []( const std::string & ) { return InheritState::Overridden; },
+		[ & ]( const std::string &s ) { sDropped = s; return true; } );
+	With( ImGuiMod_Ctrl, ImGuiKey_D );
+	REQUIRE( sDropped == shell::FindRef( "a.sl" ).Key() );
+	REQUIRE( s_all.fl > 0.5f );
+	shell::Reg().Inheritance( nullptr, nullptr, nullptr );
+	With( ImGuiMod_Ctrl, ImGuiKey_D );
+	REQUIRE( s_all.fl == 0.0f );
+	shell::Select( nullptr );
+}
+
 TEST_CASE( "a stored value becomes the row's value", "[overlay_atoms]" )
 {
 	const std::vector<Option> versions = { { 0, "V1" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" } };
@@ -1142,8 +1189,7 @@ TEST_CASE( "dropdown: opens, writes once, and Esc or a press beside it changes n
 	REQUIRE( ( s_all.nDrop == 3 && s_all.nDropWrites == 1 ) );
 	t.Frame( 20 );
 	Open();
-	t.Key( ImGuiKey_DownArrow );   // to the one it has
-	t.Key( ImGuiKey_DownArrow );
+	t.Key( ImGuiKey_DownArrow );   // the one after the one it has
 	t.Key( ImGuiKey_Enter );
 	REQUIRE( ( s_all.nDrop == 4 && s_all.nDropWrites == 2 ) );
 	t.Frame( 20 );

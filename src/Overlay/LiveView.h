@@ -106,6 +106,6 @@ namespace gamescope::overlay
 	inline constexpr int kLiveFramesMax = 6;
 	// The last nFrames (up to 6), oldest first, each fitting vDrawn output pixels (at most
 	// 480 x 300); fewer while it fills. flEveryMs keeps only frames that far apart (0: every one).
-	// bHold: keep what is there. Filled only while called every frame. Valid until the next call.
-	std::span<const LiveFrame> LiveView_Frames( LiveFrames eWhat, int nFrames, ImVec2 vDrawn, float flEveryMs = 0.0f, bool bHold = false );
+	// Filled only while called every frame. Valid until the next call.
+	std::span<const LiveFrame> LiveView_Frames( LiveFrames eWhat, int nFrames, ImVec2 vDrawn, float flEveryMs = 0.0f );
 }

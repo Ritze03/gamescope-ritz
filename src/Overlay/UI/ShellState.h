@@ -1,7 +1,8 @@
 // ShellState.h -- what the files of the menu share: the selection, one view on "an entry or a
 // parameter", and the painters. Only src/Overlay/UI/Shell*.cpp include it; everybody else uses Shell.h.
 //
-//   Shell.cpp          the areas, the keyboard, Draw()
+//   Shell.cpp          the areas, Draw()
+//   ShellKeys.cpp      the keyboard
 //   ShellState.cpp     what is selected, folded and opened; a setting as text
 //   ShellCommands.cpp  the overlay_e2_* console commands
 //   ShellFrame.cpp     window, top bar, rail, page header
@@ -101,6 +102,9 @@ namespace gamescope::ui::shell
 	enum class Region : unsigned char { Rail, Sheet, Inspector };
 
 	Registry &Reg();
+	void  RunKeyboard();                        // ShellKeys.cpp
+	inline bool Down( ImGuiKey k, bool bRepeat = false ) { return ImGui::IsKeyPressed( k, bRepeat ); }
+	inline bool EnterKey() { return Down( ImGuiKey_Enter ) || Down( ImGuiKey_KeypadEnter ); }
 	void  RegisterAll( Registry &reg );         // Shell.cpp: the list of areas
 	const Area *SelectedArea();
 	void  SetSelectedArea( const std::string &sAreaId );

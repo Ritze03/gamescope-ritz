@@ -620,7 +620,23 @@ TEST_CASE( "a switch that is off remembers its number, level or colour", "[confi
         REQUIRE( l.fps_display.color_fps_own == 255 );
         REQUIRE_FALSE( l.fps_display.margin.has_value() );
         REQUIRE( FpsMargin( l.fps_display ) == 33 );
+        FpsDisplaySettings f = l.fps_display;   // in a corner both count, until the one margin is set
+        REQUIRE_FALSE( FpsMarginsDiffer( f ) );
+        f.anchor = "bottom-left";
+        REQUIRE( FpsMarginsDiffer( f ) );
+        REQUIRE( ( FpsMarginsOf( f ).x == 11 && FpsMarginsOf( f ).y == 33 && FpsMargin( f ) == 11 ) );
+        f.margin = 8;
+        REQUIRE( ( !FpsMarginsDiffer( f ) && FpsMarginsOf( f ).y == 8 ) );
         REQUIRE( l.reshade.enabled );
+    }
+    {
+        TempConfigHome home;   // out of range: what the drawing makes of it, not the raw number
+        std::filesystem::create_directories( ConfigRoot() );
+        std::ofstream( GlobalConfigPath() ) << R"({"crosshair": {"line_length": -50, "dot_size": 100, "line_opacity": 7},
+            "zoom": {"factor": 1e30}, "autoclicker": {"cps": 0}, "fps_display": {"margin_y": -3}})";
+        const Settings l = ResolvedSettings();
+        REQUIRE( ( l.crosshair.line_length == 0 && l.crosshair.dot_size == 100 && l.crosshair.line_opacity == 1.0f ) );
+        REQUIRE( ( l.zoom.factor == 5.0f && l.autoclicker.cps == 1 && l.fps_display.margin_y == 0 ) );
     }
     TempConfigHome home;
     Settings s{};

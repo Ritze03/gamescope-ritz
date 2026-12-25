@@ -1814,7 +1814,7 @@ namespace gamescope
 		int nVert = 0, nHoriz = 2;
 		ParsePlacement( cfg.anchor, nVert, nHoriz );
 
-		const float flMargin = (float)config::FpsMargin( cfg );   // both edges, from the outermost drawn pixel
+		const config::FpsMargins margin = config::FpsMarginsOf( cfg );   // both edges, from the outermost drawn pixel
 		const FpsModuleLayout L = MeasureFpsModule( nFps, s_nLastOut, rates.bGenerating, nVert, nHoriz );
 
 		// Strip and Panel: laid out and drawn by HudStyles.cpp, placed by one rule for
@@ -1825,8 +1825,8 @@ namespace gamescope
 			const ImVec2 size = hud.Size();
 			if ( size.x <= 0.0f )
 				return kNotDrawn;
-			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, flMargin ),
-			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, flMargin ) );
+			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, (float)margin.x ),
+			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, (float)margin.y ) );
 			hud.Draw( pDrawList, at );
 			// The Inverted sample point stays on the screen, also under a HUD larger than it.
 			return { ImVec2( std::min( at.x + size.x * 0.5f, io_display.x - 1.0f ), std::min( at.y + size.y * 0.5f, io_display.y - 1.0f ) ), at.y + size.y };
@@ -1837,7 +1837,7 @@ namespace gamescope
 		// added back in; both went with the backdrop (2026-09-09), and the
 		// two cancelled exactly, so the digits land where they always did.
 		const ImVec2 boxSize( L.flContentWidth, L.flContentHeight );
-		const ImVec2 origin = ResolveAnchoredOrigin( cfg.anchor, flMargin, flMargin, boxSize, io_display );
+		const ImVec2 origin = ResolveAnchoredOrigin( cfg.anchor, (float)margin.x, (float)margin.y, boxSize, io_display );
 
 		// Bottom-anchored placements (bottom-left/-centre/-right) sat 1px
 		// above the true bottom edge at margin 0. 2026-09-28 first tried
@@ -2514,14 +2514,16 @@ namespace gamescope
 		EnsureConfigLoaded();
 		HudPlace p;
 		ParsePlacement( s_Settings.fps_display.anchor, p.nVert, p.nHoriz );
-		p.nMargin = config::FpsMargin( s_Settings.fps_display );
+		const config::FpsMargins m = config::FpsMarginsOf( s_Settings.fps_display );
+		p.nMarginX = m.x;
+		p.nMarginY = m.y;
 		return p;
 	}
 	void overlay::HudPreview_SetPlace( const HudPlace &at )
 	{
 		EnsureConfigLoaded();
 		s_Settings.fps_display.anchor = ComposePlacement( at.nVert, at.nHoriz );
-		s_Settings.fps_display.margin = s_Settings.fps_display.margin_x = s_Settings.fps_display.margin_y = at.nMargin;
+		s_Settings.fps_display.margin = s_Settings.fps_display.margin_x = s_Settings.fps_display.margin_y = at.nMarginX;
 		PersistSettings();
 	}
 	ImVec2 overlay::HudPreview_Size()
@@ -2535,8 +2537,8 @@ namespace gamescope
 	ImVec2 overlay::HudPreview_At( const HudPlace &at, ImVec2 vScreen )
 	{
 		const ImVec2 size = HudPreview_Size();
-		return ImVec2( hudlayout::PlaceAxis( at.nHoriz, vScreen.x, size.x, (float)at.nMargin ),
-		               hudlayout::PlaceAxis( at.nVert, vScreen.y, size.y, (float)at.nMargin ) );
+		return ImVec2( hudlayout::PlaceAxis( at.nHoriz, vScreen.x, size.x, (float)at.nMarginX ),
+		               hudlayout::PlaceAxis( at.nVert, vScreen.y, size.y, (float)at.nMarginY ) );
 	}
 	void overlay::HudPreview_Draw( ImDrawList *pDl, ImVec2 at, float flScale, float flAlpha, bool bStutter )
 	{
@@ -2622,17 +2624,12 @@ namespace gamescope
 
 	// One distance to both edges (2026-12-25). The two old keys are written along, for builds
 	// that know only those.
-	static ui::AnyBind MarginBind()
+	static void SetMargin( int n )
 	{
-		return ui::AnyBind::Of<int>(
-			[]{ EnsureConfigLoaded(); return config::FpsMargin( s_Settings.fps_display ); },
-			[]( int n )
-			{
-				EnsureConfigLoaded();
-				config::FpsDisplaySettings &f = s_Settings.fps_display;
-				f.margin = f.margin_x = f.margin_y = std::clamp( n, 0, 128 );
-				PersistSettings();
-			} );
+		EnsureConfigLoaded();
+		config::FpsDisplaySettings &f = s_Settings.fps_display;
+		f.margin = f.margin_x = f.margin_y = std::clamp( n, 0, 128 );
+		PersistSettings();
 	}
 
 	void FpsDisplay_RegisterArea( ui::Registry &reg )
@@ -2775,14 +2772,23 @@ namespace gamescope
 					if ( const auto &c = s_Settings.fps_display; hudstyle::FromString( c.style ) == hudstyle::Style::Number && c.font == "current" )
 						v.y = std::round( c.font_size * 0.72f );
 					return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, v.x, v.y };
-				}, MarginBind() )
+				}, ui::AnyBind::Of<int>( []{ EnsureConfigLoaded(); return config::FpsMarginsOf( s_Settings.fps_display ).x; }, SetMargin ),
+				   ui::AnyBind::Of<int>( []{ EnsureConfigLoaded(); return config::FpsMarginsOf( s_Settings.fps_display ).y; }, SetMargin ) )
 			.Default( 0, 2 )
 			.Keywords( "anchor placement position corner where margin offset" )
 			.Style( ui::RowStyle::Place );
 
 
 
-		a.Slider( "hud.margin", "Margin", MarginBind() )
+		a.Slider( "hud.margin", "Margin",
+			ui::AnyBind::Of<int>( []{ EnsureConfigLoaded(); return config::FpsMargin( s_Settings.fps_display ); }, SetMargin ) )
+			.ValueText( []( const ui::Value &v )
+				{
+					const config::FpsDisplaySettings &f = s_Settings.fps_display;
+					const config::FpsMargins m = config::FpsMarginsOf( f );
+					const int n = std::get<int>( v );
+					return ( config::FpsMarginsDiffer( f ) && n == config::FpsMargin( f ) ? std::to_string( m.x ) + " / " + std::to_string( m.y ) : std::to_string( n ) ) + " px";
+				} )
 			.Range( 0.0f, 128.0f ).Step( 4.0f ).Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.margin_x )
 			.Key( "fps_display.margin" )

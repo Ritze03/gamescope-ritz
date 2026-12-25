@@ -237,6 +237,20 @@ namespace gamescope::ui
 		return flSnapped;
 	}
 
+	float FineStep( float flStep )
+	{
+		if ( flStep <= 0.0f )
+			return 0.0f;
+		float f = 1.0f;
+		while ( f > flStep + 1e-6f || std::fabs( flStep / f - std::round( flStep / f ) ) > 1e-3f )
+		{
+			f *= 0.1f;
+			if ( f < 1e-4f )
+				break;
+		}
+		return f;
+	}
+
 	AnyBind &AnyBind::SnapDragsTo( float flStep )
 	{
 		if ( flStep <= 0.0f || !m_Set )
@@ -1720,10 +1734,7 @@ namespace gamescope::ui
 			{
 				if ( const int *p = std::get_if<int>( &vNow ) )
 				{
-					// An int step is never fractional, so Shift cannot mean
-					// x0.1 here; it stays one unit rather than rounding to
-					// zero and looking like a dead key.
-					const int nStep = adj.flStep > 0.0f ? std::max( 1, (int)adj.flStep ) : 1;
+					const int nStep = std::max( 1, (int)( bFine ? FineStep( adj.flStep ) : adj.flStep ) );
 					int nNew = *p + nDir * nStep;
 					if ( adj.bHasRange )
 						nNew = std::clamp( nNew, (int)adj.flLo, (int)adj.flHi );
@@ -1741,11 +1752,11 @@ namespace gamescope::ui
 					if ( flStep <= 0.0f )
 						flStep = adj.bHasRange ? ( adj.flHi - adj.flLo ) / 100.0f : 1.0f;
 					if ( bFine )
-						flStep *= 0.1f;
+						flStep = FineStep( flStep );
 
 					float flNew = *p + (float)nDir * flStep;
 					// Quantise to the grid this step actually moved on
-					// (flStep, already halved for a fine adjust) before
+					// (flStep, already the small one for a fine adjust) before
 					// clamping -- see SnapFloatToStep()'s comment. A held
 					// arrow key adds the same binary-inexact flStep dozens of
 					// times; without this, stepping down N times and back up

@@ -9,6 +9,8 @@ screen edge to the **nearest drawn pixel** of the HUD — whatever is
 outermost in the current configuration. With margin 0 that outermost pixel
 touches the screen edge exactly; with margin 10 there are exactly 10 blank
 pixels between the edge and it. Same rule on both axes, at every anchor.
+An older config can hold two different margins (`margin_x`, `margin_y`): both stay in force and the row
+says "10 / 80 px" until the one margin is set.
 
 **Which element the measurement lands on:**
 

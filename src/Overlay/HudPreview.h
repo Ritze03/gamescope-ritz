@@ -7,7 +7,7 @@
 
 namespace gamescope::overlay
 {
-	struct HudPlace { int nVert = 0, nHoriz = 2, nMargin = 0; };   // 0..2: top/left, middle, bottom/right
+	struct HudPlace { int nVert = 0, nHoriz = 2, nMarginX = 0, nMarginY = 0; };   // 0..2: top/left, middle, bottom/right
 
 	ImVec2   HudPreview_Size();
 	ImVec2   HudPreview_At( const HudPlace &at, ImVec2 vScreen );   // its top left on a screen that large

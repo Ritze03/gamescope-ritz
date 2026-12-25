@@ -321,10 +321,24 @@ namespace gamescope::config
         std::optional<int> color_fps_own;
     };
 
-    // The HUD's distance to the edges it is placed at.
+    // The HUD's distance to the edges it is placed at. A config from before `margin` can hold two
+    // different ones: both stay in force, and are shown, until the one margin is set.
+    struct FpsMargins { int x, y; };
+    inline FpsMargins FpsMarginsOf( const FpsDisplaySettings &f )
+    {
+        return f.margin ? FpsMargins{ *f.margin, *f.margin } : FpsMargins{ f.margin_x, f.margin_y };
+    }
+    inline bool FpsMarginsDiffer( const FpsDisplaySettings &f )   // in a corner, where both count
+    {
+        const FpsMargins m = FpsMarginsOf( f );
+        return m.x != m.y && f.anchor.find( "center" ) == std::string::npos;
+    }
+    // The one number of the row. Of two that differ the one that is not the default, so the row counts as changed.
     inline int FpsMargin( const FpsDisplaySettings &f )
     {
-        return f.margin ? *f.margin : f.anchor == "top-center" || f.anchor == "bottom-center" ? f.margin_y : f.margin_x;
+        const FpsMargins m = FpsMarginsOf( f );
+        const bool bY = f.anchor == "top-center" || f.anchor == "bottom-center" || ( FpsMarginsDiffer( f ) && m.x == FpsDisplaySettings{}.margin_x );
+        return bY ? m.y : m.x;
     }
 
     // Compositor-drawn crosshair (2026-09-05, this fork's own addition --

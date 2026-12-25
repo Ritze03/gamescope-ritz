@@ -515,7 +515,7 @@ namespace gamescope::Notifications
 		const float flMargin = kEdgeMargin * k;
 		float flEdge = flMargin;
 		if ( const overlay::HudPlace hud = overlay::HudPreview_Place(); nVert != 1 && hud.nVert == nVert && hud.nHoriz == nHoriz && config::LiveSettings().fps_display.enabled )
-			flEdge = std::max( flEdge, (float)hud.nMargin + overlay::HudPreview_Size().y + flGap );
+			flEdge = std::max( flEdge, (float)hud.nMarginY + overlay::HudPreview_Size().y + flGap );
 		float y = nVert == 0 ? flEdge : nVert == 1 ? ( vScreen.y - flAll ) * 0.5f : vScreen.y - flEdge - flAll;
 		const float x = std::round( nHoriz == 0 ? flMargin : nHoriz == 1 ? ( vScreen.x - w ) * 0.5f : vScreen.x - flMargin - w );
 

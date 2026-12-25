@@ -224,11 +224,11 @@ namespace gamescope::overlay
 			{
 				HudPlace q = place;
 				// One margin for both edges: the nearer one counts, centred on both it stays.
-				int nX = s_Before.nMargin, nY = s_Before.nMargin;
+				int nX = s_Before.nMarginX, nY = s_Before.nMarginY;
 				hudlayout::DragAxis( std::clamp( want.x, 0.0f, std::max( 0.0f, screen.x - size.x ) ), size.x, screen.x, q.nHoriz, nX );
 				hudlayout::DragAxis( std::clamp( want.y, 0.0f, std::max( 0.0f, screen.y - size.y ) ), size.y, screen.y, q.nVert, nY );
-				q.nMargin = q.nHoriz == 1 ? nY : q.nVert == 1 ? nX : std::min( nX, nY );
-				if ( q.nHoriz != place.nHoriz || q.nVert != place.nVert || q.nMargin != place.nMargin )
+				q.nMarginX = q.nMarginY = q.nHoriz == 1 ? nY : q.nVert == 1 ? nX : std::min( nX, nY );
+				if ( q.nHoriz != place.nHoriz || q.nVert != place.nVert || q.nMarginX != place.nMarginX || q.nMarginY != place.nMarginY )
 					HudPreview_SetPlace( q );
 				place = q;
 				at = OnPane( HudPreview_At( place, screen ) );
@@ -270,12 +270,14 @@ namespace gamescope::overlay
 		if ( c.enabled && !s_bDragging && Has( p, "margin" ) )
 		{
 			const bool bX = place.nHoriz != 1, bY = place.nVert != 1;
-			const float m = place.nMargin * k, cx = at.x + hw * 0.5f, cy = at.y + hh * 0.5f;
-			if ( bX && place.nMargin > 0 )
-				p.Measure( place.nHoriz == 0 ? at.x - m : at.x + hw, cy, place.nHoriz == 0 ? at.x : at.x + hw + m, cy, "" );
-			if ( bY && place.nMargin > 0 )
-				p.Measure( cx, place.nVert == 0 ? at.y - m : at.y + hh, cx, place.nVert == 0 ? at.y : at.y + hh + m, "" );
-			const std::string s = !bX && !bY ? "Centred, no margin here" : Fmt( "%d px to the edge", place.nMargin );
+			const float mx = (float)place.nMarginX * k, my = (float)place.nMarginY * k, cx = at.x + hw * 0.5f, cy = at.y + hh * 0.5f;
+			if ( bX && place.nMarginX > 0 )
+				p.Measure( place.nHoriz == 0 ? at.x - mx : at.x + hw, cy, place.nHoriz == 0 ? at.x : at.x + hw + mx, cy, "" );
+			if ( bY && place.nMarginY > 0 )
+				p.Measure( cx, place.nVert == 0 ? at.y - my : at.y + hh, cx, place.nVert == 0 ? at.y : at.y + hh + my, "" );
+			const std::string s = !bX && !bY ? "Centred, no margin here" : bX && bY && place.nMarginX != place.nMarginY
+				? Fmt( "%d px to the side, %d px %s", place.nMarginX, place.nMarginY, place.nVert ? "to the lower edge" : "to the upper edge" )
+				: Fmt( "%d px to the edge", bX ? place.nMarginX : place.nMarginY );
 			p.Label( w * 0.5f, place.nVert == 2 ? 12.0f : h - 34.0f, s, { .a = A::Center, .bEven = true } );
 		}
 		p.Tip( at.x, at.y, hw, hh, bNumber ? "Frame rate" : "The HUD",

@@ -584,6 +584,7 @@ src = [
   'Overlay/UI/Shell.cpp',
   'Overlay/UI/ShellCommands.cpp',
   'Overlay/UI/ShellControl.cpp',
+  'Overlay/UI/ShellKeys.cpp',
   'Overlay/UI/ShellFrame.cpp',
   'Overlay/UI/ShellList.cpp',
   'Overlay/UI/ShellPicker.cpp',
