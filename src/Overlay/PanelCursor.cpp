@@ -152,10 +152,7 @@ namespace gamescope
 			return std::string( !o.cursor_enabled ? "Off, it still shows where there is no other"
 				: o.cursor_everywhere ? "In this menu and in the game" : "In this menu, not in the game" );
 		} );
-		// overlay.* is always global.json, even with a per-game override
-		// active -- same routing rule, same badge wording, as
-		// setup.appearance (PanelConfig.cpp).
-		a.Badge( []{ return std::string( "global only" ); } );
+		// overlay.* is always global.json, whatever profile is being edited.
 
 		a.MainSwitch( "cursor.enabled" );
 		a.Card( "Shape", { "cursor.style", "cursor.scale", "cursor.outline_width" } );

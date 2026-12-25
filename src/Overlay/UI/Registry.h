@@ -199,9 +199,6 @@ namespace gamescope::ui
 	// colour (Role::WarnText) for "nothing was stored, here is what to do".
 	enum class NoteTone : uint8_t { Normal, Warn };
 
-	// How many lines a Note may reserve at most (Entry::Lines() clamps to it).
-	inline constexpr int kNoteMaxLines = 8;
-
 	// List (2026-09-06): the Profiles area's tall list of saved profiles
 	// with its verb strip (Create / Copy / Edit / Delete) underneath. Its
 	// band spans the WHOLE row width, label column included -- the one
@@ -581,20 +578,8 @@ namespace gamescope::ui
 		const ValueTextFn &ValueTextOf() const { return m_ValueText; }
 
 		// ---- Kind::Note only (2026-11-25) ---------------------------------
-		// `Lines( n )`: the lines the row RESERVES, 1..kNoteMaxLines. Its height is
-		// always that many lines whatever the text; longer text ends in "..." on the
-		// last line and the Inspector carries the whole text. An empty text keeps the
-		// height. Why: the owner's rule for True Sens: the controls must not move
-		// while the text changes.
-		// `FullWidth()`: the row spans the sheet above the columns (declare it first)
-		// instead of sitting in its column. One column: no difference.
 		// `Tone( fn )`: Normal or Warn, re-read when drawn.
-		Entry &Lines( int n ) { m_nNoteLines = n < 1 ? 1 : ( n > kNoteMaxLines ? kNoteMaxLines : n ); return *this; }
-		Entry &FullWidth() { m_bNoteFullWidth = true; return *this; }
 		Entry &Tone( std::function<NoteTone()> fn ) { m_NoteTone = std::move( fn ); return *this; }
-		bool   IsNote() const { return m_eKind == Kind::Note; }
-		int    NoteLines() const { return m_nNoteLines; }
-		bool   IsFullWidthNote() const { return m_eKind == Kind::Note && m_bNoteFullWidth; }
 		NoteTone NoteToneNow() const { return m_NoteTone ? m_NoteTone() : NoteTone::Normal; }
 
 		// A short warn-coloured status the sheet row draws left of its value (e.g.
@@ -701,7 +686,6 @@ namespace gamescope::ui
 		// nothing to act on there; the area's keywords carry the search.
 		Entry &InspectorVerb( const char *pszLabel, const char *pszVerb, std::function<void()> fn,
 		                      std::function<bool()> fnShown = {} );
-		bool  HasInspectorVerb() const { return (bool)m_InspVerbFn; }
 		bool  InspectorVerbShown() const { return m_InspVerbFn && ( !m_InspVerbShown || m_InspVerbShown() ); }
 		const std::string &InspectorVerbLabel() const { return m_sInspVerbLabel; }
 		const std::string &InspectorVerbVerb() const  { return m_sInspVerbVerb; }
@@ -1024,8 +1008,6 @@ namespace gamescope::ui
 		ValueTextFn m_ValueText;                     // ValueText() -- 2026-10-05
 		std::function<bool()>        m_WarnWhen;     // WarnWhen() -- 2026-11-13
 		std::function<std::string()> m_StatusWhen;   // StatusWhen() -- 2026-11-08
-		int                          m_nNoteLines = 1;        // Lines() -- Kind::Note
-		bool                         m_bNoteFullWidth = false; // FullWidth() -- Kind::Note
 		std::function<NoteTone()>    m_NoteTone;              // Tone() -- Kind::Note
 		Kind          m_eKind      = Kind::Switch;
 		CompositeKind m_eComposite = CompositeKind::Anchor;
@@ -1275,24 +1257,6 @@ namespace gamescope::ui
 		Area &AtRest( PictureKind eKind ) { m_eRestPicture = eKind; return *this; }
 		PictureKind PictureOf() const { return m_eRestPicture != PictureKind::Nothing ? m_eRestPicture : m_ePicture; }
 
-		// ---- the layer badge (P3b) ---------------------------------------
-		// A short tag drawn right-aligned in the sheet header. It exists for
-		// issue #43's question, which a settings UI must never leave
-		// ambiguous: WHERE DOES WHAT I CHANGE HERE GET WRITTEN? For the
-		// config areas that is "global", "app <id>" or "global only", and
-		// the answer differs per area -- Appearance always writes
-		// global.json even when a per-game override is active, which is a
-		// routing rule the session state alone cannot express.
-		//
-		// It is an AREA property, not a row one, because it describes the
-		// file a whole sheet routes to. A row-level badge would repeat the
-		// same word down the sheet and still not be visible from Overview.
-		Area &Badge( std::function<std::string()> fn );
-		// The area's own badge, else the registry's default (Profiles v2:
-		// the session profile, on every area that did not say otherwise --
-		// see Registry::DefaultBadge()), else "".
-		std::string BadgeText() const;
-
 		void Group( const char *pszName );
 		void GroupCount( const char *pszName );
 
@@ -1329,7 +1293,7 @@ namespace gamescope::ui
 		                  AnyBind bindA, AnyBind bindB = {} );
 		// Read-only running text (a tip, the outcome of an action). `fnText` is
 		// re-read whenever the row is drawn; `pszTitle` heads its Inspector page.
-		// `.Lines( n )` / `.FullWidth()` / `.Tone( fn )` shape it; see Entry.
+		// `.Tone( fn )` colours it; see Entry.
 		Entry &Note   ( const char *pszId, const char *pszTitle,
 		                std::function<std::string()> fnText );
 
@@ -1548,7 +1512,6 @@ namespace gamescope::ui
 		PictureKind                  m_ePicture = PictureKind::Nothing;
 		PictureKind                  m_eRestPicture = PictureKind::Nothing;
 		bool                         m_bRowPicture = false;
-		std::function<std::string()> m_Badge;
 		std::function<bool()>        m_Available;
 		std::function<std::vector<ContentLine>()> m_Content;  // content areas -- see Content()
 		std::function<bool()>        m_FollowTail;
@@ -1625,18 +1588,10 @@ namespace gamescope::ui
 		size_t SyncDynamicAreas();
 
 		// ---- Profiles v2 (2026-09-06): the session, registry-wide -------
-		// The badge every area shows unless it declared its own -- issue
-		// #43's question ("where does what I change here get written?")
-		// now has ONE answer for every routed area, the session profile,
-		// and only Appearance ("global only") differs. Set once, by the
-		// Profiles area's registration, so no other panel has to know what
-		// a profile is.
-		Registry &DefaultBadge( std::function<std::string()> fn );
-
 		// The inheritance seam. Three answers the shell needs and the
 		// registry cannot know on its own: the session profile's parent
 		// (empty = none), what state a dotted key is in, and how to drop an
-		// override. Registered by the Profiles area beside DefaultBadge();
+		// override. Registered by the Profiles area;
 		// until then every row answers Plain and the markers stay off.
 		//
 		// The registry stays free of the config layer on purpose: it is
@@ -1679,7 +1634,6 @@ namespace gamescope::ui
 		friend class Area;
 		friend class Entry;
 
-		std::function<std::string()>                          m_DefaultBadge;
 		std::function<std::string()>                          m_fnParent;
 		std::function<InheritState( const std::string & )>    m_fnState;
 		std::function<bool( const std::string & )>            m_fnReset;

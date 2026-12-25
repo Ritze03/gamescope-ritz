@@ -139,11 +139,7 @@ namespace gamescope
 		a.Picture( ui::PictureKind::Keyboard, true );
 		a.Keywords( "keybind keybinds hotkey hotkeys shortcut shortcuts key chord bind rebind "
 		            "shell launcher overlay open" );
-		// "global only", exactly as Appearance and Cursor say it: these rows
-		// write global.json whatever profile the session is editing, and an
-		// area badge is the one place a settings UI can answer "where does
-		// what I change here get written" without the user guessing.
-		a.Badge( []{ return std::string( "global only" ); } );
+		// These rows write global.json whatever profile the session is editing.
 		a.Summary( []
 			{
 				return std::string( "Seven actions, all of them on keys of your choice" );

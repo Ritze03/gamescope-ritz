@@ -27,8 +27,6 @@ namespace gamescope
 		a.Note( "steam_overlay.limits", "Good to know",
 		        []{ return std::string( "With Steam overlay control on, in-game shops and links that should open "
 		                                "in the Steam overlay do not work. Joining and inviting friends does." ); } )
-			.FullWidth()
-			.Lines( 2 )
 			.Help( "With Steam overlay control on, things a game wants to open inside the Steam overlay, "
 			       "such as in-game shops, store pages and links, do not work. The overlay can still be "
 			       "shown, and joining and inviting friends works. Read-only." );

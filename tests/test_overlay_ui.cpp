@@ -1220,38 +1220,6 @@ TEST_CASE( "confirm: an ordinary action does not ask", "[overlay_ui]" )
 	REQUIRE( rec.Count() == 0 );
 }
 
-TEST_CASE( "badge: an area declares which config layer it writes to", "[overlay_ui]" )
-{
-	// Issue #43's question -- "where does what I change here get written?"
-	// The awkward case is the one that made a per-area badge necessary:
-	// Appearance writes global.json even when a per-game override is
-	// active, which no amount of session state can express.
-	ui::Registry reg;
-	ui::LawRecorder rec;
-
-	bool bOverrideActive = false;
-	ui::Area &pergame = reg.Add( "setup.pergame", "Per-game", ui::Section::Setup );
-	pergame.Badge( [ &bOverrideActive ]{
-		return bOverrideActive ? std::string( "app 1174180" ) : std::string( "global" );
-	} );
-
-	ui::Area &appearance = reg.Add( "setup.appearance", "Appearance", ui::Section::Setup );
-	appearance.Badge( []{ return std::string( "global only" ); } );
-
-	REQUIRE( pergame.BadgeText() == "global" );
-	bOverrideActive = true;
-	REQUIRE( pergame.BadgeText() == "app 1174180" );
-
-	// Unchanged by the override -- the whole point.
-	REQUIRE( appearance.BadgeText() == "global only" );
-
-	// An area that never declared one has none, rather than an empty box.
-	ui::Area &noBadge = reg.Add( "setup.example", "Example", ui::Section::Setup );
-	REQUIRE( noBadge.BadgeText().empty() );
-
-	REQUIRE( rec.Count() == 0 );
-}
-
 // =========================================================================
 //  Reset (P3b)
 // =========================================================================
@@ -1814,30 +1782,6 @@ namespace
 // every area inherits, an inheritance seam every row's marker asks, and a
 // List composite whose value is an index into its items. Each is pinned
 // here on a bare registry, no config layer.
-TEST_CASE( "badge: an area without its own falls back to the registry default", "[overlay_ui]" )
-{
-	ui::Registry reg;
-	ui::LawRecorder rec;
-
-	ui::Area &crosshair = reg.Add( "system.crosshair", "Crosshair", ui::Section::System );
-	ui::Area &appearance = reg.Add( "setup.appearance", "Appearance", ui::Section::Setup );
-	appearance.Badge( []{ return std::string( "global only" ); } );
-
-	// Before the Profiles area registers: no badge, exactly as before.
-	REQUIRE( crosshair.BadgeText().empty() );
-
-	std::string sSession = "[Game] Rust";
-	reg.DefaultBadge( [ &sSession ]{ return sSession; } );
-	REQUIRE( crosshair.BadgeText() == "[Game] Rust" );
-	sSession = "Casual (launch)";
-	REQUIRE( crosshair.BadgeText() == "Casual (launch)" );
-
-	// An area's own badge still wins -- Appearance keeps "global only"
-	// whatever the session edits, which is the whole point of it.
-	REQUIRE( appearance.BadgeText() == "global only" );
-	REQUIRE( rec.Count() == 0 );
-}
-
 TEST_CASE( "inheritance: a row resolves to its Key() or its id, and answers None without the seam", "[overlay_ui]" )
 {
 	ui::Registry reg;
@@ -2684,7 +2628,6 @@ TEST_CASE( "note: registered like a row, read-only, text re-read on every ask", 
 		.Help( "h" );
 
 	REQUIRE( n.GetKind() == ui::Kind::Note );
-	REQUIRE( n.IsNote() );
 	REQUIRE( n.ReadOnly() );
 	REQUIRE( std::string( ui::KindName( n.GetKind() ) ) == "note" );
 	REQUIRE_FALSE( n.Binding().IsBound() );
@@ -2701,24 +2644,6 @@ TEST_CASE( "note: registered like a row, read-only, text re-read on every ask", 
 
 	REQUIRE( reg.SelfTest() == 0 );
 	REQUIRE( rec.Count() == 0 );
-}
-
-TEST_CASE( "note: Lines and FullWidth are stored, Lines is clamped", "[overlay_ui][note]" )
-{
-	ui::Registry reg;
-	ui::Area &area = reg.Add( "test.area", "Test", ui::Section::Display );
-	const auto Text = [] { return std::string( "t" ); };
-
-	REQUIRE( area.Note( "n.default", "D", Text ).Help( "h" ).NoteLines() == 1 );
-	REQUIRE_FALSE( area.Note( "n.col", "C", Text ).Help( "h" ).IsFullWidthNote() );
-	REQUIRE( area.Note( "n.three", "T", Text ).Lines( 3 ).Help( "h" ).NoteLines() == 3 );
-	REQUIRE( area.Note( "n.zero", "Z", Text ).Lines( 0 ).Help( "h" ).NoteLines() == 1 );
-	REQUIRE( area.Note( "n.huge", "H", Text ).Lines( 99 ).Help( "h" ).NoteLines() == ui::kNoteMaxLines );
-	REQUIRE( area.Note( "n.wide", "W", Text ).FullWidth().Help( "h" ).IsFullWidthNote() );
-
-	// FullWidth is a Note's property only.
-	bool b = false;
-	REQUIRE_FALSE( area.Switch( "n.sw", "S", ui::Bind( &b ) ).Help( "h" ).IsFullWidthNote() );
 }
 
 TEST_CASE( "note: help is required like for every row", "[overlay_ui][note]" )

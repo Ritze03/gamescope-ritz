@@ -295,11 +295,6 @@ namespace gamescope
 			return m;
 		}
 
-		std::string SessionBadge()
-		{
-			return panelconfig::SessionBadge( SessionMeta(), config::SessionProfileOverride().has_value() );
-		}
-
 		// Rebuild input for the dynamic area: which rows exist (the
 		// Inherits row only for a game profile) and what the dropdown offers
 		// both follow the profile set, which the generation and the dirty
@@ -1947,7 +1942,6 @@ namespace gamescope
 		// Every area's badge is the session profile unless it declares its
 		// own (Appearance below), and every row's inherited / overridden
 		// marker is answered here -- the one place that knows profiles.
-		reg.DefaultBadge( SessionBadge );
 		reg.Inheritance(
 			[]{
 				const std::optional<std::string> oParent = config::SessionProfileParent();
@@ -1991,7 +1985,6 @@ namespace gamescope
 		} );
 		// Always global, whatever profile the session edits -- the one
 		// routing rule the session cannot express.
-		appearance.Badge( []{ return std::string( "global only" ); } );
 		BuildAppearanceArea( appearance );
 
 		reg.Report( []( ui::Area &a )

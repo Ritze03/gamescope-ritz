@@ -263,8 +263,6 @@ TEST_CASE( "the status row and the badge name the session", "[overlay_profiles]"
 	REQUIRE( StatusLong( General( "Casual" ), "Rust", oRust, std::string( "Casual" ) )
 	         == "editing: Casual · game: Rust (252490) · launch option: Casual (this session)" );
 
-	REQUIRE( SessionBadge( Game( "Rust", "252490", "Rust", "Comp" ), false ) == "[Game] Rust" );
-	REQUIRE( SessionBadge( General( "Casual" ), true ) == "Casual (launch)" );
 }
 
 TEST_CASE( "a synchronously created profile is listed by the next directory read", "[overlay_profiles]" )

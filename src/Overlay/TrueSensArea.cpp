@@ -201,10 +201,6 @@ namespace gamescope
 		a.Card( "Your sensitivity", { "true_sens.low", "true_sens.high", "true_sens.dpi" } ).Caption( "Once, for all games" );
 		a.Card( "This game", { "true_sens.shared", "true_sens.profile", "true_sens.ingame", "true_sens.game_value", "true_sens.calc" }, 1 )
 			.Caption( "Once for every game" );
-		// Where the values live: outside every profile, per game (or the shared
-		// entry when no game is identified).
-		a.Badge( []{ return TrueSens_SessionKeyShared() ? std::string( "shared" ) : std::string( "per game" ); } );
-
 		// ---- this game -------------------------------------------------------------------
 		a.Group( "Current game" );
 
@@ -257,7 +253,6 @@ namespace gamescope
 		a.Note( "true_sens.tip", "Tip",
 		        []{ return std::string( "A low in-game sensitivity is usually the most reliable." ); } )
 			.PartOf( "true_sens.ingame" )
-			.Lines( 2 )
 			.Help( "Advice for using True Sens: set a low sensitivity in the game itself, then let True Sens "
 			       "scale it to your recorded feel. Read-only." );
 
@@ -385,7 +380,6 @@ namespace gamescope
 		// Only after a recording that failed or was refused: why nothing was stored and what to do. A stored
 		// one shows in the values themselves and as a message over the menu.
 		a.Note( "true_sens.outcome", "Last recording", []{ return TrueSens_LastOutcome(); } )
-			.Lines( 3 )
 			.Tone( []{ return ui::NoteTone::Warn; } )
 			.ShownWhen( []{ return TrueSens_LastOutcomeWarns() && !TrueSens_RecordingActive(); } )
 			.Help( "What the last recording stored, or why nothing was stored, and what to do about it. "

@@ -1011,7 +1011,6 @@ namespace gamescope::ui
 	Area &Area::Keywords( const char *psz )                 { m_sKeywords = psz ? psz : ""; return *this; }
 	Area &Area::Summary( std::function<std::string()> fn )  { m_Summary = std::move( fn ); return *this; }
 	Area &Area::AvailableWhen( std::function<bool()> fn )    { m_Available = std::move( fn ); return *this; }
-	Area &Area::Badge( std::function<std::string()> fn )     { m_Badge = std::move( fn ); return *this; }
 	Area &Area::WarnWhen( std::function<bool()> fn )         { m_Warn = std::move( fn ); return *this; }
 
 	const Entry *Area::MainEntry() const
@@ -1270,21 +1269,6 @@ namespace gamescope::ui
 	// =====================================================================
 	//  Registry
 	// =====================================================================
-	std::string Area::BadgeText() const
-	{
-		if ( m_Badge )
-			return m_Badge();
-		if ( m_pRegistry && m_pRegistry->m_DefaultBadge )
-			return m_pRegistry->m_DefaultBadge();
-		return {};
-	}
-
-	Registry &Registry::DefaultBadge( std::function<std::string()> fn )
-	{
-		m_DefaultBadge = std::move( fn );
-		return *this;
-	}
-
 	Registry &Registry::Inheritance( std::function<std::string()> fnParent,
 	                                 std::function<InheritState( const std::string & )> fnState,
 	                                 std::function<bool( const std::string & )> fnReset )

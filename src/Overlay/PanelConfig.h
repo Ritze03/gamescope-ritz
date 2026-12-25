@@ -24,9 +24,8 @@ namespace gamescope
 
 	// The E2 registration: setup.profiles and setup.appearance (the former
 	// setup.pergame area is gone -- a game's settings are a profile now).
-	// Also installs the registry-wide session badge and the inheritance
-	// seam every other area's rows are marked through (Registry.h's
-	// DefaultBadge() / Inheritance()).
+	// Also installs the inheritance seam every other area's rows are marked
+	// through (Registry.h's Inheritance()).
 	void PanelConfig_RegisterAreas( ui::Registry &reg );
 
 	// Once per launch, when the output size has stood still: fixes the
@@ -307,13 +306,6 @@ namespace gamescope
 			if ( oOverride )
 				s += " · launch option: " + *oOverride + " (this session)";
 			return s;
-		}
-
-		// Every area's badge: the session profile as the list labels it, or
-		// `Casual (launch)` while a `--profile` override is in force.
-		inline std::string SessionBadge( const config::ProfileMeta &session, bool bOverride )
-		{
-			return bOverride ? session.name + " (launch)" : ListLabel( session );
 		}
 
 		// =================================================================
