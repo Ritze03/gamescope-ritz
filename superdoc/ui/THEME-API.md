@@ -352,7 +352,7 @@ a.Slider( "framegen.ui_box_height", "Box size", bind )
     .OnRow( " box" );                                    // and as text beside that row's control
 a.Card( "Smoothing", { "framegen.mode", "framegen.multiplier" }, 0 )
     .Caption( "one short line" ).Head( "a.switch" ).Folds( /*bStartsOpen*/ false ).Wide()
-    .Draws( CardPicture::FrameGenCost ).Grid( "hud.module_" );
+    .Draws( CardPicture::FrameGenCost ).Grid( "hud.module_" ).SaysWhy().CountsOn();
 for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter walks
 ```
 
@@ -364,8 +364,16 @@ for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter
   moving a setting under another row that way would rename it for the search, `ui_snapshot` and the
   docs. The parent lists them with `Parts()`; `RowPart()` / `RowParam()` is the one to show on the
   parent's row now. A part has no parts.
+- **`SaysWhy()`** on a card: it says once why rows of it are greyed (`CardView::sReason`, the first reason).
+  Only for a card that waits for something on another card (the HUD's Modules). `Why:` elsewhere the greyed
+  rows sit right below the switch that is off, and the right column gives the reason anyway.
+  **`CountsOn()`**: "2 on" in its heading (`CardView::sCount`; the effects of Shaders, not Preview). Both
+  are empty while the page's main switch is off.
+- **`DefaultFrom( fn )`**: a default that is not fixed (the accent of a colour that follows it, the screen's
+  size). A reset calls the setter with it; a setter that must store "follow" instead asks `ui::IsResetting()`.
 - **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
-- **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now.
+- **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now, or that something else decides 
+  (Auto V-Sync under Adaptive sync, Filter while the game fills the screen).
 - **`VerbText( fn )`** and **`NextStepWhen( fn )`** on an Action: the button's text when it changes with the
   state ("Record" / "Record again"), and whether it is what the user does next (filled with the accent).
 - **`Fact::sNote`**: the sentence below a `Live()` line, for `RowStyle::Ways`. A fact without a label is not

@@ -236,7 +236,7 @@ Graph( rc, win );
 			if ( ePic == PictureKind::LiveCompare && overlay::Pane::GameHdr() )
 				sText = "This game shows HDR. The effects run on SDR games only.";
 			else if ( ePic == PictureKind::LiveCompare && !lp.bEffects )
-				sText = "Turn on an effect to compare.";
+				sText = area.MainEntry() && !area.MainOn() ? "Turn on Shaders to compare." : "Turn on an effect to compare.";
 			else if ( ( ePic == PictureKind::Hud || ePic == PictureKind::Crosshair ) && overlay::Pane::IsGame( ePic ) )
 				sText += " Press the picture to see it in the game.";
 			if ( sTitle.empty() )
@@ -366,7 +366,7 @@ Graph( rc, win );
 				const float flFull = FontSizeOf( TypeRole::Setting ), wT = kit::TextWidth( TypeRole::Setting, flFull, e.Title().c_str() ), flRoom = x1 - f.x;
 				const float flSize = wT > flRoom ? ImMax( flFull * 0.72f, std::floor( flFull * flRoom / wT * 0.99f ) ) : flFull;
 				if ( kit::TextWidth( TypeRole::Setting, flSize, e.Title().c_str() ) <= flRoom + 1.0f )
-					kit::Text( kit::Dl(), ImVec2( f.x, std::round( cy - flSize * 0.5f ) ), TypeRole::Setting, flSize, Col( Role::TextPrimary ), e.Title().c_str() );
+					kit::Text( kit::Dl(), ImVec2( f.x, kit::Baseline( cy, flSize ) ), TypeRole::Setting, flSize, Col( Role::TextPrimary ), e.Title().c_str() );
 				else
 					DrawText( ImRect( f.x, f.y, x1, f.y + h ), TypeRole::Group, Col( Role::TextPrimary ), e.Title().c_str() );
 				f.y += h;

@@ -752,6 +752,12 @@ namespace gamescope
 			       "faster than that cannot be shown, which removes stutter from frames that would be "
 			       "thrown away. No limit while frames can really be shown faster (tearing). Only "
 			       "when Gamescope-Ritz runs in a window on a Wayland desktop, without VRR." )
+			.NoEffectWhen( []
+			{
+				return cv_adaptive_sync.Get() ? std::string( "Changes nothing right now: with Adaptive sync the screen follows the game." )
+				     : cv_tearing_enabled.Get() ? std::string( "Changes nothing right now: Allow tearing is on, so every frame is shown at once." )
+				     : std::string();
+			} )
 			.Default( false )
 			.Keywords( "auto vsync v-sync frame limit refresh stutter tearing cap automatic" );
 
@@ -858,6 +864,8 @@ namespace gamescope
 				LaunchLockReason( LaunchOptions::Opt::ForceWindowsFullscreen ).c_str() );
 	}
 
+	static bool GameFillsScreen() { return g_nNestedWidth == (int)g_nOutputWidth && g_nNestedHeight == (int)g_nOutputHeight; }
+
 	static void RegisterUpscaling( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.upscaling", "Upscaling", ui::Section::Display );
@@ -868,7 +876,7 @@ namespace gamescope
 		a.Summary( []{
 			if ( g_bSteamIsActiveWindow )
 				return std::string( "Steam is in front, it is always shown with fit and linear" );
-			if ( g_nNestedWidth == (int)g_nOutputWidth && g_nNestedHeight == (int)g_nOutputHeight )
+			if ( GameFillsScreen() )
 				return std::string( "The game already fills the screen" );
 			return "From " + SizeText( g_nNestedWidth, g_nNestedHeight ) + " to "
 			     + SizeText( (int)g_nOutputWidth, (int)g_nOutputHeight );
@@ -889,6 +897,13 @@ namespace gamescope
 			       "also sharpen it afterward; Pixel stays blocky except at exact resolution "
 			       "multiples." )
 			.Default( (int)GamescopeUpscaleFilter::LINEAR )
+			.NoEffectWhen( []   // FSR and NIS sharpen at the screen's own size too
+			{
+				if ( !GameFillsScreen() )
+					return std::string();
+				return std::string( SharpnessApplies() ? "The game already fills the screen, so this only sharpens it. The picture shows a smaller game."
+				                                       : "Changes nothing right now: the game already fills the screen. The picture shows a smaller game." );
+			} )
 			.Keywords( "upscale scaling resample fsr nis pixel linear nearest" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::Filter ); },
 				LaunchLockReason( LaunchOptions::Opt::Filter ).c_str() );
@@ -927,6 +942,7 @@ namespace gamescope
 			// gamescope's own compiled-in default really is near-maximum
 			// sharpening (main.cpp: g_upscaleFilterSharpness = 2, "0 (max)").
 			.Default( UiPercentFromRawSharpness( 2 ) )
+			.NoEffectWhen( []{ return GameFillsScreen() ? std::string( "The game already fills the screen, so this only sharpens it. The picture shows a smaller game." ) : std::string(); } )
 			.Keywords( "sharpen sharpness rcas cas crisp clarity ringing" )
 			.DisabledUnless( SharpnessApplies,
 				"Only FSR and NIS sharpen" )
@@ -946,6 +962,13 @@ namespace gamescope
 			.Help( "Decides how the picture fits your screen when its shape doesn't match. Integer "
 			       "only resizes in whole-number steps, which stays sharp but can add black bars." )
 			.Default( (int)GamescopeUpscaleScaler::AUTO )
+			.NoEffectWhen( []
+			{
+				if ( GameFillsScreen() )
+					return std::string( "Changes nothing right now: the game already fills the screen. The picture shows a 4:3 game." );
+				const float a = (float)g_nNestedWidth / (float)std::max( g_nNestedHeight, 1 ), b = (float)g_nOutputWidth / (float)std::max( g_nOutputHeight, 1u );
+				return std::fabs( a - b ) < 0.02f ? std::string( "The game has the shape of your screen, so only integer looks different." ) : std::string();
+			} )
 			.Keywords( "aspect fit fill stretch integer letterbox" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::Scaler ); },
 				LaunchLockReason( LaunchOptions::Opt::Scaler ).c_str() );
@@ -1292,7 +1315,8 @@ namespace gamescope
 		// "trust an explicit pick while it is still live" half above, which
 		// needs the real globals.
 		const auto native = gamescope::config::NativeNestedSize( g_nScreenWidth, g_nScreenHeight, g_nOutputWidth, g_nOutputHeight );
-		return ClassifyAspect( g_nNestedWidth, g_nNestedHeight, (int)native.uWidth, (int)native.uHeight );
+		return ClassifyAspect( g_nNestedWidth, g_nNestedHeight, (int)native.uWidth, (int)native.uHeight,
+			Cfg().gamescope.nested_width == 0 && Cfg().gamescope.nested_height == 0 );
 	}
 
 	static SizePreset ScreenSize()
@@ -1845,7 +1869,7 @@ namespace gamescope
 			.Range( (float)kMinDim, (float)kMaxDim )
 			.Step( (float)kDimStep )
 			.Unit( "px" )
-			.Default( 1280 )
+			.DefaultFrom( []{ return ui::Value{ ResolutionIsCustom() ? ScreenSize().nWidth : CustomWidth() }; } )   // the screen's; not changed while the shape decides
 			.Keywords( "width custom horizontal pixels" )
 			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
 			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )
@@ -1874,7 +1898,7 @@ namespace gamescope
 			.Range( (float)kMinDim, (float)kMaxDim )
 			.Step( (float)kDimStep )
 			.Unit( "px" )
-			.Default( 720 )
+			.DefaultFrom( []{ return ui::Value{ ResolutionIsCustom() ? ScreenSize().nHeight : CustomHeight() }; } )
 			.Keywords( "height custom vertical pixels" )
 			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
 			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )

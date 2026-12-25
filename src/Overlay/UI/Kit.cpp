@@ -4,8 +4,10 @@
 #include "../Palette.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -26,42 +28,36 @@ namespace gamescope::ui
 
 	namespace
 	{
-		// Geist's digits have different widths; this is the widest one, in em.
-		float DigitPitch( const TypeSpec &t, float flSize )
-		{
-			return std::round( ( t.nWeight >= 500 ? 0.612f : 0.600f ) * flSize / kEmToFont );
-		}
-
-		bool Plain( const TypeSpec &t ) { return t.flTracking == 0.0f && !t.bEvenDigits; }
-
-		// Walks the glyphs of the set text; fn( codepoint, x ).
+		// Walks the glyphs of the set text; fn( codepoint, x, where it starts ) says whether to go on.
+		// Returns the width up to there.
 		template <typename Fn>
 		float WalkGlyphs( ImFont *pFont, float flSize, const TypeSpec &t, const char *p, const char *pszEnd, Fn &&fn )
 		{
+			fonts::Prepare( pFont, flSize );
 			ImFontBaked *pBaked = pFont->GetFontBaked( flSize );
-			const float flK = flSize / pBaked->Size;
-			const float flTrack = t.flTracking * flSize / kEmToFont;
-			const float flPitch = DigitPitch( t, flSize );
+			const float flK = flSize / pBaked->Size, flEm = flSize / kEmToFont, flTrack = t.flTracking * flEm;
+			// Numbers that change have the face's digits of one width, so they do not tremble.
+			const bool bTab = t.bEvenDigits && t.eFamily == Family::Sans && t.nWeight < 600;
+			const void *pFace = pFont->Sources.empty() ? nullptr : pFont->Sources[ 0 ]->FontData;
+			const auto Digit = []( unsigned int c ) { return c >= '0' && c <= '9'; };
 			float x = 0.0f;
+			unsigned int cWas = 0;
 			while ( p < pszEnd && *p )
 			{
+				const char *pszAt = p;
 				unsigned int c = (unsigned char)*p;
 				p += c < 0x80 ? 1 : ImTextCharFromUtf8( &c, p, pszEnd );
 				if ( c == 0 )
 					break;
-				const float flAdv = pBaked->GetCharAdvance( (ImWchar)c ) * flK;
-				if ( t.bEvenDigits && c >= '0' && c <= '9' )
-				{
-					fn( (ImWchar)c, x + std::round( ( flPitch - flAdv ) * 0.5f ) );
-					x += flPitch + flTrack;
-				}
-				else
-				{
-					fn( (ImWchar)c, x );
-					x += flAdv + flTrack;
-				}
+				if ( cWas )
+					x += flTrack + ( bTab && Digit( cWas ) && Digit( c ) ? 0.0f : fonts::Kern( pFace, cWas, c ) * flEm );
+				cWas = c;
+				const ImWchar g = (ImWchar)( bTab && Digit( c ) ? fonts::kTabDigit + ( c - '0' ) : c );
+				if ( !fn( g, x, pszAt ) )
+					break;
+				x += pBaked->GetCharAdvance( g ) * flK;
 			}
-			return x - ( x > 0.0f ? flTrack : 0.0f );
+			return x;
 		}
 	}
 
@@ -76,28 +72,69 @@ namespace gamescope::ui
 		{
 			if ( !pszText || !*pszText )
 				return 0.0f;
-			ImFont *pFont = FontFor( t );
-			if ( Plain( t ) )
-				return pFont->CalcTextSizeA( flSize, FLT_MAX, 0.0f, pszText, pszEnd ).x;
-			return WalkGlyphs( pFont, flSize, t, pszText, pszEnd ? pszEnd : pszText + strlen( pszText ), []( ImWchar, float ) {} );
+			return WalkGlyphs( FontFor( t ), flSize, t, pszText, pszEnd ? pszEnd : pszText + strlen( pszText ), []( ImWchar, float, const char * ) { return true; } );
+		}
+
+		float Baseline( float cy, float flSize )
+		{
+			// As a browser sets a line: whole ascent and descent, the odd pixel below.
+			const float flEm = flSize / kEmToFont;
+			return std::round( cy + std::floor( ( std::round( flEm * 1.005f ) - std::round( flEm * 0.295f ) ) * 0.5f ) );
 		}
 
 		void Text( ImDrawList *pDl, ImVec2 pos, const TypeSpec &t, float flSize, ImU32 col, const char *pszText, const char *pszEnd )
 		{
 			if ( !pszText || !*pszText || ( col & IM_COL32_A_MASK ) == 0 )
 				return;
+			// Not through AddText(): that cuts every line's position to whole pixels before it adds the
+			// ascent, which has a fraction at most sizes.
 			ImFont *pFont = FontFor( t );
-			if ( Plain( t ) )
-			{
-				pDl->AddText( pFont, flSize, pos, col, pszText, pszEnd );
-				return;
-			}
+			pos = ImVec2( std::round( pos.x ), std::round( pos.y ) );
 			pDl->PushTexture( pFont->OwnerAtlas->TexRef );
-			WalkGlyphs( pFont, flSize, t, pszText, pszEnd ? pszEnd : pszText + strlen( pszText ), [ & ]( ImWchar c, float x )
+			WalkGlyphs( pFont, flSize, t, pszText, pszEnd ? pszEnd : pszText + strlen( pszText ), [ & ]( ImWchar c, float x, const char * )
 			{
-				pFont->RenderChar( pDl, flSize, ImVec2( std::round( pos.x + x ), std::round( pos.y ) ), col, c );
+				ImFontBaked *pBaked = pFont->GetFontBaked( flSize );
+				const ImFontGlyph *g = pBaked->FindGlyph( c );
+				if ( !g || !g->Visible )
+					return true;
+				const float k = flSize / pBaked->Size, flAscent = std::round( pBaked->Ascent );
+				pDl->PrimReserve( 6, 4 );
+				pDl->PrimRectUV( ImVec2( pos.x + x + g->X0 * k, pos.y + ( g->Y0 - flAscent ) * k ), ImVec2( pos.x + x + g->X1 * k, pos.y + ( g->Y1 - flAscent ) * k ),
+				                 ImVec2( g->U0, g->V0 ), ImVec2( g->U1, g->V1 ), col );
+				return true;
 			} );
 			pDl->PopTexture();
+		}
+
+		static constexpr std::string_view kUnits[] = { "%", "ms", "fps", "Hz", "px" };
+		const char *WrapAt( TypeRole eRole, const char *p, const char *pszEnd, float flWidth )
+		{
+			// At the last space that fits, but not between a number and its unit; a word that is too long
+			// for a line of its own is cut.
+			const char *pszSpace = nullptr, *pszCut = pszEnd;
+			WalkGlyphs( FontOf( eRole ), FontSizeOf( eRole ), Type( eRole ), p, pszEnd, [ & ]( ImWchar c, float x, const char *q )
+			{
+				if ( c == ' ' )
+				{
+					if ( x > flWidth && pszSpace )
+						return false;
+					const bool bUnit = q > p && std::isdigit( (unsigned char)q[ -1 ] ) && std::any_of( std::begin( kUnits ), std::end( kUnits ),
+						[ & ]( std::string_view s ) { return std::string_view( q + 1, (size_t)( pszEnd - q - 1 ) ).starts_with( s ); } );
+					if ( !bUnit && x <= flWidth )
+						pszSpace = q;
+				}
+				else if ( x > flWidth )
+				{
+					pszCut = q;
+					return false;
+				}
+				return true;
+			} );
+			// The end of the last glyph counts too.
+			if ( pszCut == pszEnd && TextWidth( eRole, FontSizeOf( eRole ), p, pszEnd ) <= flWidth )
+				return pszEnd;
+			const char *q = pszSpace ? pszSpace : pszCut;
+			return q == p && p < pszEnd ? p + 1 : q;
 		}
 
 		float Prose( const ImVec2 &pos, float flWidth, TypeRole eRole, float flLineH, ImU32 col,
@@ -107,9 +144,7 @@ namespace gamescope::ui
 				*pbCut = false;
 			if ( !pszText || !*pszText || flWidth <= 0.0f )
 				return 0.0f;
-			ImFont *pFont = FontOf( eRole );
 			const float flSize = FontSizeOf( eRole ), flStep = std::round( Px( flLineH ) );
-			const float flOff  = std::round( ( flStep - flSize ) * 0.5f );
 			const char *p = pszText, *pszEnd = pszText + strlen( pszText );
 			int nLine = 0;
 			ImVec2 vEnd = pos;
@@ -123,12 +158,10 @@ namespace gamescope::ui
 				}
 				const char *pszNl = (const char *)memchr( p, '\n', (size_t)( pszEnd - p ) );
 				const char *pszStop = pszNl ? pszNl : pszEnd;
-				const char *pszWrap = p == pszStop ? p : pFont->CalcWordWrapPosition( flSize, p, pszStop, flWidth );
-				if ( pszWrap == p && p < pszStop )
-					pszWrap = p + 1;
-				if ( col & IM_COL32_A_MASK )
-					Dl()->AddText( pFont, flSize, ImVec2( pos.x, pos.y + flStep * (float)nLine + flOff ), col, p, pszWrap );
-				vEnd = ImVec2( pos.x + pFont->CalcTextSizeA( flSize, FLT_MAX, 0.0f, p, pszWrap ).x, pos.y + flStep * (float)nLine );
+				const char *pszWrap = p == pszStop ? p : WrapAt( eRole, p, pszStop, flWidth );
+				if ( pszWrap > p )
+					Text( Dl(), ImVec2( pos.x, Baseline( pos.y + flStep * ( (float)nLine + 0.5f ), flSize ) ), eRole, flSize, col, p, pszWrap );
+				vEnd = ImVec2( pos.x + ( pszWrap > p ? TextWidth( eRole, flSize, p, pszWrap ) : 0.0f ), pos.y + flStep * (float)nLine );
 				p = pszWrap;
 				while ( p < pszStop && *p == ' ' )
 					p++;
@@ -392,32 +425,29 @@ namespace gamescope::ui
 				NoteMoving();
 
 			const float flPadX = Px( 13.0f ), flMax = Px( 300.0f ) - 2.0f * flPadX;
-			ImFont *pFont = FontOf( TypeRole::Control ), *pBold = FontOf( TypeRole::ControlStrong );
-			const float flSize = FontSizeOf( TypeRole::Control ), flLine = std::round( Px( 19.0f ) ), flOff = std::round( ( flLine - flSize ) * 0.5f );
+			const float flSize = FontSizeOf( TypeRole::Control ), flLine = std::round( Px( 19.0f ) );
 			// Broken by hand: this goes into a list that belongs to no window.
-			struct Line { const char *p, *q; ImFont *pFont; float y; };
+			struct Line { const char *p, *q; TypeRole e; float y; };
 			std::vector<Line> lines;
 			float y = Px( 9.0f ), w = 0.0f;
-			const auto Break = [ & ]( const std::string &str, ImFont *pF )
+			const auto Break = [ & ]( const std::string &str, TypeRole eRole )
 			{
 				for ( const char *p = str.c_str(), *e = p + str.size(); p < e; )
 				{
-					const char *q = pF->CalcWordWrapPosition( flSize, p, e, flMax );
-					if ( q == p )
-						q++;
-					lines.push_back( { p, q, pF, y } );
-					w = ImMax( w, pF->CalcTextSizeA( flSize, FLT_MAX, 0.0f, p, q ).x );
+					const char *q = WrapAt( eRole, p, e, flMax );
+					lines.push_back( { p, q, eRole, y } );
+					w = ImMax( w, TextWidth( eRole, flSize, p, q ) );
 					y += flLine;
 					for ( p = q; p < e && ( *p == ' ' || *p == '\n' ); )
 						p++;
 				}
 			};
-			Break( s_sTip, pBold );
+			Break( s_sTip, TypeRole::ControlStrong );
 			const size_t nTitle = lines.size();
 			if ( !s_sTipText.empty() )
 			{
 				y += Px( 2.0f );
-				Break( s_sTipText, pFont );
+				Break( s_sTipText, TypeRole::Control );
 			}
 			const ImVec2 vSize( std::ceil( w + 2.0f * flPadX ), std::ceil( y + Px( 10.0f ) ) ), vAll = ImGui::GetIO().DisplaySize, m = ImGui::GetIO().MousePos;
 			const float g = Px( 16.0f ), e = 6.0f;
@@ -429,7 +459,7 @@ namespace gamescope::ui
 			pDl->AddRectFilled( rc.Min, rc.Max, Dim( Col( Role::Tip ), a ), Px( 9.0f ) );
 			pDl->AddRect( rc.Min, rc.Max, palette::White( 0.12f * a ), Px( 9.0f ), 0, Hairline() );
 			for ( size_t i = 0; i < lines.size(); i++ )
-				pDl->AddText( lines[ i ].pFont, flSize, ImVec2( std::round( rc.Min.x + flPadX ), std::round( rc.Min.y + lines[ i ].y + flOff ) ),
+				Text( pDl, ImVec2( rc.Min.x + flPadX, Baseline( rc.Min.y + lines[ i ].y + flLine * 0.5f, flSize ) ), lines[ i ].e, flSize,
 				              Dim( Col( i < nTitle ? Role::TextPrimary : Role::TextBody ), a ), lines[ i ].p, lines[ i ].q );
 		}
 
@@ -698,13 +728,13 @@ namespace gamescope::ui
 			return;
 		const float flSize = FontSizeOf( eRole ), flRoom = rcClip.GetWidth();
 		const float flW = kit::TextWidth( eRole, flSize, pszText );
-		const float y = std::round( rcClip.Min.y + ( rcClip.GetHeight() - flSize ) * 0.5f );
+		const float y = kit::Baseline( rcClip.GetCenter().y, flSize );
 		ImDrawList *pDl = kit::Dl();
 		if ( flW - flRoom <= 1.0f )
 		{
 			const float x = eAlign == TextAlign::Right ? rcClip.Max.x - flW
 			              : eAlign == TextAlign::Center ? rcClip.Min.x + ( flRoom - flW ) * 0.5f : rcClip.Min.x;
-			kit::Text( pDl, ImVec2( std::round( x ), y ), eRole, flSize, col, pszText );
+			kit::Text( pDl, ImVec2( x, y ), eRole, flSize, col, pszText );
 			return;
 		}
 		// Too wide: cut at a character and say so.

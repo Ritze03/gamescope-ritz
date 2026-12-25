@@ -2,13 +2,14 @@
 // pane_fx_frag.frag -- what the menu's pictures need beyond a plain image (Overlay/PaneFx.h). One
 // pipeline per mode. The parameters come in the vertex colour:
 //   Invert   colour and coverage as usual; the blending does the inverting
+//   Grey     colour as usual, then without colour
 //   Unsharp  r = amount / 1.3                          (cs_zoom.comp's own filter)
 //   filters  r = raw sharpness / 20 (0 = most), g = 1: halve the picture first,
 //            b = (scale - 1) / 7, how much the game is enlarged on the screen
 #extension GL_GOOGLE_include_directive : require
 
 layout(constant_id = 0) const int c_mode = 0;
-const int INVERT = 0, UNSHARP = 1, NEAREST = 2, LINEAR = 3, PIXEL = 4, FSR = 5, NIS = 6;
+const int INVERT = 0, UNSHARP = 1, NEAREST = 2, LINEAR = 3, PIXEL = 4, FSR = 5, NIS = 6, GREY = 7;
 
 layout(set = 0, binding = 0) uniform texture2D uTexture;
 layout(set = 1, binding = 0) uniform sampler uSampler;
@@ -78,6 +79,12 @@ void main()
     {
         vec4 c = iColor * texture(sampler2D(uTexture, uSampler), iUV);
         oColor = vec4(c.rgb * c.a, 0.0);     // blended as 1 - what is there
+        return;
+    }
+    if (c_mode == GREY)
+    {
+        vec4 c = iColor * texture(sampler2D(uTexture, uSampler), iUV);
+        oColor = vec4(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.a);
         return;
     }
     vec2 size = vec2(textureSize(sampler2D(uTexture, uSampler), 0));

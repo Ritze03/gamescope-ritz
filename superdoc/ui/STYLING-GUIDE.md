@@ -91,6 +91,14 @@ and `Key` (keycaps).
 
 - Weight 400 and 500. 600 is the program's name and nothing else.
 - Values have even digits (`TypeSpec`'s last field), so a changing number does not tremble.
+  They are the face's own digits of one width, cut into two small files
+  (`fonts/Geist-*-Digits.ttf`, glyphs at U+E030) and merged into the menu's faces.
+- Every text goes through `kit::Text()`, whose `pos.y` is the **base line**; `kit::Baseline()` gives
+  it for a line centred at a height. It kerns (`fonts::Kern()`, the face's own pairs) and sizes in
+  quarter pixels. `Why:` ImGui kerns nothing and rounds sizes and advances to whole pixels, which
+  made text 3 to 5 % wider than designed and up to 2 px too low. So measure with
+  `MeasureText()`/`kit::TextWidth()`, never with `CalcTextSizeA()`.
+- `kit::WrapAt()` keeps a number and its unit (%, ms, fps, Hz, px) on one line.
 - Normal case everywhere, no capitals for headings. `Why:` weight and place already say it.
 - Smallest size 12.5 px at 1080p and UI scale 1.
 - Text that does not fit ends in "..." (`DrawText`), a name may shrink first. Both show the whole

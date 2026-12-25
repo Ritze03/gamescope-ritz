@@ -32,6 +32,7 @@
 #include "Overlay/UI/Peek.h"
 #include "Overlay/UI/ShellState.h"
 #include "Overlay/HudPreview.h"
+#include "Overlay/PaneFx.h"
 #include "Overlay/LiveView.h"
 #include "Keybinds.h"
 #include "Config/ConfigManager.h"
@@ -332,13 +333,15 @@ namespace gamescope
 	std::string PanelChangelog_Version() { return "0"; }
 	void ui::shell::OpenPalette() {}
 	void ui::shell::CloseShell() {}
+	bool panefx::Begin( ImDrawList *, Fx ) { return false; }
+	void panefx::End( ImDrawList * ) {}
 	namespace overlay
 	{
 		const LivePicture &LiveView_Get( LiveSource, float, float ) { static LivePicture s; return s; }
 		float  DelayCard( ui::CardPicture, ImVec2, float, bool, std::string * ) { return 0.0f; }
 		float  DelayHeader( const ImRect &, bool, bool ) { return 0.0f; }
 		float  DelaySavingLine( const std::string &, ImVec2, float, bool ) { return 0.0f; }
-		ImVec2 HudPreview_At( ImDrawList *, ImVec2, float, int, float ) { return ImVec2( 1, 1 ); }
+		ImVec2 HudPreview_At( ImDrawList *, ImVec2, float, int, float, bool ) { return ImVec2( 1, 1 ); }
 	}
 }
 namespace
@@ -396,6 +399,25 @@ TEST_CASE( "controls: a switch is drawn where it is pressed, and a dead one is n
 	t.Click( rc.GetCenter() );
 	REQUIRE( bOn );
 	shell::s_bInput = true;
+}
+
+TEST_CASE( "text: pairs of letters are kerned, and digits that change have one width", "[overlay_atoms]" )
+{
+	float flLine = 0.0f, flOnes = 0.0f, flNines = 0.0f;
+	std::string sFirst;
+	Session t( [ & ]
+	{
+		const auto Of = []( TypeRole e, const char *psz ) { return kit::TextWidth( e, FontSizeOf( e ), psz ); };
+		static const char kText[] = "waits 16 ms";
+		flLine  = Of( TypeRole::Sentence, "Fixed refresh \xC2\xB7 no tearing" );
+		flOnes  = Of( TypeRole::Value, "11111" );
+		flNines = Of( TypeRole::Value, "98989" );
+		sFirst.assign( kText, kit::WrapAt( TypeRole::Sentence, kText, kText + sizeof( kText ) - 1, Of( TypeRole::Sentence, "waits 16 m" ) ) );
+	} );
+	t.Frame();
+	REQUIRE_THAT( flLine, Catch::Matchers::WithinAbs( 168.8f, 0.6f ) );   // 174 without the face's pairs
+	REQUIRE_THAT( flOnes, Catch::Matchers::WithinAbs( flNines, 0.01f ) );
+	REQUIRE( sFirst == "waits" );   // never "16" without its unit
 }
 
 TEST_CASE( "controls: a slider follows the button, and the right one clears the menu", "[overlay_atoms]" )

@@ -114,43 +114,16 @@ namespace gamescope::fonts
 	// Load() should never pass true here.
 	void Load( float flScale = 1.0f, bool bBootstrap = false );
 
-	// ---------------------------------------------------------------------
-	// Issue #99 -- the pixel size ImGui will ACTUALLY rasterise at.
-	// ---------------------------------------------------------------------
-	// ImGui 1.92's font system bakes on demand, and it bakes at INTEGER
-	// pixel sizes only: ImFont::GetFontBaked() runs the requested size
-	// through GetRoundedFontSize() (imgui_internal.h -- literally
-	// IM_ROUND()) before it looks a bake up. ImFont::RenderText() then
-	// draws the glyph quads at `scale = size / baked->Size`, so a
-	// FRACTIONAL requested size does not get a fractional bake -- it gets
-	// the nearest integer bake, bilinearly RESAMPLED by that ratio. That is
-	// exactly the "vector font turned back into a stretched bitmap" look:
-	// soft edges plus dropped/doubled stems where the resample lands.
-	//
-	// The pushed-font path never hits this (imgui.cpp's SetCurrentFont()
-	// rounds g.FontSize itself, so scale is always 1.0). The overlay does
-	// not use that path: Controls.cpp draws every string with the explicit
-	// -size ImDrawList::AddText()/ImFont::CalcTextSizeA() overloads, which
-	// pass the caller's unrounded float straight through.
-	//
-	// That made display_scale 1.0 the WORST-looking scale in the product,
-	// which is why this read as a 1.0x-only bug. The type ladder is
-	// authored in half-pixels (Tokens.cpp: Title 14.5, Section 13.5,
-	// Value 16.5), so at 1.0x those three roles -- slab/region titles,
-	// group bands and rail sections, and every numeric/state readout --
-	// were resampled by 0.966/0.964/0.971. At 2.0x every role doubles to a
-	// whole number and resamples by exactly 1.0, i.e. is pixel-perfect;
-	// at 1.25x/1.5x the ratios land within ~1.5% of 1.0 and are far less
-	// visible. Measured, not reasoned: 1.0x is 3-4% off, ~2x worse than
-	// any other scale, and it is font-independent (it reproduces on
-	// ImGui's own built-in default font, as the user reported).
-	//
-	// So: run any size destined for an explicit-size AddText()/
-	// CalcTextSizeA() call through this first. Rounding the REQUEST is the
-	// fix rather than rounding the token table, because the token table is
-	// authored in scale-1.0 base units and has to stay fractional to keep
-	// its six-step ladder (D27); it is the physical-pixel size, after the
-	// display_scale multiply, that has to land on a bake.
+	// ImGui bakes at whole sizes only and stretches the glyphs to the size asked for, which makes
+	// them soft (issue #99); rounding the size instead made text 2.5 % too wide at 15 px. So the
+	// size stays as it is, and Prepare() turns the rounding into a raster density: the whole size
+	// times the density is the wanted size, and glyphs are drawn 1:1. Call it before pFont is used
+	// at flSizePx (kit::Text() and WarmGlyphs() do). RasterSize() keeps the number of sizes small.
+	void Prepare( ImFont *pFont, float flSizePx );
+	// How much closer b stands behind a, in em; 0 for most pairs (FontKern.cpp). kit::Text() reads it.
+	float Kern( const void *pFontData, uint32_t a, uint32_t b );
+	// Digits of one width, 0 to 9, in the menu's sans faces.
+	inline constexpr uint32_t kTabDigit = 0xE030;
 	float RasterSize( float flSizePx );
 
 	// Re-bakes every context that has ever called Load() (i.e. every

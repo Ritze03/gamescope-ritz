@@ -12,6 +12,7 @@
 #include "Overlay/HudPreview.h"
 #include "Overlay/LiveView.h"
 #include "Overlay/Palette.h"
+#include "Overlay/PaneFx.h"
 
 #include "Config/ConfigManager.h"
 
@@ -187,13 +188,14 @@ namespace gamescope::ui::shell
 				ImGui::PopID();
 				const bool bOn = opts[ i ].nValue == nNow;
 				const float hv = kit::Hover( hit.id, hit.bHover ), t = kit::Glide( hit.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade ), flDim = bDead ? 0.46f : 1.0f;
-				Fill( rcT, Dim( kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), Col( Role::Selection ), t ), flDim ), 9.0f );
-				kit::Rim( rcT, u( 9.0f ), Dim( Accent( 0.55f * t ), flDim ) );
+				// Off: grey, also the chosen one.
+				Fill( rcT, Dim( kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), bDead ? White( 0.16f ) : Col( Role::Selection ), t ), flDim ), 9.0f );
+				kit::Rim( rcT, u( 9.0f ), Dim( bDead ? White( 0.55f * t ) : Accent( 0.55f * t ), flDim ) );
 				const ImVec2 sz = overlay::HudPreview_At( kit::Dl(), ImVec2( 0, 0 ), 1.0f, opts[ i ].nValue, 0.0f );
 				if ( sz.x > 0.0f && sz.y > 0.0f )
 				{
 					const float k = std::min( { ( w - u( 18.0f ) ) / sz.x, ( hPic - u( 18.0f ) ) / sz.y * ( i == 0 ? 0.80f : 1.0f ), u( 2.4f ) } );
-					overlay::HudPreview_At( kit::Dl(), ImVec2( std::round( rcT.GetCenter().x - sz.x * k * 0.5f ), std::round( rcT.Min.y + ( hPic - sz.y * k ) * 0.5f + u( 2.0f ) ) ), k, opts[ i ].nValue, flDim );
+					overlay::HudPreview_At( kit::Dl(), ImVec2( std::round( rcT.GetCenter().x - sz.x * k * 0.5f ), std::round( rcT.Min.y + ( hPic - sz.y * k ) * 0.5f + u( 2.0f ) ) ), k, opts[ i ].nValue, flDim, bDead );
 				}
 				DrawText( ImRect( rcT.Min.x, rcT.Min.y + hPic, rcT.Max.x, rcT.Min.y + hPic + u( 18.0f ) ), TypeRole::ControlStrong, Dim( Col( Role::TextPrimary ), flDim ), opts[ i ].pszLabel, TextAlign::Center );
 				if ( hit.bPressed )
@@ -224,7 +226,12 @@ namespace gamescope::ui::shell
 			const Hit hAll = Press( "all", rcP, !bDead );
 			pDl->AddRectFilled( rcP.Min, rcP.Max, Col( Role::PaneGround ), u( 8.0f ) );
 			if ( const overlay::LivePicture &lp = overlay::LiveView_Get( overlay::LiveSource::Whole ); lp.bReady )
-				pDl->AddImageRounded( lp.texAfter, rcP.Min, rcP.Max, ImVec2( 0, 0 ), lp.uvMax, IM_COL32_WHITE, u( 8.0f ) );
+			{
+				const bool bGrey = bDead && panefx::Begin( pDl, panefx::Fx::Grey );
+				pDl->AddImageRounded( lp.texAfter, rcP.Min, rcP.Max, ImVec2( 0, 0 ), lp.uvMax, bDead ? White( 0.46f ) : IM_COL32_WHITE, u( 8.0f ) );
+				if ( bGrey )
+					panefx::End( pDl );
+			}
 			pDl->AddRectFilled( rcP.Min, rcP.Max, WithAlpha( Col( Role::PaneGround ), 0.42f ), u( 8.0f ) );
 
 			int nV = AsInt( e.Binding().Get() ), nH = AsInt( e.BindingB().Get() );
@@ -274,7 +281,7 @@ namespace gamescope::ui::shell
 				Store();
 			}
 			at = At_();
-			for ( int i = 0; i < 9 && !bDead; i++ )
+			for ( int i = 0; i < 9; i++ )
 			{
 				const float zw = ( W_ - u( 16.0f ) ) / 3.0f, zh = ( h - u( 16.0f ) ) / 3.0f;
 				const ImVec2 a( rcP.Min.x + u( 4.0f ) + (float)( i % 3 ) * ( zw + u( 4.0f ) ), rcP.Min.y + u( 4.0f ) + (float)( i / 3 ) * ( zh + u( 4.0f ) ) );
@@ -282,7 +289,7 @@ namespace gamescope::ui::shell
 				const float hv = kit::Hover( ImGui::GetID( i ), hAll.bHover && !bOverThing && !hAll.bHeld && z.Contains( ImGui::GetIO().MousePos ) );
 				Fill( z, White( 0.16f * hv ), 6.0f );
 				if ( i != nV * 3 + nH )
-					kit::Ring( kit::CentreIn( z, ur( 18.0f ), ur( 10.0f ) ), u( 3.0f ), White( 0.60f + 0.40f * hv ), u( 1.5f ) );
+					kit::Ring( kit::CentreIn( z, ur( 18.0f ), ur( 10.0f ) ), u( 3.0f ), White( ( 0.60f + 0.40f * hv ) * ( bDead ? 0.46f : 1.0f ) ), u( 1.5f ) );
 			}
 			// It glides to a new place, and sticks to the pointer in a drag.
 			const ImGuiID idT = ImGui::GetID( "thing" );
@@ -292,7 +299,7 @@ namespace gamescope::ui::shell
 				kit::SetGlide( idT ^ 1u, at.y );
 			}
 			const ImVec2 a( rcP.Min.x + kit::Glide( idT, at.x, 0.22f ) * k, rcP.Min.y + kit::Glide( idT ^ 1u, at.y, 0.22f ) * k ), b( a.x + sz.x * k, a.y + sz.y * k );
-			overlay::HudPreview_At( pDl, a, kk * k, -1, bDead ? 0.5f : 1.0f );
+			overlay::HudPreview_At( pDl, a, kk * k, -1, bDead ? 0.46f : 1.0f, bDead );
 			kit::Ring( ImRect( a.x - u( 1.5f ), a.y - u( 1.5f ), b.x + u( 1.5f ), b.y + u( 1.5f ) ), u( 5.0f ), bDead ? White( 0.36f ) : Col( Role::AccentBase ), u( 1.5f ) );
 			ImGui::PopID();
 			ImGui::PopID();
@@ -580,17 +587,10 @@ namespace gamescope::ui::shell
 				}
 				x1 -= u( 22.0f );
 			}
-			else if ( area.Id() == "image.shaders" )
+			else if ( !c.sCount.empty() )
 			{
-				int n = 0;
-				for ( const Entry *p : c.rows )
-					n += p->GetKind() == Kind::Switch && AsBool( p->Binding().Get() );
-				if ( n )
-				{
-					const std::string s = std::to_string( n ) + " on";
-					DrawText( ImRect( rc.Min.x, rc.Min.y, x1, rc.Max.y ), TypeRole::Tag, Col( Role::TextBody ), s.c_str(), TextAlign::Right );
-					x1 -= W( TypeRole::Tag, s.c_str() ) + u( 12.0f );
-				}
+				DrawText( ImRect( rc.Min.x, rc.Min.y, x1, rc.Max.y ), TypeRole::Tag, Col( Role::TextBody ), c.sCount.c_str(), TextAlign::Right );
+				x1 -= W( TypeRole::Tag, c.sCount.c_str() ) + u( 12.0f );
 			}
 			// "(Experimental)" is said more quietly.
 			const std::string sName = c.sName.empty() && c.pHead ? c.pHead->Title() : c.sName;
@@ -620,7 +620,7 @@ namespace gamescope::ui::shell
 					if ( p->Title() == c.sName && p->GetRowStyle() != RowStyle::Plain )
 						MarkAt( *p, p, x + u( 5.0f ), y, false );
 			if ( !sLine.empty() )
-				DrawText( ImRect( x0, cy + u( 1.5f ), x1, cy + u( 19.5f ) ), TypeRole::Meta, Col( bWarn ? Role::WarnText : Role::TextBody ), sLine.c_str() );
+				DrawText( ImRect( x0, cy + u( 1.5f ), x1, cy + u( 19.5f ) ), TypeRole::Meta, Dim( Col( bWarn ? Role::WarnText : Role::TextBody ), bDead ? 0.60f : 1.0f ), sLine.c_str() );
 			return h + 2.0f * flM;
 		}
 
@@ -671,7 +671,6 @@ namespace gamescope::ui::shell
 			if ( c.pHead && bOpen )
 				Params( *c.pHead );
 
-			std::string sReason;
 			for ( const Entry *p : rows )
 			{
 				Opt o;
@@ -693,16 +692,12 @@ namespace gamescope::ui::shell
 					y += Row( *p, xr, y, wr, o, false, &s.nFlex );
 				Params( *p );
 				bAny = true;
-				if ( p == rows.front() )
-					sReason = p->DisabledReason();
-				else if ( p->DisabledReason() != sReason )
-					sReason.clear();
 			}
-			// One reason for all of them is said once, below.
-			if ( !sReason.empty() && !area.MainIsOff() && !( c.pHead && !c.pHead->DisabledReason().empty() ) )
+			// Why rows are greyed, for the cards that say so (CardDecl::SaysWhy).
+			if ( bOpen && !c.sReason.empty() )
 			{
 				y += ur( 2.0f );
-				y += kit::Prose( ImVec2( xr + ur( Pad() ), y ), wr - 2.0f * ur( Pad() ), TypeRole::Meta, 18.0f, bDraw ? Col( Role::WarnText ) : 0, sReason.c_str() );
+				y += kit::Prose( ImVec2( xr + ur( Pad() ), y ), wr - 2.0f * ur( Pad() ), TypeRole::Meta, 18.0f, bDraw ? Col( Role::WarnText ) : 0, c.sReason.c_str() );
 				y += ur( 6.0f );
 			}
 			if ( !grid.empty() )
