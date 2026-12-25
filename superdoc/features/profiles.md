@@ -391,8 +391,8 @@ Captures were taken headless. Top to bottom, exactly the sketch:
    profile named `CS2` that showed as `Counter-Strike 2` could not be matched to any
    of those, and two profiles for one game would have been indistinguishable. The session
    profile is the outlined line. **Clicking a line (or Enter while hovering it) is
-   `SelectProfile()`**: it loads the profile and is the assignment this game remembers;
-   the toast says `Now editing 'Comp'`. Left/Right on the selected band step the
+   `SelectProfile()`**: it loads the profile and is the assignment this game remembers
+   (no message: the line, the head and the top bar say it). Left/Right on the selected band step the
    selection too (the same `AdjustValue()` every row uses). `Why no load or save
    buttons:` a profile is the live file (concept v2, decision 3) -- selecting *is*
    loading, and every edit is already saved, so a Load or Save button would be a verb

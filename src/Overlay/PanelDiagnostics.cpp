@@ -87,72 +87,13 @@ namespace gamescope
 			return s.empty() ? "other layers" : s;
 		}
 
-		// One module's line: its number, or what stands in for one.
-		std::string Line( dp::Id e )
-		{
-			const dp::Entry x = dp::Explain( Delay() )[ e ];
-			char sz[ 48 ];
-			switch ( x.eKind )
-			{
-				case dp::Kind::Measured: return Ms( x.flMs );
-				case dp::Kind::Outside:
-					snprintf( sz, sizeof( sz ), "~%.1f ms", x.flMs );
-					return sz;
-				case dp::Kind::Estimate:
-					snprintf( sz, sizeof( sz ), "+%.1f ms (estimate)", x.flMs );
-					return sz;
-				case dp::Kind::PartOf:
-					if ( e == dp::Id::Gpu )
-						return Ms( x.flMs );
-					snprintf( sz, sizeof( sz ), "%.2f ms", x.flMs );
-					return sz;
-				default: return x.pszNote;
-			}
-		}
-
-		// ---- what the profiler's row and its readouts say ------------------
+		// ---- what the profiler's row and Current state say ------------------
 		std::string Total()
 		{
 			const dp::Snapshot s = Delay();
 			if ( s.flTotal < 0 )
 				return "play a moment first";
 			return Ms( s.flTotal );
-		}
-
-		// One low-latency switch: "~1.4 ms, starts drawing as late as possible".
-		std::string SavingText( int n )
-		{
-			const dp::Snapshot s = Delay();
-			const dp::Saving x = dp::Explain( s, dp::Switches{ vblank_measured_lead, cv_ritz_low_latency_output } ).aSavings[ n ];
-			char sz[ 160 ];
-			switch ( x.eNumber )
-			{
-				case dp::Saving::Number::Saves:
-					snprintf( sz, sizeof( sz ), "%s~%d.%d ms: %s", x.bOn ? "" : "would save ", x.nTenths / 10, x.nTenths % 10, x.szWhy );
-					return sz;
-				case dp::Saving::Number::Nothing:
-					snprintf( sz, sizeof( sz ), "0 ms: %s", x.szWhy );
-					return sz;
-				default: return x.szWhy;
-			}
-		}
-
-		std::string HoldLine()
-		{
-			const dp::LiveHold::Out h = dp::HoldNow();
-			if ( h.eState == dp::LiveHold::State::Off )
-				return Line( dp::Id::FrameGen );
-			char sz[ 48 ];
-			snprintf( sz, sizeof( sz ), "~%.1f ms (%s)", h.flShown, h.eState == dp::LiveHold::State::Live ? "live" : "last play" );
-			return sz;
-		}
-
-		std::string Without()
-		{
-			const dp::Breakdown b = dp::Explain( Delay() );
-			char sz[ 32 ];
-			snprintf( sz, sizeof( sz ), "~%d.%d ms", b.nWithout / 10, b.nWithout % 10 );
-			return b.flWithout < 0 ? "-" : sz;
 		}
 
 		std::string Picture()
@@ -163,18 +104,12 @@ namespace gamescope
 			return s.bComposited ? "redrawn: " + Reasons( s.uWhy, 32 ) : std::string( "passed straight through" );
 		}
 
-		std::string Arrival()
-		{
-			const double fl = Delay().flArrivalShare;
-			return fl < 0 ? "-" : fl > 0.8 ? "as soon as ready" : fl < 0.2 ? "on the refresh" : "mixed";
-		}
-
 		void RegisterDelayRow( ui::Area &a )
 		{
 			a.Group( "Delay while playing" );
 			a.GroupColumn( 0 );
 
-			ui::Entry &e = a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
+			a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
 				.Brief( "What Gamescope-Ritz adds" )
 				.Short( "From a finished game frame until Gamescope-Ritz hands it on, in the last second "
 				        "of play. This menu changes the delay itself." )
@@ -188,51 +123,7 @@ namespace gamescope
 				           "presentation feedback composite passthrough direct redrawn arrival tearing vrr "
 				           "gpu graphics card shared pass shader effects fsr nis upscaling sharpen hud fps "
 				           "crosshair zoom frame generation motion search motion blur graph spikes" )
-				.Style( ui::RowStyle::Delay )
-				.ReadoutPage();
-
-			// The page, top to bottom (ReadoutPage(): no value = heading, no label = note).
-			const auto Row = [ &e ]( const char *pszLeaf, const char *pszLabel, std::function<std::string()> fn )
-			{
-				e.Live( pszLeaf, [ pszLabel, fn ]{ return ui::Fact{ pszLabel, fn() }; } );
-			};
-			const auto Head = [ & ]( const char *pszLeaf, const char *pszText )
-			{
-				Row( pszLeaf, pszText, []{ return std::string(); } );
-			};
-
-			Head( "while", "DELAY WHILE PLAYING" );
-			Row( "total", "Total added", []{ return Total(); } );
-			Row( "line", "Frames in line", []{ return Line( dp::Id::Line ); } );
-			Row( "wait", "Waiting for the screen", []{ return Line( dp::Id::Wait ); } );
-			Row( "draw", "Drawing", []{ return Line( dp::Id::Draw ); } );
-			Row( "head", "Head start", []{ return Line( dp::Id::HeadStart ); } );
-			Row( "parts_note", "", []{ return std::string(
-				"Measured; these parts add up to the total. The desktop comes after it and is there "
-				"without Gamescope-Ritz too. The screen's own delay is not included." ); } );
-			Row( "desktop", "Then your desktop", []{ return Line( dp::Id::Host ); } );
-			Row( "save_wake", "Low-latency wake-up", []{ return SavingText( 0 ); } );
-			Row( "save_output", "Low-latency output", []{ return SavingText( 1 ); } );
-			Row( "without", "Without both", []{ return Without(); } );
-			Row( "picture", "Picture", []{ return Picture(); } );
-			Row( "arrival", "New frames go out", []{ return Arrival(); } );
-
-			Head( "adds", "WHAT ADDS DELAY" );
-			Row( "gpu", "Graphics card work", []{ return Line( dp::Id::Gpu ); } );
-			Row( "effects", "Shader effects", []{ return Line( dp::Id::Effects ); } );
-			Row( "upscale", "FSR / NIS", []{ return Line( dp::Id::Upscale ); } );
-			Row( "hud", "HUD and crosshair", []{ return Line( dp::Id::Hud ); } );
-			Row( "zoom", "Zoom", []{ return Line( dp::Id::Zoom ); } );
-			Row( "gpu_note", "", []{ return std::string(
-				"Graphics card work is measured, all features of one redrawn picture together, and "
-				"is part of Drawing. 'In the shared pass' means inside it, with no timer of its own." ); } );
-			Row( "framegen", "Frame generation", []{ return HoldLine(); } );
-			Row( "search", "Motion search", []{ return Line( dp::Id::MotionSearch ); } );
-			Row( "blur", "Motion blur", []{ return Line( dp::Id::MotionBlur ); } );
-			Row( "estimate_note", "", []{ return std::string(
-				"Frame generation (pictures held back) and motion blur (older moments mixed in) are "
-				"estimates and come on top of the total. Shader effects and Motion search are "
-				"measured parts of Graphics card work." ); } );
+				.Style( ui::RowStyle::Delay );
 		}
 	}
 
@@ -423,7 +314,6 @@ namespace gamescope
 			.Keywords( "hyprlang hyprland.conf config direct scanout render" );
 		a.Facts( "diagnostics.scanout_reason", "Detail", []{ return Diagnostics_View().scanout.sShort; } )
 			.ShownWhen( []{ return Diagnostics_View().bEverChecked && !Diagnostics_View().scanout.sShort.empty(); } )
-			.Live( "reason", []{ return ui::Fact{ "", ReasonText() }; } )
 			.Short( "Why Direct scanout shows what it shows." )
 			.Help( "Why the Direct scanout check shows what it shows." );
 
@@ -431,6 +321,20 @@ namespace gamescope
 
 		// What the other pages report (Registry::Report()).
 		reg.ReportsGoTo( a, "Current state" );
+		reg.Report( []( ui::Area &d )
+		{
+			d.Facts( "diagnostics.scanout_check", "Scanout check", []{ const std::string s = ReasonText(); return s.empty() ? std::string( "-" ) : s; } )
+				.Brief( "How it was found out" )
+				.Short( "What the check of direct scanout went by." )
+				.Help( "What the check of direct scanout went by, in full. The Detail row under Environment has it in short." )
+				.Keywords( "direct scanout reason why hyprland check" );
+			d.Facts( "diagnostics.picture_path", "Picture", []{ return Picture(); } )
+				.Brief( "Whether it is drawn again" )
+				.Short( "Whether Gamescope-Ritz passed the game's picture on as it is, or had to draw it again, and what for." )
+				.Help( "While you last played: whether Gamescope-Ritz passed the game's picture on as it is, "
+				       "or had to draw it again, and for which features. Drawing it again takes a little time on the graphics card." )
+				.Keywords( "picture composited passthrough direct redrawn layers why" );
+		} );
 
 		a.Card( "Delay profiler", { "diagnostics.delay_profiler" } ).Wide().Draws( ui::CardPicture::DelayProfiler );
 		a.Card( "Output", { "display.block_direct_scanout", "display.compress_output_images",
@@ -445,7 +349,8 @@ namespace gamescope
 		                           "motion_blur.status", "input.backend_grab_support", "audio.server",
 		                           "audio.effects.status", "system.clipboard_status", "profiles.status",
 		                           "overlay.appearance_routing_facts", "overlay.appearance_atlas_facts",
-		                           "overlay.appearance_root_facts", "changelog.build" } )
+		                           "overlay.appearance_root_facts", "diagnostics.scanout_check",
+		                           "diagnostics.picture_path", "changelog.build" } )
 			.Caption( "What every page reports, read only" )
 			.Folds();
 	}

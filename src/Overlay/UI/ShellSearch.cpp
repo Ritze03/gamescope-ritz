@@ -180,7 +180,7 @@ namespace gamescope::ui::shell
 		s_bInput = s_bPaletteOpen && !DropOpen();
 		ImDrawList *pDl = kit::Dl();
 		const int nVtx = pDl->VtxBuffer.Size;
-		kit::Floating( pDl, rc, u( 14.0f ), Col( Role::Palette ), 24.0f, 70.0f, 0.50f );
+		kit::Floating( pDl, rc, u( 14.0f ), bLauncher ? OverGame( Col( Role::Palette ) ) : Col( Role::Palette ), 24.0f, 70.0f, bLauncher ? OverGame( 0.50f ) : 0.50f );
 		Press( "ground", rc );   // the dropdown and the menu below keep still
 
 		// What was typed.
@@ -249,8 +249,8 @@ namespace gamescope::ui::shell
 				const PaletteItem &it = s_Last[ (size_t)s_nPaletteSel ];
 				if ( const Ref r = it.sHiddenId.empty() ? FindRef( it.sId ) : Ref( Reg().FindHiddenEntry( it.sHiddenId ) ) )
 				{
-					const std::string sWhy = r.Reason(), sKey = r.Key();
-					sText = !sWhy.empty() ? sWhy : !r.Short().empty() ? r.Short() : !r.Help().empty() ? r.Help() : r.Title();
+					const std::string sKey = r.Key();
+					sText = !r.Short().empty() ? r.Short() : !r.Help().empty() ? r.Help() : r.Title();
 					const float wK = W( TypeRole::Key, sKey.c_str() );
 					DrawText( ImRect( x1 - wK - 1.0f, rcF.Min.y, x1 + 1.0f, rcF.Max.y ), TypeRole::Key, Col( Role::TextMeta ), sKey.c_str(), TextAlign::Right );
 					x1 -= wK + u( 18.0f );

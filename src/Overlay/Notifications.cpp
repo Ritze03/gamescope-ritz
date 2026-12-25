@@ -268,6 +268,7 @@ namespace gamescope::Notifications
 		t.kind = kind;
 		t.flDurationSec = std::max( flDurationSec, 0.5f );
 		s_Toasts.push_back( std::move( t ) );
+		force_repaint();   // a game that stands still would not ask for the frame
 	}
 
 	// Console affordance for manual verification without needing a real
@@ -528,8 +529,8 @@ namespace gamescope::Notifications
 			const ImVec2 a( x, std::round( y - flUp ) ), b( x + w, a.y + std::round( c.h ) );
 			const ImRect rc( a, b );
 			const float r = 10.0f * k;
-			ui::kit::Shadow( pDl, rc, r, 10.0f * k, 30.0f * k, 0.40f * flIn );
-			pDl->AddRectFilled( a, b, ui::Dim( ui::WithAlpha( ui::Col( ui::Role::Palette ), std::min( 1.0f, GetUiOpacity() + 0.04f ) ), flIn ), r );
+			ui::kit::Shadow( pDl, rc, r, 10.0f * k, 30.0f * k, ui::OverGame( 0.40f * flIn ) );
+			pDl->AddRectFilled( a, b, ui::OverGame( ui::WithAlpha( ui::Col( ui::Role::Palette ), std::min( 1.0f, GetUiOpacity() + 0.04f ) * flIn ) ), r );
 			pDl->AddRect( ImVec2( a.x + 0.5f, a.y + 0.5f ), ImVec2( b.x - 0.5f, b.y - 0.5f ), ui::Dim( ui::Col( ui::Role::Rim ), flIn ), r );
 			float yy = a.y + kCardPadY * k;
 			const auto Lines = [ & ]( const std::vector<std::string> &lines, const ToastType &type, ui::Role eCol )
@@ -855,6 +856,7 @@ namespace gamescope::Notifications
 			ReWarmTextureIfResized( ulNowNanos );
 			return;
 		}
+		force_repaint();   // it moves until it is gone, also over a game that stands still
 
 		if ( g_nOutputWidth == 0 || g_nOutputHeight == 0 )
 			return;

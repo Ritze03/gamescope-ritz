@@ -37,7 +37,7 @@ namespace gamescope::ui::peek
 		// The plate is wider than the row, and the list may cut the row off.
 		m_pDl->PushClipRectFullScreen();
 		m_pDl->AddRectFilled( ImVec2( vMin.x - vPad.x, vMin.y - vPad.y ), ImVec2( vMax.x + vPad.x, vMax.y + vPad.y ),
-			WithAlpha( Col( Role::Palette ), 0.96f * Amount() ), Px( 10.0f ) );
+			OverGame( WithAlpha( Col( Role::Palette ), 0.96f * Amount() ) ), Px( 10.0f ) );
 		m_pDl->PopClipRect();
 	}
 

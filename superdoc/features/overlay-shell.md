@@ -166,7 +166,14 @@ limit exist for Export and Import. The clipboard is reached through hooks (`SetC
 tests link without the compositor; it only carries the desktop's text while `system.clipboard_sync` is on.
 
 **Nothing runs while the menu is closed**, and an open menu over a still game draws only when something
-moves (`kit::Moving()`, `RequestRepaint()`).
+moves (`kit::Moving()`, `RequestRepaint()`). So whatever starts a movement or waits for a time says so itself:
+`kit::NoteMoving()` while it lasts, `force_repaint()` where it starts outside a drawn frame (a console
+command, a message). `Why:` over a still game a change was drawn halfway and stayed so.
+
+**What lies directly on the game** (the window's shadow, Launcher, the plate of a row alone over the game,
+messages) takes its opacity through `ui::OverGame()`. `Why:` the compositor blends the menu's layer in linear light,
+where half-covering black hides far less of a bright picture than it was drawn for; the text of a message
+had the game showing through. Inside the window everything is blended before that and needs nothing.
 
 ### Input that arrives in one piece
 

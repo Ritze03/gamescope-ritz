@@ -50,6 +50,8 @@
 // moved the storage to Palette.cpp, which this harness already links, so the
 // stub is gone and the test now shares the product's own definition.
 
+void force_repaint( void ) {}   // steamcompmgr.cpp, not linked here
+
 using namespace gamescope;
 using Catch::Matchers::WithinAbs;
 
@@ -930,6 +932,34 @@ TEST_CASE( "page: a value on a row belongs to its row, and what reads like the d
 	s_flOpacity = 0.95f;
 	REQUIRE( shell::MarkOf( slider ) == shell::Mark::Own );
 	s_flOpacity = 1.0f;
+}
+
+TEST_CASE( "changes: stored values in the menu's words, every change once", "[overlay_atoms]" )
+{
+	Headless::Get();
+	const auto Raw = []( bool bSw, float fl ) { return [ = ]( const std::string &s ) -> ParentRaw
+	{
+		if ( s == "a.sw" ) return { Value{ bSw }, Value{ false } };
+		if ( s == "a.sl" ) return { Value{ fl }, shell::FindRef( "a.sl" ).Default() };
+		return {};
+	}; };
+	std::set<std::string> keys{ "a.sw", "a.sl", "gone.key" };
+	const auto out = shell::StoredChanges( keys, Raw( false, 1.0f ), Raw( true, 1.0f ) );
+	REQUIRE( out.size() == 1 );   // what reads the same is no change
+	REQUIRE( ( out[ 0 ].sWas == "off" && out[ 0 ].sNow == "on" ) );
+	REQUIRE( out[ 0 ].sName == shell::FindRef( "a.sw" ).Title() );
+	REQUIRE( keys == std::set<std::string>{ "gone.key" } );   // left to the caller
+}
+
+TEST_CASE( "colours: what lies on the game looks as dark there as it was drawn", "[overlay_atoms]" )
+{
+	// Over white, blended in linear light: the same as the plain blend of the coded values.
+	const auto Seen = []( float c, float a ) { return std::pow( std::pow( c, 2.2f ) * a + 1.0f - a, 1.0f / 2.2f ); };
+	REQUIRE_THAT( Seen( 0.0f, OverGame( 0.5f ) ), WithinAbs( 0.5f, 1e-3f ) );
+	const float a = (float)( OverGame( IM_COL32( 51, 51, 51, 204 ) ) >> IM_COL32_A_SHIFT ) / 255.0f;
+	REQUIRE_THAT( Seen( 0.2f, a ), WithinAbs( 0.2f * 0.8f + 0.2f, 0.006f ) );
+	REQUIRE( OverGame( IM_COL32( 20, 30, 40, 0 ) ) >> IM_COL32_A_SHIFT == 0 );
+	REQUIRE( OverGame( IM_COL32( 20, 30, 40, 255 ) ) >> IM_COL32_A_SHIFT == 255 );
 }
 
 TEST_CASE( "keys: pages go round, Shift steps small, Ctrl+D goes back to the parent", "[overlay_atoms]" )

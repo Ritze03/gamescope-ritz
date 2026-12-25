@@ -107,8 +107,10 @@ the name is refused; otherwise `Imports into '<Name>'` or `Imports into N profil
 into the source profile itself is allowed (it shows 0 changes).
 **What to import**: the same tree; groups the source lacks are greyed and never ticked, the rest
 start ticked except Resolution. **Changes**: per destination a headline (count, plus `A backup of
-<Name> is kept as <Name>.json.bak` for an existing one), then `Group / setting: old -> new` lines
-(labels from the registry, else the dotted key), `N unknown values skipped`; one destination
+<Name> is kept as <Name>.json.bak` for an existing one), then one line per setting as the right column writes changes (`FPS limit  72 fps > 90 fps`,
+`ui::shell::StoredChanges()`; a value without a row shows its dotted key), `N unknown values skipped`. The count is
+the number of these lines, also in the message afterwards. `Why:` two keys can hold one setting
+(`config::KeysStoredWith()`, the limiter's number), which counted twice; one destination
 reads as a single block. The primary is disabled until the JSON is valid, a group is ticked and
 (new profile) the name is usable, so an invalid source cannot reach `ApplyImport()`.
 

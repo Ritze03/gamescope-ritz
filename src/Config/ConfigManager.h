@@ -231,6 +231,10 @@ namespace gamescope::config
     // a parent that is not there.
     struct ParentKey { const nlohmann::json *pParent = nullptr, *pDefault = nullptr; };
     ParentKey SessionParentKey( std::string_view svDottedKey );
+    // The value under "a.b.c" in the sections, null if there is none.
+    const nlohmann::json *FindDottedKey( const nlohmann::json &jSections, std::string_view svDottedKey );
+    // The keys that hold one setting together with this one, itself included.
+    std::vector<std::string> KeysStoredWith( std::string_view svDottedKey );
     // Whether a dotted key names a value a profile file can hold -- the
     // Overlay's inheritance markers ask before marking a row, so a row whose
     // registry id merely looks like a key ("audio.stream") shows nothing.

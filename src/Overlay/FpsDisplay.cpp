@@ -2792,6 +2792,7 @@ namespace gamescope
 			.Range( 0.0f, 128.0f ).Step( 4.0f ).Unit( "px" )
 			.Default( config::FpsDisplaySettings{}.margin_x )
 			.Key( "fps_display.margin" )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ config::FpsMargin( s.fps_display ) }; } )
 			.Brief( "From the screen edge" )
 			.Help( "How far the HUD stays away from the edges of the screen. In a corner it is the "
 			       "same distance to both edges. At 0 px it touches the edge, but nothing of it is cut "

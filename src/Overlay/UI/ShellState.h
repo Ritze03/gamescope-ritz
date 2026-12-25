@@ -24,6 +24,8 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
+#include <functional>
+#include <set>
 #include <utility>
 #include <cstdint>
 #include <string>
@@ -81,6 +83,16 @@ namespace gamescope::ui::shell
 	std::string ValueTextOf( const Ref &r, const Value &v );     // ... for another one
 	std::string DefaultText( const Ref &r );
 	std::string WasText( const Ref &r );                         // what a reset goes back to
+	// ... for what is stored under its key: in a parent profile, in an import.
+	std::string StoredText( const Ref &r, const std::function<ParentRaw( const std::string & )> &fnRaw );
+	std::string LongName( const Ref &r );                        // "Motion blur: Samples"
+	// One line of a list of changes: the name, its page, before and after.
+	struct Change { std::string sName, sPage, sWas, sNow; bool bCode = false; };
+	void DrawChange( const ImRect &rc, const Change &c );        // ShellSide.cpp; rc: from the name to the value
+	// What two sets of stored values differ in, in the menu's words and order. Takes the keys it has said
+	// out of `keys`; the rest has no row.
+	std::vector<Change> StoredChanges( std::set<std::string> &keys, const std::function<ParentRaw( const std::string & )> &fnWas,
+	                                   const std::function<ParentRaw( const std::string & )> &fnNow );
 	const char *OptionLabel( const Ref &r, int nValue );
 	const char *AnchorName( int nVert, int nHoriz );
 	std::string ColorCode( const Entry &e );                     // #RRGGBB, #RRGGBBAA with an opacity
@@ -95,6 +107,7 @@ namespace gamescope::ui::shell
 	std::string RowDefaultText( const Entry &e );
 	std::string RowWasText( const Entry &e, bool *pbParent );    // ... of a row; true: its parent profile's
 	std::vector<Ref> ChangedOn( const Area &area );
+	std::vector<Ref> ChangedEverywhere();      // on every page of the rail
 	const Parameter *Lead( const Entry &e );  // the number a switch carries on its row
 	bool  HasMore( const Entry &e );          // more to set in the right column
 
@@ -215,6 +228,7 @@ namespace gamescope::ui::shell
 	// The number, which can be typed over. Right edge x1. Returns its left edge.
 	float NumberAt( const Ref &r, float x1, float cy, TypeRole eRole, const At &at, bool bDead );
 	// One line of typing. True once: Enter, or it was left. *pbDone: it is over, taken or not.
+	constexpr float kChipsApart = 760.0f;              // a row this wide has them 14 apart, else 5
 	float ChipsWidth( const Ref &r, float flRoom );    // the chips of a Bank; closer together where there is less room
 	bool  EditAt( const char *pszId, const ImRect &rc, std::string *ps, bool *pbDone, TypeRole eRole, bool bRight );
 	bool  Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill );

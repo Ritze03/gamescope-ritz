@@ -14,7 +14,8 @@ instance: its own ImGui context, its own full-output BGRA8 offscreen texture, a
 general-queue submission fenced by its own timeline semaphore, and its own `Layer_t`
 pushed from `AddLayer()` (called once per `paint_all()`, after the Shell, so over the open
 menu too -- `g_zposNotifications`). Toasts render every composited frame while queued, whether or
-not the Shell is open. See `Notifications.h`'s header comment for the *why* behind the
+not the Shell is open, and a queued toast asks for its own frames (`force_repaint()`), so over a game
+that stands still it appears, runs down and leaves as well. See `Notifications.h`'s header comment for the *why* behind the
 independent context, and `superdoc/planning/DECISIONS.md` #25 for the
 global-placement / per-game-mute split.
 

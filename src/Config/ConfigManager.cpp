@@ -3401,21 +3401,42 @@ namespace gamescope::config
     {
         static const nlohmann::json s_Defaults = SectionsToJson( Settings{} );
         ResolveSession();
-        const auto Find = [&]( const nlohmann::json &j ) -> const nlohmann::json *
+        return s_oSessionParentSections ? ParentKey{ FindDottedKey( *s_oSessionParentSections, svDottedKey ), FindDottedKey( s_Defaults, svDottedKey ) } : ParentKey{};
+    }
+
+    const nlohmann::json *FindDottedKey( const nlohmann::json &jSections, std::string_view svDottedKey )
+    {
+        const nlohmann::json *p = &jSections;
+        for ( std::string_view sv = svDottedKey; !sv.empty(); )
         {
-            const nlohmann::json *p = &j;
-            for ( std::string_view sv = svDottedKey; !sv.empty(); )
-            {
-                const size_t n = sv.find( '.' );
-                const auto it = p->is_object() ? p->find( std::string( sv.substr( 0, n ) ) ) : p->end();
-                if ( it == p->end() )
-                    return nullptr;
-                p = &*it;
-                sv = n == std::string_view::npos ? std::string_view{} : sv.substr( n + 1 );
-            }
-            return p;
+            const size_t n = sv.find( '.' );
+            const auto it = p->is_object() ? p->find( std::string( sv.substr( 0, n ) ) ) : p->end();
+            if ( it == p->end() )
+                return nullptr;
+            p = &*it;
+            sv = n == std::string_view::npos ? std::string_view{} : sv.substr( n + 1 );
+        }
+        return p;
+    }
+
+    std::vector<std::string> KeysStoredWith( std::string_view svDottedKey )
+    {
+        static constexpr std::string_view kTogether[][ 3 ] = {
+            { "gamescope.fps_limit", "gamescope.fps_limit_kept", "" },
+            { "framegen.safety", "framegen.safety_level", "" },
+            { "framegen.hud_protection", "framegen.hud_protection_level", "" },
+            { "fps_display.margin", "fps_display.margin_x", "fps_display.margin_y" },
         };
-        return s_oSessionParentSections ? ParentKey{ Find( *s_oSessionParentSections ), Find( s_Defaults ) } : ParentKey{};
+        for ( const auto &group : kTogether )
+            if ( std::find( std::begin( group ), std::end( group ), svDottedKey ) != std::end( group ) )
+            {
+                std::vector<std::string> out;
+                for ( std::string_view sv : group )
+                    if ( !sv.empty() )
+                        out.emplace_back( sv );
+                return out;
+            }
+        return { std::string( svDottedKey ) };
     }
 
     bool ResetKeyToInherited( std::string_view svDottedKey )
@@ -3433,17 +3454,9 @@ namespace gamescope::config
         nlohmann::json j = std::move( *oJson );
         // Keys that hold one setting together go together, or the one left behind would
         // bring the value back.
-        static constexpr std::string_view kTogether[][ 3 ] = {
-            { "gamescope.fps_limit", "gamescope.fps_limit_kept", "" },
-            { "framegen.safety", "framegen.safety_level", "" },
-            { "framegen.hud_protection", "framegen.hud_protection_level", "" },
-            { "fps_display.margin", "fps_display.margin_x", "fps_display.margin_y" },
-        };
-        bool bRemoved = RemoveDottedKey( j, svDottedKey );
-        for ( const auto &group : kTogether )
-            if ( std::find( std::begin( group ), std::end( group ), svDottedKey ) != std::end( group ) )
-                for ( std::string_view sv : group )
-                    bRemoved |= !sv.empty() && RemoveDottedKey( j, sv );
+        bool bRemoved = false;
+        for ( const std::string &s : KeysStoredWith( svDottedKey ) )
+            bRemoved |= RemoveDottedKey( j, s );
         if ( !bRemoved )
             return false;
         j[ "schema_version" ] = kCurrentSchemaVersion;

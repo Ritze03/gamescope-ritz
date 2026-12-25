@@ -405,7 +405,7 @@ namespace gamescope::ui::shell
 		return rc.Min.x;
 	}
 
-	namespace { float ChipGap( float flRoom ) { return ur( flRoom < 760.0f ? 5.0f : 14.0f ); } }
+	namespace { float ChipGap( float flRoom ) { return ur( flRoom < kChipsApart ? 5.0f : 14.0f ); } }
 	float ChipsWidth( const Ref &r, float flRoom )
 	{
 		float w = 0.0f;
@@ -966,7 +966,7 @@ namespace gamescope::ui::shell
 				const float hv = kit::Hover( h.id, h.bHover ), t = kit::Glide( h.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade );
 				Fill( rc, Soft( kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), kit::Mix( Col( Role::Selection ), Col( Role::SelectionHover ), hv ), t ), bDead ), 7.0f );
 				if ( bDot )
-					kit::Dl()->AddCircleFilled( ImVec2( rc.Min.x + ur( 13.5f ), std::round( cy ) ), u( 3.5f ), Dim( SeverityCol( opts[ i ].nSeverity ), 0.35f + 0.65f * t ) );
+					kit::Dl()->AddCircleFilled( ImVec2( rc.Min.x + ur( 13.5f ), std::round( cy ) ), u( 4.0f ), Dim( SeverityCol( opts[ i ].nSeverity ), 0.35f + 0.65f * t ) );
 				DrawText( ImRect( rc.Min.x + ( bDot ? ur( 14.0f ) : 0.0f ), rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::Chip, Soft( kit::Mix( Col( Role::TextMeta ), Col( Role::TextPrimary ), t ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
 				if ( at.bFocus && (int)i == s_nBankChip )
 					kit::Ring( rc, u( 7.0f ), Col( Role::AccentBase ), u( 1.5f ) );
@@ -1056,13 +1056,13 @@ namespace gamescope::ui::shell
 				s.clear();
 			const std::string sWhere = WhereId( r.Id(), at.eWhere );
 			const bool bEdit = s_sEditing == sWhere;
-			const float w = ImClamp( std::ceil( W( TypeRole::Code, s.c_str() ) ) + u( 26.0f ), u( bEdit ? 200.0f : 120.0f ), u( ImMax( 140.0f, at.flRoom * 0.55f ) ) );
+			const float w = ImClamp( std::ceil( W( TypeRole::Control, s.c_str() ) ) + u( 26.0f ), u( bEdit ? 200.0f : 120.0f ), u( ImMax( 140.0f, at.flRoom * 0.55f ) ) );
 			const ImRect rc( x1 - std::ceil( w ), std::round( cy ) - ur( 15.0f ), x1, std::round( cy ) + ur( 15.0f ) );
 			ImGui::PushID( r.Id().c_str() );
 			if ( bEdit )
 			{
 				bool bDone = false;
-				if ( EditAt( "text", rc, &s, &bDone, TypeRole::Code, false ) )
+				if ( EditAt( "text", rc, &s, &bDone, TypeRole::Control, false ) )
 					Commit( r, Value{ s } );
 				if ( bDone )
 					EndTyping();
@@ -1071,7 +1071,7 @@ namespace gamescope::ui::shell
 			{
 				const Hit h = Press( "field", rc, !bDead );
 				Fill( rc, Soft( Black( 0.26f + 0.10f * kit::Hover( h.id, h.bHover ) ), bDead ), 8.0f );
-				DrawText( kit::Inset( rc, u( 12.0f ), 0.0f ), s.empty() ? TypeRole::Control : TypeRole::Code, Soft( Col( s.empty() ? Role::TextMeta : Role::TextPrimary ), bDead ), s.empty() ? "Type it" : s.c_str() );
+				DrawText( kit::Inset( rc, u( 12.0f ), 0.0f ), TypeRole::Control, Soft( Col( s.empty() ? Role::TextMeta : Role::TextPrimary ), bDead ), s.empty() ? "Type it" : s.c_str() );
 				if ( h.bPressed )
 				{
 					Picked( r, at );

@@ -323,6 +323,8 @@ namespace gamescope::ui::shell
 		Reg().SnapshotShown();
 		if ( !s_sArmedAction.empty() && ( (float)ImGui::GetTime() - s_flArmedAt > kArmTimeout || !Reg().FindEntry( s_sArmedAction ) ) )
 			s_sArmedAction.clear();
+		if ( !s_sArmedAction.empty() )
+			kit::NoteMoving();   // its time runs out over a still game, too
 		if ( !s_sEditing.empty() && !s_bEditNew && ImGui::GetFrameCount() - s_nEditSeen > 3 )
 			EndTyping();   // its field is not on the page any more
 
@@ -332,7 +334,7 @@ namespace gamescope::ui::shell
 		const Frame &f = s_View.f;
 		const ImRect rcWin = s_View.Rc( 0.0f, 0.0f, f.w, f.h );
 		if ( peek::Amount() < 1.0f )
-			kit::Shadow( ImGui::GetBackgroundDrawList(), rcWin, u( 16.0f ), u( 24.0f ), u( 80.0f ), 0.42f * ( 1.0f - peek::Amount() ) );
+			kit::Shadow( ImGui::GetBackgroundDrawList(), rcWin, u( 16.0f ), u( 24.0f ), u( 80.0f ), OverGame( 0.42f * ( 1.0f - peek::Amount() ) ) );
 
 		ImGui::SetNextWindowPos( rcWin.Min );
 		ImGui::SetNextWindowSize( rcWin.GetSize() );

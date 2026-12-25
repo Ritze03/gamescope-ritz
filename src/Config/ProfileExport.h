@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "ConfigSchema.h"
+
 // Settings export / import as JSON TEXT (clipboard), the logic only -- a later
 // step draws the dialogs. No files, no ImGui.
 //
@@ -85,6 +87,7 @@ namespace gamescope::config::profile_export
         int count = 0;             // rows.size()
         int unchanged = 0;         // pasted, ticked, already equal
         std::vector<std::string> skipped_keys; // ticked, but unreadable: kept as is
+        Settings before, after;    // the destination as it is, and as it would be
     };
     // `sDestProfile` empty: a new profile from defaults. Only keys present in
     // the pasted text count.

@@ -27,7 +27,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
-#include <unordered_map>
+#include <set>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,6 +39,7 @@
 #include "Config/ProfileExport.h"
 #include "UI/AutoScale.h"
 #include "UI/Registry.h"
+#include "UI/ShellState.h"   // the words for a change
 #include "UI/Tokens.h"
 #include "UI/Kit.h"        // Prose()
 #include "UI/Controls.h"   // controls::DeferToRelease(), the modals' atoms
@@ -325,7 +326,6 @@ namespace gamescope
 				return;
 			if ( config::SelectProfile( sName ) )
 			{
-				Toast( "Now editing '" + sName + "'" );
 				force_repaint();
 			}
 		}
@@ -555,7 +555,7 @@ namespace gamescope
 			spec.sPrimaryLabel  = "Delete";
 			spec.bPrimaryDanger = true;
 			spec.flMinBodyRows  = 1.0f;
-			const std::string sWhat = panelconfig::DeleteText( session, session.inherits.empty() ? 0 : config::OverriddenKeys().size() );
+			const std::string sWhat = panelconfig::DeleteText( session, session.inherits.empty() ? 0 : ui::shell::ChangedEverywhere().size() );
 			spec.fnBody = [ sWhat ]( ui::ModalBodyCtx &ctx )
 			{
 				ModalLine( ctx, sWhat.c_str(), ui::Role::TextBody );
@@ -609,30 +609,41 @@ namespace gamescope
 		// usually its key; an explicit Key() is added too. Built per diff
 		// recompute (a change, never per frame); a key nobody labels is
 		// shown as the key.
-		std::unordered_map<std::string, std::string> BuildLabelMap()
+		// A stored value as the registry takes it.
+		ui::ParentRaw StoredRaw( const nlohmann::json *pValue, const nlohmann::json *pDefault, const config::Settings *pSettings )
 		{
-			std::unordered_map<std::string, std::string> m;
-			if ( !s_pRegistry )
-				return m;
-			for ( size_t a = 0; a < s_pRegistry->AreaCount(); ++a )
+			const auto Raw = []( const nlohmann::json *p ) -> ui::Value
 			{
-				const ui::Area &area = s_pRegistry->AreaAt( a );
-				for ( size_t i = 0; i < area.EntryCount(); ++i )
-				{
-					const ui::Entry &e = area.EntryAt( i );
-					if ( !e.ConfigKey().empty() )
-						m.emplace( e.ConfigKey(), e.Title() );
-					m.emplace( e.Id(), e.Title() );
-					for ( size_t j = 0; j < e.ParamCount(); ++j )
-					{
-						const ui::Parameter &p = e.ParamAt( j );
-						if ( !p.ConfigKey().empty() )
-							m.emplace( p.ConfigKey(), p.Title() );
-						m.emplace( p.Id(), p.Title() );
-					}
-				}
+				if ( !p || p->is_null() )     return {};
+				if ( p->is_boolean() )        return p->get<bool>();
+				if ( p->is_number_integer() ) return p->get<int>();
+				if ( p->is_number() )         return p->get<float>();
+				if ( p->is_string() )         return p->get<std::string>();
+				return {};
+			};
+			return { Raw( pValue ), Raw( pDefault ), pSettings };
+		}
+
+		// What an import changes, as the menu writes it.
+		std::vector<ui::shell::Change> ChangesOf( const pe::DiffResult &d )
+		{
+			const nlohmann::json jWas = config::SettingsToSectionsJson( d.before ), jNow = config::SettingsToSectionsJson( d.after ), jDef = config::SettingsToSectionsJson( config::Settings{} );
+			const auto In = [ &jDef ]( const nlohmann::json &j, const config::Settings &s )
+			{
+				return [ & ]( const std::string &sKey ) { return StoredRaw( config::FindDottedKey( j, sKey ), config::FindDottedKey( jDef, sKey ), &s ); };
+			};
+			std::set<std::string> keys;
+			for ( const pe::DiffRow &r : d.rows )
+				for ( std::string &s : config::KeysStoredWith( r.key ) )
+					keys.insert( std::move( s ) );
+			std::vector<ui::shell::Change> out = ui::shell::StoredChanges( keys, In( jWas, d.before ), In( jNow, d.after ) );
+			for ( const pe::DiffRow &r : d.rows )
+			{
+				const std::vector<std::string> with = config::KeysStoredWith( r.key );
+				if ( std::all_of( with.begin(), with.end(), [ & ]( const std::string &s ) { return keys.count( s ); } ) )
+					out.push_back( { r.key, r.group, panelconfig::PlainValue( r.old_value ), panelconfig::PlainValue( r.new_value ) } );
 			}
-			return m;
+			return out;
 		}
 
 		bool ClipboardSyncOn()
@@ -786,7 +797,7 @@ namespace gamescope
 
 		float ExportBodyRows()
 		{
-			return ( 30.0f + ui::Pick( 300.0f, 230.0f ) + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows() + ( s_Export.bOffersInherited ? 1.0f : 0.0f );
+			return ( 30.0f + ( ui::shell::s_View.f.bCompact ? 230.0f : 300.0f ) + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows() + ( s_Export.bOffersInherited ? 1.0f : 0.0f );
 		}
 
 		void DrawExportBody( ui::ModalBodyCtx &ctx )
@@ -795,7 +806,7 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ true );
 
 			const char *apszTitles[ 2 ] = { "What to export", "Preview" };
-			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, ui::Pick( 300.0f, 230.0f ) );
+			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, ( ui::shell::s_View.f.bCompact ? 230.0f : 300.0f ) );
 			if ( DrawSelectionTree( lay.rcBox[ 0 ], "extree", x.ticked, nullptr, x.nCursor,
 			                        !ImGui::IsAnyItemActive() ) )
 				x.bPreviewDirty = true;
@@ -863,7 +874,7 @@ namespace gamescope
 			std::string       name;
 			bool              bNew = false;
 			pe::DiffResult    diff;
-			std::vector<std::string> labels;
+			std::vector<ui::shell::Change> changes;
 		};
 
 		struct ImportState
@@ -996,19 +1007,13 @@ namespace gamescope
 			const pe::GroupSet ticks = ImportTicks();
 			if ( !ImportValid() || ticks.empty() )
 				return;
-			const auto labels = BuildLabelMap();
 			for ( int nIdx : ImportDestIdx() )
 			{
 				ImportDest d;
 				d.name = ImportNameOf( nIdx );
 				d.bNew = nIdx == 0;
 				d.diff = pe::DiffImport( i.parsed, d.bNew ? std::string() : d.name, ticks );
-				for ( const pe::DiffRow &r : d.diff.rows )
-					d.labels.push_back( panelconfig::DiffLabel( r.key, [ &labels ]( const std::string &sKey )
-					{
-						auto it = labels.find( sKey );
-						return it == labels.end() ? std::string() : it->second;
-					} ) );
+				d.changes = ChangesOf( d.diff );
 				i.dests.push_back( std::move( d ) );
 			}
 		}
@@ -1193,9 +1198,9 @@ namespace gamescope
 						const ImportDest &dst = i.dests[ d ];
 						if ( bMany && d > 0 )
 							ui::ModalPaneNextRow( pane, 8.0f );
-						Lines( panelconfig::ChangesSummary( dst.bNew, dst.name, dst.diff.count ),
+						Lines( panelconfig::ChangesSummary( dst.bNew, dst.name, (int)dst.changes.size() ),
 						       ui::Role::TextPrimary );
-						if ( !dst.bNew && dst.diff.count > 0 )
+						if ( !dst.bNew && !dst.changes.empty() )
 							Lines( panelconfig::ImportBackupNote( dst.name ), ui::Role::TextMeta );
 						if ( !bMany && !i.sError.empty() )
 							Lines( i.sError, ui::Role::WarnText );
@@ -1203,8 +1208,11 @@ namespace gamescope
 							Lines( panelconfig::UnreadableLine( dst.diff.skipped_keys.size() ), ui::Role::WarnText );
 						if ( !bMany )
 							Unknown();
-						for ( size_t n = 0; n < dst.diff.rows.size(); ++n )
-							Lines( panelconfig::DiffLine( dst.diff.rows[ n ], dst.labels[ n ] ), ui::Role::TextBody );
+						for ( const ui::shell::Change &c : dst.changes )
+						{
+							const ImRect rc = ui::ModalPaneNextRow( pane, ui::Pick( 28.0f, 25.0f ) );
+							ui::shell::DrawChange( ImRect( rc.Min.x + flPad, rc.Min.y, rc.Max.x - flPad, rc.Max.y ), c );
+						}
 					}
 				}
 			}
@@ -1246,6 +1254,7 @@ namespace gamescope
 			i.results.clear();
 			if ( !ImportCanPress() )
 				return false;
+			RefreshImportDiff();   // the message counts as the list does
 			const std::vector<int> idx = ImportDestIdx();
 			const pe::GroupSet ticks = ImportTicks();
 			const panelconfig::MultiApplyOutcome out = panelconfig::ApplyToAll( idx.size(),
@@ -1259,6 +1268,8 @@ namespace gamescope
 					if ( !r.success )
 						return r.error.empty() ? std::string( "Could not import" ) : r.error;
 					i.results.push_back( r );
+					if ( n < i.dests.size() )
+						i.results.back().applied = (int)i.dests[ n ].changes.size();
 					return std::string();
 				} );
 			if ( !out.ok )
@@ -1916,17 +1927,8 @@ namespace gamescope
 			},
 			[]( const std::string &sKey )
 			{
-				const auto Raw = []( const nlohmann::json *p ) -> ui::Value
-				{
-					if ( !p || p->is_null() )     return {};
-					if ( p->is_boolean() )        return p->get<bool>();
-					if ( p->is_number_integer() ) return p->get<int>();
-					if ( p->is_number() )         return p->get<float>();
-					if ( p->is_string() )         return p->get<std::string>();
-					return {};
-				};
 				const config::ParentKey k = config::SessionParentKey( sKey );
-				return ui::ParentRaw{ Raw( k.pParent ), Raw( k.pDefault ), config::SessionParentSettings() };
+				return StoredRaw( k.pParent, k.pDefault, config::SessionParentSettings() );
 			} );
 
 		// ---- Profiles ------------------------------------------------

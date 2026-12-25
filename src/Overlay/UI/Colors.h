@@ -86,4 +86,10 @@ namespace gamescope::ui
 	// Sets the alpha (0..1), where Dim() scales it: the window's opacity needs this one, because the
 	// role's colour already carries an alpha.
 	ImU32 WithAlpha( ImU32 col, float flAlpha );
+
+	// For what lies directly on the game (a shadow, a notification): the compositor blends the menu's
+	// layer in linear light, where a half see-through black hides far less of a bright picture than it
+	// was drawn for. These give the opacity that LOOKS like the given one there.
+	float OverGame( float flBlackAlpha );
+	ImU32 OverGame( ImU32 col );
 }

@@ -202,8 +202,10 @@ namespace gamescope::ui
 			const int nVtx = pDl->VtxBuffer.Size;
 			Fill( rcSlab, Black( 0.46f ), 16.0f );
 
-			const bool c = s_View.f.bCompact;
-			const float flTitle = ur( c ? 52.0f : 60.0f ), flFoot = ur( c ? 60.0f : 68.0f );
+			// Only its rows get lower in a small window, its type keeps its size: a dialog has the room.
+			const bool bType = Compact();
+			SetCompact( false );
+			const float flTitle = ur( 60.0f ), flFoot = ur( 68.0f );
 			const float flMaxBody = std::max( 0.0f, rcSlab.GetHeight() - ur( 16.0f ) - flTitle - flFoot );
 			const float w = ModalWidthPx( rcSlab.GetWidth(), s.spec.flWidthBase ), h = flTitle + ImMin( s.flBodyH, flMaxBody ) + flFoot;
 			const ImVec2 v( std::round( rcSlab.GetCenter().x - w * 0.5f ), std::round( rcSlab.GetCenter().y - h * 0.5f ) + flRise );
@@ -211,7 +213,7 @@ namespace gamescope::ui
 			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::Popup ), 24.0f, 70.0f, 0.5f );
 
 			const float flPad = ur( kPadX );
-			DrawText( ImRect( rc.Min.x + flPad, rc.Min.y + ur( c ? 14.0f : 20.0f ), rc.Max.x - flPad, rc.Min.y + ur( c ? 42.0f : 48.0f ) ), TypeRole::Dialog, Col( Role::TextPrimary ), s.spec.sTitle.c_str() );
+			DrawText( ImRect( rc.Min.x + flPad, rc.Min.y + ur( 20.0f ), rc.Max.x - flPad, rc.Min.y + ur( 48.0f ) ), TypeRole::Dialog, Col( Role::TextPrimary ), s.spec.sTitle.c_str() );
 
 			ModalBodyCtx ctx;
 			ctx.rcBody      = ImRect( rc.Min.x + flPad, rc.Min.y + flTitle, rc.Max.x - flPad, rc.Max.y - flFoot );
@@ -228,13 +230,14 @@ namespace gamescope::ui
 			}
 
 			const char *pszPrimary = s.spec.sPrimaryLabel.empty() ? "OK" : s.spec.sPrimaryLabel.c_str();
-			const float y0 = rc.Max.y - ur( c ? 16.0f : 20.0f ) - ur( 30.0f ), w1 = ur( ButtonWidth( pszPrimary ) ), w0 = ur( ButtonWidth( "Cancel" ) );
+			const float y0 = rc.Max.y - ur( 20.0f ) - ur( 30.0f ), w1 = ur( ButtonWidth( pszPrimary ) ), w0 = ur( ButtonWidth( "Cancel" ) );
 			const ImRect rc1( rc.Max.x - flPad - w1, y0, rc.Max.x - flPad, y0 + ur( 30.0f ) );
 			const ImRect rc0( rc1.Min.x - ur( 8.0f ) - w0, y0, rc1.Min.x - ur( 8.0f ), y0 + ur( 30.0f ) );
 			const bool bOk = !s.spec.fnPrimaryEnabled || s.spec.fnPrimaryEnabled();
 			const bool bCancel = ButtonAt( "cancel", rc0, "Cancel" );
 			const bool bGo = ButtonAt( "primary", rc1, pszPrimary, s.spec.bPrimaryDanger ? Look::Danger : Look::Main, !bOk );
 			kit::FadeVertices( pDl, nVtx, e );
+			SetCompact( bType );
 
 			if ( bLive && s.nFrame != ImGui::GetFrameCount() )
 			{

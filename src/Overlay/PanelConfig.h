@@ -697,28 +697,14 @@ namespace gamescope
 		}
 
 		// ---- Changes lines ---------------------------------------------------
-		// A row's label: what the lookup (the registry) calls its key, else the
-		// key itself.
-		template <typename Fn>
-		inline std::string DiffLabel( const std::string &sKey, Fn &&fnLookup )
+		// A stored value no row of the menu shows: "on", words without their quotes.
+		inline std::string PlainValue( std::string s )
 		{
-			const std::string s = fnLookup( sKey );
-			return s.empty() ? sKey : s;
-		}
-
-		// A value cut for one line; the atlas is Latin-1, so only plain ASCII
-		// is added ("...").
-		inline std::string ShortValue( const std::string &sJson, size_t nMax = 28 )
-		{
-			if ( sJson.size() <= nMax || nMax < 4 )
-				return sJson;
-			return sJson.substr( 0, nMax - 3 ) + "...";
-		}
-
-		// "Frame generation / Target fps: 120 -> 240" -- plain ASCII arrow.
-		inline std::string DiffLine( const config::profile_export::DiffRow &r, const std::string &sLabel )
-		{
-			return r.group + " / " + sLabel + ": " + ShortValue( r.old_value ) + " -> " + ShortValue( r.new_value );
+			if ( s == "true" || s == "false" )
+				return s == "true" ? "on" : "off";
+			if ( s == "null" )
+				return "not set";
+			return s.size() > 1 && s.front() == '"' && s.back() == '"' ? s.substr( 1, s.size() - 2 ) : s;
 		}
 	}
 }

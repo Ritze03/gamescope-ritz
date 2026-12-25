@@ -445,13 +445,13 @@ namespace gamescope::ui::shell
 					return 0.0f;
 				const auto Body = [ & ]( bool b )
 				{
-					const ImVec2 at( x + P, y + ur( 10.0f ) );
-					const float hL = s_View.f.bCompact ? 20.0f : 21.0f;
+					const ImVec2 at( x + P, y + ur( 12.0f ) );
+					const float hL = s_View.f.bCompact ? 20.0f : 22.0f;
 					return e.NoteToneNow() == NoteTone::Warn ? kit::Prose( at, w - 2.0f * P, TypeRole::Body, hL, b ? Col( Role::WarnText ) : 0, s.c_str() )
 					                                         : LeadProse( at, w - 2.0f * P, e.Title(), s, hL, b );
 				};
 				const float hT = Body( false );
-				const ImRect rc( x, y, x + w, y + hT + ur( 20.0f ) );
+				const ImRect rc( x, y, x + w, y + hT + ur( 22.0f ) );
 				if ( bDraw )
 				{
 					Ground( e, rc );
@@ -905,6 +905,17 @@ namespace gamescope::ui::shell
 			const ImRect rcTop( rcAll.Min.x, rcAll.Min.y, rcAll.Max.x, rcAll.Min.y + ur( 14.0f ) * 2.0f + hC * 2.0f + g );
 			Fill( rcTop, Col( Role::Card ), 12.0f );
 			kit::Rim( rcTop, u( 12.0f ), Col( Role::Rim ) );
+			// The chips stand closer together where they would run into the switch.
+			float flWide = 0.0f;
+			for ( size_t i = 0; i < area.EntryCount(); i++ )
+				if ( const Entry &e = area.EntryAt( i ); e.GetKind() == Kind::Bank )
+					flWide += ChipsWidth( &e, kChipsApart ) + ur( 32.0f );
+				else if ( e.GetKind() == Kind::Switch )
+					flWide += W( TypeRole::Label, e.Title().c_str() ) + u( 14.0f + 46.0f );
+				else if ( e.GetKind() == Kind::Action && !bNarrow )
+					flWide += ur( ButtonWidth( e.Verb().c_str() ) ) + u( 14.0f );
+			const bool bTight = flWide > rcTop.GetWidth() - 2.0f * P;
+			const float flChips = bTight ? 0.0f : kChipsApart;
 			const float cy1 = rcTop.Min.y + ur( 14.0f ) + hC * 0.5f, cy2 = cy1 + hC + g;
 			float x = rcTop.Min.x + P, x1 = rcTop.Max.x - P, xb = x1;
 			for ( size_t i = area.EntryCount(); i-- > 0; )
@@ -930,12 +941,12 @@ namespace gamescope::ui::shell
 				const Entry &e = area.EntryAt( i );
 				if ( e.GetKind() == Kind::Bank )
 				{
-					const float w = ChipsWidth( &e, f.list );
+					const float w = ChipsWidth( &e, flChips );
 					At at;
 					at.bFocus = HasFocus( e );
-					at.flRoom = f.list;
+					at.flRoom = flChips;
 					Control( &e, x + w, cy1, at, false );
-					x += w + ur( bNarrow ? 18.0f : 32.0f );
+					x += w + ur( bTight ? 18.0f : 32.0f );
 				}
 				else if ( e.GetKind() == Kind::Text )
 				{
@@ -963,7 +974,7 @@ namespace gamescope::ui::shell
 				}
 			}
 
-			const ImRect rcList( rcAll.Min.x, rcTop.Max.y + ur( f.gap ), rcAll.Max.x, rcAll.Max.y );
+			const ImRect rcList( rcAll.Min.x, rcTop.Max.y + ur( f.gap ), rcAll.Max.x, rcAll.Max.y - ur( f.bCompact ? 14.0f : 16.0f ) );
 			Fill( rcList, Col( Role::Card ), 12.0f );
 			kit::Rim( rcList, u( 12.0f ), Col( Role::Rim ) );
 			const ImRect rcIn = kit::Inset( rcList, ur( 8.0f ), ur( 8.0f ) );

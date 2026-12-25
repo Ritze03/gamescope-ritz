@@ -143,4 +143,17 @@ namespace gamescope::ui
 		const unsigned nNew = (unsigned)( flClamped * 255.0f + 0.5f );
 		return ( col & ~( 0xFFu << IM_COL32_A_SHIFT ) ) | ( ( nNew & 0xFF ) << IM_COL32_A_SHIFT );
 	}
+
+	float OverGame( float flBlackAlpha )
+	{
+		return 1.0f - std::pow( 1.0f - std::clamp( flBlackAlpha, 0.0f, 1.0f ), 2.2f );
+	}
+	ImU32 OverGame( ImU32 col )
+	{
+		// Right over white, close below it.
+		const auto Lin = []( float v ) { return std::pow( v, 2.2f ); };
+		const float a = (float)( ( col >> IM_COL32_A_SHIFT ) & 0xFF ) / 255.0f;
+		const float c = (float)( ( ( col >> IM_COL32_R_SHIFT ) & 0xFF ) * 2 + ( ( col >> IM_COL32_G_SHIFT ) & 0xFF ) * 7 + ( ( col >> IM_COL32_B_SHIFT ) & 0xFF ) ) / 2550.0f;
+		return c > 0.99f ? col : WithAlpha( col, 1.0f - ( Lin( c * a + 1.0f - a ) - Lin( c ) ) / ( 1.0f - Lin( c ) ) );
+	}
 }

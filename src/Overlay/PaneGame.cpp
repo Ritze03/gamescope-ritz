@@ -291,7 +291,7 @@ namespace gamescope::overlay
 		else if ( s_bDragging )
 			Note( Fmt( "%s %s", ( const char *[] ){ "Top", "Middle", "Bottom" }[ place.nVert ], ( const char *[] ){ "left", "centre", "right" }[ place.nHoriz ] ) );
 		else if ( bAbove )
-			Note( !c.hide_above_enabled ? "It is always there" : bGone ? Fmt( "Gone: %d fps is more than %d", nFps, nLimit ) : Fmt( "Shown: %d fps is not more than %d", nFps, nLimit ) );
+			Note( !c.hide_above_enabled ? "It is always there" : bGone ? Fmt( "Gone: %d fps is more than %d", nFps, nLimit ) : Fmt( nFps < nLimit ? "Shown: %d fps is less than %d" : "Shown: %d fps is not more than %d", nFps, nLimit ) );
 		else if ( bLag )
 			Note( !bFixed ? "Only with Text colour Fixed" : c.lag_detection_enabled ? "This is how a stutter looks" : "A stutter changes nothing" );
 	}

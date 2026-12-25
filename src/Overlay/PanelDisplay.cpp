@@ -521,9 +521,8 @@ namespace gamescope
 	}
 
 	// The number the limiter has while it is on, and comes back with.
-	static int FpsLimitKept()
+	static int FpsLimitKept( const config::GamescopeSettings &g )
 	{
-		const config::GamescopeSettings &g = Cfg().gamescope;
 		return std::clamp( g.fps_limit > 0 ? g.fps_limit : g.fps_limit_kept, kMinFpsLimit, kMaxFpsLimit );
 	}
 
@@ -2059,7 +2058,7 @@ namespace gamescope
 		a.Switch( "display.fps_limit.enabled", "Frame limiter",
 			ui::AnyBind::Of<bool>(
 				[]{ return Cfg().gamescope.fps_limit > 0; },
-				[]( bool b ) { SetFpsLimit( b ? FpsLimitKept() : 0 ); } ) )
+				[]( bool b ) { SetFpsLimit( b ? FpsLimitKept( Cfg().gamescope ) : 0 ); } ) )
 			.Key( "gamescope.fps_limit" )
 			.Help( "Holds the game at the FPS limit below. Off: the game runs as fast as it can, "
 			       "your number is kept." )
@@ -2072,9 +2071,10 @@ namespace gamescope
 		// (issue #67). SetFpsLimit() clamps every other way in too.
 		a.Stepper( "display.fps_limit", "FPS limit",
 			ui::AnyBind::Of<int>(
-				[]{ return FpsLimitKept(); },
+				[]{ return FpsLimitKept( Cfg().gamescope ); },
 				[]( int n ) { SetFpsLimitKept( n ); } ) )
 			.Key( "gamescope.fps_limit_kept" )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ FpsLimitKept( s.gamescope ) }; } )
 			.Brief( "The most frames per second" )
 			.Short( "The most frames per second the game may show." )
 			.Help( "How many frames per second the game can show at most." )

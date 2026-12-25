@@ -2,7 +2,7 @@
 
 One row, **Delay profiler**, in **OTHER > Compatibility** (`system.diagnostics`, id
 `diagnostics.delay_profiler`), since 2026-12-22. Its value is the total added delay; selecting it
-shows everything else in the Inspector. The user's request: *"a simple profiler in the diagnostics
+shows what the number means in the right column; everything else stands in the card itself. The user's request: *"a simple profiler in the diagnostics
 group, where the user can easily check which features/layers add how much delay."* It began as 15
 rows in two groups; then the user asked: *"make the profiler a single entry in the main gui pane,
 with all of the values sitting inside of the inspector rail. If it makes sense, you can add a
@@ -10,16 +10,16 @@ graph."* No history, export or setting. Code: `src/DelayProfile.h` (smoothing, t
 graph's ring and the breakdown, pure, `tests/test_delay_profile.cpp`), `src/DelaySavings.h` (one
 frame's parts and savings, pure), `DelayProfile_Note()` in `steamcompmgr.cpp`
 (one sample per new game frame shown), the row and its page in
-`src/Overlay/PanelDiagnostics.cpp`. The page is a readout page (`ui::Entry::ReadoutPage()`): the
-right column lists the `.Live()` facts. Background:
+`src/Overlay/PanelDiagnostics.cpp`, the card in `src/Overlay/PaneDelay.cpp`. Background:
 [low-latency analysis](../planning/low-latency-analysis.md#profiler-what-exists-and-what-is-missing).
 
 ## The page
 
-Short explanation, **Delay while playing** (total, its parts, then the
-desktop apart, what the two low-latency switches save, Picture, New frames go out), then **What adds
-delay**, with short notes on what is measured and what is estimated. Every value is also a search
-keyword of the one row.
+The card **Delay profiler** (`ui::CardPicture::DelayProfiler`): the total, its bar, Breakdown, Savings, Motion,
+and behind **Details** the numbers under them (`dp::Details()`). What the picture was redrawn for is the row
+**Picture** under Compatibility > Current state. `Why no list in the right column (2026-12-25):` it repeated
+the card in about 20 small lines, and the approved design has only the explanation there. Every part is also
+a search keyword of the one row.
 
 ## "While playing"
 

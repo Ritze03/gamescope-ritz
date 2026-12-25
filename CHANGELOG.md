@@ -58,6 +58,13 @@ All notable user-facing changes, newest first. Categories:
 - **Opening and closing**: the menu fades in and out more softly.
 - **Small steps**: Shift with the arrow keys now takes small steps for whole numbers
   too.
+- **Messages over a still picture**: they appear at once and leave again, even when the
+  game draws nothing.
+- **Bright games**: messages, the Launcher and the menu's shadow are as dark over a
+  bright game as over a dark one.
+- **Import**: the list of changes uses the words of the menu and names every change
+  once.
+- **True Sens**: a typed In-game sensitivity can be reset like every other value.
 - **Changed marks**: a value that reads the same as its default is no longer marked as
   changed.
 - **Odd values in a settings file**: a number that is out of range is shown as what it

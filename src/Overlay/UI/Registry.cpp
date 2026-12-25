@@ -1305,18 +1305,23 @@ namespace gamescope::ui
 		return std::holds_alternative<int>( rowDefault ) ? Value{ (int)std::lround( *oParent ) } : raw.parent;
 	}
 
-	std::optional<Value> Registry::ParentValue( const Entry &e ) const
+	std::optional<Value> Registry::StoredValue( const Entry &e, const ParentRaw &raw )
 	{
-		if ( !m_fnRaw )
-			return std::nullopt;
-		const ParentRaw raw = m_fnRaw( KeyOf( e ) );
 		if ( e.m_FromSettings )
 			return raw.pSettings ? std::optional<Value>( e.m_FromSettings( *raw.pSettings ) ) : std::nullopt;
 		return ValueFromRaw( e.GetKind(), e.Options(), e.DefaultValue(), raw );
 	}
+	std::optional<Value> Registry::StoredValue( const Parameter &p, const ParentRaw &raw )
+	{
+		return ValueFromRaw( p.GetKind(), p.Options(), p.DefaultValue(), raw );
+	}
+	std::optional<Value> Registry::ParentValue( const Entry &e ) const
+	{
+		return m_fnRaw ? StoredValue( e, m_fnRaw( KeyOf( e ) ) ) : std::nullopt;
+	}
 	std::optional<Value> Registry::ParentValue( const Parameter &p ) const
 	{
-		return m_fnRaw ? ValueFromRaw( p.GetKind(), p.Options(), p.DefaultValue(), m_fnRaw( KeyOf( p ) ) ) : std::nullopt;
+		return m_fnRaw ? StoredValue( p, m_fnRaw( KeyOf( p ) ) ) : std::nullopt;
 	}
 
 	Registry &Registry::Inheritance( std::function<std::string()> fnParent,

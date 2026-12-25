@@ -244,6 +244,7 @@ namespace gamescope
 			.Help( "What the game's sensitivity is set to right now. Enter it before you record. If you "
 			       "change it in the game later, enter the new value here; no new recording is needed. "
 			       "Numbers with a dot or a comma both work." )
+			.Default( std::string() )
 			.Validate( ValidateIngame )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.StatusWhen( []{ return IngameStatus(); } )

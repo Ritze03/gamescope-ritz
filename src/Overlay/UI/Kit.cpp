@@ -437,7 +437,7 @@ namespace gamescope::ui
 				{
 					const char *q = WrapAt( eRole, p, e, flMax );
 					lines.push_back( { p, q, eRole, y } );
-					w = ImMax( w, TextWidth( eRole, flSize, p, q ) );
+					w = q < e ? flMax : ImMax( w, TextWidth( eRole, flSize, p, q ) );   // broken text takes the full width
 					y += flLine;
 					for ( p = q; p < e && ( *p == ' ' || *p == '\n' ); )
 						p++;

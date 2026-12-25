@@ -361,7 +361,7 @@ namespace gamescope::config::profile_export
         {
             bool ok = false;
             std::string error;
-            json newSections;
+            json oldSections, newSections;
             std::vector<DiffRow> rows;
             int unchanged = 0;
             std::vector<std::string> skipped;
@@ -405,7 +405,7 @@ namespace gamescope::config::profile_export
             const std::map<std::string, json> &defs = DefaultsFlat();
             const std::vector<ExportGroup> &groups = Groups();
 
-            plan.newSections = jOld;
+            plan.oldSections = plan.newSections = jOld;
             for ( const auto &[ sKey, v ] : p.leaves )
             {
                 const ExportGroup *pGroup = GroupOf( groups, sKey );
@@ -544,6 +544,8 @@ namespace gamescope::config::profile_export
         d.rows = std::move( plan.rows );
         d.count = int( d.rows.size() );
         d.unchanged = plan.unchanged;
+        d.before = SettingsFromSectionsJson( plan.oldSections );
+        d.after = SettingsFromSectionsJson( plan.newSections );
         d.skipped_keys = std::move( plan.skipped );
         return d;
     }

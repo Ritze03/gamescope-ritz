@@ -269,15 +269,7 @@ Graph( rc, win );
 			f.Text( TypeRole::Option, v.bCompact ? 18.0f : 21.0f, Col( Role::TextBody ), sText );
 
 			const bool bAll = area.Id() == "setup.profiles";
-			std::vector<Ref> rows;
-			if ( bAll )
-			{
-				for ( const Area *pArea : Reg().RailAreas() )
-					for ( const Ref &r : ChangedOn( *pArea ) )
-						rows.push_back( r );
-			}
-			else
-				rows = ChangedOn( area );
+			const std::vector<Ref> rows = bAll ? ChangedEverywhere() : ChangedOn( area );
 			if ( rows.empty() )
 				return;
 			f.y += ur( v.bCompact ? 14.0f : 22.0f );
@@ -288,24 +280,7 @@ Graph( rc, win );
 				const ImRect rc( f.x - ur( 8.0f ), f.y, f.x + f.w + ur( 8.0f ), f.y + hR );
 				const Hit hit = Press( r.Id().c_str(), rc );
 				Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( hit.id, hit.bHover ) ), 7.0f );
-				const bool bCode = r.Is( CompositeKind::Color );
-				const TypeRole eNow = bCode ? TypeRole::Code : TypeRole::ValueNow, eWas = bCode ? TypeRole::Code : TypeRole::ValueWas;
-				const std::string sNow = ValueText( r ), sWas = WasText( r ), sPage = bAll && v.side > 400.0f ? PageOf( r ) : std::string();
-				float x = f.x + f.w;
-				const float wN = ImMin( W( eNow, sNow.c_str() ), f.w * 0.36f ), wW = ImMin( W( eWas, sWas.c_str() ), f.w * 0.30f );
-				DrawText( ImRect( x - wN - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eNow, Col( Role::TextPrimary ), sNow.c_str(), TextAlign::Right );
-				x -= wN + u( 13.0f );
-				if ( !sWas.empty() )
-					kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
-				x -= u( 13.0f );
-				DrawText( ImRect( x - wW - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eWas, Col( Role::TextMeta ), sWas.c_str(), TextAlign::Right );
-				x -= wW + u( 10.0f );
-				const Entry *pOwner = r.pP ? r.pP->Owner() : nullptr;
-				const std::string sName = !pOwner ? r.Title() : pOwner->Title() == r.Title() ? r.Title() + ", amount" : pOwner->Title() + ": " + r.Title();
-				DrawText( ImRect( f.x, rc.Min.y, x, rc.Max.y ), TypeRole::Option, Col( Role::TextPrimary ), sName.c_str() );
-				const float xP = f.x + W( TypeRole::Option, sName.c_str() ) + u( 9.0f );
-				if ( !sPage.empty() && xP + u( 30.0f ) < x )
-					DrawText( ImRect( xP, rc.Min.y, x, rc.Max.y ), TypeRole::Meta, Col( Role::TextMeta ), sPage.c_str() );
+				DrawChange( ImRect( f.x, rc.Min.y, f.x + f.w, rc.Max.y ), { LongName( r ), bAll && v.side > 400.0f ? PageOf( r ) : std::string(), WasText( r ), ValueText( r ), r.Is( CompositeKind::Color ) } );
 				if ( hit.bPressed )
 					GoTo( r.Id() );
 				f.y += hR;
@@ -400,15 +375,17 @@ Graph( rc, win );
 				const float h = ur( c ? 28.0f : 34.0f ), cy = f.y + h * 0.5f;
 				float x1 = f.x + f.w;
 				const peek::Row keep( WhereId( val.Id(), Where::Side ), ImVec2( f.x, f.y ), ImVec2( x1, f.y + h ), ImVec2( u( 18.0f ), u( 12.0f ) ) );
+				// The heading is there to be read, so it is never grey; it just cannot be used.
+				const bool bInput = std::exchange( s_bInput, s_bInput && !bDead );
 				if ( bSwitch )
 				{
 					const ImRect rcS = SwitchRect( x1, cy, false );
-					if ( SwitchAt( "sw", rcS, bOn, false, !sWhy.empty() ) )
+					if ( SwitchAt( "sw", rcS, bOn, false, false ) )
 						Toggle( &e );
 					x1 = rcS.Min.x - u( 16.0f );
 				}
 				if ( ( val.GetKind() == Kind::Slider || val.GetKind() == Kind::Stepper ) && bOn )
-					x1 = NumberAt( val, x1, cy, TypeRole::Hero, at, bDead ) - u( 16.0f );
+					x1 = NumberAt( val, x1, cy, TypeRole::Hero, at, false ) - u( 16.0f );
 				else if ( bChoice && !bNotes && !bTiles )
 				{
 					const std::string s = ValueText( &e );
@@ -416,6 +393,16 @@ Graph( rc, win );
 					DrawText( ImRect( x1 - w - 1.0f, f.y, x1 + 1.0f, f.y + h ), TypeRole::HeroWord, Col( Role::TextPrimary ), s.c_str(), TextAlign::Right );
 					x1 -= w + u( 16.0f );
 				}
+				else if ( e.GetRowStyle() == RowStyle::Ways )
+				{
+					const std::string s = e.SummaryText();
+					if ( const float w = W( TypeRole::Hero, s.c_str() ); !s.empty() && std::isdigit( (unsigned char)s[ 0 ] ) )
+					{
+						DrawText( ImRect( x1 - w - 1.0f, f.y, x1 + 1.0f, f.y + h ), TypeRole::Hero, Col( Role::TextPrimary ), s.c_str(), TextAlign::Right );
+						x1 -= w + u( 16.0f );
+					}
+				}
+				s_bInput = bInput;
 				// The name gets smaller before it is cut.
 				const float flFull = FontSizeOf( TypeRole::Setting ), wT = kit::TextWidth( TypeRole::Setting, flFull, e.Title().c_str() ), flRoom = x1 - f.x;
 				const float flSize = wT > flRoom ? ImMax( flFull * 0.72f, std::floor( flFull * flRoom / wT * 0.99f ) ) : flFull;
@@ -456,7 +443,7 @@ Graph( rc, win );
 			}
 			if ( e.GetKind() == Kind::Composite && e.GetCompositeKind() == CompositeKind::Hue )
 				Hues( e, f, bDead );
-			if ( e.GetKind() == Kind::Composite && e.GetCompositeKind() == CompositeKind::Anchor && sWhy.empty() )
+			if ( e.GetKind() == Kind::Composite && e.GetCompositeKind() == CompositeKind::Anchor && e.PictureOf() == PictureKind::Hud && sWhy.empty() )   // a notification's place is picked in its picture
 				Places( e, f );
 
 			float flRow = u( 6.0f );
@@ -564,8 +551,8 @@ Graph( rc, win );
 					at.bFocus = s_bKeyNav && s_eFocusRegion == Region::Inspector && s_nInspectorFocus == (int)i;
 					if ( rows[ i ].GetKind() == Kind::Note )   // "Tip" and its sentence, nothing to set
 					{
-						f.y += ur( 6.0f );
-						f.y += LeadProse( ImVec2( f.x, f.y ), f.w, rows[ i ].Title(), rows[ i ].pE->SummaryText(), c ? 19.0f : 20.0f, true );
+						f.y += ur( 12.0f );
+						f.y += LeadProse( ImVec2( f.x, f.y ), f.w, rows[ i ].Title(), rows[ i ].pE->SummaryText(), c ? 20.0f : 21.0f, true ) + ur( 10.0f );
 						continue;
 					}
 					const bool bBig = rows[ i ].pE && rows[ i ].pE->IsBigSlider();
@@ -600,9 +587,8 @@ Graph( rc, win );
 					e.InvokeInspectorVerb();
 				f.y += hR + ur( 6.0f );
 			}
-			if ( e.LiveCount() || e.IsReadoutPage() )
-				if ( e.GetRowStyle() != RowStyle::Ways )
-					Readout( e, f );
+			if ( e.LiveCount() && e.GetRowStyle() != RowStyle::Ways )
+				Readout( e, f );
 
 			if ( val.GetKind() == Kind::Slider && !bDead && val.SeenInGame() )
 			{
@@ -634,7 +620,7 @@ Graph( rc, win );
 			else if ( !sDef.empty() )
 				s = "Default " + sDef;
 			const char *pszReset = bParent && !c ? "Reset to inherited" : "Reset";
-			std::string sKey = Registry::KeyOf( e );
+			std::string sKey = bFact ? std::string() : Registry::KeyOf( e );   // nothing of it is in the file
 			if ( sKey == "gamescope.fps_limit_kept" )   // where the limit itself is written; the other one only remembers it
 				sKey = "gamescope.fps_limit";
 			const float w0 = rcSide.GetWidth() - 2.0f * P, w1 = W( TypeRole::Meta, s.c_str() ) + ( m == Mark::Own && !e.IsLaunchLocked() ? u( 16.0f ) + W( TypeRole::Meta, pszReset ) : 0.0f );
@@ -650,6 +636,24 @@ Graph( rc, win );
 			DrawText( ImRect( bTwo ? x0 : x0 + w1 + u( 12.0f ), cyK - u( 12.0f ), x1, cyK + u( 12.0f ) ), TypeRole::Key, Col( Role::TextMeta ), sKey.c_str(), bTwo ? TextAlign::Left : TextAlign::Right );
 			return h;
 		}
+	}
+
+	void DrawChange( const ImRect &rc, const Change &c )
+	{
+		const TypeRole eNow = c.bCode ? TypeRole::Code : TypeRole::ValueNow, eWas = c.bCode ? TypeRole::Code : TypeRole::ValueWas;
+		const float w = rc.GetWidth(), wN = ImMin( W( eNow, c.sNow.c_str() ), w * 0.36f ), wW = ImMin( W( eWas, c.sWas.c_str() ), w * 0.30f );
+		float x = rc.Max.x;
+		DrawText( ImRect( x - wN - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eNow, Col( Role::TextPrimary ), c.sNow.c_str(), TextAlign::Right );
+		x -= wN + u( 13.0f );
+		if ( !c.sWas.empty() )
+			kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
+		x -= u( 13.0f );
+		DrawText( ImRect( x - wW - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eWas, Col( Role::TextMeta ), c.sWas.c_str(), TextAlign::Right );
+		x -= wW + u( 10.0f );
+		DrawText( ImRect( rc.Min.x, rc.Min.y, x, rc.Max.y ), TypeRole::Option, Col( Role::TextPrimary ), c.sName.c_str() );
+		const float xP = rc.Min.x + W( TypeRole::Option, c.sName.c_str() ) + u( 9.0f );
+		if ( !c.sPage.empty() && xP + u( 30.0f ) < x )
+			DrawText( ImRect( xP, rc.Min.y, x, rc.Max.y ), TypeRole::Meta, Col( Role::TextMeta ), c.sPage.c_str() );
 	}
 
 	void DrawSide( const Area &area )
@@ -668,8 +672,8 @@ Graph( rc, win );
 			Fill( rc, Col( Role::Card ), 12.0f );
 
 		const Entry *pE = SelectedEntry();
-		if ( pE && pE->GetKind() == Kind::Composite && pE->GetCompositeKind() == CompositeKind::List )
-			pE = nullptr;   // a chosen profile: what it changes stays, there is nothing else to say
+		if ( pE && pE->GetKind() == Kind::Composite && pE->GetCompositeKind() == CompositeKind::List && !s_bKeyNav )
+			pE = nullptr;   // a clicked profile: what it changes stays; the keyboard stands on the list itself
 		// While a slider's row stays alone over the game its picture need not be made.
 		PictureKind ePic = pE ? pE->PictureOf() : area.PictureOf();
 		if ( ePic == PictureKind::Nothing )

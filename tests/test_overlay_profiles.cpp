@@ -529,24 +529,17 @@ TEST_CASE( "the Create form's name follows the GameID until the user types one",
 	REQUIRE( CheckProfileForm( false, {}, *CreateAutoName( true, "a/b:c", "", "", existing ), existing ).sNameError.empty() );
 }
 
-TEST_CASE( "the Changes pane's lines are plain ASCII and map keys to row labels", "[overlay_profiles]" )
+TEST_CASE( "the Changes pane's sentences", "[overlay_profiles]" )
 {
-	pe::DiffRow r;
-	r.group = "Motion blur";
-	r.key = "motion_blur.samples";
-	r.old_value = "4";
-	r.new_value = "8";
-	const auto Lookup = []( const std::string &s ) { return s == "motion_blur.samples" ? std::string( "Samples" ) : std::string(); };
-	REQUIRE( DiffLabel( r.key, Lookup ) == "Samples" );
-	REQUIRE( DiffLabel( "motion_blur.other", Lookup ) == "motion_blur.other" );   // no row: the key
-	const std::string s = DiffLine( r, DiffLabel( r.key, Lookup ) );
-	REQUIRE( s == "Motion blur / Samples: 4 -> 8" );
-	for ( char c : s )
-		REQUIRE( (unsigned char)c < 0x80 );
-
-	// A long value is cut with "...", still ASCII.
-	REQUIRE( ShortValue( "\"abcdefghijklmnopqrstuvwxyz0123456789\"", 12 ) == "\"abcdefgh..." );
-	REQUIRE( ShortValue( "short" ) == "short" );
+	// A stored value without a row of its own.
+	REQUIRE( PlainValue( "true" ) == "on" );
+	REQUIRE( PlainValue( "false" ) == "off" );
+	REQUIRE( PlainValue( "null" ) == "not set" );
+	REQUIRE( PlainValue( "\"panel\"" ) == "panel" );
+	REQUIRE( PlainValue( "72" ) == "72" );
+	// Keys that hold one setting are one change.
+	REQUIRE( config::KeysStoredWith( "gamescope.fps_limit" ) == std::vector<std::string>{ "gamescope.fps_limit", "gamescope.fps_limit_kept" } );
+	REQUIRE( config::KeysStoredWith( "gamescope.sharpness" ) == std::vector<std::string>{ "gamescope.sharpness" } );
 
 	REQUIRE( UnknownLine( 1 ) == "1 unknown value skipped" );
 	REQUIRE( UnknownLine( 3 ) == "3 unknown values skipped" );
@@ -584,6 +577,7 @@ TEST_CASE( "importing into the session profile reloads the panels and the values
 	const pe::DiffResult d = pe::DiffImport( p, "Comp", ticks );
 	REQUIRE( d.count == 1 );
 	REQUIRE( d.rows[ 0 ].key == "gamescope.sharpness" );
+	REQUIRE( ( d.before.gamescope.sharpness == 2 && d.after.gamescope.sharpness == 9 ) );
 
 	uint64_t ulBefore = config::ConfigGeneration();
 	const pe::ApplyResult r = pe::ApplyImport( p, "Comp", false, ticks );

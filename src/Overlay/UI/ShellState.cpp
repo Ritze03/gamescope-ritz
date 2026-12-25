@@ -9,6 +9,8 @@
 #include <cmath>
 #include <string>
 
+void force_repaint( void );   // steamcompmgr.cpp
+
 namespace gamescope::ui::shell
 {
 	namespace
@@ -17,7 +19,8 @@ namespace gamescope::ui::shell
 
 		ConVar<int> cv_overlay_e2_host(
 			"overlay_e2_host", 0,
-			"The menu's right column: 0 always, 1 only with a selected row, 2 never. Same three Ctrl+I cycles." );
+			"The menu's right column: 0 always, 1 only with a selected row, 2 never. Same three Ctrl+I cycles.",
+			[]( ConVar<int> & ) { force_repaint(); } );   // over a still game nothing else asks for the frame
 
 		const Area *AreaOwning( const Entry *pEntry )
 		{
@@ -139,6 +142,8 @@ namespace gamescope::ui::shell
 		if ( r.IsNumber() )
 			return NumberText( AsFloat( v ), r.StepSize(), r.Unit() );
 		std::string s = ValueToString( v );
+		if ( s.empty() && r.GetKind() == Kind::Text )
+			return "empty";
 		if ( !s.empty() && !r.Unit().empty() )
 			s += " " + r.Unit();
 		return s;
@@ -191,19 +196,69 @@ namespace gamescope::ui::shell
 	{
 		if ( !SetForThisGame( r ) )
 			return DefaultText( r );
+		return StoredText( r, []( const std::string &sKey ) { return Reg().ParentStored( sKey ); } );
+	}
+
+	std::string StoredText( const Ref &r, const std::function<ParentRaw( const std::string & )> &fnRaw )
+	{
+		const ParentRaw raw = fnRaw( r.Key() );
 		if ( r.Is( CompositeKind::Anchor ) )
 		{
-			std::string s = Reg().ParentText( r.Key() );
+			std::string s = ValueToString( raw.parent );   // "top-right"
 			std::replace( s.begin(), s.end(), '-', ' ' );
 			return s;
 		}
-		const std::optional<Value> o = r.pE ? Reg().ParentValue( *r.pE ) : Reg().ParentValue( *r.pP );
+		const std::optional<Value> o = r.pE ? Registry::StoredValue( *r.pE, raw ) : Registry::StoredValue( *r.pP, raw );
 		if ( !o )
 			return {};
 		if ( r.Is( CompositeKind::Color ) )
 			if ( const Entry *pA = r.pE->AlphaRow() )
-				return ColorCode( *r.pE, AsInt( *o ), AsFloat( Reg().ParentValue( *pA ).value_or( pA->DefaultValue() ) ) );
+				return ColorCode( *r.pE, AsInt( *o ), AsFloat( Registry::StoredValue( *pA, fnRaw( Registry::KeyOf( *pA ) ) ).value_or( pA->DefaultValue() ) ) );
 		return ValueTextOf( r, *o );
+	}
+
+	std::string LongName( const Ref &r )
+	{
+		const Entry *pOwner = r.pP ? r.pP->Owner() : nullptr;
+		return !pOwner ? r.Title() : pOwner->Title() == r.Title() ? r.Title() + ", amount" : pOwner->Title() + ": " + r.Title();
+	}
+
+	std::vector<Change> StoredChanges( std::set<std::string> &keys, const std::function<ParentRaw( const std::string & )> &fnWas,
+	                                   const std::function<ParentRaw( const std::string & )> &fnNow )
+	{
+		std::vector<Change> out;
+		std::set<std::string> done;
+		std::vector<const Entry *> alphas;   // these are part of their colour's code
+		for ( size_t a = 0; a < Reg().AreaCount(); a++ )
+			for ( size_t i = 0; i < Reg().AreaAt( a ).EntryCount(); i++ )
+				if ( const Entry *p = Reg().AreaAt( a ).EntryAt( i ).AlphaRow() )
+					alphas.push_back( p );
+		const auto Add = [ & ]( const Area &area, const Ref &r )
+		{
+			if ( !r.Bind().IsBound() || IsReadOnly( r.GetKind() ) || r.GetKind() == Kind::Action || ( r.pE && std::find( alphas.begin(), alphas.end(), r.pE ) != alphas.end() ) )
+				return;
+			const std::string sKey = r.Key(), sAlpha = r.pE && r.pE->AlphaRow() ? Registry::KeyOf( *r.pE->AlphaRow() ) : std::string();
+			if ( !keys.count( sKey ) && !keys.count( sAlpha ) )
+				return;
+			const std::string sWas = StoredText( r, fnWas ), sNow = StoredText( r, fnNow );
+			if ( sWas.empty() && sNow.empty() )
+				return;   // cannot be said here
+			if ( sWas != sNow && !done.count( sKey ) )
+				out.push_back( { LongName( r ), area.Title(), sWas, sNow, r.Is( CompositeKind::Color ) } );
+			done.insert( sKey );
+			done.insert( sAlpha );
+		};
+		for ( size_t a = 0; a < Reg().AreaCount(); a++ )
+			for ( size_t i = 0; i < Reg().AreaAt( a ).EntryCount(); i++ )
+			{
+				const Entry &e = Reg().AreaAt( a ).EntryAt( i );
+				Add( Reg().AreaAt( a ), &e );
+				for ( size_t p = 0; p < e.ParamCount(); p++ )
+					Add( Reg().AreaAt( a ), &e.ParamAt( p ) );
+			}
+		for ( const std::string &s : done )
+			keys.erase( s );
+		return out;
 	}
 
 	std::string PaletteValueText( const std::string &sId )
@@ -310,6 +365,15 @@ namespace gamescope::ui::shell
 			for ( size_t p = 0; p < e.ParamCount(); p++ )
 				Add( &e.ParamAt( p ) );
 		}
+		return out;
+	}
+
+	std::vector<Ref> ChangedEverywhere()
+	{
+		std::vector<Ref> out;
+		for ( const Area *pArea : Reg().RailAreas() )
+			for ( const Ref &r : ChangedOn( *pArea ) )
+				out.push_back( r );
 		return out;
 	}
 
