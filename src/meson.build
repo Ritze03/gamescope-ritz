@@ -93,6 +93,7 @@ shader_src = [
   'shaders/cs_effects_v2_box1_fine.comp',
   'shaders/cs_effects_v2_box2_fine.comp',
   'shaders/cs_gaussian_blur_horizontal.comp',
+  'shaders/cs_blur_small.comp',
   'shaders/cs_nis.comp',
   'shaders/cs_nis_fp16.comp',
   'shaders/cs_rgb_to_nv12.comp',

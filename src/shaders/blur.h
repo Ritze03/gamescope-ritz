@@ -18,47 +18,27 @@ vec4 textureCond(sampler2D layerSampler, uint layerIdx, vec2 pos, bool unnormali
     return textureLod(layerSampler, coord, 0.0f);
 }
 
-// Radii beyond the tables below (kMaxBlurRadius in rendervulkan.hpp): the first pass writes a picture
-// of a quarter of the width and height, already blurred along x, into the top left corner of the
-// intermediate one; the second pass blurs that along y and enlarges it. That is less work than the
-// tables at a much smaller radius, and nothing fine is left that a quarter could lose.
+// Radii beyond the tables below (kMaxBlurRadius in rendervulkan.hpp): the first pass only writes a
+// picture of a quarter of the width and height, cs_blur_small.comp blurs that along x and then along
+// y, and the last pass enlarges it. Nothing fine is left that a quarter could lose, and a pixel of
+// the screen costs about four samples instead of the tables' forty.
 const uint c_wideBlurRadius = 37u;
 const float c_wideBlurShrink = 4.0f;
 
-vec4 wide_blur(sampler2D layerSampler, uint layerIdx, vec2 pos, uint radius, bool vertical, bool unnormalized) {
-    float sigma = float(radius) / 3.0f;
+vec4 wide_blur(sampler2D layerSampler, uint layerIdx, vec2 pos, bool enlarge, bool unnormalized) {
     uint colorspace = get_layer_colorspace(layerIdx);
-    vec4 color = vec4(0.0f);
-    float sum = 0.0f;
-    if (vertical) {
-        vec2 last = ceil(vec2(textureSize(layerSampler, 0)) / c_wideBlurShrink) - 0.5f;
-        vec2 at = (pos + 0.5f) / c_wideBlurShrink;
-        float spacing = 1.5f, s = sigma / c_wideBlurShrink / spacing;
-        int n = int(ceil(s * 2.6f));
-        for (int i = -n; i <= n; i++) {
-            float w = exp(-0.5f * float(i * i) / (s * s));
-            vec4 c = textureCond(layerSampler, layerIdx, clamp(at + vec2(0.0f, float(i) * spacing), vec2(0.5f), last), unnormalized);
-            c.rgb = colorspace_plane_degamma_tf(c.rgb, colorspace);
-            color += c * w;
-            sum += w;
-        }
-    } else {
-        // Between pixels, so that every tap is the mean of 2 x 2.
-        vec2 last = vec2(imageSize(dst)) - 1.0f;
-        vec2 at = pos * c_wideBlurShrink + 1.5f;
-        float spacing = 2.0f, s = sigma / spacing;
-        int n = int(ceil(s * 2.6f));
-        for (int i = -n; i <= n; i++) {
-            float w = exp(-0.5f * float(i * i) / (s * s));
-            for (int j = 0; j < 2; j++) {
-                vec4 c = textureCond(layerSampler, layerIdx, clamp(at + vec2(float(i) * spacing - 1.0f, float(j) * 2.0f - 1.0f), vec2(0.0f), last), unnormalized);
-                c.rgb = colorspace_plane_degamma_tf(c.rgb, colorspace);
-                color += c * w;
-                sum += w;
-            }
-        }
+    if (enlarge) {
+        vec2 last = vec2(textureSize(layerSampler, 0)) - 0.5f;
+        vec4 c = textureCond(layerSampler, layerIdx, clamp((pos + 0.5f) / c_wideBlurShrink, vec2(0.5f), last), unnormalized);
+        return vec4(colorspace_plane_degamma_tf(c.rgb, colorspace), c.a);
     }
-    return color / sum;
+    // Four samples between pixels: the mean of all 4 x 4.
+    vec4 color = vec4(0.0f);
+    for (int i = 0; i < 4; i++) {
+        vec4 c = textureCond(layerSampler, layerIdx, pos * c_wideBlurShrink + 0.5f + vec2(float(i & 1), float(i >> 1)) * 2.0f, unnormalized);
+        color += vec4(colorspace_plane_degamma_tf(c.rgb, colorspace), c.a) * 0.25f;
+    }
+    return color;
 }
 
 // everything except pos has to be at least spec constant
@@ -66,7 +46,7 @@ vec4 gaussian_blur(sampler2D layerSampler, uint layerIdx, vec2 pos, uint radius,
     vec4 color = vec4(0);
     uint colorspace = get_layer_colorspace(layerIdx);
     if (radius > c_wideBlurRadius) {
-        color = wide_blur(layerSampler, layerIdx, pos, radius, vertical, unnormalized);
+        color = wide_blur(layerSampler, layerIdx, pos, vertical, unnormalized);
     } else {
     float offsets[20];
     float weights[20];

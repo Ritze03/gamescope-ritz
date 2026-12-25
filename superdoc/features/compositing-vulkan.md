@@ -64,11 +64,17 @@ image ready for presentation.
   fixed-function blending — compute shaders let it skip render-pass/pipeline-barrier
   overhead it doesn't need, and a dedicated compute queue can run alongside a game's
   own graphics queue instead of contending with it.
-- **Wide blur (2026-12-25).** Above `kMaxBlurRadius` the two blur passes work on a quarter of the width
-  and height (`src/shaders/blur.h:wide_blur()`), kept in the corner of the same intermediate picture.
-  *Why:* the settings overlay blurs with a sigma of 22 px, beyond the fixed tables, and a full-size
-  kernel of that reach would cost more than twice as many reads per pixel; nothing fine is left that
-  the smaller picture could lose.
+- **Wide blur (2026-12-25).** Above `kMaxBlurRadius` the blur works on a quarter of the width and
+  height (`src/shaders/blur.h`, pair `g_output.blurA/B`): the first pass writes the mean of every 4x4
+  pixels, `cs_blur_small.comp` blurs that along x and then along y, and the composite reads it back with
+  one filtered sample per pixel. *Why:* the settings overlay blurs with a sigma of 22 px, beyond the
+  fixed tables; doing the second direction at full size cost three times the old menu at 1080p and 2.4
+  times at 4K (GPU 1.4 ms), this is below it (0.41 against 0.60 ms) and no pixel differs by more than
+  3 of 255. The blur's own passes are compiled right after the launch, on a thread (`compileLater()`),
+  so that the first opening does not wait for them.
+- **Compiler memory (2026-12-25).** A thread that compiled pipelines ends with
+  `vulkan_free_compiler_memory()`. *Why:* the driver's compiler works in tens of MB, which the C library
+  otherwise keeps for that thread for ever.
 - Client buffer commits are turned into sampleable Vulkan textures by `src/commit.cpp`;
   textures created from a given `wlr_buffer` are cached so a buffer committed once but
   referenced by multiple frames (e.g. while paused) doesn't get re-imported — see

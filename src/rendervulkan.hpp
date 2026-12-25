@@ -901,6 +901,10 @@ void vulkan_paint_split_take( PaintSplitStats_t *pOut );   // copy and reset the
 // modified. See the definition for why compileAllPipelines()' background pass
 // never covers these keys.
 void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameInfo, uint32_t nExtraLayers );
+
+// At the end of a thread that compiled pipelines: the compiler works in tens of MB, which the C
+// library would keep for that thread's arena for ever.
+void vulkan_free_compiler_memory();
 bool vulkan_select_free_output_image();
 gamescope::Rc<CVulkanTexture> vulkan_get_last_output_image( bool partial, bool defer );
 gamescope::Rc<CVulkanTexture> vulkan_acquire_screenshot_texture(uint32_t width, uint32_t height, bool exportable, uint32_t drmFormat, EStreamColorspace colorspace = k_EStreamColorspace_Unknown);
@@ -1036,6 +1040,9 @@ struct VulkanOutput_t
 
 	// NIS and FSR
 	gamescope::OwningRc<CVulkanTexture> tmpOutput;
+	// The wide blur's pair, a quarter of the output's width and height (blur.h). Only while the menu is open.
+	gamescope::OwningRc<CVulkanTexture> blurA;
+	gamescope::OwningRc<CVulkanTexture> blurB;
 	// cs_downscale.comp's output: layer 0 area-averaged down to the output
 	// size ahead of FSR/NIS. Only allocated once a downscale happens.
 	gamescope::OwningRc<CVulkanTexture> downscaleOutput;
@@ -1136,6 +1143,7 @@ enum ShaderType {
 	SHADER_TYPE_BLUR,
 	SHADER_TYPE_BLUR_COND,
 	SHADER_TYPE_BLUR_FIRST_PASS,
+	SHADER_TYPE_BLUR_SMALL, // cs_blur_small.comp: the wide blur's two passes at a quarter of the size
 	SHADER_TYPE_EASU,
 	SHADER_TYPE_RCAS,
 	SHADER_TYPE_NIS,
@@ -1479,6 +1487,9 @@ protected:
 	bool createScratchResources();
 	VkPipeline compilePipeline(uint32_t layerCount, uint32_t ycbcrMask, ShaderType type, uint32_t blur_layer_count, uint32_t composite_debug, uint32_t colorspace_mask, uint32_t output_eotf, bool itm_enable);
 	void compileAllPipelines(std::stop_token st);
+public:
+	void compileLater( std::vector<PipelineInfo_t> keys );   // once, on a thread of its own
+protected:
 
 	VkDevice m_device = nullptr;
 	VkPhysicalDevice m_physDev = nullptr;
@@ -1540,6 +1551,7 @@ protected:
 private:
 	std::vector<VkExtensionProperties> m_supportedExts;
 	std::jthread m_pipelineThread;
+	std::jthread m_warmThread;   // compileLater()
 };
 
 struct TextureState

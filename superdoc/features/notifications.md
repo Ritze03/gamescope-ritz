@@ -127,6 +127,10 @@ asked for launch cost over mid-game cost, and with the startup announcement enab
 +1 key was already being compiled synchronously on that very frame by the
 announcement's own composite. The frame is not modified; nothing is pushed onto it.
 
+Since 2026-12-25 it also hands the passes of the blurred game behind the open menu to
+`CVulkanDevice::compileLater()`, which compiles them on a thread: compiling them at the first opening
+made a gap of about 100 ms in the picture; now that opening has no gap longer than any other.
+
 **Why the Shell block, not `steamcompmgr.cpp`:** `SettingsOverlay_AddLayer()` already
 owned issue #30's warm-up (the announcement racing its own setup) and runs on the same
 thread one call before the announcement's first visible frame; extending it kept the

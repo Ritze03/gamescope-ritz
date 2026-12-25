@@ -84,6 +84,7 @@ namespace gamescope::panefx
 			if ( !bOk )
 				s_Log.errorf( "no pipelines for the menu's pictures, they are drawn without" );
 			s_nState.store( bOk ? 2 : 3, std::memory_order_release );
+			vulkan_free_compiler_memory();
 		}
 
 		ImGui_ImplVulkan_RenderState *State() { return (ImGui_ImplVulkan_RenderState *)ImGui::GetPlatformIO().Renderer_RenderState; }

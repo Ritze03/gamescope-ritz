@@ -1,0 +1,60 @@
+#version 460
+
+// The wide blur's two middle passes (blur.h, wide_blur()): one direction of a Gaussian on the
+// quarter-size picture. c_blur_layer_count says which one: 1 along x, 2 along y.
+
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_scalar_block_layout : require
+
+#include "descriptor_set.h"
+
+layout(
+  local_size_x = 8,
+  local_size_y = 8,
+  local_size_z = 1) in;
+
+layout(binding = 0, scalar)
+uniform layers_t {
+    vec2 u_scale[VKR_MAX_LAYERS];
+    vec2 u_offset[VKR_MAX_LAYERS];
+    float u_opacity[VKR_MAX_LAYERS];
+    mat3x4 u_ctm[VKR_MAX_LAYERS];
+    uint u_borderMask;
+    uint u_frameId;
+    uint u_blur_radius;
+
+	uint u_shaderFilter;
+    uint u_alphaMode;
+
+    // hdr
+    float u_linearToNits;
+    float u_nitsToLinear;
+    float u_itmSdrNits;
+    float u_itmTargetNits;
+};
+
+#include "composite.h"
+#include "blur.h"
+
+void main()
+{
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    vec2 size = vec2(textureSize(s_samplers[VKR_BLUR_EXTRA_SLOT], 0));
+    if (p.x >= int(size.x) || p.y >= int(size.y))
+        return;
+
+    uint colorspace = get_layer_colorspace(0);
+    vec2 dir = c_blur_layer_count == 2 ? vec2(0.0f, 1.0f) : vec2(1.0f, 0.0f);
+    // Every sample lies between two pixels, so 1.5 apart leaves nothing out.
+    float spacing = 1.5f, s = float(u_blur_radius) / 3.0f / c_wideBlurShrink / spacing;
+    int n = int(ceil(s * 2.6f));
+    vec3 color = vec3(0.0f);
+    float sum = 0.0f;
+    for (int i = -n; i <= n; i++) {
+        float w = exp(-0.5f * float(i * i) / (s * s));
+        vec2 at = clamp(vec2(p) + 0.5f + dir * float(i) * spacing, vec2(0.5f), size - 0.5f);
+        color += colorspace_plane_degamma_tf(textureLod(s_samplers[VKR_BLUR_EXTRA_SLOT], at, 0.0f).rgb, colorspace) * w;
+        sum += w;
+    }
+    imageStore(dst, p, vec4(colorspace_plane_regamma_tf(color / sum, colorspace), 0.0f));
+}

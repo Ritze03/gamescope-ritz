@@ -14,6 +14,9 @@
 #include <cmath>
 #include <mutex>
 #include <dlfcn.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "vulkan_include.h"
 #include "Utils/Algorithm.h"
 
@@ -78,6 +81,7 @@
 #include "cs_effects_v2_box2_fine.h"
 #include "shaders/effects_curve.h"
 #include "cs_gaussian_blur_horizontal.h"
+#include "cs_blur_small.h"
 #include "cs_nis.h"
 #include "cs_nis_fp16.h"
 #include "cs_rgb_to_nv12.h"
@@ -1045,6 +1049,7 @@ bool CVulkanDevice::createShaders()
 	SHADER(BLUR, cs_composite_blur);
 	SHADER(BLUR_COND, cs_composite_blur_cond);
 	SHADER(BLUR_FIRST_PASS, cs_gaussian_blur_horizontal);
+	SHADER(BLUR_SMALL, cs_blur_small);
 	SHADER(RCAS, cs_composite_rcas);
 	SHADER(DOWNSCALE, cs_downscale);
 	if (m_bSupportsFp16)
@@ -1301,6 +1306,13 @@ VkPipeline CVulkanDevice::compilePipeline(uint32_t layerCount, uint32_t ycbcrMas
 	return result;
 }
 
+void vulkan_free_compiler_memory()
+{
+#ifdef __GLIBC__
+	malloc_trim( 0 );
+#endif
+}
+
 void CVulkanDevice::compileAllPipelines(std::stop_token st)
 {
 	pthread_setname_np( pthread_self(), "gamescope-shdr" );
@@ -1393,9 +1405,36 @@ void CVulkanDevice::compileAllPipelines(std::stop_token st)
 			}
 		}
 	}
+	vulkan_free_compiler_memory();
 }
 
 extern bool g_bSteamIsActiveWindow;
+
+void CVulkanDevice::compileLater( std::vector<PipelineInfo_t> keys )
+{
+	for ( PipelineInfo_t &key : keys )
+		key.compositeDebug = g_uCompositeDebug;
+	m_warmThread = std::jthread( [ this, keys = std::move( keys ) ]( std::stop_token st )
+	{
+		pthread_setname_np( pthread_self(), "gamescope-shdr" );
+		for ( const PipelineInfo_t &key : keys )
+		{
+			if ( st.stop_requested() )
+				return;
+			{
+				std::lock_guard<std::mutex> lock( m_pipelineMutex );
+				if ( m_pipelineMap.contains( key ) )
+					continue;
+			}
+			// Not under the lock: a frame may need another pipeline meanwhile.
+			VkPipeline newPipeline = compilePipeline( key.layerCount, key.ycbcrMask, key.shaderType, key.blurLayerCount, key.compositeDebug, key.colorspaceMask, key.outputEOTF, key.itmEnable );
+			std::lock_guard<std::mutex> lock( m_pipelineMutex );
+			if ( !m_pipelineMap.emplace( key, newPipeline ).second )
+				vk.DestroyPipeline( device(), newPipeline, nullptr );
+		}
+		vulkan_free_compiler_memory();
+	} );
+}
 
 VkPipeline CVulkanDevice::pipeline(ShaderType type, uint32_t layerCount, uint32_t ycbcrMask, uint32_t blur_layers, uint32_t colorspace_mask, uint32_t output_eotf, bool itm_enable)
 {
@@ -5703,6 +5742,13 @@ bool vulkan_user_effect_active()
 	return !g_reshade_effect.empty() && !g_nativeEffects.bAllOff;
 }
 
+// Only of the layers that are blurred, so that the menu, a message or the HUD on top do not ask for
+// another pipeline of the same thing.
+static uint32_t blur_colorspace_mask( const FrameInfo_t *pFrameInfo, uint32_t uLayers )
+{
+	return pFrameInfo->colorspaceMask() & ( ( 1u << ( 3u * uLayers ) ) - 1u );   // descriptor_set.h's colorspace_max_bits
+}
+
 std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrameInfo, gamescope::Rc<CVulkanTexture> pPipewireTexture, bool partial, gamescope::Rc<CVulkanTexture> pOutputOverride, bool increment, std::unique_ptr<CVulkanCmdBuffer> pInCommandBuffer )
 {
 	// THE CALLER'S FrameInfo_t IS NEVER WRITTEN. The two layer-0 effect
@@ -6640,7 +6686,13 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	}
 	else if ( frameInfo->blurLayer0 )
 	{
-		update_tmp_images(currentOutputWidth, currentOutputHeight);
+		// A wide blur works on a quarter of the width and height (blur.h, wide_blur()).
+		const bool bWide = frameInfo->blurRadius > (int)kMaxBlurRadius
+			&& update_effects_scratch_pair( g_output.blurA, g_output.blurB,
+				std::max( currentOutputWidth & ~3u, 4u ), std::max( currentOutputHeight & ~3u, 4u ), 4, "wide blur" );   // whole blocks of 4 x 4 only: no black edge
+		if ( !bWide )
+			update_tmp_images(currentOutputWidth, currentOutputHeight);
+		const gamescope::Rc<CVulkanTexture> pBlurred = bWide ? g_output.blurA : g_output.tmpOutput;
 
 		ShaderType type = SHADER_TYPE_BLUR_FIRST_PASS;
 
@@ -6649,8 +6701,8 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		if (frameInfo->layers.count() >= 2 && frameInfo->layers.get( 1 ).zpos == g_zposOverride)
 			blur_layer_count++;
 
-		cmdBuffer->bindPipeline(g_device.pipeline(type, blur_layer_count, frameInfo->ycbcrMask() & 0x3u, 0, frameInfo->colorspaceMask(), outputTF ));
-		cmdBuffer->bindTarget(g_output.tmpOutput);
+		cmdBuffer->bindPipeline(g_device.pipeline(type, blur_layer_count, frameInfo->ycbcrMask() & 0x3u, 0, blur_colorspace_mask( frameInfo, blur_layer_count ), outputTF ));
+		cmdBuffer->bindTarget(pBlurred);
 		for (uint32_t i = 0; i < blur_layer_count; i++)
 		{
 			cmdBuffer->bindTexture(i, frameInfo->layers.get( i ).tex);
@@ -6658,24 +6710,39 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			cmdBuffer->setSamplerUnnormalized(i, true);
 			cmdBuffer->setSamplerNearest(i, false);
 		}
-		cmdBuffer->uploadConstants<BlitPushData_t>(frameInfo, uOutputRotation);
+		BlitPushData_t constants( frameInfo, uOutputRotation );
+		if ( !bWide )
+			constants.blurRadius = std::min( constants.blurRadius, kMaxBlurRadius * 2 - 1 );
+		cmdBuffer->uploadConstants<BlitPushData_t>( constants );
 
 		int pixelsPerGroup = 8;
 
-		// A wide blur writes a quarter of the width and height (blur.h, wide_blur()).
-		const int nFirst = pixelsPerGroup * ( frameInfo->blurRadius > (int)kMaxBlurRadius ? 4 : 1 );
+		const int nFirst = pixelsPerGroup * ( bWide ? 4 : 1 );
 		cmdBuffer->dispatch(div_roundup(currentOutputWidth, nFirst), div_roundup(currentOutputHeight, nFirst));
 
 		bool useSrgbView = frameInfo->layers.get( 0 ).colorspace == GAMESCOPE_APP_TEXTURE_COLORSPACE_LINEAR;
+
+		const auto BindBlurred = [&]( const gamescope::Rc<CVulkanTexture> &pTex )
+		{
+			cmdBuffer->bindTexture(VKR_BLUR_EXTRA_SLOT, pTex);
+			cmdBuffer->setTextureSrgb(VKR_BLUR_EXTRA_SLOT, !useSrgbView); // Inverted because it chooses whether to view as linear (sRGB view) or sRGB (raw view). It's horrible. I need to change it.
+			cmdBuffer->setSamplerUnnormalized(VKR_BLUR_EXTRA_SLOT, true);
+			cmdBuffer->setSamplerNearest(VKR_BLUR_EXTRA_SLOT, false);
+		};
+		// Along x into the other one, along y back.
+		for ( uint32_t uPass = 1; bWide && uPass <= 2; uPass++ )
+		{
+			cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_BLUR_SMALL, 1, 0, uPass, blur_colorspace_mask( frameInfo, 1 ), outputTF ) );
+			BindBlurred( uPass == 1 ? g_output.blurA : g_output.blurB );
+			cmdBuffer->bindTarget( uPass == 1 ? g_output.blurB : g_output.blurA );
+			cmdBuffer->dispatch( div_roundup( g_output.blurA->width(), pixelsPerGroup ), div_roundup( g_output.blurA->height(), pixelsPerGroup ) );
+		}
 
 		type = frameInfo->blurLayer0 == BLUR_MODE_COND ? SHADER_TYPE_BLUR_COND : SHADER_TYPE_BLUR;
 		cmdBuffer->bindPipeline(g_device.pipeline(type, frameInfo->layers.count(), frameInfo->ycbcrMask(), blur_layer_count, frameInfo->colorspaceMask(), outputTF ));
 		bind_all_layers(cmdBuffer.get(), frameInfo);
 		cmdBuffer->bindTarget(compositeImage);
-		cmdBuffer->bindTexture(VKR_BLUR_EXTRA_SLOT, g_output.tmpOutput);
-		cmdBuffer->setTextureSrgb(VKR_BLUR_EXTRA_SLOT, !useSrgbView); // Inverted because it chooses whether to view as linear (sRGB view) or sRGB (raw view). It's horrible. I need to change it.
-		cmdBuffer->setSamplerUnnormalized(VKR_BLUR_EXTRA_SLOT, true);
-		cmdBuffer->setSamplerNearest(VKR_BLUR_EXTRA_SLOT, false);
+		BindBlurred( pBlurred );
 
 		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
 	}
@@ -6802,8 +6869,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 // ycbcr bit cleared -- it samples the EASU output), BLIT otherwise (NIS also
 // ends in BLIT with layer 0 swapped for the RGBA tmpOutput, hence the same
 // cleared bit), and the BLUR/BLUR_COND pair when blurLayer0 is set at launch
-// (the Steam-overlay blur on a Deck). A blur the Shell itself requests when
-// it opens is a user interaction, and is compiled then.
+// (the Steam-overlay blur on a Deck).
 void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameInfo, uint32_t nExtraLayers )
 {
 	if ( pFrameInfo == nullptr || pFrameInfo->layers.count() == 0 )
@@ -6814,6 +6880,24 @@ void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameIn
 	EOTF outputTF = warm.outputEncodingEOTF;
 	if ( !warm.applyOutputColorMgmt )
 		outputTF = EOTF_Count; // same rule as vulkan_composite()
+
+	// Opening the menu blurs the game: its passes, for every number of layers that can lie on it (the HUD
+	// is not among them while the menu is open). In the background: nothing needs them for a while yet.
+	std::vector<PipelineInfo_t> later;
+	if ( !warm.blurLayer0 )
+	{
+		const uint32_t uMask = blur_colorspace_mask( &warm, 1 );
+		later.push_back( { SHADER_TYPE_BLUR_FIRST_PASS, 1, warm.ycbcrMask() & 1u, 0, 0, uMask, outputTF, false } );
+		later.push_back( { SHADER_TYPE_BLUR_SMALL, 1, 0, 1, 0, uMask, outputTF, false } );
+		later.push_back( { SHADER_TYPE_BLUR_SMALL, 1, 0, 2, 0, uMask, outputTF, false } );
+	}
+	const auto BlurLater = [ & ]
+	{
+		if ( !warm.blurLayer0 )
+			later.push_back( { SHADER_TYPE_BLUR, (uint32_t)warm.layers.count(), warm.ycbcrMask(), 1, 0, warm.colorspaceMask(), outputTF, false } );
+	};
+	if ( warm.layers.count() > 1 )
+		BlurLater();
 
 	for ( uint32_t i = 0; i < nExtraLayers; i++ )
 	{
@@ -6828,6 +6912,7 @@ void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameIn
 		layer->colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
 		layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_COVERAGE;
 
+		BlurLater();
 		const uint32_t uLayerCount = warm.layers.count();
 		const uint32_t uColorspaceMask = warm.colorspaceMask();
 		uint32_t uYcbcrMask = warm.ycbcrMask();
@@ -6851,6 +6936,7 @@ void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameIn
 			g_device.pipeline( SHADER_TYPE_BLIT, uLayerCount, uYcbcrMask, 0u, uColorspaceMask, outputTF );
 		}
 	}
+	g_device.compileLater( std::move( later ) );
 }
 
 void vulkan_wait( uint64_t ulSeqNo, bool bReset )
