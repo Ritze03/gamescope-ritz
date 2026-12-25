@@ -2,8 +2,7 @@
 
 // cs_fg_crop.comp -- a small crop of the game's frame, converted to 8-bit
 // sRGB, for the settings Inspector's "what is under the UI protection box"
-// picture (src/FrameGen/FrameGenHost.cpp's box preview, src/Overlay/
-// UiBoxPreview.cpp).
+// picture (src/FrameGen/FrameGenHost.cpp's box preview; no picture asks for it now).
 //
 // Slot 0 is the game's frame bound the way every layer-0 pass binds it: raw
 // UNORM view (values as the game encoded them), unnormalised nearest sampler,

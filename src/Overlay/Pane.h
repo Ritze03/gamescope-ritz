@@ -41,6 +41,7 @@ namespace gamescope::overlay
 		// ---- shapes ---------------------------------------------------------
 		void Rect( float x, float y, float rw, float rh, ImU32 col, float flRound = 0.0f ) const;
 		void Box( float x, float y, float rw, float rh, ImU32 col, float flWidth = 1.0f, float flRound = 0.0f ) const;
+		void DashBox( float x, float y, float rw, float rh, ImU32 col, float flWidth = 1.5f, float flDash = 6.0f, float flGap = 4.0f ) const;
 		void Line( float x0, float y0, float x1, float y1, ImU32 col, float flWidth = 1.0f, float flDash = 0.0f, float flGap = 0.0f ) const;
 		void Poly( const std::vector<ImVec2> &pts, ImU32 col, float flWidth = 1.5f, bool bClosed = false ) const;
 		void Fill( const std::vector<ImVec2> &pts, ImU32 col ) const;   // convex or not
@@ -93,7 +94,7 @@ namespace gamescope::overlay
 		// ---- the running game (LiveView.h) ----------------------------------
 		// Where the camera stands: cx, cy = the point of the game picture (0..1) in the middle of
 		// the pane, z = how wide the whole game picture would be, in base units.
-		struct Cam { float cx = 0.5f, cy = 0.5f, z = 0.0f; };
+		struct Cam { float cx = 0.5f, cy = 0.5f, z = 0.0f, sy = 1.0f; };   // sy: stretched in height
 		Cam  Cover() const;                          // fills the pane
 		Cam  Whole() const;                          // all of it, with bars
 		Cam  Fit( Cam c ) const;                     // never shows anything beside the game
@@ -101,6 +102,10 @@ namespace gamescope::overlay
 		// Draws it between x0 and x1; false: there is no picture (HDR, no frame yet) and the pane
 		// says why. bEffects: with the Shaders effects that are on.
 		bool Game( const Cam &c, bool bEffects = true, float x0 = 0.0f, float x1 = 1e6f );
+		// The same picture from the same camera, but only the part of it in this rectangle.
+		bool GamePart( const Cam &c, float x, float y, float rw, float rh, float flRound = 0.0f, bool bEffects = true, ImU32 colTint = IM_COL32_WHITE );
+		// The camera with which the whole game picture stands exactly there.
+		Cam  In( float x, float y, float rw, float rh ) const;
 		bool GameReady( std::string *psWhy = nullptr ) const;
 		ImVec2 GameSize() const;                     // game pixels
 		ImVec2 AtPixel( const Cam &c, float x, float y ) const;   // game pixel -> pane

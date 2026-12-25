@@ -4,6 +4,7 @@
 #include "Fonts.h"
 #include "LiveView.h"
 #include "Palette.h"
+#include "PaneViews.h"
 #include "Pictures.h"
 
 #include <algorithm>
@@ -45,26 +46,31 @@ namespace gamescope::overlay
 		// THE TABLE: one line per kind. A kind without a line shows the game.
 		constexpr View kViews[] = {
 			{ PictureKind::Live,               View_Live,                                 false, Yes },
-			{ PictureKind::LiveCompare,        View_Old<PictureKind::LiveCompare>,        false, Yes },
-			{ PictureKind::SharpCompare,       View_Old<PictureKind::SharpCompare>,       false, Yes },
+			{ PictureKind::LiveCompare,        View_Split,                                false, Yes },
+			{ PictureKind::SharpCompare,       View_Split,                                false, Yes },
 			{ PictureKind::AdaptiveBrightness, View_Old<PictureKind::AdaptiveBrightness>, false, Yes },
-			{ PictureKind::UiBox,              View_Old<PictureKind::UiBox>,              false },
-			{ PictureKind::Hud,                View_Old<PictureKind::Hud>,                false, [] { return config::LiveSettings().fps_display.enabled; } },
-			{ PictureKind::Crosshair,          View_Old<PictureKind::Crosshair>,          false, [] { return config::LiveSettings().crosshair.enabled; } },
+			{ PictureKind::UiBox,              View_UiBox,                                false },
+			{ PictureKind::Hud,                View_Hud,                                  false, [] { return config::LiveSettings().fps_display.enabled; } },
+			{ PictureKind::Crosshair,          View_Crosshair,                            false, [] { return config::LiveSettings().crosshair.enabled; } },
 			{ PictureKind::Delay,              View_Old<PictureKind::Delay>,              true },
-			{ PictureKind::Zoom,               View_Old<PictureKind::Zoom>,               false },
-			{ PictureKind::Cursor,             View_Old<PictureKind::Cursor>,             true },
+			{ PictureKind::Zoom,               View_Zoom,                                 false },
+			{ PictureKind::Cursor,             View_Pointer,                              true },
 			{ PictureKind::FrameGen,           View_Old<PictureKind::FrameGen>,           true },
 			{ PictureKind::FrameTiming,        View_Old<PictureKind::FrameTiming>,        true },
 			{ PictureKind::MotionBlur,         View_Old<PictureKind::MotionBlur>,         true },
-			{ PictureKind::Scaling,            View_Old<PictureKind::Scaling>,            true },
+			{ PictureKind::Scaling,            View_Screen,                               true },
 			{ PictureKind::AudioCurve,         View_Old<PictureKind::AudioCurve>,         true },
 			{ PictureKind::HdrCurve,           View_Old<PictureKind::HdrCurve>,           true },
 			{ PictureKind::NullBinds,          View_Old<PictureKind::NullBinds>,          true },
 			{ PictureKind::Autoclicker,        View_Old<PictureKind::Autoclicker>,        true },
 			{ PictureKind::TrueSens,           View_Old<PictureKind::TrueSens>,           true },
-			{ PictureKind::ToastPlacement,     View_Old<PictureKind::ToastPlacement>,     true },
-			{ PictureKind::SplitPreview,       View_Live,                                 false, Yes },
+			{ PictureKind::ToastPlacement,     View_Window,                               true },
+			{ PictureKind::SplitPreview,       View_ScreenSplit,                          false, Yes },
+			{ PictureKind::CrosshairHide,      View_CrosshairHide,                        true },
+			{ PictureKind::Aim,                View_Aim,                                  true },
+			{ PictureKind::Pixels,             View_Pixels,                               true },
+			{ PictureKind::Menu,               View_Menu,                                 true },
+			{ PictureKind::Window,             View_Window,                               true },
 			{ PictureKind::Rate,               View_Old<PictureKind::FrameTiming>,        true },
 			{ PictureKind::Pace,               View_Old<PictureKind::FrameTiming>,        true },
 		};
@@ -109,6 +115,13 @@ namespace gamescope::overlay
 		ImDrawList *pDl = kit::Dl();
 		pDl->PathRect( Px( x, y ), Px( x + rw, y + rh ), ui::Px( flRound ) );
 		pDl->PathStroke( A( col ), ImDrawFlags_Closed, ui::Px( flWidth ) );
+	}
+	void Pane::DashBox( float x, float y, float rw, float rh, ImU32 col, float flWidth, float flDash, float flGap ) const
+	{
+		Line( x, y, x + rw, y, col, flWidth, flDash, flGap );
+		Line( x + rw, y, x + rw, y + rh, col, flWidth, flDash, flGap );
+		Line( x + rw, y + rh, x, y + rh, col, flWidth, flDash, flGap );
+		Line( x, y + rh, x, y, col, flWidth, flDash, flGap );
 	}
 	void Pane::Line( float x0, float y0, float x1, float y1, ImU32 col, float flWidth, float flDash, float flGap ) const
 	{
@@ -323,6 +336,10 @@ namespace gamescope::overlay
 	ImVec2 Pane::GameSize() const { const LivePicture &g = Whole_(); return ImVec2( (float)std::max( 1, g.nGameWidth ), (float)std::max( 1, g.nGameHeight ) ); }
 	Pane::Cam Pane::Cover() const { return Fit( { 0.5f, 0.5f, std::max( w, h * Aspect( Whole_() ) ) } ); }
 	Pane::Cam Pane::Whole() const { return { 0.5f, 0.5f, std::min( w, h * Aspect( Whole_() ) ) }; }
+	Pane::Cam Pane::In( float x, float y, float rw, float rh ) const
+	{
+		return { ( w * 0.5f - x ) / rw, ( h * 0.5f - y ) / rh, rw, rh / rw * Aspect( Whole_() ) };
+	}
 	Pane::Cam Pane::Fit( Cam c ) const
 	{
 		const float a = Aspect( Whole_() );
@@ -347,10 +364,9 @@ namespace gamescope::overlay
 	}
 	bool Pane::Game( const Cam &c, bool bEffects, float x0, float x1 )
 	{
-		const LivePicture &all = Whole_();
-		if ( !all.bReady || all.nWidth <= 0 )
+		std::string sWhy;
+		if ( !GameReady( &sWhy ) )
 		{
-			const std::string sWhy = all.pszReason;
 			const bool bHdr = sWhy.find( "HDR" ) != std::string::npos;
 			Text( w * 0.5f, h * 0.5f - 2.0f, bHdr ? "No picture while the game shows HDR" : sWhy, { .s = 14.0f, .c = Col( Role::OnPane ), .a = Align::Center, .bBold = true } );
 			Text( w * 0.5f, h * 0.5f + 20.0f, "Hold V to see the game", { .a = Align::Center } );
@@ -358,16 +374,22 @@ namespace gamescope::overlay
 		}
 		x0 = std::clamp( x0, 0.0f, w );
 		x1 = std::clamp( x1, 0.0f, w );
-		if ( x1 <= x0 )
-			return true;
-		const float a = Aspect( all ), gw = (float)all.nGameWidth, gh = (float)all.nGameHeight;
-		// What of the game the pane shows, 0..1.
-		const float gx0 = c.cx + ( x0 - w * 0.5f ) / c.z, gx1 = c.cx + ( x1 - w * 0.5f ) / c.z,
-		            gy0 = c.cy - h * 0.5f / ( c.z / a ), gy1 = c.cy + h * 0.5f / ( c.z / a );
-		const float fx0 = c.cx - w * 0.5f / c.z, fx1 = c.cx + w * 0.5f / c.z;
+		return GamePart( c, x0, 0.0f, x1 - x0, h, 0.0f, bEffects );
+	}
+	bool Pane::GamePart( const Cam &c, float x, float y, float rw, float rh, float flRound, bool bEffects, ImU32 colTint )
+	{
+		const LivePicture &all = Whole_();
+		if ( !GameReady() || rw <= 0.0f || rh <= 0.0f )
+			return false;
+		const float a = Aspect( all ), gw = (float)all.nGameWidth, gh = (float)all.nGameHeight, zy = c.z / a * c.sy;
+		// The part of rw x rh the game reaches, and what of the game that is, 0..1.
+		const float gx0 = std::max( 0.0f, c.cx + ( x - w * 0.5f ) / c.z ), gx1 = std::min( 1.0f, c.cx + ( x + rw - w * 0.5f ) / c.z ),
+		            gy0 = std::max( 0.0f, c.cy + ( y - h * 0.5f ) / zy ), gy1 = std::min( 1.0f, c.cy + ( y + rh - h * 0.5f ) / zy );
+		if ( gx1 <= gx0 || gy1 <= gy0 )
+			return false;
 		const LivePicture *pPic = &all;
 		float rx0 = 0.0f, ry0 = 0.0f, rx1 = 1.0f, ry1 = 1.0f;       // what of the game the texture holds
-		if ( ( fx1 - fx0 ) * gw <= 640.5f && ( gy1 - gy0 ) * gh <= 400.5f )
+		if ( ( w / c.z ) * gw <= 640.5f && ( h / zy ) * gh <= 400.5f )
 		{
 			const LivePicture &crop = LiveView_Get( LiveSource::Crop, c.cx, c.cy );
 			if ( crop.bReady && crop.nWidth > 0 )
@@ -380,12 +402,18 @@ namespace gamescope::overlay
 				ry0 = py / gh; ry1 = ( py + ch ) / gh;
 			}
 		}
-		const ImVec2 q0( w * 0.5f + ( std::max( 0.0f, gx0 ) - c.cx ) * c.z, h * 0.5f + ( std::max( 0.0f, gy0 ) - c.cy ) * c.z / a ),
-		             q1( w * 0.5f + ( std::min( 1.0f, gx1 ) - c.cx ) * c.z, h * 0.5f + ( std::min( 1.0f, gy1 ) - c.cy ) * c.z / a );
-		const auto U = [ & ]( float g ) { return ( std::clamp( g, 0.0f, 1.0f ) - rx0 ) / ( rx1 - rx0 ) * pPic->uvMax.x; };
-		const auto V = [ & ]( float g ) { return ( std::clamp( g, 0.0f, 1.0f ) - ry0 ) / ( ry1 - ry0 ) * pPic->uvMax.y; };
-		kit::Dl()->AddImage( bEffects ? pPic->texAfter : pPic->texBefore, Px( q0.x, q0.y ), Px( q1.x, q1.y ),
-		                     ImVec2( U( gx0 ), V( gy0 ) ), ImVec2( U( gx1 ), V( gy1 ) ), A( IM_COL32_WHITE ) );
+		const auto U = [ & ]( float g ) { return ( g - rx0 ) / ( rx1 - rx0 ) * pPic->uvMax.x; };
+		const auto V = [ & ]( float g ) { return ( g - ry0 ) / ( ry1 - ry0 ) * pPic->uvMax.y; };
+		// Close enough to count them, the game's pixels are hard squares.
+		const ImGuiPlatformIO &io = ImGui::GetPlatformIO();
+		const bool bHard = pPic != &all && ui::Px( c.z ) / gw > 1.9f && io.DrawCallback_SetSamplerNearest;
+		if ( bHard )
+			kit::Dl()->AddCallback( io.DrawCallback_SetSamplerNearest, nullptr );
+		kit::Dl()->AddImageRounded( bEffects ? pPic->texAfter : pPic->texBefore,
+			Px( w * 0.5f + ( gx0 - c.cx ) * c.z, h * 0.5f + ( gy0 - c.cy ) * zy ), Px( w * 0.5f + ( gx1 - c.cx ) * c.z, h * 0.5f + ( gy1 - c.cy ) * zy ),
+			ImVec2( U( gx0 ), V( gy0 ) ), ImVec2( U( gx1 ), V( gy1 ) ), A( colTint ), ui::Px( flRound ) );
+		if ( bHard )
+			kit::Dl()->AddCallback( io.DrawCallback_SetSamplerLinear, nullptr );
 		return true;
 	}
 

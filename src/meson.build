@@ -99,6 +99,8 @@ shader_src = [
   'shaders/cs_fg_copy.comp',
   'shaders/cs_fg_crop.comp',
   'shaders/cs_fg_stale_probe.comp',
+  'shaders/pane_fx_frag.frag',
+  'shaders/pane_fx_vert.vert',
 ]
 
 spirv_shaders = glsl_generator.process(shader_src)
@@ -517,6 +519,9 @@ src = [
   'Overlay/CursorShapes.cpp',
   'Overlay/LiveView.cpp',
   'Overlay/Pane.cpp',
+  'Overlay/PaneFx.cpp',
+  'Overlay/PaneGame.cpp',
+  'Overlay/PaneMenu.cpp',
   'Overlay/Pictures.cpp',
   'Overlay/PicturesDelay.cpp',
   'Overlay/PicturesGame.cpp',
@@ -543,7 +548,6 @@ src = [
   'Overlay/TrueSensArea.cpp',
   'Overlay/TrueSensHud.cpp',
   'Overlay/EffectPreview.cpp',
-  'Overlay/UiBoxPreview.cpp',
   'Overlay/Notifications.cpp',
   'Overlay/LoadedEvent.cpp',
   'Overlay/PanelShaders.cpp',
