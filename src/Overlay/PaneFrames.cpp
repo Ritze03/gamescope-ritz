@@ -85,14 +85,34 @@ namespace gamescope::overlay
 		}
 
 		// ---- successive frames of the running game --------------------------------------------
-		// ponytail: one live picture stands in for all of them until LiveView keeps the last frames
 		struct Moment { ImTextureRef tex; ImVec2 uvMax; };
-		std::vector<Moment> Moments( int n )
+		// The last n of them, oldest first, each vDrawn screen pixels large. They are caught in one
+		// go and then stand still for a while: successive frames that run would only flicker.
+		std::vector<Moment> Moments( int n, ImVec2 vDrawn )
 		{
-			const LivePicture &g = LiveView_Get( LiveSource::Whole );
-			if ( !g.bReady || g.nWidth <= 0 )
-				return {};
-			return std::vector<Moment>( n, { g.texBefore, g.uvMax } );
+			constexpr double kStand = 4.0;
+			static double s_flFull = 0.0;
+			static int s_nSeen = -9;
+			const double flNow = ImGui::GetTime();
+			const int nFrame = ImGui::GetFrameCount();
+			if ( nFrame - s_nSeen > 1 )
+				s_flFull = 0.0;   // on screen again: today's frames
+			s_nSeen = nFrame;
+			const bool bHold = s_flFull > 0.0 && ( flNow - s_flFull < kStand || GetAnimations() != Animations::Full );
+			const std::span<const LiveFrame> a = LiveView_Frames( LiveFrames::Game, n, vDrawn, 0.0f, bHold );
+			static uint64_t s_ulFirst = 0;
+			// Full, and nothing of the last catch is in it any more.
+			if ( !bHold && (int)a.size() == n && ( s_flFull <= 0.0 || a.front().ulNs > s_ulFirst ) )
+			{
+				s_flFull = flNow;
+				s_ulFirst = a.back().ulNs;
+			}
+			std::vector<Moment> v;
+			for ( const LiveFrame &f : a )
+				v.push_back( { f.tex, f.uvMax } );
+			if ( const LivePicture &g = LiveView_GetWhole( vDrawn ); v.empty() && g.Has() )
+				v.push_back( { g.texBefore, g.uvMax } );
+			return v;
 		}
 	}
 	namespace panetime
@@ -163,7 +183,7 @@ namespace gamescope::overlay
 
 		const ImVec2 vGame = p.GameSize();
 		const float zh = z * vGame.y / vGame.x;
-		const std::vector<Moment> aFrames = Moments( n + 1 );
+		const std::vector<Moment> aFrames = Moments( n + 1, ImVec2( Px( z ), Px( zh ) ) );
 		// A tile: the middle of the game at frame i, and a share of the frame after it for a made one.
 		const auto Tile = [ & ]( float x, float y, float W, int i, float tau, bool made, float e )
 		{

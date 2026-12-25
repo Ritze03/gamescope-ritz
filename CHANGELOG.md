@@ -38,6 +38,8 @@ All notable user-facing changes, newest first. Categories:
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
   adjust something you can see in it.
+- **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
+  games are shown too.
 
 ### Info
 - **Window size**: the settings window now starts with a smaller margin; a margin you

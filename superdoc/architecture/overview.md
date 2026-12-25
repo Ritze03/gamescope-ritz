@@ -159,7 +159,8 @@ steamcompmgr loop described below.
   `vulkan_composite()`, panel `src/Overlay/PanelShaders.cpp`
   (`PanelShaders_RegisterArea`), live preview `EffectPreview.{h,cpp}`
   (drawn through `Pictures.cpp`, like every explaining picture:
-  `Pictures{Delay,Game,Timing,Other}.cpp`, `PicturesKit.h`, `PictureMath.h`), live game picture `LiveView.{h,cpp}`. See
+  `Pictures{Delay,Game,Timing,Other}.cpp`, `PicturesKit.h`, `PictureMath.h`), live game picture
+  `LiveView.{h,cpp}` with `LiveViewRecord.h` (compositor side) and `LiveViewMath.h`. See
   [shader-effects](../features/shader-effects.md).
 - **Frame limiter and refresh** — `g_nSteamCompMgrTargetFPS` in `src/steamcompmgr.cpp`
   holds commits to the vblank grid; `src/LimiterPace.h` decides when the WSI layer paces

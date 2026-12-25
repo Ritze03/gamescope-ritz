@@ -42,7 +42,7 @@
 #include "SettingsOverlay.h"
 #include "CursorPolicy.h"
 #include "Overlay/UI/Peek.h"
-#include "Overlay/LiveView.h"
+#include "Overlay/LiveViewRecord.h"
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/FpsDisplay.h"
@@ -516,7 +516,7 @@ namespace gamescope
 		init_info.QueueFamily = g_device.generalQueueFamily();
 		init_info.Queue = g_device.generalQueue();
 		init_info.DescriptorPool = VK_NULL_HANDLE;
-		init_info.DescriptorPoolSize = 64; // >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
+		init_info.DescriptorPoolSize = 128; // LiveView.cpp takes up to 34; >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
 		init_info.MinImageCount = 2;
 		init_info.ImageCount = 2;
 		init_info.PipelineCache = VK_NULL_HANDLE;
@@ -773,6 +773,8 @@ namespace gamescope
 				0, 0, nullptr, 0, nullptr, 1, &barrier );
 			s_bTextureNeedsInitialBarrier = false;
 		}
+
+		gamescope::overlay::LiveView_BeforeRender( rawCmdBuffer );
 
 		// Rendering (not sampling) view: the UNORM interpretation of the
 		// mutable-format image, so ImGui writes raw encoded bytes directly
@@ -1187,7 +1189,7 @@ namespace gamescope
 
 		ImGui::Render();
 		ui::peek::FadeDrawData( ImGui::GetDrawData() );
-		if ( ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame() )
+		if ( ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( pFrameInfo->ulBaseCommitID ) )
 			RequestRepaint();
 
 		if ( !RenderAndSubmit() )

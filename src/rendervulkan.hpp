@@ -390,6 +390,11 @@ struct FrameInfo_t
 	// vulkan_composite(). (Was bBaseLayerReshaded.)
 	bool bBaseLayerEffectsApplied;
 
+	// Which game frame layer 0 is (commit_t::commitID) and when it was ready, for the menu's
+	// live picture (Overlay/LiveView.h). 0 = no game frame. Set by paint_window_commit().
+	uint64_t ulBaseCommitID = 0;
+	uint64_t ulBaseCommitNs = 0;
+
 	// THE ZOOM (2026-09-14, Overlay/Zoom.h, superdoc/features/zoom.md). A
 	// request, not a layer: paint_all() fills it and vulkan_composite()
 	// builds the layer itself, because the picture inside it has to be
@@ -628,6 +633,8 @@ gamescope::OwningRc<CVulkanTexture> vulkan_create_texture_from_wlr_buffer( struc
 // panel's first config load is neutral.
 struct NativeEffectsState_t
 {
+	bool operator==( const NativeEffectsState_t & ) const = default;
+
 	bool  bShadowLift = false;
 	float flShadowLift = 0.0f;           // 0..1, 0 neutral
 
@@ -854,32 +861,17 @@ void vulkan_effects_preview_request();
 bool vulkan_effects_preview_fetch( AbPreviewFrame_t *pOut, uint64_t ulHaveGeneration );
 
 // ---- The running game as a picture in the menu (Overlay/LiveView.h) ---------
-// A copy of the game's frame, 8-bit sRGB RGBA, before and after the Shaders-area
-// effects, without the menu's blur and darkening: either the whole frame, averaged down
-// by a whole factor, or a part of it pixel for pixel. Made in the composite that is
-// running anyway, only while somebody keeps asking, at most ten times a second, and
-// read back once the GPU is done with it: never a wait. All on the paint thread.
-static constexpr uint32_t kLiveViewMaxW = 640, kLiveViewMaxH = 400;
-enum class LiveViewSlot : uint8_t { Whole, Crop, Count };   // both can be on screen at once
-enum class LiveViewState : uint8_t { Waiting, Ok, Hdr, Unsupported };
-struct LiveViewFrame_t
+// One copy of a part of the game's frame as 8-bit sRGB into pDst (storage, at least uW x uH),
+// each output pixel the mean of the flStepX x flStepY game pixels under it. HDR and video
+// formats are converted to SDR. Recorded into the composite that is running anyway.
+struct LiveCopy_t
 {
-	uint64_t ulGeneration = 0;            // bumped per finished picture
-	uint64_t ulCapturedNs = 0;
-	uint32_t uW = 0, uH = 0;              // the picture, pixels
-	uint32_t uGameW = 0, uGameH = 0;      // the game's frame
-	uint32_t uFactor = 1;                 // game pixels per picture pixel
-	bool     bAfter = false;              // effects ran: `after` differs from `before`
+	float    flX = 0.0f, flY = 0.0f;            // the part's top-left corner, game pixels
+	float    flStepX = 1.0f, flStepY = 1.0f;    // game pixels per output pixel
+	uint32_t uW = 0, uH = 0;                    // the output
 };
-// Ask for the next picture; ask again every frame it is shown. The centre (0..1 of
-// the frame) is for Crop only.
-void vulkan_live_view_request( LiveViewSlot eSlot, float flCenterX = 0.5f, float flCenterY = 0.5f );
-// Copies the newest picture if it is newer than pOut->ulGeneration. Each destination
-// holds kLiveViewMaxH rows of kLiveViewMaxW RGBA pixels, uPitch bytes apart; pAfter is
-// left alone when bAfter is false.
-bool vulkan_live_view_fetch( LiveViewSlot eSlot, LiveViewFrame_t *pOut, uint8_t *pBefore, uint8_t *pAfter, uint32_t uPitch );
-LiveViewState vulkan_live_view_state( LiveViewSlot eSlot );
-bool vulkan_live_view_wanted();   // somebody is asking right now
+bool vulkan_live_copy( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTexture> &pSrc, GamescopeAppTextureColorspace eColorspace,
+	const gamescope::Rc<CVulkanTexture> &pDst, const LiveCopy_t &copy );
 
 // ---- The Inspector's UI-protection box preview (cs_fg_crop.comp) ----------
 // A crop of the game's frame, 8-bit sRGB RGBA, at most kUiCropMax square. The
@@ -1559,7 +1551,9 @@ protected:
 	// currently just one set, no need to double buffer because we
 	// vkQueueWaitIdle after each submit.
 	// should be moved to the output if we are going to support multiple outputs
-	std::array<VkDescriptorSet, k_uMaxConcurrentSubmits * 3> m_descriptorSets;
+	// One per dispatch, reused in turn. One composite with effects, zoom and the menu's live
+	// pictures can take more than 20, and several composites are under way at once.
+	std::array<VkDescriptorSet, k_uMaxConcurrentSubmits * 8> m_descriptorSets;
 	uint32_t m_currentDescriptorSet = 0;
 
 	VkBuffer m_uploadBuffer;
