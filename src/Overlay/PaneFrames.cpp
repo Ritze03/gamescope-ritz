@@ -85,10 +85,11 @@ namespace gamescope::overlay
 		}
 
 		// ---- successive frames of the running game --------------------------------------------
-		struct Moment { ImTextureRef tex; ImVec2 uvMax; };
-		// The last n of them, oldest first, each vDrawn screen pixels large. They are caught in one
+		struct Moment { ImTextureRef tex; ImVec2 uvMax; uint64_t ulNs = 0; bool bMade = false; };
+		struct Moments_t { std::vector<Moment> aGame, aShown; };
+		// The last n frames of the game and the last pictures on the screen, oldest first, each vDrawn screen pixels large. They are caught in one
 		// go and then stand still for a while: successive frames that run would only flicker.
-		std::vector<Moment> Moments( int n, ImVec2 vDrawn )
+		Moments_t Moments( int n, ImVec2 vDrawn, bool bShown )
 		{
 			constexpr double kStand = 4.0;
 			static double s_flFull = 0.0;
@@ -107,11 +108,15 @@ namespace gamescope::overlay
 				s_flFull = flNow;
 				s_ulFirst = a.back().ulNs;
 			}
-			std::vector<Moment> v;
+			Moments_t v;
 			for ( const LiveFrame &f : a )
-				v.push_back( { f.tex, f.uvMax } );
-			if ( const LivePicture &g = LiveView_GetWhole( vDrawn ); v.empty() && g.Has() )
-				v.push_back( { g.texBefore, g.uvMax } );
+				v.aGame.push_back( { f.tex, f.uvMax, f.ulNs } );
+			// Caught and held together, so that their times belong together.
+			if ( bShown )
+				for ( const LiveFrame &f : LiveView_Frames( LiveFrames::Shown, kLiveFramesMax, vDrawn, 0.0f, bHold ) )
+					v.aShown.push_back( { f.tex, f.uvMax, f.ulNs, f.bMade } );
+			if ( const LivePicture &g = LiveView_GetWhole( vDrawn ); v.aGame.empty() && g.Has() )
+				v.aGame.push_back( { g.texBefore, g.uvMax } );
 			return v;
 		}
 	}
@@ -183,7 +188,30 @@ namespace gamescope::overlay
 
 		const ImVec2 vGame = p.GameSize();
 		const float zh = z * vGame.y / vGame.x;
-		const std::vector<Moment> aFrames = Moments( n + 1, ImVec2( Px( z ), Px( zh ) ) );
+		// What the pacing really does right now; not for a case that is only an example.
+		const delayprofile::LiveHold::Out hold = delayprofile::HoldNow();
+		const bool bLive = hold.eState == delayprofile::LiveHold::State::Live && !gl && !pr && !cur;
+		const auto [aFrames, aShown] = Moments( n + 1, ImVec2( Px( z ), Px( zh ) ), run );
+		// With Dynamic often no picture on the screen is one of the game's own.
+		const bool bAllMade = bLive && m > 1 && (int)aShown.size() == kLiveFramesMax
+			&& std::all_of( aShown.begin(), aShown.end(), []( const Moment &o ) { return o.bMade; } );
+		// The picture that was on the screen for game frame i and a share after it, if it is among the last six.
+		const auto Shown = [ & ]( int i, float tau, bool made ) -> const Moment *
+		{
+			if ( !bLive || i + 1 >= (int)aFrames.size() )
+				return nullptr;
+			const double t0 = (double)aFrames[ i ].ulNs, dt = (double)aFrames[ i + 1 ].ulNs - t0;
+			const double t = t0 + dt * tau + hold.flShown * 1e6;
+			const Moment *pBest = nullptr;
+			double flBest = dt * 0.5 / (double)m;
+			for ( const Moment &o : aShown )
+				if ( const double d = std::fabs( (double)o.ulNs - t ); o.bMade == made && d < flBest )
+				{
+					pBest = &o;
+					flBest = d;
+				}
+			return pBest;
+		};
 		// A tile: the middle of the game at frame i, and a share of the frame after it for a made one.
 		const auto Tile = [ & ]( float x, float y, float W, int i, float tau, bool made, float e )
 		{
@@ -194,18 +222,27 @@ namespace gamescope::overlay
 			if ( aFrames.empty() )
 				kit::Dl()->AddRectFilled( q0, q1, palette::White( 0.16f * flA ), flRound );
 			const float u = std::min( 0.5f, W / z * 0.5f ), v = std::min( 0.5f, rh / zh * 0.5f );
-			const auto Draw = [ & ]( int k, float a )
+			const auto Put = [ & ]( const Moment &o, float a )
 			{
-				if ( aFrames.empty() || a <= 0.004f )
-					return;
-				const Moment &o = aFrames[ std::min<size_t>( k, aFrames.size() - 1 ) ];
 				kit::Dl()->AddImageRounded( o.tex, q0, q1, ImVec2( ( 0.5f - u ) * o.uvMax.x, ( 0.5f - v ) * o.uvMax.y ),
 					ImVec2( ( 0.5f + u ) * o.uvMax.x, ( 0.5f + v ) * o.uvMax.y ), IM_COL32( 255, 255, 255, (int)( 255.0f * a + 0.5f ) ), flRound );
 			};
-			Draw( i, flA );
+			const auto Draw = [ & ]( int k, float a )
+			{
+				if ( !aFrames.empty() && a > 0.004f )
+					Put( aFrames[ std::min<size_t>( k, aFrames.size() - 1 ) ], a );
+			};
+			// A made picture as it really was; mixed from the two around it where it is not known.
+			if ( const Moment *pReal = made ? Shown( i, tau, true ) : nullptr )
+				Put( *pReal, flA );
+			else
+			{
+				Draw( i, flA );
+				if ( made )
+					Draw( i + 1, flA * tau );
+			}
 			if ( made )
 			{
-				Draw( i + 1, flA * tau );
 				kit::Dl()->AddRectFilled( q0, q1, Accent( 0.24f * flA ), flRound );
 			}
 		};
@@ -224,8 +261,6 @@ namespace gamescope::overlay
 			p.Line( x0 + 0.75f, yb + 2.0f, x0 + 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			p.Line( x0 + W - 0.75f, yb + 2.0f, x0 + W - 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			// What the pacing really holds back, live, where it is known; worked out otherwise.
-			const delayprofile::LiveHold::Out hold = delayprofile::HoldNow();
-			const bool bLive = hold.eState == delayprofile::LiveHold::State::Live && !gl && !pr && !cur;
 			const float G = 1000.0f / gIn;
 			const std::string s = "~" + Ms( bLive ? (float)hold.flShown : pictures::SteadyHold( G, G / (float)m, !ll ) );
 			p.Tip( x0, yb, W, rh, "Held back", std::string( "A frame in between needs the next real frame first. So you see everything this much later." )
@@ -243,7 +278,7 @@ namespace gamescope::overlay
 		const auto Jit = [ & ]( int i ) { static constexpr float k[] = { 0.16f, -0.14f, 0.10f, -0.18f }; return ll && m > 1 && i ? k[ i % 4 ] * step : 0.0f; };
 		for ( int j = 0; j < n * m; j++ )
 		{
-			const bool made = j % m != 0;
+			const bool made = j % m != 0 || bAllMade;
 			const float d0 = (float)j / (float)( n * m ) * 0.3f, e = made ? p.Seg( 0.4f + d0, 0.7f + d0 ) : p.Seg( 0.25f + d0, 0.6f + d0 );
 			const float X = x0 + off + (float)j * step + Jit( j ), W = std::min( x1, x0 + off + (float)( j + 1 ) * step + Jit( j + 1 ) ) - X - ( j + 1 == n * m ? 0.0f : gp );
 			if ( W < 2.0f )
@@ -255,7 +290,7 @@ namespace gamescope::overlay
 				continue;
 			}
 			Tile( X, yb, W, j / m, (float)( j % m ) / (float)m, made, e );
-			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? "Worked out from the two real frames around it." : "Shown as the game drew it." );
+			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "At this rate no picture falls on a frame of the game, so every one is made." : "Worked out from the two real frames around it." : "Shown as the game drew it." );
 			if ( made )
 				p.Rect( X, yb + rh + 4.0f, W, 3.0f, Accent( e ), 1.5f );
 		}
@@ -264,7 +299,7 @@ namespace gamescope::overlay
 			const ImVec2 v = p.Px( x0 + T1w * 2.1f, ya + rh * 0.45f );
 			CursorArt_Draw( kit::Dl(), v.x, v.y, Px( lo ? 0.9f : 1.2f ) );
 		}
-		const float flOut = only && run && ll && m > 1 ? gIn * (float)( m - 1 ) : m == 1 ? gIn : gl || pr ? gIn * (float)m : f.flOut;
+		const float flOut = only && run && ll && m > 1 && !bAllMade ? gIn * (float)( m - 1 ) : m == 1 ? gIn : gl || pr ? gIn * (float)m : f.flOut;
 		const auto Fps = [ & ]( float v ) { return Fmt( bExample ? "e.g. %.0f fps" : "%.0f fps", v ); };
 		p.Text( x0, ya - 8.0f, "The game draws", { .s = fs } );
 		p.Text( x1, ya - 8.0f, Fps( gIn ), { .s = fs, .c = Col( Role::OnPane ), .a = Align::Right, .bBold = true, .bEven = true } );
