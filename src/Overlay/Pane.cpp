@@ -154,9 +154,19 @@ namespace gamescope::overlay
 	}
 	void Pane::Fill( const std::vector<ImVec2> &pts, ImU32 col ) const
 	{
+		// ImGui fills a shape with a dent only when its corners go round clockwise.
+		float flArea = 0.0f;
+		for ( size_t i = 0; i < pts.size(); i++ )
+		{
+			const ImVec2 &a = pts[ i ], &b = pts[ ( i + 1 ) % pts.size() ];
+			flArea += a.x * b.y - b.x * a.y;
+		}
 		ImDrawList *pDl = kit::Dl();
-		for ( const ImVec2 &v : pts )
+		for ( size_t i = 0; i < pts.size(); i++ )
+		{
+			const ImVec2 &v = pts[ flArea >= 0.0f ? i : pts.size() - 1 - i ];
 			pDl->PathLineTo( Px( v.x, v.y ) );
+		}
 		pDl->PathFillConcave( A( col ) );
 	}
 	void Pane::Disc( float x, float y, float r, ImU32 col ) const { kit::Dl()->AddCircleFilled( Px( x, y ), ui::Px( r ), A( col ) ); }
