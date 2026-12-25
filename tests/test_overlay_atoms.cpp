@@ -953,6 +953,16 @@ TEST_CASE( "controls: a stepper goes one step per click and more while it is hel
 	t.Up();
 	t.Frame( 60 );
 	REQUIRE( s_all.nStep <= n + 5 );       // it ends with the button
+	// Plus while a number is being typed goes from that number.
+	const int nStep = 5;
+	t.Click( ImVec2( 397.0f - 70.0f, 100.0f ) );
+	REQUIRE_FALSE( shell::s_sEditing.empty() );
+	t.Frame( 2 );
+	ImGui::GetIO().AddInputCharacter( '4' );
+	ImGui::GetIO().AddInputCharacter( '0' );
+	t.Frame( 2 );
+	t.Click( ImVec2( 392.0f, 100.0f ) );
+	REQUIRE( s_all.nStep == 40 + nStep );
 	s_all.nStep = 100;
 	t.Click( ImVec2( 392.0f, 100.0f ) );
 	REQUIRE( s_all.nStep == 100 );

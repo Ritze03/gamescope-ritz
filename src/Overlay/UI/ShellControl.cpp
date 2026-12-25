@@ -608,7 +608,10 @@ namespace gamescope::ui::shell
 			{
 				Picked( r, at );
 				s_Hold = { h.id, flNow, flNow + 0.4 };
-				if ( !AdjustValue( r.Adjust(), nDir, false ) )
+				// What is being typed there is taken in the next frame: the step goes from it.
+				if ( s_sEditing == WhereId( r.Id(), at.eWhere ) )
+					s_Hold.flNext = flNow;
+				else if ( !AdjustValue( r.Adjust(), nDir, false ) )
 					s_Hold.id = 0;
 			}
 			else if ( s_Hold.id == h.id && h.id )
@@ -629,7 +632,7 @@ namespace gamescope::ui::shell
 							bAny |= AdjustValue( r.Adjust(), nDir, false );
 						if ( !bAny )
 							s_Hold.id = 0;
-						s_Hold.flNext = flNow + std::max( 0.030, 0.120 - n * 0.00005 );
+						s_Hold.flNext = n < 0.0 ? s_Hold.flSince + 0.4 : flNow + std::max( 0.030, 0.120 - n * 0.00005 );
 					}
 				}
 			}
@@ -1144,10 +1147,10 @@ namespace gamescope::ui::shell
 			{
 				const float b = ur( 30.0f ), g = ur( 2.0f ), y = std::round( cy ) - ur( 15.0f );
 				ImGui::PushID( r.Id().c_str() );
+				x = NumberAt( r, x1 - 2.0f * b - g - flGap, cy, TypeRole::Value, at, bDead );   // first: see StepButton()
 				StepButton( "+", ImRect( x1 - b, y, x1, y + b ), r, 1, at, bDead );
 				StepButton( "-", ImRect( x1 - 2.0f * b - g, y, x1 - b - g, y + b ), r, -1, at, bDead );
 				ImGui::PopID();
-				x = NumberAt( r, x1 - 2.0f * b - g - flGap, cy, TypeRole::Value, at, bDead );
 				break;
 			}
 			case Kind::Action:

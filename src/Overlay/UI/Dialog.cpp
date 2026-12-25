@@ -192,7 +192,8 @@ namespace gamescope::ui
 		ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( 0.0f, 0.0f ) );
 		ImGui::PushStyleVar( ImGuiStyleVar_WindowBorderSize, 0.0f );
 		if ( ImGui::Begin( "##e2modalhost", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse
-			| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav ) )
+			| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav
+			| ( bLive ? 0 : ImGuiWindowFlags_NoInputs ) ) )   // while it fades, a click is for what is under it
 		{
 			const bool bWas = s_bInput;
 			s_bInput = bLive;
