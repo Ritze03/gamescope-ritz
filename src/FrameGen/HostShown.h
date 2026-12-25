@@ -42,6 +42,13 @@ namespace fghostshown
 		// Content time of the paint being presented (steamcompmgr thread only: set right
 		// before the connector's Present(), read inside it). 0 = unknown.
 		uint64_t ulPaintContentNs = 0;
+		// The same way, for the delay profiler: the paint being presented shows a new game
+		// frame, and the refresh it is painted for (0 = none).
+		bool bPaintNewFrame = false;
+		uint64_t ulPaintTargetNs = 0;
+		// The host shows pictures without waiting for a refresh although nothing asked it to
+		// (a TearProof of the commits sent without the async hint).
+		std::atomic<bool> bTearsUnasked{ false };
 	};
 
 	// The judder meter (Judder.h), fed from the presented feedback, read by the status line.

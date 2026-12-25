@@ -178,6 +178,8 @@ namespace gamescope
 	// 500 ms repaints going, so the hint's end reaches the screen even on an idle client.
 	static std::atomic<bool> s_bTrueSensForTimer{ false };
 
+	bool FpsDisplay_ReadoutEnabled() { return s_Settings.fps_display.enabled; }
+
 	static void UpdateTimerFlag()
 	{
 		s_bHudEnabledForTimer.store( s_Settings.fps_display.enabled || Crosshair_IsEnabled(), std::memory_order_relaxed );

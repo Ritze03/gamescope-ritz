@@ -4196,7 +4196,7 @@ static void paint_split_collect()
 		if ( flExec >= 0.0 && flExec < 1000.0 )
 		{
 			delayprofile::Global().Gpu( S.ulSubmit, get_time_in_nanos(), flExec,
-				S.bFg && S.bPair ? double( r[ 1 ] - r[ 0 ] ) * flNs / 1e6 : -1.0 );
+				S.bFg && S.bPair ? double( r[ 1 ] - r[ 0 ] ) * flNs / 1e6 : -1.0, flWait );
 			if ( !S.bStats )
 			{
 				S = {};

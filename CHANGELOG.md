@@ -17,6 +17,10 @@ All notable user-facing changes, newest first. Categories:
   right away.
 - **Short explanations**: every setting has a short line and a short text in plain
   words; the full text is still there.
+- **Delay profiler shows savings**: it now says how much delay Low-latency wake-up and
+  Low-latency output save right now, or would save, and why it is nothing if it is nothing.
+- **Clearer causes of delay**: waiting in line, starting early and waiting behind the game
+  on the graphics card now have their own numbers.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
@@ -25,6 +29,8 @@ All notable user-facing changes, newest first. Categories:
 ### Info
 - **Window size**: the settings window now starts with a smaller margin; a margin you
   chose yourself stays.
+- **Added delay reads lower**: the time your desktop needs is no longer counted, because it
+  is also there without Gamescope-Ritz.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 - **Status lines**: what the pages only report is now together in Compatibility >
   Current state.

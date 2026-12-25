@@ -331,14 +331,16 @@ namespace gamescope
         bool m_bSentAsyncHint = false;
         fghostshown::VsyncVerdict m_VsyncVerdict;
         arrivalpaint::TearProof m_TearProof;
+        arrivalpaint::TearProof m_TearProofUnasked;   // commits without the async hint (fghostshown::bTearsUnasked)
         // Content time of each commit with a feedback object, in commit order (the judder
         // measure, FrameGen/Judder.h). Presented and discarded both consume their entry.
         std::mutex m_FeedbackContentMutex;
         std::deque<std::pair<struct wp_presentation_feedback *, uint64_t>> m_FeedbackContent;
         uint64_t TakeFeedbackContent( struct wp_presentation_feedback *pFeedback );
         // The same commits' send time and whether they attached no new buffer (the
-        // `status: timer` line's latency and same-buffer counts), under the same mutex.
-        struct FeedbackCommit_t { struct wp_presentation_feedback *pFeedback; uint64_t ulCommitNs; bool bNoNewBuffer; bool bAsync; };
+        // `status: timer` line's latency and same-buffer counts), whether they show a new game frame
+        // and the refresh they were painted for (the delay profiler), under the same mutex.
+        struct FeedbackCommit_t { struct wp_presentation_feedback *pFeedback; uint64_t ulCommitNs; bool bNoNewBuffer; bool bAsync; bool bNewFrame; uint64_t ulTargetNs; };
         std::deque<FeedbackCommit_t> m_FeedbackCommit;
         std::optional<FeedbackCommit_t> TakeFeedbackCommit( struct wp_presentation_feedback *pFeedback );
         wl_subsurface *m_pSubsurface = nullptr;
@@ -2011,7 +2013,8 @@ namespace gamescope
                     const bool bNoNewBuffer = oState->pBuffer == pPreviousBuffer;
                     if ( m_FeedbackCommit.size() >= 64 )
                         m_FeedbackCommit.pop_front();
-                    m_FeedbackCommit.push_back( FeedbackCommit_t{ pFeedback, get_time_in_nanos(), bNoNewBuffer, m_bSentAsyncHint } );
+                    m_FeedbackCommit.push_back( FeedbackCommit_t{ pFeedback, get_time_in_nanos(), bNoNewBuffer, m_bSentAsyncHint,
+                        fghostshown::Get().bPaintNewFrame, fghostshown::Get().ulPaintTargetNs } );
                     GetVBlankTimer().NoteHostCommit( bNoNewBuffer );
                 }
                 // Test hook (ritz_host_vsync_test): forces the verdict per commit sent while the hint is
@@ -2433,13 +2436,20 @@ namespace gamescope
             J.meter.Note( ulTime, ulContent, ulRefreshNs );
         }
         const std::optional<FeedbackCommit_t> oCommit = TakeFeedbackCommit( pFeedback );
-        if ( oCommit && !oCommit->bNoNewBuffer )
-            delayprofile::Global().Host( oCommit->ulCommitNs, ulTime );
+        const bool bVsyncKind = uFlags & WP_PRESENTATION_FEEDBACK_KIND_VSYNC;
+        if ( oCommit && !oCommit->bNoNewBuffer && oCommit->bNewFrame )
+        {
+            const int nRefresh = GetVBlankTimer().GetRefresh();
+            delayprofile::Global().Host( oCommit->ulCommitNs, ulTime, oCommit->ulTargetNs,
+                nRefresh > 0 ? mHzToRefreshCycle( nRefresh ) : 0, bVsyncKind && uRefreshCycle != 0 );
+        }
+        if ( oCommit && !oCommit->bAsync && !oCommit->bNoNewBuffer )
+            fghostshown::Get().bTearsUnasked.store( m_TearProofUnasked.Note( !bVsyncKind ), std::memory_order_relaxed );
         // Proof that the host really tears, for painting composited frames on arrival. Only a
         // new picture sent with the async hint says anything.
         if ( oCommit && oCommit->bAsync && !oCommit->bNoNewBuffer )
         {
-            const bool bTears = m_TearProof.Note( !( uFlags & WP_PRESENTATION_FEEDBACK_KIND_VSYNC ) );
+            const bool bTears = m_TearProof.Note( !bVsyncKind );
             fghostshown::Get().bHostTears.store( bTears && cv_ritz_host_vsync_test != 1, std::memory_order_relaxed );
         }
         if ( oCommit )
