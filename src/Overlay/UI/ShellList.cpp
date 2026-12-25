@@ -528,7 +528,7 @@ namespace gamescope::ui::shell
 			if ( c.sName.empty() && !c.pHead )
 				return ur( 8.0f );
 			const std::string sText = c.pDecl && CompactMode() != 1 ? c.pDecl->CaptionText() : std::string();
-			const bool bFold = c.pDecl && c.pDecl->CanFold() && !c.pHead, bTap = bFold || c.pHead;
+			const bool bFold = c.pDecl && c.pDecl->CanFold() && !c.pHead;
 			const float flM = !sText.empty() || c.pHead ? ur( 4.0f ) : 0.0f, h = ur( sText.empty() ? f.cap : f.cap + 12.0f );
 			if ( !bDraw )
 				return h + 2.0f * flM;

@@ -1960,7 +1960,7 @@ namespace gamescope::ui
 		for ( size_t a = 0; a < reg.AreaCount(); a++ )
 		{
 			const Area &area = reg.AreaAt( a );
-			Cells( { "#area", area.Id(), area.Title(), area.SummaryText(), area.TagText(), area.UnknownCardId() } );
+			Cells( { "#area", area.Id(), area.Title(), area.SummaryText(), area.TagText(), area.UnknownCardId(), std::to_string( (int)area.PictureOf() ) } );
 			for ( const CardView &c : area.Cards() )
 			{
 				std::string sIds;
