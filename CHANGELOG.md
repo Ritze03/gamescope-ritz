@@ -7,6 +7,11 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-25
+
+### Info
+- **Project icon**: it now has the same light blue as the menu instead of purple.
+
 ## 2026-12-24
 
 ### Added
