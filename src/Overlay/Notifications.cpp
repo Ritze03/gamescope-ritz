@@ -370,6 +370,7 @@ namespace gamescope::Notifications
 
 		ImGuiIO &io = ImGui::GetIO();
 		io.IniFilename = nullptr;
+		gamescope::ui::kit::HideImGuiMessages( io );
 
 		gamescope::fonts::Load();
 

@@ -9,6 +9,7 @@
 #include "imgui_internal.h"   // ImRect
 
 #include <string>
+#include <vector>
 
 namespace gamescope::ui
 {
@@ -27,6 +28,14 @@ namespace gamescope::ui
 	namespace kit
 	{
 		ImDrawList *Dl();   // the current window's
+
+		// Dear ImGui's boxes for its programmers (red frames, "conflicting ID") never belong on a player's screen.
+		void HideImGuiMessages( ImGuiIO &io );
+		// Everything that can be clicked or pointed at is put on the page by this. While the check is on
+		// (overlay_e2_ids, tests), two things of one id in one frame are noted, wherever the pointer is.
+		bool AddItem( const ImRect &rc, ImGuiID id, const char *pszName );
+		inline bool                     s_bCheckIds = false;
+		inline std::vector<std::string> s_IdConflicts;   // "name at x,y", each once
 
 		inline ImRect Inset( const ImRect &rc, float flX, float flY ) { return ImRect( rc.Min.x + flX, rc.Min.y + flY, rc.Max.x - flX, rc.Max.y - flY ); }
 		inline ImRect CentreIn( const ImRect &rc, float flW, float flH )

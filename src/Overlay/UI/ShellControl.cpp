@@ -36,7 +36,7 @@ namespace gamescope::ui::shell
 	{
 		Hit h;
 		h.id = Id( pszId );
-		if ( !ImGui::ItemAdd( rc, h.id, nullptr, ImGuiItemFlags_AllowOverlap ) || !bEnabled )
+		if ( !kit::AddItem( rc, h.id, pszId ) || !bEnabled )
 			return h;
 		if ( !s_bInput && ImGui::GetActiveID() != h.id )
 			return h;
@@ -98,7 +98,7 @@ namespace gamescope::ui::shell
 		s.fl = fl;
 		const ImGuiID id = Id( pszId );
 		const ImGuiIO &io = ImGui::GetIO();
-		if ( !ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap ) || bDead )
+		if ( !kit::AddItem( rc, id, pszId ) || bDead )
 		{
 			// It went grey or out of sight in the middle of a drag: the pointer is free again.
 			if ( ImGui::GetActiveID() == id && ( bDead || !io.MouseDown[ s_Drag.nButton ] ) )

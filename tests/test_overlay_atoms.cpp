@@ -39,6 +39,8 @@
 #include "Overlay/UI/Tokens.h"
 
 #include <functional>
+#include <set>
+#include <sstream>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -287,7 +289,7 @@ namespace
 	float s_flOpacity = 1.0f;
 	bool s_bLocked = false, s_bLaunch = false;
 	std::string s_sText;
-	struct All { bool bSw = false, bDead = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
+	struct All { bool bSw = false, bDead = false, bGate = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
 {
@@ -324,6 +326,11 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 		fo.Switch( p, "In", Bind( &s_bSwitch ) ).Default( false ).Help( "h" );
 	fo.Card( "Up", { "t.up0" } );
 	fo.Card( "More", { "t.in0" } ).Folds();
+	// Two rows that are hidden behind one switch: both lead to it from the search.
+	Area &ga = reg.Add( "t.gate", "Gate", Section::Display );
+	ga.Switch( "t.gate.on", "Gate", Bind( &s_all.bGate ) ).Default( false ).Help( "h" );
+	ga.Slider( "t.gate.a", "Wobble one", Bind( &s_all.fl ) ).Range( 0.0f, 10.0f ).Default( 0.0f ).Help( "h" ).ShownWhen( []{ return s_all.bGate; } ).LeadsTo( "t.gate.on" );
+	ga.Slider( "t.gate.b", "Wobble two", Bind( &s_all.fl ) ).Range( 0.0f, 10.0f ).Default( 0.0f ).Help( "h" ).ShownWhen( []{ return s_all.bGate; } ).LeadsTo( "t.gate.on" );
 	Area &c = reg.Add( "t.color", "Colour", Section::Display );
 	c.Slider( "c.op", "Opacity", Bind( &s_flOpacity ) ).Range( 0.0f, 1.0f ).Step( 0.05f ).Default( 1.0f ).Help( "h" ).PartOf( "c.col" );
 	c.Composite( "c.col", "Colour", CompositeKind::Color, Bind( &s_nColor ) ).Default( 0 ).Help( "h" ).Alpha( "c.op" );
@@ -1400,6 +1407,76 @@ TEST_CASE( "page: a card somebody opens comes into view, one that grows by itsel
 	REQUIRE( shell::s_ySel0 >= shell::s_View.Y( f.top + f.head ) );
 	shell::s_Folds.clear();
 	shell::s_bKeyNav = false;
+	shell::Select( nullptr );
+	PageAt();
+}
+
+TEST_CASE( "no two things on a page, in the search or in a dialog share an id", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	kit::s_bCheckIds = true;
+	kit::s_IdConflicts.clear();
+	std::set<std::string> words{ "" };
+	{
+		Session t( [ & ] { shell::DrawHeader( *shell::SelectedArea() ); shell::DrawList( *shell::SelectedArea() ); shell::DrawDrop(); } );
+		for ( size_t i = 0; i < shell::Reg().AreaCount(); i++ )
+		{
+			const Area &a = shell::Reg().AreaAt( i );
+			for ( size_t n = 0; n < a.EntryCount(); n++ )
+			{
+				std::istringstream is( a.EntryAt( n ).Title() );
+				for ( std::string w; is >> w; )
+					words.insert( w );
+				shell::GoTo( a.EntryAt( n ).Id() );
+				t.Frame( 2 );
+			}
+		}
+		words.insert( "wobble" );
+	}
+	shell::Reg().SnapshotShown();
+	size_t nMost = 0;
+	{
+		std::vector<PaletteItem> items;
+		Session t( [ & ] { shell::DrawPaletteWindow( false, items ); shell::DrawDrop(); } );
+		shell::s_bPaletteOpen = true;
+		for ( const std::string &w : words )
+		{
+			shell::s_sPaletteQuery = w;
+			items = Build( shell::Reg(), w );
+			nMost = std::max( nMost, w == "wobble" ? items.size() : 0 );
+			for ( shell::s_nPaletteSel = 0; shell::s_nPaletteSel < (int)items.size(); shell::s_nPaletteSel += 8 )
+				t.Frame( 30 );
+		}
+		shell::s_bPaletteOpen = false;
+		shell::s_sPaletteQuery.clear();
+		t.Frame( 60 );
+	}
+	REQUIRE( nMost == 2 );   // the two hidden ones are there
+	{
+		Session t( [ & ] { DrawModal( kSlab ); } );
+		ModalSpec m;
+		m.sTitle = "Name";
+		std::string sText;
+		bool bEditing = false;
+		m.fnBody = [ & ]( ModalBodyCtx &ctx ) { controls::Text( ModalNextRow( ctx ), "name", &sText, &bEditing ); };
+		OpenModal( m );
+		t.Frame( 20 );
+		CloseModal();
+		t.Frame( 30 );
+	}
+	REQUIRE( kit::s_IdConflicts == std::vector<std::string>{} );
+	// The check itself finds one.
+	{
+		Session t( [ & ] { shell::Press( "same", ImRect( 100, 100, 200, 200 ) ); shell::Press( "same", ImRect( 300, 100, 400, 200 ) ); } );
+		t.Frame( 2 );
+	}
+	REQUIRE( kit::s_IdConflicts.size() == 1 );
+	kit::s_IdConflicts.clear();
+	kit::s_bCheckIds = false;
+	shell::s_OpenGroups.clear();
+	shell::s_Folds.clear();
 	shell::Select( nullptr );
 	PageAt();
 }

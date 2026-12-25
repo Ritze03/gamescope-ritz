@@ -57,7 +57,7 @@ namespace gamescope::ui::shell
 
 		void Row( const PaletteItem &it, int i, const ImRect &rc, bool bLauncher )
 		{
-			ImGui::PushID( it.sId.c_str() );
+			ImGui::PushID( ( it.sId + "/" + it.sHiddenId ).c_str() );   // several hidden rows can lead to one place
 			const bool bOn = i == s_nPaletteSel;
 			const Hit h = Press( "hit", rc, s_bPaletteOpen );
 			const ImVec2 d = ImGui::GetIO().MouseDelta;

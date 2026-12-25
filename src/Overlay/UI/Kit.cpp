@@ -9,6 +9,7 @@
 #include <cmath>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace gamescope::ui
@@ -63,6 +64,33 @@ namespace gamescope::ui
 
 	namespace kit
 	{
+		void HideImGuiMessages( ImGuiIO &io )
+		{
+			io.ConfigDebugHighlightIdConflicts = false;
+			io.ConfigErrorRecoveryEnableTooltip = false;
+		}
+
+		bool AddItem( const ImRect &rc, ImGuiID id, const char *pszName )
+		{
+			const bool bSeen = ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap );
+			if ( s_bCheckIds && bSeen )
+			{
+				static std::unordered_map<ImGuiID, int> s_Frames;   // when an id was last used
+				static const ImGuiContext *s_pOf = nullptr;
+				if ( std::exchange( s_pOf, ImGui::GetCurrentContext() ) != ImGui::GetCurrentContext() )
+					s_Frames.clear();
+				const int nNow = ImGui::GetFrameCount();
+				const auto [ it, bNew ] = s_Frames.try_emplace( id, nNow );
+				if ( !bNew && std::exchange( it->second, nNow ) == nNow )
+				{
+					const std::string s = std::string( pszName ) + " at " + std::to_string( (int)rc.Min.x ) + "," + std::to_string( (int)rc.Min.y );
+					if ( std::find( s_IdConflicts.begin(), s_IdConflicts.end(), s ) == s_IdConflicts.end() )
+						s_IdConflicts.push_back( s );
+				}
+			}
+			return bSeen;
+		}
+
 		ImDrawList *Dl() { return ImGui::GetWindowDrawList(); }
 
 		float TextWidth( TypeRole eRole, float flSize, const char *pszText, const char *pszEnd ) { return TextWidth( Type( eRole ), flSize, pszText, pszEnd ); }

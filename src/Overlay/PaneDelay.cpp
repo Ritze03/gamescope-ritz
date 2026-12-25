@@ -269,7 +269,7 @@ namespace gamescope::overlay
 					return false;
 				const ImRect rc = R( x, y, w, h );
 				const ImGuiID id = ImGui::GetID( pszId );
-				if ( !ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap ) )
+				if ( !kit::AddItem( rc, id, pszId ) )
 					return false;
 				bool bHeld;
 				return ImGui::ButtonBehavior( rc, id, pbHover, &bHeld, ImGuiButtonFlags_AllowOverlap );

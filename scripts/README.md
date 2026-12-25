@@ -251,6 +251,20 @@ the output centre maps to the window centre under every scaler; both are pinned 
 `superdoc/features/cursor-pipeline.md`, "Locked pointer => never an absolute event" and "The
 device SDL3 remembers".
 
+## Shared ids: do two controls of the menu take each other's clicks
+
+`overlay-ids.py` drives a gamescope that is already running (its own, not one with a game) and walks
+every page and row and what the search finds for every word of every name, with `overlay_e2_ids on`.
+Exit code 1 and the names if two controls share an ImGui id. The unit test "no two things on a page..."
+does the same for a page of every control and a dialog, without a screen.
+
+```sh
+GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 scripts/overlay-ids.py [path/to/gamescopectl]
+```
+
+`Why:` two search results of one id shared their clicks, and ImGui showed its red message in the menu;
+a release build now never shows ImGui's own messages (`kit::HideImGuiMessages()`).
+
 ## Settings audit: is every setting actually saved, to the right file, and back after a restart
 
 `settings-audit.sh` walks **every row the overlay registers** through the real

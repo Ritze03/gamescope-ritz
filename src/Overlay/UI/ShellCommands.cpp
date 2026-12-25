@@ -194,6 +194,27 @@ namespace gamescope::ui::shell
 			"argument: gamescopectl overlay_e2_palette \"open margin\".",
 			PaletteCmd );
 
+		// Two things of one id share their clicks and their hover, and only pointing at them showed it.
+		// scripts/overlay-ids.py walks every page and search result with this on.
+		ConCommand cc_overlay_e2_ids(
+			"overlay_e2_ids",
+			"Look for controls that share an ImGui id: overlay_e2_ids <on|off|dump>. dump prints what was "
+			"found since the last one, and a total.",
+			[]( std::span<std::string_view> args )
+			{
+				const std::string_view sv = args.size() >= 2 ? args[ 1 ] : "dump";
+				if ( sv == "on" || sv == "off" )
+				{
+					kit::s_bCheckIds = sv == "on";
+					kit::s_IdConflicts.clear();
+					return;
+				}
+				for ( const std::string &s : kit::s_IdConflicts )
+					console_log.infof( "same id twice: %s", s.c_str() );
+				console_log.infof( "%d id conflicts", (int)kit::s_IdConflicts.size() );
+				kit::s_IdConflicts.clear();
+			} );
+
 		// D18. The shell shipped "inspector ›" with a box in it, in the one
 		// region you only see AFTER hiding the Inspector -- a corner nobody
 		// visits, which is where a box glyph survives longest. Every string

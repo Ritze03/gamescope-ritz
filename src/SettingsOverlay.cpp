@@ -464,6 +464,7 @@ namespace gamescope
 
 		ImGuiIO &io = ImGui::GetIO();
 		io.IniFilename = nullptr; // no persisted window layout in M1
+		gamescope::ui::kit::HideImGuiMessages( io );
 		// M2: no wl_surface/hardware cursor plane is driven for the overlay
 		// (out of scope, see the ponytail note near SettingsOverlay_QueueMouseMotionAbsolute's
 		// caller in wlserver.cpp) -- the pointer is drawn into the offscreen

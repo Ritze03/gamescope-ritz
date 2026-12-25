@@ -65,6 +65,7 @@
 #include "Config/AppId.h"
 #include "Fonts.h"
 #include "Palette.h"
+#include "UI/Kit.h"
 #include "UI/Registry.h"
 #include "Crosshair.h"
 #include "LoadedEvent.h"
@@ -732,6 +733,7 @@ namespace gamescope
 
 		ImGuiIO &io = ImGui::GetIO();
 		io.IniFilename = nullptr;
+		gamescope::ui::kit::HideImGuiMessages( io );
 
 		// M8 part 1 (issue #13, typeface swapped to Geist by #53): builds
 		// the Geist font atlas for this context (a separate context/atlas
