@@ -1,23 +1,28 @@
 #version 460
 
-// cs_fg_crop.comp -- a small crop of the game's frame, converted to 8-bit
-// sRGB, for the settings Inspector's "what is under the UI protection box"
-// picture (src/FrameGen/FrameGenHost.cpp's box preview, src/Overlay/
-// UiBoxPreview.cpp).
+// cs_fg_crop.comp -- a small copy of a part of the game's frame, as 8-bit sRGB, for the
+// menu: the "what is under the UI protection box" picture (src/FrameGen/FrameGenHost.cpp's
+// box preview, src/Overlay/UiBoxPreview.cpp) and the live game picture
+// (src/Overlay/LiveView.cpp, superdoc/features/live-picture.md).
 //
 // Slot 0 is the game's frame bound the way every layer-0 pass binds it: raw
 // UNORM view (values as the game encoded them), unnormalised nearest sampler,
-// so each fetch is one exact source texel. One output pixel is the plain mean
-// of u_factor x u_factor source texels (u_factor = 1 whenever the crop is at
-// most kUiCropMax wide: then it is an exact pixel-for-pixel copy, which is the
-// point -- the user is judging individual pixels). A larger crop (a big box on
-// a high-resolution game) is a whole-number box reduction instead of a
-// stretch, so the picture never aliases.
+// so each fetch is one exact source texel. One output pixel is the mean of the
+// u_step.x x u_step.y source texels under it, each counted by how much of it is
+// covered. A whole u_step on a whole u_origin is therefore a plain mean of whole
+// texels, and u_step = 1 an exact pixel-for-pixel copy, which is the point where
+// the user is judging individual pixels; a shrunk picture never aliases.
 //
-// u_srgbEncode: 1 = the values are LINEAR light (an fp16 scRGB game), so they
-// are sRGB-encoded for display; 0 = already encoded (8-bit, 10-bit), only
-// clamped. Anything over 1.0 clips: this is a "can you see the crosshair"
-// picture, not a tone-mapped one.
+// c_ycbcrMask bit 0: the frame is a video format, read through the sampler that
+// converts it to (encoded) RGB.
+//
+// u_transfer, what the values are:
+//   0 encoded for an SDR screen already (8-bit, 10-bit): only clamped.
+//   1 linear light: sRGB-encoded, anything over 1.0 clips (the box preview's "can you
+//     see the crosshair" picture).
+//   2 HDR10, PQ with BT.2020 primaries; 3 scRGB. Both become SDR: u_sdrWhite nits is
+//     white, below 3/4 of it nothing changes, above it the highlights are rolled off
+//     together, so colours keep their hue.
 
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_scalar_block_layout : require
@@ -32,35 +37,82 @@ layout(
 // == rendervulkan.cpp's UiCropPushData_t, field for field.
 layout(binding = 0, scalar)
 uniform crop_t {
-    uvec2 u_origin;      // the crop's top-left source texel
+    vec2  u_origin;      // the part's top-left corner, source texels
+    vec2  u_step;        // source texels per output pixel
     uvec2 u_size;        // the output, pixels
-    uint  u_factor;      // source texels per output pixel, per axis
-    uint  u_srgbEncode;
+    uint  u_transfer;
+    float u_sdrWhite;
 };
 
-float oetf(float c)
+vec3 oetf(vec3 c)
 {
     c = clamp(c, 0.0, 1.0);
-    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+    return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308)));
+}
+
+vec3 pqToNits(vec3 pq)
+{
+    vec3 p = pow(clamp(pq, 0.0, 1.0), vec3(1.0 / 78.84375));
+    return 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125));
+}
+
+// BT.2020 to BT.709, both D65; column by column.
+const mat3 k_2020to709 = mat3(
+     1.660491, -0.124550, -0.018151,
+    -0.587641,  1.132900, -0.100579,
+    -0.072850, -0.008349,  1.118730);
+
+vec3 hdrToSdr(vec3 nits709)
+{
+    vec3 c = max(nits709, 0.0) / u_sdrWhite;
+    float m = max(c.r, max(c.g, c.b));
+    const float knee = 0.75;
+    if (m > knee)
+    {
+        float x = (m - knee) / (1.0 - knee);
+        c *= (knee + (1.0 - knee) * x / (1.0 + x)) / m;
+    }
+    return oetf(c);
+}
+
+vec3 fetchTexel(ivec2 t, ivec2 srcSize)
+{
+    if ((c_ycbcrMask & 1u) != 0u)
+        return textureLod(s_ycbcr_samplers[0], (vec2(t) + 0.5) / vec2(srcSize), 0.0).rgb;
+    return texelFetch(s_samplers[0], t, 0).rgb;
 }
 
 void main()
 {
-    uvec2 p = gl_GlobalInvocationID.xy;
-    if (p.x >= u_size.x || p.y >= u_size.y)
+    // One column and row more than asked for, a copy of the last one: the picture's edge
+    // is then clean when it is drawn with a linear sampler from a larger texture.
+    uvec2 p = min(gl_GlobalInvocationID.xy, u_size - 1u);
+    if (gl_GlobalInvocationID.x > u_size.x || gl_GlobalInvocationID.y > u_size.y)
         return;
 
-    ivec2 srcSize = textureSize(s_samplers[0], 0);
+    ivec2 srcSize = (c_ycbcrMask & 1u) != 0u ? textureSize(s_ycbcr_samplers[0], 0) : textureSize(s_samplers[0], 0);
+    vec2 a = u_origin + vec2(p) * u_step, b = a + u_step;
+    ivec2 i0 = ivec2(floor(a)), i1 = ivec2(ceil(b));
     vec3 sum = vec3(0.0);
-    for (uint j = 0u; j < u_factor; j++)
+    float total = 0.0;
+    for (int y = i0.y; y < i1.y; y++)
     {
-        for (uint i = 0u; i < u_factor; i++)
+        float wy = min(b.y, float(y + 1)) - max(a.y, float(y));
+        for (int x = i0.x; x < i1.x; x++)
         {
-            ivec2 t = clamp(ivec2(u_origin + p * u_factor + uvec2(i, j)), ivec2(0), srcSize - ivec2(1));
-            sum += texelFetch(s_samplers[0], t, 0).rgb;
+            float w = wy * (min(b.x, float(x + 1)) - max(a.x, float(x)));
+            sum += w * fetchTexel(clamp(ivec2(x, y), ivec2(0), srcSize - ivec2(1)), srcSize);
+            total += w;
         }
     }
-    vec3 c = sum / float(u_factor * u_factor);
-    c = u_srgbEncode != 0u ? vec3(oetf(c.r), oetf(c.g), oetf(c.b)) : clamp(c, 0.0, 1.0);
-    imageStore(dst, ivec2(p), vec4(c, 1.0));
+    vec3 c = sum / max(total, 1e-6);
+    if (u_transfer == 1u)
+        c = oetf(c);
+    else if (u_transfer == 2u)
+        c = hdrToSdr(k_2020to709 * pqToNits(c));
+    else if (u_transfer == 3u)
+        c = hdrToSdr(c * 80.0);
+    else
+        c = clamp(c, 0.0, 1.0);
+    imageStore(dst, ivec2(gl_GlobalInvocationID.xy), vec4(c, 1.0));
 }

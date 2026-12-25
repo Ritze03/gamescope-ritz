@@ -109,6 +109,7 @@
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelCursor.h"
 #include "Overlay/FpsDisplay.h"
+#include "Overlay/LiveViewRecord.h"
 #include "Overlay/Zoom.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/NullBinds.h"
@@ -2501,7 +2502,12 @@ paint_window_commit( const gamescope::Rc<commit_t> &lastCommit, steamcompmgr_win
 
 	// The menu's live game picture needs the frame before the effects, and a paused game
 	// brings no new one, so the pre-emptively upscaled (and graded) copy is not used then.
-	if ( layer == &frameInfo->layers.get( 0 ) && lastCommit->upscaledTexture && vulkan_live_view_wanted() )
+	if ( layer == &frameInfo->layers.get( 0 ) )
+	{
+		frameInfo->ulBaseCommitID = lastCommit->commitID;
+		frameInfo->ulBaseCommitNs = lastCommit->present_time;
+	}
+	if ( layer == &frameInfo->layers.get( 0 ) && lastCommit->upscaledTexture && gamescope::overlay::LiveView_Wanted() )
 	{
 		layer->tex = lastCommit->vulkanTex;
 		layer->colorspace = lastCommit->colorspace();

@@ -418,6 +418,9 @@ namespace fghost
 	// Layer 0's texture MUST be the commit newestId names; the renderer cannot
 	// check that. Cheap (one mutex-guarded copy of a few words).
 	void SetFrame( const FrameRequest &request );
+	// The last SetFrame() asked for a frame made between two of the game's (not one of the
+	// game's own, blurred or not). For the menu's strip of frames (Overlay/LiveView.h).
+	bool ShowsMadeFrame();
 
 	// Drop the remembered previous frame and every cached generated frame:
 	// the next frame composited has no prev (pass-through, then generation
