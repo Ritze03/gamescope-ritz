@@ -126,7 +126,22 @@ setting, and the output switch changes the tearing hint and fills queues.
 - Side effect: upstream's average now runs while the switch is on too, so switching off starts from
   a settled lead instead of one from before.
 
-BENCH
+Held against `scripts/latency-bench` on 2026-12-25 (profiler's saving / difference of the bench's display
+part between runs with the switch on and off, ms):
+
+| Host, game, picture | Wake-up | Output |
+|---|---|---|
+| waits for its refresh, 144 Hz, 200 fps, HUD | 2.55 / 2.50 | 0 / 0 |
+| the same, 280 Hz | 2.07 / 1.98 | 0 / 0 |
+| tears, 280 Hz, 200 fps, HUD | 0 / 0 | 1.8 / 1.9 |
+| tears, 144 Hz, 500 fps, HUD | 0 / 0 | 3.5 / 4.0 |
+| VRR, 280 Hz | 0 / 0 | 0 / 0 |
+| waits, takes pictures 1.5 ms before the refresh, 280 Hz | text only (off is 2 ms **faster**) | 0 / 0 |
+| waits, 144 Hz, FPS limit 72 | 0.6 / 0.5 to 1.4 | words while on; "at least 13.9" while off / 17 |
+
+The FPS limit is the one place where the number is clearly too low: the frames in the game's own queue are
+not seen here (motion to picture differed by about 30 ms), hence "at least". Frame generation's hold was the same with the menu
+open and closed (16.6 to 16.9 ms at 30 fps).
 
 ## What adds delay
 

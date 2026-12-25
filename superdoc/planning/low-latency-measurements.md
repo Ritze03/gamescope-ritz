@@ -187,6 +187,12 @@ Does not, or only with care:
 - **Mouse warp's effect is not measured**: the marker is static, so a turned picture cannot show,
   and the warp stayed in "learning" (no camera). Its row only says it costs about nothing.
 
+## 2026-12-25: what each switch saves, against the delay profiler
+
+Four positions of Low-latency wake-up and Low-latency output on every host kind, 60 to 240 events each: the
+profiler's own numbers match the differences measured here. Table and the one gap (FPS limit):
+[delay-profiler.md](../features/delay-profiler.md#savings).
+
 ## 2026-12-22: same-pass commit handling and the HUD draw, old against new
 
 Old = `85d0711`; new = the two changes of the [analysis](low-latency-analysis.md)'s shortlist 1
