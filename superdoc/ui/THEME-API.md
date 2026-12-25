@@ -212,11 +212,6 @@ The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rect
 | `FrameTiming` | game frames meeting refreshes with the limit, VRR, V-Sync or tearing; skipped frames hollow | settings, the game's median frame time | 240 x 100 | 480 x 180 and wider |
 | `MotionBlur` | the averaged moments and their weights | settings, the game's rate | 240 x 100 | 480 x 180 |
 | `Scaling` | the game's picture inside the output; dashed: its own size, or what Fill cuts off | `ComputeScalerRatios()`, live picture | 200 x 120 | 16:9 plus a line |
-| `AudioCurve` | loudness out for loudness in | settings (static, no live point) | 240 x 140 | 420 x 260 |
-| `HdrCurve` | how bright regular and HDR content is shown, in nits | colour management | 240 x 150 | 420 x 260 |
-| `NullBinds` | hand and game while two opposite keys are held; hatched: the random part | settings | 240 x 110 | 420 x 200 |
-| `Autoclicker` | the click train | settings | 160 x 60 | 420 x 110 |
-| `TrueSens` | mouse way for one turn: Low, High, this game without and with the multiplier | True Sens values | 240 x 110 | 420 x 160 |
 | `ToastPlacement` | where notifications appear, to scale | settings, live picture | 160 x 100 | 16:9 plus a line |
 | `Hud` | the HUD as configured ([hud-styles.md](../features/hud-styles.md)); a placement row draws itself on `AnchorPicture()` instead | HUD settings | 200 x 90 | row width |
 | `AdaptiveBrightness`, `UiBox` | the brightness strip, the UI-protection box | own | 240 x 153 | row width |

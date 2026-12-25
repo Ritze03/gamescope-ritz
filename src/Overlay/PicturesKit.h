@@ -188,12 +188,7 @@ namespace gamescope::overlay::pic
 	void DrawFrameGen( const ImRect &rc );
 	void DrawFrameTiming( const ImRect &rc );
 	void DrawMotionBlur( const ImRect &rc );
-	void DrawNullBinds( const ImRect &rc );
-	void DrawAutoclicker( const ImRect &rc );
 
 	void DrawScaling( const ImRect &rc );
-	void DrawAudioCurve( const ImRect &rc );
-	void DrawHdrCurve( const ImRect &rc );
-	void DrawTrueSens( const ImRect &rc );
 	void DrawToastPlacement( const ImRect &rc );
 }
