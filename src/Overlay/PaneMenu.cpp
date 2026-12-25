@@ -82,7 +82,7 @@ namespace gamescope::overlay
 			for ( const auto &[ fl, psz ] : shapes )
 				if ( std::fabs( gw / gh - fl ) < 0.06f )
 					s = psz;
-			p.Label( w * 0.5f, cy - 11.0f, ( std::fabs( gw / gh - a ) < 0.02f ? "Shape of the screen, " : "" ) + s, { .a = A::Center, .bEven = true } );
+			p.Label( w * 0.5f, cy - 11.0f, ( std::fabs( gw / gh - a ) < 0.02f ? "Native, " : "" ) + s, { .a = A::Center, .bEven = true } );
 		}
 		const Pane::Style left{ .c = T1(), .bEven = true };
 		const std::string s = Fmt( "Screen %d %s %d", (int)g.flOutW, X, (int)g.flOutH ), s2 = Fmt( "%s %d %s %d", bExample ? "Example" : "Game", (int)gw, X, (int)gh );
@@ -104,12 +104,17 @@ namespace gamescope::overlay
 		const bool bLow = h < 220.0f;
 		const float P = bLow ? 12.0f : 18.0f, gap = bLow ? 8.0f : 10.0f, cw = ( w - 2.0f * P - (float)( n - 1 ) * gap ) / (float)n, ch = bLow ? h - 24.0f : h - 92.0f;
 		const float s = std::min( cw * 0.42f, ch * 0.46f ) / 20.0f;      // the shapes are about 20 high
-		const auto Size = []( const PointerShape &q )
+		// What it covers with its outline, which grows outwards, and without.
+		const auto Extent = []( const PointerShape &q, float flStroke )
 		{
-			ImVec2 v( 0, 0 );
-			for ( const CursorPoint &c : q.outline )
-				v = ImVec2( std::max( v.x, c.x ), std::max( v.y, c.y ) );
-			return v;
+			ImRect r( FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX );
+			PointerShape corner = q;
+			for ( corner.nTipVertex = 0; corner.nTipVertex < (int)q.outline.size(); corner.nTipVertex++ )
+			{
+				const CursorPoint c = q.outline[ corner.nTipVertex ], o = CursorTipOffset( corner, flStroke, true );
+				r.Add( ImVec2( c.x + o.x, c.y + o.y ) );
+			}
+			return r;
 		};
 		// x, y: the top left of the shape; flScale in base units.
 		const auto Draw = [ & ]( const PointerShape &q, float x, float y, float flScale )
@@ -132,9 +137,11 @@ namespace gamescope::overlay
 			p.Rect( x, P, cw, ch, bNow ? Accent( 0.20f ) : White( bHover ? 0.10f : 0.06f ), 9.0f );
 			if ( bNow )
 				p.Box( x + 0.75f, P + 0.75f, cw - 1.5f, ch - 1.5f, Accent( 1.0f ), 1.5f, 8.5f );
-			const ImVec2 v = Size( shapes[ i ] );
+			// As large with a thick outline as with a thin one.
+			const ImRect all = Extent( shapes[ i ], paint.flStroke );
+			const float k = s * Extent( shapes[ i ], 0.0f ).GetHeight() / all.GetHeight() * ( 0.8f + 0.2f * p.flAlpha );
 			if ( p.flAlpha > 0.02f )
-				Draw( shapes[ i ], x + cw * 0.5f - v.x * s * 0.5f, P + ( ch - 24.0f ) * 0.5f - v.y * s * 0.5f, s * ( 0.8f + 0.2f * p.flAlpha ) );
+				Draw( shapes[ i ], x + cw * 0.5f - all.GetCenter().x * k, P + ( ch - 24.0f ) * 0.5f - all.GetCenter().y * k, k );
 			p.Text( x + cw * 0.5f, P + ch - 12.0f, shapes[ i ].pszLabel, { .s = 13.5f, .c = T1(), .a = A::Center, .bBold = bNow } );
 		}
 		if ( bLow )
