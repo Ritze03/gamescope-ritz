@@ -1297,7 +1297,7 @@ namespace gamescope
 		//
 		// Peek takes the blur and the darkening away with the menu, so that FSR/NIS come
 		// back and the picture is the game's own (UI/Peek.h).
-		const float flBackdrop = s_flCurrentAlpha * ( 1.0f - ui::peek::Amount() );
+		const float flBackdrop = ui::shell::LauncherAlone() ? 0.0f : s_flCurrentAlpha * ( 1.0f - ui::peek::Amount() );
 		const int nOverlayBlurRadius = std::clamp(
 			(int)std::lround( k_nMaxOverlayBlurRadius * g_BackgroundLiveTheme.flBlur * flBackdrop ),
 			0, k_nMaxOverlayBlurRadius );

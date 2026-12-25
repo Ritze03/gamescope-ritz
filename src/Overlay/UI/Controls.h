@@ -41,7 +41,9 @@ namespace gamescope::ui
 
 	// 0: the normal 440. Never wider than the menu.
 	float ModalWidthPx( float flSlabWidthPx, float flWantedBase );
-	bool ModalBackdropCloses( bool bOptIn, bool bPressedThisFrame, ImVec2 vMouse, const ImRect &rcPanel );
+	// A click beside something that opened by itself or by a click: it closes. Never the click that opened it,
+	// nor the second one of a double click. Everything that floats asks this one.
+	bool ClickBeside( const ImRect &rc, double flOpenedAt );
 
 	// Two boxes side by side with a caption over each. flFirstColBase 0: both the same width.
 	struct ModalPaneRowLayout
@@ -109,12 +111,12 @@ namespace gamescope::ui
 		enum class CheckState : unsigned char { Off, On, Mixed };
 		CheckState CheckNext( CheckState e );
 		CheckState CheckAggregate( size_t nOn, size_t nTotal );
-		bool CheckboxAt( const ImRect &rc, const char *pszId, CheckState *peState, const char *pszLabel = nullptr, bool bDisabled = false, bool bKeyFocus = false );
+		bool CheckboxAt( const ImRect &rc, const char *pszId, CheckState *peState, const char *pszLabel = nullptr, bool bDisabled = false, bool bKeyFocus = false, const char *pszNote = nullptr );
 
 		struct ListBoxItem
 		{
 			const char *pszLabel     = nullptr;
-			const char *pszTag       = nullptr;  // in front, "[Game]"
+			const char *pszTag       = nullptr;  // a badge behind the name, "Game"
 			const char *pszSecondary = nullptr;  // at the right edge, only where there is room
 		};
 		enum class ListBoxNav : unsigned char { Up, Down, Home, End };

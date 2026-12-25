@@ -67,12 +67,14 @@ namespace gamescope::ui::shell
 				s_nSeenSel = i;   // the pointer does not scroll the list
 			}
 			Fill( rc, Dim( Col( Role::Selection ), kit::Glide( h.id ^ 7u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade ) ), 9.0f );
+			// A row that is not on its page right now shows its own value, but only its page changes it.
+			const bool bHidden = !it.sHiddenId.empty();
 			const Area *pArea = AreaOf( it );
-			const Ref r = FindRef( it.sId );
+			const Ref r = bHidden ? Ref( Reg().FindHiddenEntry( it.sHiddenId ) ) : FindRef( it.sId );
 			float x = rc.Min.x + ur( 14.0f ), x1 = rc.Max.x - ur( 14.0f );
 			const float cy = rc.GetCenter().y;
 			if ( const Icon *pIcon = pArea ? IconFor( pArea->Id().c_str() ) : nullptr )
-				glyph::RailIcon( *pIcon, ImVec2( x + u( 9.0f ), cy ), u( 18.0f ), Col( Role::TextBody ) );
+				glyph::RailIcon( *pIcon, ImVec2( x + u( 9.0f ), cy ), u( 18.0f ), Col( Role::TextBody ), pArea->State() == Area::OnOff::On ? Col( Role::AccentBase ) : 0 );
 			x += ur( 30.0f );
 			if ( r && !it.bReadOnly )
 			{
@@ -81,7 +83,7 @@ namespace gamescope::ui::shell
 				at.eWhere = Where::Search;
 				at.bPlain = true;
 				at.flRoom = 400.0f;
-				x1 = Control( r, x1, cy, at, !r.Reason().empty() ) - u( 12.0f );
+				x1 = Control( r, x1, cy, at, bHidden || !r.Reason().empty() ) - u( 12.0f );
 			}
 			else if ( r )
 			{
@@ -99,10 +101,10 @@ namespace gamescope::ui::shell
 			Name( ImRect( x, rc.Min.y, x + wN + 1.0f, rc.Max.y ), it.sLabel );
 			x += wN + u( 12.0f );
 			if ( pArea && x + u( 30.0f ) < x1 )
-				DrawText( ImRect( x, rc.Min.y, x1, rc.Max.y ), TypeRole::Tag, Col( Role::TextMeta ), it.bParam || r.pP ? it.sPath.c_str() : ( std::string( RailGroupName( RailGroupFor( *pArea ) ) ) + " / " + pArea->Title() ).c_str() );
+				DrawText( ImRect( x, rc.Min.y, x1, rc.Max.y ), TypeRole::Tag, Col( Role::TextMeta ), ( std::string( RailGroupName( RailGroupFor( *pArea ) ) ) + " / " + pArea->Title() ).c_str() );
 			if ( h.bPressed )
 			{
-				if ( bLauncher && r && r.GetKind() == Kind::Switch )
+				if ( bLauncher && r && !bHidden && r.GetKind() == Kind::Switch )
 					Toggle( r );
 				else
 					PaletteJump( it.sId );
@@ -110,6 +112,8 @@ namespace gamescope::ui::shell
 			ImGui::PopID();
 		}
 	}
+
+	bool LauncherAlone() { return s_bLauncherOnly; }
 
 	void DrawPaletteWindow( bool bLauncher, const std::vector<PaletteItem> &items )
 	{
@@ -138,6 +142,7 @@ namespace gamescope::ui::shell
 		}
 		if ( t < 1.0f )
 			kit::NoteMoving();
+		const float e = s_bPaletteOpen ? Ease( t ) : 1.0f - t * t, flAlpha = s_bPaletteOpen ? ImMin( 1.0f, Ease( t / 0.55f ) ) : 1.0f - t;
 
 		const Frame &f = s_View.f;
 		const bool c = f.bCompact;
@@ -150,13 +155,25 @@ namespace gamescope::ui::shell
 		const float hL = n ? hR * (float)ImMin( n, nMax ) : ur( 48.0f );
 		const ImRect rc( x, y, x + w, y + hQ + hL + ur( 8.0f ) + hF );
 
+		ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( 0.0f, 0.0f ) );
+		ImGui::PushStyleVar( ImGuiStyleVar_WindowBorderSize, 0.0f );
+		// The menu steps back while the search lies over it; over the game alone nothing does.
+		if ( !bLauncher )
+		{
+			const ImRect rcWin = s_View.Rc( 0.0f, 0.0f, f.w, f.h );
+			ImGui::SetNextWindowPos( rcWin.Min );
+			ImGui::SetNextWindowSize( rcWin.GetSize() );
+			ImGui::Begin( "##e2searchveil", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+				| ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing );
+			Fill( rcWin, Black( 0.46f * flAlpha ), 16.0f );
+			ImGui::End();
+		}
+
 		const float flOut = u( 90.0f );
 		ImGui::SetNextWindowPos( ImVec2( rc.Min.x - flOut, rc.Min.y - flOut ) );
 		ImGui::SetNextWindowSize( ImVec2( rc.GetWidth() + 2.0f * flOut, rc.GetHeight() + 2.0f * flOut ) );
 		if ( s_bPaletteOpen && !DropOpen() )
 			ImGui::SetNextWindowFocus();
-		ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( 0.0f, 0.0f ) );
-		ImGui::PushStyleVar( ImGuiStyleVar_WindowBorderSize, 0.0f );
 		ImGui::Begin( "##e2search", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground
 			| ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse | ( s_bPaletteOpen ? 0 : ImGuiWindowFlags_NoInputs ) );
 		const bool bInput = s_bInput;
@@ -171,7 +188,7 @@ namespace gamescope::ui::shell
 			float xx = rc.Min.x + ur( 22.0f );
 			const float cy = rc.Min.y + hQ * 0.5f;
 			const char *pszCount = nullptr;
-			const std::string sCount = s_sPaletteQuery.empty() ? std::to_string( n ) + " settings" : n == 40 ? "best 40" : std::to_string( n ) + " found";
+			const std::string sCount = s_sPaletteQuery.empty() ? std::to_string( n ) + " settings" : n >= 40 ? "best 40" : std::to_string( n ) + " found";
 			pszCount = sCount.c_str();
 			const float wC = W( TypeRole::Meta, pszCount );
 			DrawText( ImRect( rc.Max.x - ur( 22.0f ) - wC - 1.0f, rc.Min.y, rc.Max.x - ur( 22.0f ) + 1.0f, rc.Min.y + hQ ), TypeRole::Meta, Col( Role::TextMeta ), pszCount, TextAlign::Right );
@@ -228,7 +245,7 @@ namespace gamescope::ui::shell
 			if ( s_nPaletteSel >= 0 && s_nPaletteSel < n )
 			{
 				const PaletteItem &it = s_Last[ (size_t)s_nPaletteSel ];
-				if ( const Ref r = FindRef( it.sId ) )
+				if ( const Ref r = it.sHiddenId.empty() ? FindRef( it.sId ) : Ref( Reg().FindHiddenEntry( it.sHiddenId ) ) )
 				{
 					const std::string sWhy = r.Reason(), sKey = r.Key();
 					sText = !sWhy.empty() ? sWhy : !r.Short().empty() ? r.Short() : !r.Help().empty() ? r.Help() : r.Title();
@@ -243,7 +260,6 @@ namespace gamescope::ui::shell
 		}
 
 		// It unrolls from its upper edge.
-		const float e = s_bPaletteOpen ? Ease( t ) : 1.0f - t * t, flAlpha = s_bPaletteOpen ? ImMin( 1.0f, Ease( t / 0.55f ) ) : 1.0f - t;
 		if ( t < 1.0f )
 		{
 			if ( bFull )
@@ -262,7 +278,7 @@ namespace gamescope::ui::shell
 		ImGui::PopStyleVar( 2 );
 
 		// A click beside it closes it.
-		if ( s_bPaletteOpen && !DropOpen() && ImGui::IsMouseClicked( 0 ) && t >= 1.0f && !rc.Contains( ImGui::GetIO().MousePos ) )
+		if ( s_bPaletteOpen && !DropOpen() && ClickBeside( rc, s_flAt ) )
 			s_bPaletteOpen = false;
 	}
 }

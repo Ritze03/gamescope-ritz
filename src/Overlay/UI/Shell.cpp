@@ -341,7 +341,7 @@ namespace gamescope::ui::shell
 				const int nUp = Down( ImGuiKey_DownArrow, true ) ? 1 : Down( ImGuiKey_UpArrow, true ) ? -1 : 0;
 				s_nPaletteSel = std::clamp( s_nPaletteSel + nUp, 0, nCount - 1 );
 				const std::string sId = items[ (size_t)s_nPaletteSel ].sId;
-				const Ref r = FindRef( sId );
+				const Ref r = items[ (size_t)s_nPaletteSel ].sHiddenId.empty() ? FindRef( sId ) : Ref();   // hidden: its page first
 				const int nDir = Down( ImGuiKey_RightArrow, true ) ? 1 : Down( ImGuiKey_LeftArrow, true ) ? -1 : 0;
 				if ( nDir && r )
 					AdjustValue( r.Adjust(), nDir, io.KeyShift );
@@ -377,15 +377,8 @@ namespace gamescope::ui::shell
 		// What the search finds: settings, and pages by their name.
 		std::vector<PaletteItem> Items()
 		{
-			std::vector<PaletteItem> out = Build( Reg(), s_sPaletteQuery ), pages;
-			const std::string sQ = ToLowerAscii( s_sPaletteQuery );
-			for ( const Area *p : Reg().RailAreas() )
-				if ( const size_t n = ToLowerAscii( p->Title() ).find( sQ ); !sQ.empty() && n != std::string::npos )
-					pages.push_back( PaletteItem{ p->Id(), p->Id(), p->Title(), false, n == 0 ? kScoreExact : kScoreTitle } );
-			// A page whose name begins with it stands first, another one behind the names that contain it.
-			for ( const PaletteItem &pg : pages )
-				out.insert( pg.nScore == kScoreExact ? out.begin() : std::find_if( out.begin(), out.end(), []( const PaletteItem &i ) { return i.nScore > kScoreTitle; } ), pg );
-			if ( !sQ.empty() && out.size() > 40 )
+			std::vector<PaletteItem> out = Build( Reg(), s_sPaletteQuery );
+			if ( !s_sPaletteQuery.empty() && out.size() > 40 )
 				out.resize( 40 );
 			return out;
 		}
