@@ -10,7 +10,7 @@ did not limit. On a real desktop nobody watches the screen, so smoothness has to
 ## Switching it on
 
 ConVar `ritz_status` (int seconds, default 0 = off), live:
-`gamescopectl ritz_status 5` logs three lines every 5 s through the `framegen_pacing` log scope,
+`gamescopectl ritz_status 5` logs four lines every 5 s through the `framegen_pacing` log scope,
 all starting with `status:` (grep for it). The first interval after switching it on is only a
 baseline and prints nothing. `StatusLine_Tick()` in `src/steamcompmgr.cpp`, called once per
 main-loop iteration; read-only, it changes no pacing or presentation.
@@ -176,3 +176,17 @@ feedback_anchor 1 grid_tolerance 1% one_per_vblank 1
 Reading it: `ticks` should equal the refresh (the nested one when set) with `target-short` 0;
 `feedback` mostly on the grid on a fixed-refresh host (`phase abs` microseconds), mostly off it
 and `ignored` where the host shows frames at once or the nested refresh is not the host's.
+
+## Line 4: delay (2026-12-25)
+
+```
+status: delay now 3.39 line 0.00 wait 1.84 draw 0.28 head 1.27 ms | without 5.40 | desktop 0.12 | lead 1.56
+| wake-up on +2.01 (starts drawing as late as possible) | output on 0.00 (only helps with Allow tearing on)
+| late 0% vsync 100% arrival 0% | hold now -1.0 play -1.0
+```
+
+The [delay profiler](delay-profiler.md)'s numbers: the total added delay with its parts, the same
+without the two low-latency switches, the desktop's own time (in no sum), the wake-up lead, per switch
+its position, what it saves or would save (`+` behind it: at least) and why, the shares of pictures a refresh late, shown on a
+refresh and painted on arrival, frame generation's hold now and during play. `-1` (shares: `-100%`) =
+no value. Frozen while the menu is open, and missing before the first game frame.

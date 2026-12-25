@@ -24,20 +24,32 @@ namespace
 	}
 }
 
-TEST_CASE( "delay profile: parts add up to the total, the desktop only when measured", "[delay_profile]" )
+TEST_CASE( "delay profile: parts add up to the total, the desktop is never in it", "[delay_profile]" )
 {
 	Profiler P;
 	CHECK_FALSE( P.Read().bPlayed );
-	P.Note( At( 10 * kS, 2 * kMs, 1 * kMs ) );
+	Paint p = At( 10 * kS, 2 * kMs, 1 * kMs );
+	p.facts.ulTarget = p.ulEnd + 2 * kMs;
+	p.facts.ulRefresh = 7 * kMs;
+	P.Note( p );
 	Snapshot s = P.Read();
 	CHECK( s.flWait == Approx( 2.0 ) );
 	CHECK( s.flDraw == Approx( 1.0 ) );
+	CHECK( s.flHead == Approx( 2.0 ) );   // ready before its refresh: known without a desktop
 	CHECK( s.flHost < 0 );
-	CHECK( s.flTotal == Approx( 3.0 ) );
-	P.Host( 10 * kS, 10 * kS + 4 * kMs );
+	CHECK( s.flTotal == Approx( 5.0 ) );
+	CHECK( Explain( s ).bHostMissing );
+	P.Host( p.ulEnd, p.facts.ulTarget + kMs, p.facts.ulTarget, p.facts.ulRefresh, true );
 	s = P.Read();
-	CHECK( s.flHost == Approx( 4.0 ) );
-	CHECK( s.flTotal == Approx( 7.0 ) );
+	CHECK( s.flHost == Approx( 1.0 ) );
+	CHECK( s.flTotal == Approx( 5.0 ) );
+	CHECK( Explain( s )[ Id::Host ].eKind == Kind::Outside );
+	// On DRM there is no desktop: nothing is missing.
+	p.bDesktop = false;
+	p.ulReady += kS * 9; p.ulStart += kS * 9; p.ulEnd += kS * 9;
+	P.Note( p );
+	CHECK_FALSE( Explain( P.Read() ).bHostMissing );
+	CHECK( Explain( P.Read() )[ Id::Host ].eKind == Kind::Off );
 }
 
 TEST_CASE( "delay profile: the shown value is the mean of the last whole second", "[delay_profile]" )
@@ -123,19 +135,20 @@ TEST_CASE( "delay profile: the graph's frames are oldest first and wrap", "[dela
 	CHECK( afl[ kFrames - 1 ] == Approx( 1.0 + ( kFrames + 4 ) * 0.001 ) );
 }
 
-TEST_CASE( "delay profile: the graph adds the desktop's time, freezes, and restarts after the menu", "[delay_profile]" )
+TEST_CASE( "delay profile: the graph leaves the desktop out, freezes, and restarts after the menu", "[delay_profile]" )
 {
 	Profiler P;
 	float afl[ kFrames ];
 	P.Host( 10 * kS, 10 * kS + 4 * kMs );
 	P.Note( At( 10 * kS + 10 * kMs, 2 * kMs, kMs ) );
 	REQUIRE( P.Frames( afl ) == 1 );
-	CHECK( afl[ 0 ] == Approx( 7.0 ) );
+	CHECK( afl[ 0 ] == Approx( 3.0 ) );
+	CHECK( P.Highest() == Approx( 3.0 ) );
 	P.Overlay( 11 * kS );
 	P.Note( At( 11 * kS + kMs, 20 * kMs, 5 * kMs ) );
 	REQUIRE( P.Frames( afl ) == 1 );
-	CHECK( afl[ 0 ] == Approx( 7.0 ) );
-	// Play again, long after the last desktop report: only this stretch, without it.
+	CHECK( afl[ 0 ] == Approx( 3.0 ) );
+	// Play again: only this stretch.
 	P.Note( At( 60 * kS, 3 * kMs, kMs ) );
 	REQUIRE( P.Frames( afl ) == 1 );
 	CHECK( afl[ 0 ] == Approx( 4.0 ) );

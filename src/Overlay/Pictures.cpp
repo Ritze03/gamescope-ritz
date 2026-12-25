@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "DelayView.h"
 #include "Pane.h"
 #include "PicturesKit.h"
 #include "convar.h"
@@ -31,14 +32,9 @@ namespace gamescope::overlay
 			case PictureKind::Nothing:
 			case PictureKind::Count:
 				break;
-			case PictureKind::Delay:       return Shape( flWidth, 0.95f, 250.0f, 420.0f );
-			case PictureKind::DelayLine:   return ImVec2( flWidth, pic::LineH( TypeRole::Value ) );
 			case PictureKind::AudioCurve:
 			case PictureKind::HdrCurve:    return Shape( flWidth, 0.62f, 150.0f, 320.0f );
-			case PictureKind::NullBinds:
-			case PictureKind::FrameGen:    return Shape( flWidth, 0.48f, 135.0f, 240.0f );
-			case PictureKind::FrameTiming:
-			case PictureKind::MotionBlur:
+			case PictureKind::NullBinds:   return Shape( flWidth, 0.48f, 135.0f, 240.0f );
 			case PictureKind::TrueSens:    return Shape( flWidth, 0.40f, 120.0f, 210.0f );
 			case PictureKind::Autoclicker: return Shape( flWidth, 0.26f, 76.0f, 130.0f );
 			default: break;   // declared by a page, no painter yet: the page shows the game
@@ -54,11 +50,6 @@ namespace gamescope::overlay
 		{
 			case PictureKind::Nothing:
 			case PictureKind::Count:              break;
-			case PictureKind::Delay:              pic::DrawDelay( rc ); break;
-			case PictureKind::DelayLine:          pic::DrawDelayLine( rc ); break;
-			case PictureKind::FrameGen:           pic::DrawFrameGen( rc ); break;
-			case PictureKind::FrameTiming:        pic::DrawFrameTiming( rc ); break;
-			case PictureKind::MotionBlur:         pic::DrawMotionBlur( rc ); break;
 			case PictureKind::AudioCurve:         pic::DrawAudioCurve( rc ); break;
 			case PictureKind::HdrCurve:           pic::DrawHdrCurve( rc ); break;
 			case PictureKind::NullBinds:          pic::DrawNullBinds( rc ); break;
@@ -71,7 +62,7 @@ namespace gamescope::overlay
 	// ---- the test sheet ---------------------------------------------------------------
 	namespace
 	{
-		struct Test { int nKind; float w, h; std::string sRow; };
+		struct Test { int nKind; float w, h; std::string sSel; bool bCard = false; };
 		std::vector<Test> s_Tests;
 
 		void PictureCmd( std::span<std::string_view> args )
@@ -88,14 +79,17 @@ namespace gamescope::overlay
 			else if ( args[ 1 ] == "all" )
 				for ( int i = 1; i < (int)PictureKind::Count; i++ )
 					s_Tests.push_back( { i, w, h, sRow } );
+			else if ( args[ 1 ] == "card" )
+				s_Tests.push_back( { (int)w, Num( 3, 884.0f ), 0.0f, "", true } );
 			else
 				s_Tests.push_back( { std::clamp( (int)Num( 1, 0.0f ), 0, (int)PictureKind::Count - 1 ), w, h, sRow } );
 			force_repaint();
 		}
 		ConCommand cc_overlay_e2_picture( "overlay_e2_picture",
 			"Draw a picture (ui::PictureKind, by number) over the open menu at any size in pixels, for "
-			"looking at it: overlay_e2_picture \"<number>|all [w] [h] [selected row]\"; each call adds one, \"off\" "
-			"removes them. Laid out in rows.", PictureCmd );
+			"looking at it: overlay_e2_picture \"<number>|all [w] [h] [selected row]\", or a drawn card "
+			"(ui::CardPicture): \"card <number> [w]\"; each call adds one, \"off\" removes them. Laid out "
+			"in rows.", PictureCmd );
 	}
 
 	void Pictures_DrawTestSheet()
@@ -120,10 +114,14 @@ namespace gamescope::overlay
 					flRow = 0.0f;
 				}
 				ImGui::PushID( (int)i );
-				Pane::Draw( (PictureKind)t.nKind, ImRect( x, y, x + t.w, y + t.h ), t.sRow );
+				float h = t.h;
+				if ( t.bCard )
+					h = DelayCard( (CardPicture)t.nKind, ImVec2( x, y ), t.w, true );
+				else
+					Pane::Draw( (PictureKind)t.nKind, ImRect( x, y, x + t.w, y + t.h ), t.sSel );
 				ImGui::PopID();
 				x += t.w + g;
-				flRow = std::max( flRow, t.h );
+				flRow = std::max( flRow, h );
 			}
 		}
 		ImGui::End();

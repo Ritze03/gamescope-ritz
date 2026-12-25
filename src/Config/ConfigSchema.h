@@ -696,6 +696,11 @@ namespace gamescope::config
         bool pause_when_cursor_visible = false;
     };
 
+    // Motion blur runs on Frame generation's interpolator, also while Frame generation is off, and has no
+    // copy of most of its settings; Motion version and Quality only count while it has none of its own.
+    inline bool MotionBlurUsesFrameGen( const MotionBlurSettings &m )        { return m.enabled; }
+    inline bool MotionBlurUsesFrameGenVersion( const MotionBlurSettings &m ) { return m.enabled && m.same_as_framegen; }
+
     // Game audio capture (2026-10-07, Audio/Capture.{h,cpp}): the per-profile switch for
     // the private PipeWire sink the game's audio is captured into. ADDITIVE, so no schema
     // bump: an older config has no "audio" object (the pre-schema-3 `audio` section, which

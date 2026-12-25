@@ -129,7 +129,8 @@ default **on**) and the blur's own **Quality** (`motion_blur.quality`) and **Mot
   generation's value and a write would not read back.)
 
 The **UI protection** setting lives in the Frame generation area and applies to the blur too,
-even with Frame generation itself off. `Why:` UI protection pastes the real pixels of a still
+even with Frame generation itself off (like the other shared rows it stays usable then, see
+[frame-generation-settings.md](frame-generation-settings.md)). `Why:` UI protection pastes the real pixels of a still
 crosshair / HUD *after* the average (the library's `ui_patch`), so the crosshair stays exact
 while the world around it is blurred.
 

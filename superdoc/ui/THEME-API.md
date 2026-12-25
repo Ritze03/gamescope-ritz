@@ -111,22 +111,45 @@ the new key `cursor_shape`; `cursor_style` keeps what dev understands.
 ## 6. Delay data and frame times
 
 `src/DelayProfile.h`, rules in [delay-profiler.md](../features/delay-profiler.md).
-`Explain( Snapshot )` gives one `Entry` per module with its `Kind`; **only `Measured` entries may be
-added** (they are the total), `PartOf` lies inside `eParent`, `Estimate` comes on top,
-`SharedPass` has no number.
+`Explain( Snapshot, Switches )` gives one `Entry` per module with its `Kind`; **only `Measured` entries
+may be added** (they are the total), `PartOf` lies inside `eParent`, `Estimate` comes on top, `Outside`
+(the desktop) stands beside every sum, `SharedPass` has no number.
 
 ```cpp
-const auto b = delayprofile::Explain( delayprofile::Global().Read() );
-for ( const auto &e : b.aEntries )
-	if ( e.eKind == delayprofile::Kind::Measured )
-		DrawPart( e.pszLabel, e.flMs / b.flTotal );       // the three parts of the bar
-float afl[ delayprofile::kFrames ];  size_t n = delayprofile::Global().Frames( afl );   // last 240
-float aft[ frametimes::kFrames ];    size_t m = frametimes::Global().Read( aft );       // frame times
+namespace dp = delayprofile;
+const dp::Snapshot s = dp::Global().Read();
+const dp::Switches now{ vblank_measured_lead, cv_ritz_low_latency_output };   // as set now
+const dp::Breakdown b = dp::Explain( s, now );                 // b.flTotal < 0: "play a moment first"
+for ( dp::Id id : dp::kCauses )                                // in the order in time
+	if ( const dp::Entry &e = b[ id ]; e.nTenths > 0 )         // a cause of 0 is left out
+		Part( e.nTenths / float( b.nWithout ), e.nTenths, e.pszShort );   // solid
+for ( const dp::Saving &x : b.aSavings )                       // wake-up, output
+	if ( x.bOn && x.nTenths > 0 )
+		Gone( x.nTenths / float( b.nWithout ), x.nTenths );    // outlined: nTotal + nSaved = nWithout
+dp::Detail aFacts[ dp::kDetails ];
+dp::Details( b, s, dp::Global().Highest(), aFacts );           // the closed "Details", ready to print
+const auto hold = dp::HoldNow();                               // DelayLive.h: frame generation, live
+float afl[ dp::kFrames ];          size_t n = dp::Global().Frames( afl );            // last 240
+float aft[ frametimes::kFrames ];  size_t m = frametimes::Global().Read( aft );      // frame times
 ```
 
-`pszNote` is the text for an entry without a number, `pszArea` the area to jump to,
-`bHostMissing` says "+ desktop". Before the first play everything is `NoData`. The delay values are
-from the last second of play (they freeze while the menu is open). `src/FrameTimes.h` is live, runs
+- **Print `nTenths`** (tenths of a ms: `%d.%d`), not `flMs`: the causes add up to `nTotal` exactly, and
+  `nTotal + nSaved = nWithout`, in every switch position. Separately rounded numbers would not.
+- An `Entry` also has a word for inside a bar (`pszShort`), one line of what happens there (`szText`,
+  changes with the state), the row or area that changes it (`pszGo`, `pszGoLabel`) and a tooltip
+  (`pszTip`). `pszNote` is the text for an entry without a number, `pszArea` its own area.
+- A `Saving` says what to print in `eNumber`: `Saves` ("~1.4 ms", or "would save" if `!bOn`;
+  `bAtLeast`: a lower bound), `Nothing` ("0 ms"), `WordsOnly` and `Unknown` (no number). `szWhy` always has
+  the reason. With "Unknown" while off it reads "unknown until switched on".
+- `b.bWorkedOut`: a switch was changed since play, so every number carries "~". Other changes since play
+  are the painter's to mark (`Pictures_PlayEnded()`).
+- `b[ Id::Host ]`: "Then your desktop, ~x ms". `NotMeasured`: "not reported" (`bHostMissing`); `Off`: no
+  desktop (DRM), leave the line out.
+- `hold.eState`: `Live` ("live"), `LastPlay` ("last play", only the menu paused it), `Off` (no number).
+  `flShown` is the text, `flMs` for a bar that glides.
+
+Before the first play everything is `NoData`. The delay values are from the last second of play (they
+freeze while the menu is open; `HoldNow()` does not). `src/FrameTimes.h` is live, runs
 without the HUD, costs two atomic stores per game frame, and `Count()` says whether anything is new.
 
 ## 7. Areas: on or off
@@ -149,6 +172,8 @@ effects (a preset is on).
 
 `Area::MainGreysRows()`: while the main switch is off every other row that can be set is greyed
 with "Works once <title of the main switch> is on"; no row needs its own condition for it.
+`Area::AlsoUsedBy( fn, help, { ids } )`: these rows stay usable while `fn` says something else uses
+them (Frame generation's rows while Motion blur is on); `help` is added to their help text.
 `Area::Tag( fn )` is a short word for the navigation ("72 fps", "2 on", "" = none).
 
 ## 8. Pictures
@@ -184,6 +209,28 @@ void View_MyThing( Pane &p )                          // base units from the pan
   before this one (`Pictures.cpp`), until the kind has its own function. When the last user of a
   `Pictures*.cpp` painter is gone, delete the painter.
 
+The pictures about frames and time. `PaneTime.h` has what they share: `GameRate()` (the median of the
+last frames, "e.g." without one), `FreeRunning()` (frame times from when no limit held the game),
+`LimitFps()`, `RefreshHz()`, `FrameGenNow()`, and `SetRow()` for a click that changes a setting.
+
+| `PictureKind` | File | Shows | Real, and what is only an example |
+| --- | --- | --- | --- |
+| `FrameGen` | `PaneFrames.cpp` | what the game draws, what you see and when; the case of the selected row (cursor, refresh, GPU limit) | `LiveView_Frames( Game )` above; below, the last six pictures that were on the screen (`Shown`), each put where the measured hold says, and marked as made after its `bMade`; further ones, and a case that is not happening, are mixed from the two game frames around them. With Dynamic often none is a real frame: then all are marked |
+| `Cost` | same | graphics card time per Motion version, a click picks one | the documented table (RX 7900 XTX, 1080p, 2x); this card's own time in the pointer's card |
+| `DebugViews` | same | the test views on the game | game picture; map, health bar and count are a stand-in HUD |
+| `MouseTurn` | same | how far Mouse warp turns the picture | game picture, the pacer's own Dynamic rule and the game's rate; the mouse way is an example |
+| `MotionBlur` | same | the moments that are mixed, with their weights | game picture mixed with itself, moved sideways as in a turn |
+| `FrameTiming` | `PaneTiming.cpp` | ready, waiting, drawing, head start, on the screen | the paint loop's rules at the measured refresh, rate, lead and drawing time; for Auto V-Sync a game faster than the screen |
+| `Rate` | same | the screen's refresh and the one the game is told | both real |
+| `Pace` | same | frames without and with the limit, frame budget | the game's own frame times; what it needs only once it ran without a limit, or is slower than it |
+| `NumberTrace` | same | the HUD's number against the real rate | the last three seconds, the number worked out by `fpsmath`; without a game an example that says so |
+| `Delay` | `PaneDelay.cpp` | total, bar, the last 240 pictures | `delayprofile::Explain()`, `Frames()` |
+
+`DelayView.h` draws the delay outside the pane ([delay-profiler.md](../features/delay-profiler.md)):
+`DelayCard()` for `CardPicture::DelayShort`, `DelayProfiler` and `FrameGenCost`, `DelayHeader()` for the
+top bar, `DelaySavingLine()` under the two low-latency switches. All return their size when `bDraw` is
+false.
+
 The pictures with the game or this menu in them (`src/Overlay/PaneGame.cpp`, `PaneMenu.cpp`):
 
 | `PictureKind` | Shows | From |
@@ -210,11 +257,6 @@ The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rect
 
 | `PictureKind` | Shows | Data | Works from | Good at |
 | --- | --- | --- | --- | --- |
-| `Delay` | the latency monitor: measured total as a large number, bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
-| `DelayLine` | the same in one line: bar, total, estimate | same | 60 x 16 | a page's edge |
-| `FrameGen` | timeline: game frames, real and generated frames on screen, the hold | settings; rate and hold from the pacer while it generates | 240 x 110 | 480 x 200 and wider |
-| `FrameTiming` | game frames meeting refreshes with the limit, VRR, V-Sync or tearing; skipped frames hollow | settings, the game's median frame time | 240 x 100 | 480 x 180 and wider |
-| `MotionBlur` | the averaged moments and their weights | settings, the game's rate | 240 x 100 | 480 x 180 |
 | `AudioCurve` | loudness out for loudness in | settings (static, no live point) | 240 x 140 | 420 x 260 |
 | `HdrCurve` | how bright regular and HDR content is shown, in nits | colour management | 240 x 150 | 420 x 260 |
 | `NullBinds` | hand and game while two opposite keys are held; hatched: the random part | settings | 240 x 110 | 420 x 200 |
@@ -228,8 +270,8 @@ Rules they follow, for a new one too:
   colour roles are all a theme has to touch. The arithmetic is in `PictureMath.h`, with unit tests.
 - **Hatching means estimate**, solid means measured. Nothing measured and estimated is added up;
   `Explain()` decides what is what.
-- A picture computed from settings says **"Schematic"** in its caption, and an assumed rate says
-  "e.g.". `Why:` evenly spaced marks look like a recording and would be taken for one.
+- One of the older painters computed from settings says **"Schematic"** in its caption, and an assumed
+  rate says "e.g."; the pane's pictures say in the pointer's card what is an example. `Why:` evenly spaced marks look like a recording and would be taken for one.
 - Delay values freeze when the menu opens. `Pictures_PlayEnded()` notes the settings of that
   moment; what was changed since is marked, and the total says it is from before the change.
 - Something switched off is drawn dimmed with "Off." in front, not hidden.
@@ -238,7 +280,8 @@ Rules they follow, for a new one too:
 - Nothing is computed, copied or allocated for a picture that is not drawn.
 
 To look at them at any size: `gamescopectl overlay_e2_picture "<number>|all <w> <h>"` over the open
-menu (numbers are the enumerators in order, `off` clears).
+menu (numbers are the enumerators in order, `off` clears). A fourth word is the selected row
+(`"11 508 286 framegen.gpu_limit"`), and `"card <1..3> <w>"` draws a delay card.
 
 ## 9. The live game picture
 

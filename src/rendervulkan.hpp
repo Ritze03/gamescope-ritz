@@ -803,6 +803,12 @@ struct NativeEffectsState_t
 		return bShadowLift || bSaturation || bVibrancy || bColorBoost || bPreSharpen || bSharpener || bBloom
 			|| bAdaptiveBrightness || bAdaptiveGamma || bAdaptiveV2;
 	}
+	// How many (the delay profiler's "for 2 effects").
+	uint32_t CountEnabled() const
+	{
+		return bShadowLift + bSaturation + bVibrancy + bColorBoost + bPreSharpen + bSharpener + bBloom
+			+ bAdaptiveBrightness + bAdaptiveGamma + bAdaptiveV2;
+	}
 };
 extern NativeEffectsState_t g_nativeEffects;
 

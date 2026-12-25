@@ -18,6 +18,24 @@ namespace gamescope::ui::shell
 {
 	namespace
 	{
+		// One bar per sample, the newest at the right edge; with fixed slots it fills from the left.
+		void Graph( const ImRect &rc, const SampleWindow &win )
+		{
+			Fill( rc, Black( 0.24f ), 8.0f );
+			if ( !win.pflSamples || !win.nCount || win.flCeiling <= 0.0f )
+				return;
+			const ImRect r = kit::Inset( rc, u( 6.0f ), u( 6.0f ) );
+			const int nSlots = win.nAxisSlots ? (int)win.nAxisSlots : ImMax( 1, (int)( r.GetWidth() / u( 3.0f ) ) );
+			const int n = ImMin( (int)win.nCount, nSlots );
+			const float flPitch = r.GetWidth() / (float)nSlots, x0 = win.nAxisSlots ? r.Min.x : r.Max.x - flPitch * (float)n;
+			for ( int i = 0; i < n; i++ )
+			{
+				const float v = win.pflSamples[ win.nCount - (size_t)n + (size_t)i ], h = ImSaturate( v / win.flCeiling ) * r.GetHeight();
+				kit::Dl()->AddRectFilled( ImVec2( x0 + flPitch * (float)i, r.Max.y - h ), ImVec2( x0 + flPitch * (float)( i + 1 ) - ImMin( 1.0f, flPitch * 0.3f ), r.Max.y ),
+					win.flOutlier > 0.0f && v >= win.flOutlier ? Col( Role::Warn ) : Col( Role::AccentBase ) );
+			}
+		}
+
 		kit::Scroll s_Scroll;
 		std::string s_sShown;            // the setting and page the column was scrolled for
 		float s_flContent = 0.0f;        // last frame's height
@@ -118,7 +136,9 @@ namespace gamescope::ui::shell
 				const bool bOn = i == nV * 3 + nH;
 				const float hv = kit::Hover( h.id, h.bHover && !bOn );
 				Fill( c, kit::Mix( Dim( Col( Role::Field1 ), hv ), Col( Role::AccentSeg ), kit::Glide( h.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade ) ), 6.0f );
-				DrawText( c, TypeRole::Control, bOn ? IM_COL32_WHITE : kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), AnchorName( i / 3, i % 3 ), TextAlign::Center );
+				std::string sName = AnchorName( i / 3, i % 3 );
+				sName[ 0 ] = (char)std::toupper( sName[ 0 ] );
+				DrawText( c, TypeRole::Control, bOn ? IM_COL32_WHITE : kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), sName.c_str(), TextAlign::Center );
 				if ( h.bPressed )
 				{
 					if ( i / 3 != nV ) e.Binding().Set( Value{ i / 3 } );
@@ -162,7 +182,7 @@ namespace gamescope::ui::shell
 			if ( const SampleWindow win = e.SampleData(); win.nCount )
 			{
 				const ImRect rc( f.x, f.y, f.x + f.w, f.y + ur( 72.0f ) );
-				controls::GraphBody( rc, win.pflSamples, win.nCount, win.flCeiling, win.flOutlier, win.nAxisSlots );
+Graph( rc, win );
 				f.y = rc.Max.y + ur( 10.0f );
 			}
 			for ( size_t i = 0; i < e.LiveCount(); i++ )

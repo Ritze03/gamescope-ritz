@@ -114,9 +114,12 @@ namespace gamescope
 
 		bool bVRR = pBackend && pBackend->GetCurrentConnector() && pBackend->GetCurrentConnector()->IsVRRActive();
 		uint64_t ulOffset = 0;
+		uint64_t ulOtherOffset = 0;   // the same with Low-latency wake-up the other way
 		LeadKind eKind = LeadKind::Default;
-		if ( !bVRR && vblank_measured_lead )
+		if ( !bVRR )
 		{
+			// Both leads, always; one is used.
+			//
 			// Low-latency wake-up (on by default): all the work of a frame (frame
 			// generation, blur, the lag buffer, plain compositing) is inside the draw
 			// we measure (wake-up -> present), so the lead only has to be what drawing
@@ -128,20 +131,9 @@ namespace gamescope
 			// it narrows again only after kDrawTimeWindow clean ones.
 			// Not under VRR: it was tried (2026-10-06) and reverted, the lead sat at the
 			// full-refresh cap and raced the feedback-driven re-arm. VRR keeps upstream's.
-			ulOffset = MeasuredLead( m_ulRecentMaxDrawTime.load( std::memory_order_relaxed ), ulRefreshInterval );
-			eKind = LeadKind::Measured;
+			const uint64_t ulMeasured = MeasuredLead( m_ulRecentMaxDrawTime.load( std::memory_order_relaxed ), ulRefreshInterval );
 
-			if ( vblank_debug && !bPreemptive )
-			{
-				static uint64_t s_ulMeasuredSpew = 0;
-				if ( s_ulMeasuredSpew++ % 300 == 0 )
-					g_VBlankLog.infof( "measured lead %.2fms (max draw %.2fms of the last %zu)", ulOffset / 1'000'000.0,
-						m_ulRecentMaxDrawTime.load( std::memory_order_relaxed ) / 1'000'000.0, kDrawTimeWindow );
-			}
-		}
-		else if ( !bVRR )
-		{
-			// The redzone is relative to 60Hz for external displays.
+			// Upstream's. The redzone is relative to 60Hz for external displays.
 			// Scale it by our target refresh so we don't miss submitting for
 			// vblank in DRM.
 			// (This fixes wonky frame-pacing on 4K@30Hz screens)
@@ -154,42 +146,36 @@ namespace gamescope
 				? m_ulVBlankDrawBufferRedZone
 				: std::min<uint64_t>( m_ulVBlankDrawBufferRedZone, ( m_ulVBlankDrawBufferRedZone * 60'000 * nRefreshRate ) / 60'000 );
 
-			const uint64_t ulDecayAlpha = m_ulVBlankRateOfDecayPercentage; // eg. 980 = 98%
-
 			uint64_t ulDrawTime = m_ulLastDrawTime;
 			/// See comment of m_ulVBlankDrawTimeMinCompositing.
 			if ( m_bCurrentlyCompositing )
 				ulDrawTime = std::max( ulDrawTime, m_ulVBlankDrawTimeMinCompositing );
 
-			uint64_t ulNewRollingDrawTime;
-			// This is a rolling average when ulDrawTime < m_ulRollingMaxDrawTime,
-			// and a maximum when ulDrawTime > m_ulRollingMaxDrawTime.
-			//
-			// This allows us to deal with spikes in the draw buffer time very easily.
-			// eg. if we suddenly spike up (eg. because of test commits taking a stupid long time),
-			// we will then be able to deal with spikes in the long term, even if several commits after
-			// we get back into a good state and then regress again.
+			const uint64_t ulUpstream = m_UpstreamLead.Next( ulDrawTime, ulRedZone,
+				m_ulVBlankRateOfDecayPercentage, kVBlankRateOfDecayMax, ulRefreshInterval, bPreemptive );   // eg. 980 = 98%
 
-			// If we go over half of our deadzone, be more defensive about things and
-			// spike up back to our current drawtime (sawtooth).
-			if ( int64_t( ulDrawTime ) - int64_t( ulRedZone / 2 ) > int64_t( m_ulRollingMaxDrawTime ) )
-				ulNewRollingDrawTime = ulDrawTime;
+			if ( vblank_measured_lead )
+			{
+				ulOffset = ulMeasured;
+				ulOtherOffset = ulUpstream;
+				eKind = LeadKind::Measured;
+
+				if ( vblank_debug && !bPreemptive )
+				{
+					static uint64_t s_ulMeasuredSpew = 0;
+					if ( s_ulMeasuredSpew++ % 300 == 0 )
+						g_VBlankLog.infof( "measured lead %.2fms (max draw %.2fms of the last %zu)", ulOffset / 1'000'000.0,
+							m_ulRecentMaxDrawTime.load( std::memory_order_relaxed ) / 1'000'000.0, kDrawTimeWindow );
+				}
+			}
 			else
-				ulNewRollingDrawTime = ( ( ulDecayAlpha * m_ulRollingMaxDrawTime ) + ( kVBlankRateOfDecayMax - ulDecayAlpha ) * ulDrawTime ) / kVBlankRateOfDecayMax;
+			{
+				ulOffset = ulUpstream;
+				ulOtherOffset = ulMeasured;
 
-			// If we need to offset for our draw more than half of our vblank, something is very wrong.
-			// Clamp our max time to half of the vblank if we can.
-			ulNewRollingDrawTime = std::min( ulNewRollingDrawTime, ulRefreshInterval - ulRedZone );
-
-			// If this is not a pre-emptive re-arming, then update
-			// the rolling internal max draw time for next time.
-			if ( !bPreemptive )
-				m_ulRollingMaxDrawTime = ulNewRollingDrawTime;
-
-			ulOffset = ulNewRollingDrawTime + ulRedZone;
-
-			if ( vblank_debug && !bPreemptive )
-				VBlankDebugSpew( ulOffset, ulDrawTime, ulRedZone );
+				if ( vblank_debug && !bPreemptive )
+					VBlankDebugSpew( ulOffset, ulDrawTime, ulRedZone );
+			}
 		}
 		else
 		{
@@ -197,7 +183,7 @@ namespace gamescope
 			if ( !bPreemptive )
 			{
 				// Reset the max draw time to default, it is unused for VRR.
-				m_ulRollingMaxDrawTime = kStartingVBlankDrawTime;
+				m_UpstreamLead.ulRolling = kStartingVBlankDrawTime;
 			}
 
 			uint64_t ulRedZone = kVRRFlushingTime;
@@ -208,6 +194,7 @@ namespace gamescope
 				ulDrawTime = std::max( ulDrawTime, m_ulVBlankDrawTimeMinCompositing );
 
 			ulOffset = ulDrawTime + ulRedZone;
+			ulOtherOffset = ulOffset;   // the switch does nothing here
 			eKind = LeadKind::Vrr;
 
 			if ( vblank_debug && !bPreemptive )
@@ -238,6 +225,7 @@ namespace gamescope
 		{
 			.ulTargetVBlank = ulTargetVBlank,
 			.ulScheduledWakeupPoint = ulScheduledWakeupPoint,
+			.ulOtherLead = ulOtherOffset,
 		};
 		return schedule;
 	}
@@ -541,6 +529,7 @@ namespace gamescope
 		{
 			const uint64_t ulOldWakeup = m_TimerFDSchedule.ulScheduledWakeupPoint;
 			m_TimerFDSchedule = CalcNextWakeupTime( bPreemptive );
+			m_ulArmedWake.store( m_TimerFDSchedule.ulScheduledWakeupPoint, std::memory_order_relaxed );
 
 			// `status: timer`: how far a forced re-arm moved a wake-up already armed.
 			if ( !bPreemptive && bWasArmed )
@@ -583,7 +572,7 @@ namespace gamescope
 			// Disarm the timer if it was armed.
 			if ( !m_bArmed.exchange( false ) )
 				return;
-
+			m_ulArmedWake.store( 0, std::memory_order_relaxed );
 
 			m_PendingVBlank = VBlankTime
 			{
@@ -686,7 +675,7 @@ namespace gamescope
 			g_VBlankLog.infof( "redZone: %.2fms decayRate: %lu%% - rollingMaxDrawTime: %.2fms lastDrawTime: %.2fms lastOffset: %.2fms - drawTime: %.2fms offset: %.2fms",
 				ulRedZone / 1'000'000.0,
 				m_ulVBlankRateOfDecayPercentage,
-				m_ulRollingMaxDrawTime / 1'000'000.0,
+				m_UpstreamLead.ulRolling / 1'000'000.0,
 				s_ulLastDrawTime / 1'000'000.0,
 				s_ulLastOffset / 1'000'000.0,
 				ulDrawTime / 1'000'000.0,

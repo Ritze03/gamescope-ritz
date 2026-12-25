@@ -17,6 +17,15 @@ All notable user-facing changes, newest first. Categories:
   right away.
 - **Short explanations**: every setting has a short line and a short text in plain
   words; the full text is still there.
+- **Delay profiler shows savings**: it now says how much delay Low-latency wake-up and
+  Low-latency output save right now, or would save, and why it is nothing if it is nothing.
+- **Clearer causes of delay**: waiting in line, starting early and waiting behind the game
+  on the graphics card now have their own numbers.
+- **Added delay**: the General page and the top bar show it while you set things up, and
+  Compatibility names each cause with the setting that changes it.
+- **New pictures**: refresh, frame limiter with its budget, Frame generation, Mouse warp,
+  Motion blur and the HUD's number are shown with your running game and its real rate.
+- **Frame generation**: click a Motion version in the cost picture to use it.
 - **Shaders switch**: turns all effects off and on together, your own ReShade file
   included; your choice is kept.
 - **Frame generation**: Artifact safety and Static HUD protection can be switched off
@@ -36,6 +45,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.
+- **Motion blur**: the Frame generation settings it uses too can be changed while Frame
+  generation is off.
 - **HUD**: your own number colour comes back when you switch Custom colour off and on
   again.
 - **Cursor**: your own outline colour comes back when you switch Custom colour off and
@@ -48,6 +59,8 @@ All notable user-facing changes, newest first. Categories:
 ### Info
 - **Window size**: the settings window now starts with a smaller margin; a margin you
   chose yourself stays.
+- **Added delay reads lower**: the time your desktop needs is no longer counted, because it
+  is also there without Gamescope-Ritz.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 - **Status lines**: what the pages only report is now together in Compatibility >
   Current state.

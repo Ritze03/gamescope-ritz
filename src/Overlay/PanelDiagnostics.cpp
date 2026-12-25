@@ -7,9 +7,11 @@
 #include <functional>
 #include <string>
 
-#include "DelayProfile.h"
+#include "DelayLive.h"
 #include "Diagnostics.h"
 #include "UI/Registry.h"
+#include "steamcompmgr.hpp"      // cv_ritz_low_latency_output
+#include "vblankmanager.hpp"     // vblank_measured_lead
 
 namespace gamescope
 {
@@ -85,6 +87,9 @@ namespace gamescope
 			switch ( x.eKind )
 			{
 				case dp::Kind::Measured: return Ms( x.flMs );
+				case dp::Kind::Outside:
+					snprintf( sz, sizeof( sz ), "~%.1f ms", x.flMs );
+					return sz;
 				case dp::Kind::Estimate:
 					snprintf( sz, sizeof( sz ), "+%.1f ms (estimate)", x.flMs );
 					return sz;
@@ -103,7 +108,43 @@ namespace gamescope
 			const dp::Snapshot s = Delay();
 			if ( s.flTotal < 0 )
 				return "play a moment first";
-			return Ms( s.flTotal ) + ( s.flHost < 0 ? " + desktop" : "" );
+			return Ms( s.flTotal );
+		}
+
+		// One low-latency switch: "~1.4 ms, starts drawing as late as possible".
+		std::string SavingText( int n )
+		{
+			const dp::Snapshot s = Delay();
+			const dp::Saving x = dp::Explain( s, dp::Switches{ vblank_measured_lead, cv_ritz_low_latency_output } ).aSavings[ n ];
+			char sz[ 160 ];
+			switch ( x.eNumber )
+			{
+				case dp::Saving::Number::Saves:
+					snprintf( sz, sizeof( sz ), "%s~%d.%d ms: %s", x.bOn ? "" : "would save ", x.nTenths / 10, x.nTenths % 10, x.szWhy );
+					return sz;
+				case dp::Saving::Number::Nothing:
+					snprintf( sz, sizeof( sz ), "0 ms: %s", x.szWhy );
+					return sz;
+				default: return x.szWhy;
+			}
+		}
+
+		std::string HoldLine()
+		{
+			const dp::LiveHold::Out h = dp::HoldNow();
+			if ( h.eState == dp::LiveHold::State::Off )
+				return Line( dp::Id::FrameGen );
+			char sz[ 48 ];
+			snprintf( sz, sizeof( sz ), "~%.1f ms (%s)", h.flShown, h.eState == dp::LiveHold::State::Live ? "live" : "last play" );
+			return sz;
+		}
+
+		std::string Without()
+		{
+			const dp::Breakdown b = dp::Explain( Delay() );
+			char sz[ 32 ];
+			snprintf( sz, sizeof( sz ), "~%d.%d ms", b.nWithout / 10, b.nWithout % 10 );
+			return b.flWithout < 0 ? "-" : sz;
 		}
 
 		std::string Picture()
@@ -120,54 +161,27 @@ namespace gamescope
 			return fl < 0 ? "-" : fl > 0.8 ? "as soon as ready" : fl < 0.2 ? "on the refresh" : "mixed";
 		}
 
-		// The graph's frames, copied out of the profiler; the Inspector borrows them.
-		ui::SampleWindow DelayFrames()
-		{
-			static float s_aflFrames[ dp::kFrames ];
-			ui::SampleWindow w;
-			w.pflSamples = s_aflFrames;
-			w.nCount = dp::Global().Frames( s_aflFrames );
-			for ( size_t i = 0; i < w.nCount; i++ )
-				w.flCeiling = std::max( w.flCeiling, s_aflFrames[ i ] );
-			// A fixed axis, so a short stretch of play does not look like a long one.
-			w.nAxisSlots = dp::kFrames;
-			return w;
-		}
-
-		std::string GraphNote()
-		{
-			const ui::SampleWindow w = DelayFrames();
-			if ( !w.nCount )
-				return "No graph yet. Close this menu, play a moment and reopen it.";
-			char sz[ 256 ];
-			snprintf( sz, sizeof( sz ), "Delay of each new game frame, newest on the right (%zu of %zu). "
-				"Top of the graph: %s. Each bar is waiting + drawing%s.", w.nCount, dp::kFrames,
-				Ms( w.flCeiling ).c_str(),
-				Delay().flHost < 0 ? "; the desktop's time is not measured"
-				                   : " + the desktop's latest time, which is not per frame" );
-			return sz;
-		}
-
 		void RegisterDelayRow( ui::Area &a )
 		{
 			a.Group( "Delay while playing" );
 			a.GroupColumn( 0 );
 
 			ui::Entry &e = a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
+				.Picture( ui::PictureKind::Delay )
 				.Brief( "What Gamescope-Ritz adds" )
 				.Short( "From a finished game frame until Gamescope-Ritz hands it on, in the last second "
 				        "of play. This menu changes the delay itself." )
-				.Help( "How much delay Gamescope-Ritz adds, from the game's frame being ready to the "
-				       "picture being shown. The values are from the last second of play before this menu "
-				       "opened, because the menu itself changes the delay. To measure again, close it, "
-				       "play a moment and reopen it." )
+				.Help( "How much delay Gamescope-Ritz adds, from the game's frame being ready to the picture "
+				       "being handed on for its refresh. The values are from the last second of play before this menu opened, "
+				       "because the menu itself changes the delay. To measure again, close it, play a "
+				       "moment and reopen it." )
 				.Keywords( "delay latency input lag profiler total milliseconds performance while playing "
+				           "savings low-latency head start queue in line without "
 				           "waiting refresh wake-up vblank drawing compositing paint desktop host compositor "
 				           "presentation feedback composite passthrough direct redrawn arrival tearing vrr "
 				           "gpu graphics card shared pass shader effects fsr nis upscaling sharpen hud fps "
 				           "crosshair zoom frame generation motion search motion blur graph spikes" )
 				.Style( ui::RowStyle::Delay )
-				.Samples( []{ return DelayFrames(); } )
 				.ReadoutPage();
 
 			// The page, top to bottom (ReadoutPage(): no value = heading, no label = note).
@@ -180,16 +194,19 @@ namespace gamescope
 				Row( pszLeaf, pszText, []{ return std::string(); } );
 			};
 
-			Row( "graph", "", []{ return GraphNote(); } );
-
 			Head( "while", "DELAY WHILE PLAYING" );
 			Row( "total", "Total added", []{ return Total(); } );
-			Row( "wait", "Waiting for refresh", []{ return Line( dp::Id::Wait ); } );
+			Row( "line", "Frames in line", []{ return Line( dp::Id::Line ); } );
+			Row( "wait", "Waiting for the screen", []{ return Line( dp::Id::Wait ); } );
 			Row( "draw", "Drawing", []{ return Line( dp::Id::Draw ); } );
-			Row( "desktop", "Desktop showing it", []{ return Line( dp::Id::Host ); } );
+			Row( "head", "Head start", []{ return Line( dp::Id::HeadStart ); } );
 			Row( "parts_note", "", []{ return std::string(
-				"Measured; the three parts add up to the total. The desktop's part needs a Wayland "
-				"desktop that reports it. The screen's own delay is not included." ); } );
+				"Measured; these parts add up to the total. The desktop comes after it and is there "
+				"without Gamescope-Ritz too. The screen's own delay is not included." ); } );
+			Row( "desktop", "Then your desktop", []{ return Line( dp::Id::Host ); } );
+			Row( "save_wake", "Low-latency wake-up", []{ return SavingText( 0 ); } );
+			Row( "save_output", "Low-latency output", []{ return SavingText( 1 ); } );
+			Row( "without", "Without both", []{ return Without(); } );
 			Row( "picture", "Picture", []{ return Picture(); } );
 			Row( "arrival", "New frames go out", []{ return Arrival(); } );
 
@@ -202,7 +219,7 @@ namespace gamescope
 			Row( "gpu_note", "", []{ return std::string(
 				"Graphics card work is measured, all features of one redrawn picture together, and "
 				"is part of Drawing. 'In the shared pass' means inside it, with no timer of its own." ); } );
-			Row( "framegen", "Frame generation", []{ return Line( dp::Id::FrameGen ); } );
+			Row( "framegen", "Frame generation", []{ return HoldLine(); } );
 			Row( "search", "Motion search", []{ return Line( dp::Id::MotionSearch ); } );
 			Row( "blur", "Motion blur", []{ return Line( dp::Id::MotionBlur ); } );
 			Row( "estimate_note", "", []{ return std::string(

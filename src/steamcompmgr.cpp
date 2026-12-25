@@ -109,6 +109,7 @@
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelCursor.h"
 #include "Overlay/FpsDisplay.h"
+#include "Overlay/Crosshair.h"
 #include "Overlay/LiveViewRecord.h"
 #include "Overlay/Zoom.h"
 #include "Overlay/PanelDisplay.h"
@@ -1039,6 +1040,17 @@ static uint64_t s_ulStatusLastBaseCommitId = 0;
 // What started the paint paint_all() is doing (set right before it, main loop).
 enum class PaintCause_t { Other, Tick, Extra };
 static PaintCause_t s_ePaintCause = PaintCause_t::Other;
+
+// The delay profiler (DelayProfile.h, superdoc/features/delay-profiler.md): what the main loop
+// knew when it decided the paint in progress. Only read by the profiler, never by a paint.
+static delaysave::FrameFacts s_DelayFacts;
+static delaysave::ArrivalMean s_DelayArrivals;   // the focused game's frames since the last sample
+// A sample that needs to know when the loop wakes next (delaysave::FrameFacts::ulNextPass).
+static delayprofile::Paint s_DelayPending;
+static bool s_bDelayPending = false;
+// What Low-latency output does to the FPS limit: s_bLimitFreed = the game paces itself only
+// because it is on, s_bLimitQueues = it would, but the switch is off.
+static bool s_bLimitFreed = false, s_bLimitQueues = false;
 
 static int g_nSteamCompMgrTargetFPS = 0;
 // The frame limiter's rate for the WSI layer to pace the game to, or 0 while the limiter
@@ -2718,6 +2730,12 @@ paint_window(steamcompmgr_win_t *w, steamcompmgr_win_t *scaleW, struct FrameInfo
 
 		g_uCurrentBasePlaneCommitID = lastCommit->commitID;
 		g_ulCurrentBasePlanePresentNs = lastCommit->present_time;
+		s_DelayFacts.ulNewest = lastCommit->present_time;
+		s_DelayFacts.ulReceived = lastCommit->ulReceivedNs;
+		s_DelayFacts.bHeld = lastCommit->fifo;
+		s_DelayFacts.bReady = lastCommit->ulReadyPass != 0;
+		s_DelayFacts.bReadySamePass = lastCommit->ulReadyPass == s_ulLoopPass;
+		s_DelayFacts.bReadyInTick = lastCommit->bReadyInTick;
 		g_uCurrentBasePlaneAppID = lastCommit->appID;
 		g_bCurrentBasePlaneIsFifo = lastCommit->IsPerfOverlayFIFO();
 	}
@@ -3009,10 +3027,13 @@ gamescope::ConVar<bool> cv_paint_mura_plane{ "paint_mura_plane", true };
 // The rest of a delay profiler sample, after Present() (superdoc/features/delay-profiler.md).
 static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameInfo )
 {
-	p.ulReady = g_ulCurrentBasePlanePresentNs;
+	p.ulReady = s_DelayArrivals.Take( g_ulCurrentBasePlanePresentNs );
 	p.ulEnd = get_time_in_nanos();
 	p.bComposited = GetVBlankTimer().WasCompositing();
 	p.bOnArrival = s_ePaintCause == PaintCause_t::Other;
+	p.bDesktop = !GetBackend()->IsSessionBased();
+	p.flLeadMs = float( GetVBlankTimer().GetLastLead() / 1e6 );
+	p.facts = s_DelayFacts;
 
 	// Why it was composited: the conditions of the backends' Present().
 	const FrameInfo_t::Layer_t &base = frameInfo.layers.get( 0 );
@@ -3030,15 +3051,17 @@ static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameI
 	if ( vulkan_native_effects_active() )
 	{
 		p.uWhy |= delayprofile::kEffects;
+		p.nEffects = g_nativeEffects.CountEnabled();
 		const float flUs = vulkan_effects_gpu_us();
 		p.flEffectsGpuMs = flUs < 0 ? -1.0f : flUs / 1000.0f;
 	}
 	if ( fghost::RenderWanted() )
 	{
 		const fghost::PacingStatus status = fghost::GetPacingStatus();
-		if ( fghost::GetConfig().enabled )
+		if ( const fghost::Config cfg = fghost::GetConfig(); cfg.enabled )
 		{
 			p.uWhy |= delayprofile::kFrameGen;
+			p.bHoldHalf = cfg.priority == fghost::Priority::LowLatency;
 			if ( status.valid && status.fgActive )
 				p.flHoldMs = status.delayMs;
 		}
@@ -3048,6 +3071,14 @@ static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameI
 			if ( status.valid && status.blurActive )
 				p.flBlurMs = status.blurWindowMs / 2.0f;
 		}
+	}
+	// Taken in the pass that imported it and painted at once: what that saved shows when the
+	// loop wakes next.
+	if ( p.facts.bReadySamePass && p.facts.eCause == delaysave::Cause::Arrival )
+	{
+		s_DelayPending = p;
+		s_bDelayPending = true;
+		return;
 	}
 	delayprofile::Global().Note( p );
 }
@@ -3532,7 +3563,11 @@ paint_all( global_focus_t *pFocus, bool async )
 		const int nLayersBeforeHud = frameInfo.layers.count();
 		gamescope::FpsDisplay_AddLayer( &frameInfo );
 		if ( frameInfo.layers.count() > nLayersBeforeHud )
+		{
 			profile.uWhy |= delayprofile::kHud;
+			if ( gamescope::FpsDisplay_ReadoutEnabled() ) profile.uWhy |= delayprofile::kReadout;
+			if ( gamescope::Crosshair_IsEnabled() ) profile.uWhy |= delayprofile::kCrosshair;
+		}
 
 		// The zoom (Overlay/Zoom.h): not a layer pushed here but a request
 		// vulkan_composite() turns into layer 1 itself -- the picture in it
@@ -3604,19 +3639,21 @@ paint_all( global_focus_t *pFocus, bool async )
 	fghostshown::Get().ulPaintContentNs = s_bFGPaintContentSet ? s_ulFGPaintContentNs : g_ulCurrentBasePlanePresentNs;
 	s_bFGPaintContentSet = false;
 
+	// The delay profiler: only paints that put a new game frame on the screen.
+	static uint64_t s_ulProfiledCommitId = 0;
+	const bool bNewGameFrame = g_ulCurrentBasePlanePresentNs && g_uCurrentBasePlaneCommitID != s_ulProfiledCommitId;
+	fghostshown::Get().bPaintNewFrame = bNewGameFrame;
+	fghostshown::Get().ulPaintTargetNs = s_DelayFacts.ulTarget;
+
 	if ( pConnector && pConnector->Present( &frameInfo, async ) != 0 )
 	{
 		return;
 	}
 
-	// The delay profiler: only paints that put a new game frame on the screen.
+	if ( bNewGameFrame )
 	{
-		static uint64_t s_ulProfiledCommitId = 0;
-		if ( g_ulCurrentBasePlanePresentNs && g_uCurrentBasePlaneCommitID != s_ulProfiledCommitId )
-		{
-			s_ulProfiledCommitId = g_uCurrentBasePlaneCommitID;
-			DelayProfile_Note( profile, frameInfo );
-		}
+		s_ulProfiledCommitId = g_uCurrentBasePlaneCommitID;
+		DelayProfile_Note( profile, frameInfo );
 	}
 
 	// The `status:` line (StatusLine_Tick()): paints that reached the backend.
@@ -8883,6 +8920,22 @@ static void StatusLine_Tick()
 			R( C.ulArrivalsNew ), R( C.ulArrivalsRecommit ), R( C.ulArrivalsSameBuf ),
 			int( bool( gamescope::cv_ritz_timer_draw_per_tick ) ), int( gamescope::cv_ritz_timer_feedback_anchor ),
 			int( gamescope::cv_ritz_timer_grid_tolerance ), int( bool( gamescope::cv_ritz_timer_one_per_vblank ) ) );
+		// The delay profiler's numbers, which the menu shows but which opening the menu freezes.
+		// "-1" = no value. superdoc/features/delay-profiler.md, "Checking it".
+		const delayprofile::Snapshot D = delayprofile::Global().Read();
+		const delayprofile::Breakdown B = delayprofile::Explain( D );
+		if ( D.bPlayed )
+		{
+			const fghost::PacingStatus P = fghost::GetPacingStatus();
+			const auto &W = B.aSavings[ 0 ], &O = B.aSavings[ 1 ];
+			fg_log.infof( "status: delay now %.2f line %.2f wait %.2f draw %.2f head %.2f ms | without %.2f | desktop %.2f | lead %.2f"
+				" | wake-up %s %+.2f (%s) | output %s %.2f%s (%s) | late %.0f%% vsync %.0f%% arrival %.0f%% | hold now %.1f play %.1f",
+				B.flTotal, B[ delayprofile::Id::Line ].flMs, B[ delayprofile::Id::Wait ].flMs, B[ delayprofile::Id::Draw ].flMs, B[ delayprofile::Id::HeadStart ].flMs,
+				B.flWithout, D.flHost, D.flLead,
+				W.bOn ? "on" : "off", D.flWakeSaves, W.szWhy, O.bOn ? "on" : "off", D.flOutputSaves, O.bAtLeast ? "+" : "", O.szWhy,
+				D.flLateShare * 100.0, D.flVsyncShare * 100.0, D.flArrivalShare * 100.0,
+				P.valid && P.fgActive ? P.delayMs : -1.0f, D.flHold );
+		}
 	}
 }
 
@@ -9298,6 +9351,7 @@ bool handle_done_commit( steamcompmgr_win_t *w, xwayland_ctx_t *ctx, uint64_t co
 							s_Status.ulArrivalsRecommit++;
 						else
 							s_Status.ulArrivalsNew++;
+						s_DelayArrivals.Add( pArrived->present_time );
 						if ( s_FrameGen.bActive )
 							FrameGen_OnArrival( w, pArrived );
 						// ritz_mouse_log: the same focused-window condition, with frame generation on or off.
@@ -9995,6 +10049,7 @@ void update_wayland_res(CommitDoneList_t *doneCommits, steamcompmgr_win_t *w, Re
 		if ( s_bTickPass )
 			s_Status.ulReadyInTickPass++;
 		newCommit->ulReadyPass = s_ulLoopPass;
+		newCommit->bReadyInTick = s_bTickPass;
 	}
 
 	gpuvis_trace_printf( "pushing wait for commit %lu win %lx", newCommit->commitID, w->type == steamcompmgr_win_type_t::XWAYLAND ? w->xwayland().id : 0 );
@@ -11472,7 +11527,16 @@ steamcompmgr_main(int argc, char **argv)
 			}
 		}
 
+		const uint64_t ulDelaySleep = s_bDelayPending ? get_time_in_nanos() : 0;
 		g_SteamCompMgrWaiter.PollEvents();
+		if ( s_bDelayPending )
+		{
+			// An event that was already waiting came during the paint, nobody knows when: no saving then.
+			const uint64_t ulAwake = get_time_in_nanos();
+			s_DelayPending.facts.ulNextPass = ulAwake - ulDelaySleep > 20'000 ? ulAwake : 0;
+			s_bDelayPending = false;
+			delayprofile::Global().Note( s_DelayPending );
+		}
 
 		gamescope_drain_pending_selection();
 
@@ -11828,6 +11892,7 @@ steamcompmgr_main(int argc, char **argv)
 			g_SteamCompMgrAppRefreshCycle = gamescope::mHzToRefreshCycle( nRealRefreshmHz );
 			g_SteamCompMgrLimitedAppRefreshCycle = g_SteamCompMgrAppRefreshCycle;
 			uint32_t uPaceFps = 0;
+			s_bLimitFreed = s_bLimitQueues = false;
 			update_app_target_refresh_cycle();   // Auto V-Sync follows the host verdict also while nothing paints
 			if ( g_nSteamCompMgrTargetFPS )
 			{
@@ -11836,6 +11901,10 @@ steamcompmgr_main(int argc, char **argv)
 				nTargetFPS = std::min<int>( nTargetFPS, nRealRefreshHz );
 
 				const bool bVRR = GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->IsVRRActive();
+				const bool bOutputMatters = !limiterpace::LayerPaces( bVRR, fghost::Active(), false, nRealRefreshHz, nTargetFPS )
+					&& limiterpace::LayerPaces( bVRR, fghost::Active(), true, nRealRefreshHz, nTargetFPS );
+				s_bLimitFreed = bOutputMatters && cv_ritz_low_latency_output;
+				s_bLimitQueues = bOutputMatters && !cv_ritz_low_latency_output;
 				if ( limiterpace::LayerPaces( bVRR, fghost::Active(), cv_ritz_low_latency_output, nRealRefreshHz, nTargetFPS ) )
 				{
 					uPaceFps = uint32_t( g_nSteamCompMgrTargetFPS );
@@ -12261,6 +12330,35 @@ steamcompmgr_main(int argc, char **argv)
 					if ( bArrivalOn && bNestedWayland && !bVRR && !bFGTimerPaced && !bIsVBlankFromTimer && !ulFGExtraTarget )
 						g_SteamCompMgrVBlankTime.ulWakeupTime = get_time_in_nanos();
 					s_ulLastPaint = get_time_in_nanos();
+					{
+						// The delay profiler's facts, before the paint changes them.
+						const gamescope::VBlankScheduleTime &tick = g_SteamCompMgrVBlankTime.schedule;
+						const bool bGameLayer = g_HeldCommits[ HELD_COMMIT_BASE ] != nullptr && g_HeldCommits[ HELD_COMMIT_BASE ]->feedback.has_value();
+						const bool bTears = fghostshown::Get().bHostTears.load( std::memory_order_relaxed ) || fghostshown::Get().bTearsUnasked.load( std::memory_order_relaxed );
+						const bool bTick = s_ePaintCause == PaintCause_t::Tick;
+						const bool bMidway = fghost::RenderWanted();
+						const int nRefresh = GetVBlankTimer().GetRefresh();
+						s_DelayFacts = delaysave::FrameFacts{
+							.eCause = bTick ? delaysave::Cause::Tick : ulFGExtraTarget ? delaysave::Cause::Extra : delaysave::Cause::Arrival,
+							.bWakeOn = gamescope::vblank_measured_lead, .bOutputOn = cv_ritz_low_latency_output,
+							.bVrr = bVRR,
+							.bFrameGen = bMidway && fghost::GetConfig().enabled, .bBlur = bMidway && fghost::GetBlurConfig().enabled,
+							.bWasComposited = GetVBlankTimer().WasCompositing(),
+							.bTearing = cv_tearing_enabled && GetBackend()->SupportsTearing(),
+							.bNested = bNestedWayland, .bAsyncGame = bSurfaceWantsAsync,
+							.bOverlayUp = bHasOverlay || nIgnoredOverlayRepaints != 0,
+							// Verdict samples: pictures sent with the tearing hint. Enough of them without a proof is a no.
+							.eTears = bTears ? delaysave::Tears::Yes
+								: fghostshown::Get().ulVerdictSamples.load( std::memory_order_relaxed ) >= 32 ? delaysave::Tears::No : delaysave::Tears::Unknown,
+							.bTorn = !bNestedWayland && GetBackend()->SupportsTearing() && ( eFlipType == FlipType::Async || bFGTearPresent ),
+							.bLimitFreed = s_bLimitFreed && bGameLayer, .bLimitQueues = s_bLimitQueues && bGameLayer,
+							.ulWake = tick.ulScheduledWakeupPoint,
+							.ulTarget = bTick && !bVRR ? tick.ulTargetVBlank : 0,
+							.ulNextWake = GetVBlankTimer().NextArmedWake(),
+							.ulRefresh = nRefresh > 0 ? gamescope::mHzToRefreshCycle( nRefresh ) : 0,
+							.ulLead = tick.ulTargetVBlank - tick.ulScheduledWakeupPoint, .ulOtherLead = tick.ulOtherLead,
+						};
+					}
 					paint_all( pPaintFocus, eFlipType == FlipType::Async || bFGTearPresent || bAutoVsyncAsync || bGameAsync );
 					// Auto V-Sync: was this paint one the loop never flips async, whatever the
 					// game asks (composited, or an overlay window up)? See AutoVsync.h.
