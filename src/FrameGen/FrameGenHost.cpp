@@ -2268,6 +2268,12 @@ namespace fghost
 		g_Frame = request;
 	}
 
+	bool ShowsMadeFrame()
+	{
+		std::lock_guard<std::mutex> lock( g_FrameMutex );
+		return g_Frame.t >= 0.0f && g_Frame.prevId != 0 && g_Frame.t1 < 1.0f;
+	}
+
 	void Reset()
 	{
 		g_bResetRequested.store( true, std::memory_order_relaxed );

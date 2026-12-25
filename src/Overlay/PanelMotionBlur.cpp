@@ -217,8 +217,6 @@ namespace gamescope
 		a.Card( "Blur", { "motion_blur.samples", "motion_blur.amount", "motion_blur.relative", "motion_blur.weights",
 		                  "motion_blur.pause_when_cursor_visible" } );
 
-		a.Columns( 2 );
-
 		a.Group( "Motion blur" );
 		a.GroupColumn( 0 );
 

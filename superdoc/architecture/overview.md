@@ -151,16 +151,16 @@ steamcompmgr loop described below.
   `framegen::pacing` in `gpu/pacing.h`, into the binary). Glue: `FrameGen_OnArrival`,
   `FrameGen_PrePaint`, `FrameGen_PostPaint` in `src/steamcompmgr.cpp`; the hook is
   `fghost::RecordBaseLayer` in `vulkan_composite()`. Panels: `PanelFrameGen.cpp`,
-  `PanelMotionBlur.cpp`, `PanelLagBuffer.cpp`; Inspector box picture
-  `UiBoxPreview.{h,cpp}`. See [frame-generation](../features/frame-generation.md),
+  `PanelMotionBlur.cpp`, `PanelLagBuffer.cpp`. See [frame-generation](../features/frame-generation.md),
   [motion-blur](../features/motion-blur.md) and
   [lag-spike-buffer](../features/lag-spike-buffer.md).
 - **Shader effects** — `src/shaders/effects_*.h` and `cs_effects_*.comp`, the
   `NativeEffectsState_t g_nativeEffects` state (`src/rendervulkan.hpp`) and pre-pass in
   `vulkan_composite()`, panel `src/Overlay/PanelShaders.cpp`
-  (`PanelShaders_RegisterArea`), live preview `EffectPreview.{h,cpp}`
-  (drawn through `Pictures.cpp`, like every explaining picture:
-  `Pictures{Delay,Game,Timing,Other}.cpp`, `PicturesKit.h`, `PictureMath.h`), live game picture `LiveView.{h,cpp}`. See
+  (`PanelShaders_RegisterArea`), "which limit is binding" `EffectPreview.{h,cpp}`,
+  the menu's pictures `Pane{,Game,Menu}.cpp`, `PaneFx.{h,cpp}` and the older
+  `Pictures{Delay,Timing,Other}.cpp` ([THEME-API](../ui/THEME-API.md) section 8), live game picture
+  `LiveView.{h,cpp}` with `LiveViewRecord.h` (compositor side) and `LiveViewMath.h`. See
   [shader-effects](../features/shader-effects.md).
 - **Frame limiter and refresh** — `g_nSteamCompMgrTargetFPS` in `src/steamcompmgr.cpp`
   holds commits to the vblank grid; `src/LimiterPace.h` decides when the WSI layer paces

@@ -675,6 +675,7 @@ namespace gamescope
 	static void RegisterGeneral( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.general", "General", ui::Section::Display );
+		a.Columns( 2 );
 		a.Picture( ui::PictureKind::FrameTiming, true );
 		a.Keywords( "general quick toggle vrr adaptive sync freesync gsync tearing "
 		            "maximize fullscreen nested window low latency wake-up wakeup vblank lead auto vsync v-sync" );

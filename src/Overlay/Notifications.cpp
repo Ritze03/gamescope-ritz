@@ -20,8 +20,10 @@
 #include "Config/ConfigManager.h"
 #include "Config/ThemeDefaults.h"
 #include "Fonts.h"
+#include "HudPreview.h"
 #include "Palette.h"
 #include "UI/AutoScale.h"
+#include "UI/Kit.h"
 #include "UI/Registry.h"
 #include "UI/Tokens.h"
 
@@ -185,25 +187,13 @@ namespace gamescope::Notifications
 		constexpr size_t kMaxVisible = 4;   // stacked cards drawn at once
 		constexpr size_t kMaxQueued = 8;    // hard cap (incl. visible) -- burst protection
 		constexpr size_t kMaxTextLen = 240; // hard truncation length, independent of wrap width
-		// Design-exploration variant (issue #41, "calm"): the issue's own
-		// ground rule to revisit is "checking against real interaction, not
-		// just read as a code/static swatch" -- watching this in motion (not
-		// just eyeballing the numbers), the original 40px slide at 0.22s in
-		// reads as a hard snap when 2-3 toasts queue in a burst (a real
-		// case: PersistMuted()/PersistPlacement()-adjacent flows can fire
-		// several in a row). Slower in/out (0.22/0.28 -> 0.32/0.36s) and a
-		// shorter travel distance (40 -> 26px) together read as "settling
-		// into place" rather than "sliding in from off-screen" -- calmer
-		// without being sluggish; duration/queue-cap/text-length behavior
-		// is unchanged. kCardGap widened slightly (10 -> 13px) so a stack
-		// of several cards doesn't read as densely packed at the new, more
-		// deliberate pace.
-		constexpr float kInAnimSec = 0.32f;
-		constexpr float kOutAnimSec = 0.36f;
-		constexpr float kCardWidth = 360.0f;
-		constexpr float kCardGap = 13.0f;
+		constexpr float kInAnimSec = 0.16f;
+		constexpr float kOutAnimSec = 0.20f;
+		constexpr float kCardWidth = 320.0f;
+		constexpr float kCardPadX = 16.0f, kCardPadY = 13.0f, kLineH = 20.0f;
+		constexpr float kCardGap = 12.0f;
 		constexpr float kEdgeMargin = 24.0f;
-		constexpr float kSlideDistance = 26.0f;
+		constexpr float kSlideDistance = 8.0f;
 
 		std::deque<Toast> s_Toasts;
 
@@ -228,27 +218,16 @@ namespace gamescope::Notifications
 			return 1.0f - p * p * p;
 		}
 
+		// The line at the foot; the rest of a message is the same for every kind.
 		ImU32 KindColor( Kind kind )
 		{
 			switch ( kind )
 			{
-				// Spec (ui-mockup-precise-spec.md §1) tokens, reused here
-				// even though Palette.h itself doesn't expose them yet
-				// (it's owned by a sibling worker this task must not
-				// touch -- see this file's header comment).
-				case Kind::Ok: return IM_COL32( 0x6E, 0xD2, 0x74, 255 ); // spec's "ok" status green
-				case Kind::Warning: return IM_COL32( 0xF3, 0x82, 0x1D, 255 ); // spec's "spike" amber
-				case Kind::Error:   return IM_COL32( 0xE5, 0x5B, 0x5B, 255 ); // this file's own addition -- no red token exists in Palette.h yet
-				case Kind::Info:
-				default:            return gamescope::palette::kAccent;
+				case Kind::Ok:      return IM_COL32( 0x6E, 0xD2, 0x74, 255 );
+				case Kind::Warning: return ui::Col( ui::Role::WarnText );
+				case Kind::Error:   return ui::Col( ui::Role::Danger );
+				default:            return ui::Col( ui::Role::AccentBase );
 			}
-		}
-
-		ImU32 KindColorAlpha( Kind kind, float flAlpha )
-		{
-			ImVec4 v = ImGui::ColorConvertU32ToFloat4( KindColor( kind ) );
-			v.w = flAlpha;
-			return ImGui::ColorConvertFloat4ToU32( v );
 		}
 
 		void UpdateToasts( float flDeltaTime )
@@ -319,7 +298,7 @@ namespace gamescope::Notifications
 				sText += args[i];
 			}
 			if ( sText.empty() )
-				sText = "Test notification";
+				sText = "Test notification. This is where notifications appear.";
 
 			Show( std::move( sText ), kind );
 		} );
@@ -474,22 +453,29 @@ namespace gamescope::Notifications
 		return true;
 	}
 
-	// The ONE (font, size) pair every toast is drawn with. Shared by
-	// DrawToasts() and WarmUp()'s glyph pass so the two cannot drift: a
-	// warm-up at a size the real draw does not use would bake the wrong
-	// glyphs and leave the first-toast stall exactly where it was.
-	static ImFont *ToastFont()
-	{
-		return gamescope::fonts::Get( gamescope::fonts::Style::Label );
-	}
+	// The two text styles of a message, for DrawToasts() and WarmUp()'s glyph pass: a warm-up at a size
+	// the real draw does not use would bake the wrong glyphs and leave the first message's stall there.
+	// Sizes in the design's px; ImGui's font size is 1.3 of them, snapped to whole pixels (Fonts.h).
+	struct ToastType { ui::TypeRole eRole; float flPx; };
+	static constexpr ToastType kToastTitle{ ui::TypeRole::Value, 15.0f }, kToastText{ ui::TypeRole::Label, 13.0f };
+	static float ToastFontSize( const ToastType &t ) { return fonts::RasterSize( 1.3f * t.flPx * GetUiScale() ); }
 
-	static float ToastFontSize()
+	// Lines no wider than flWidth, broken at spaces.
+	static std::vector<std::string> ToastLines( const ToastType &t, const std::string &s, float flWidth )
 	{
-		// Issue #99: snapped to a whole pixel -- 14 * a fractional scale is
-		// otherwise served by the nearest integer bake and resampled. See
-		// Fonts.h's RasterSize(). 14 matches Style::Label's real size
-		// (Fonts.cpp kSpecs) -- issue #83.
-		return fonts::RasterSize( 14.0f * GetUiScale() );
+		const float flSize = ToastFontSize( t );
+		std::vector<std::string> lines;
+		for ( size_t p = 0; p < s.size(); )
+		{
+			const size_t q = std::min( s.find( ' ', p ), s.size() );
+			const std::string sWord = s.substr( p, q - p );
+			p = q + 1;
+			if ( lines.empty() || ui::kit::TextWidth( t.eRole, flSize, ( lines.back() + " " + sWord ).c_str() ) > flWidth )
+				lines.push_back( sWord );
+			else
+				lines.back() += " " + sWord;
+		}
+		return lines;
 	}
 
 	static void DrawToasts()
@@ -497,129 +483,73 @@ namespace gamescope::Notifications
 		if ( s_Toasts.empty() )
 			return;
 
-		ImDrawList *pDrawList = ImGui::GetBackgroundDrawList();
-		const ImVec2 io_display = ImGui::GetIO().DisplaySize;
-		const float flScale = GetUiScale();
-		const float flOpacity = GetUiOpacity();
-
+		ImDrawList *pDl = ImGui::GetBackgroundDrawList();
+		const ImVec2 vScreen = ImGui::GetIO().DisplaySize;
+		const float k = GetUiScale();
 		int nVert = 0, nHoriz = 2;
 		ParsePlacement( s_GlobalOverlay.notification_placement, nVert, nHoriz );
-
-		ImFont *pFont = ToastFont();
-		const float flFontSize = ToastFontSize();
-		const float flPadding = 12.0f * flScale;
-		const float flAccentBarW = 3.0f * flScale;
-		const float flCardWidth = kCardWidth * flScale;
-		const float flWrapWidth = flCardWidth - flAccentBarW - flPadding * 2.0f;
-		const float flGap = kCardGap * flScale;
-		const float flMargin = kEdgeMargin * flScale;
-		const float flRounding = 8.0f * flScale;
-
-		const size_t nVisible = std::min( s_Toasts.size(), kMaxVisible );
 
 		struct Card
 		{
 			const Toast *pToast;
-			ImVec2 size;
-			float flVisibility;
+			std::vector<std::string> title, text;
+			float h;
 		};
-
-		// Newest-first: cards[0] sits nearest the anchor edge, older toasts
-		// get pushed away from it -- s_Toasts is oldest-first (front),
-		// newest-last (back), so this walks it from the back.
+		// Newest first: it stands nearest to the edge and pushes the older ones away from it.
 		std::vector<Card> cards;
-		cards.reserve( nVisible );
-		float flTotalHeight = 0.0f;
-		for ( size_t i = 0; i < nVisible; i++ )
+		const float w = kCardWidth * k, flWrap = w - 2.0f * kCardPadX * k, flGap = kCardGap * k;
+		float flAll = 0.0f;
+		for ( size_t i = 0; i < std::min( s_Toasts.size(), kMaxVisible ); i++ )
 		{
 			const Toast &t = s_Toasts[ s_Toasts.size() - 1 - i ];
-			const ImVec2 textSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, flWrapWidth, t.sText.c_str() );
-			const ImVec2 cardSize( flCardWidth, textSize.y + flPadding * 2.0f );
-			cards.push_back( { &t, cardSize, ComputeVisibility( t ) } );
-			flTotalHeight += cardSize.y;
-			if ( i + 1 < nVisible )
-				flTotalHeight += flGap;
+			// The first sentence is the title, what follows explains it.
+			const size_t n = t.sText.find( ". " );
+			Card c{ &t, ToastLines( kToastTitle, t.sText.substr( 0, n ), flWrap ),
+			        ToastLines( kToastText, n == std::string::npos ? "" : t.sText.substr( n + 2 ), flWrap ), 0.0f };
+			c.h = ( 2.0f * kCardPadY + kLineH * (float)( c.title.size() + c.text.size() ) ) * k;
+			flAll += c.h + ( cards.empty() ? 0.0f : flGap );
+			cards.push_back( std::move( c ) );
 		}
 
-		const float flStartY = ( nVert == 0 ) ? flMargin
-			: ( nVert == 1 ) ? ( io_display.y - flTotalHeight ) * 0.5f
-			: ( io_display.y - flMargin - flTotalHeight );
+		// In the HUD's corner they stand below it (above it at the lower edge).
+		const float flMargin = kEdgeMargin * k;
+		float flEdge = flMargin;
+		if ( const overlay::HudPlace hud = overlay::HudPreview_Place(); nVert != 1 && hud.nVert == nVert && hud.nHoriz == nHoriz && config::LiveSettings().fps_display.enabled )
+			flEdge = std::max( flEdge, (float)hud.nMargin + overlay::HudPreview_Size().y + flGap );
+		float y = nVert == 0 ? flEdge : nVert == 1 ? ( vScreen.y - flAll ) * 0.5f : vScreen.y - flEdge - flAll;
+		const float x = std::round( nHoriz == 0 ? flMargin : nHoriz == 1 ? ( vScreen.x - w ) * 0.5f : vScreen.x - flMargin - w );
 
-		const float flX = ( nHoriz == 0 ) ? flMargin
-			: ( nHoriz == 1 ) ? ( io_display.x - flCardWidth ) * 0.5f
-			: ( io_display.x - flMargin - flCardWidth );
-
-		// The in/out slide direction: an edge-anchored column slides in
-		// from its own screen edge; the dead-center column (nHoriz == 1)
-		// has no horizontal edge to use, so it slides from whichever
-		// vertical edge it's anchored to instead.
-		const float flOutwardX = ( nHoriz == 0 ) ? -1.0f : ( nHoriz == 2 ? 1.0f : 0.0f );
-		const float flOutwardY = ( nHoriz == 1 ) ? ( nVert == 2 ? 1.0f : -1.0f ) : 0.0f;
-
-		float flCursorY = flStartY;
-		for ( const Card &card : cards )
+		for ( const Card &c : cards )
 		{
-			const float flEased = EaseOutCubic( card.flVisibility );
-			const float flOffset = ( 1.0f - flEased ) * kSlideDistance * flScale
-				* ( ui::GetAnimations() == ui::Animations::Full ? 1.0f : 0.0f );
-			const ImVec2 rectMin( flX + flOutwardX * flOffset, flCursorY + flOutwardY * flOffset );
-			const ImVec2 rectMax( rectMin.x + card.size.x, rectMin.y + card.size.y );
-
-			// opacity_notifications scales the whole card uniformly (bg,
-			// border, accent bar, text all key off flAlpha below) -- same
-			// multiplicative role Chrome.cpp's flWindowAlphaFocused/
-			// flWindowAlphaUnfocused play for panel windows, just applied
-			// here instead of via ImGuiStyle since
-			// toasts draw straight into the background draw list.
-			const float flAlpha = card.flVisibility * flOpacity;
-
-			const ImU32 uBg = ImGui::ColorConvertFloat4ToU32( gamescope::palette::SurfaceVec4( 0.92f * flAlpha ) );
-			pDrawList->AddRectFilled( rectMin, rectMax, uBg, flRounding );
-			pDrawList->AddRect( rectMin, rectMax, gamescope::palette::White( 0.10f * flAlpha ), flRounding );
-
-			// Kind-colored accent edge on the left of the card -- the same
-			// "this one is live" left-edge accent language Palette.h's own
-			// comment describes for the rest of the overlay (dock top
-			// edge, active-group left edge), applied per-toast here.
-			//
-			// DRAWN AS THE CARD, CLIPPED TO A STRIP -- not as its own
-			// narrow rect. The obvious version (AddRectFilled over
-			// rectMin..rectMin+flAccentBarW with ImDrawFlags_RoundCornersLeft)
-			// is what shipped, and it produced the user's 2026-08-24 report:
-			// "The left edge is doubled" / "The colored part is next to it,
-			// instead of on top of it." Both symptoms are one geometric
-			// fault. ImDrawList::PathRect() clamps a corner radius to the
-			// rect's own size, so a 3*scale-wide strip asking for an
-			// 8*scale radius silently gets ~flAccentBarW-1 instead. The
-			// strip therefore carried a *different*, much tighter corner
-			// curve than the card it was supposed to sit inside: above and
-			// below the card's radius-8 arc the strip stood on bare
-			// background (it read as a bar beside the card), and within
-			// those few pixels the strip's own tight curve, the card's wide
-			// curve and the 1px border arc between them read as a doubled
-			// edge with a seam. It got worse with scale, because every
-			// radius grows but the strip's clamp does not.
-			//
-			// Filling the WHOLE card rect in the accent colour, with the
-			// card's own rounding, inside a clip rect that exposes only the
-			// leftmost flAccentBarW pixels, makes the accent's outer
-			// silhouette the card's silhouette *by construction* -- there is
-			// no second radius that can disagree with the first, at any
-			// scale. The clip is intersected with the current one, so this
-			// cannot paint outside the card either.
-			pDrawList->PushClipRect(
-				ImVec2( rectMin.x, rectMin.y ),
-				ImVec2( rectMin.x + flAccentBarW, rectMax.y ),
-				/* intersect_with_current_clip_rect = */ true );
-			pDrawList->AddRectFilled( rectMin, rectMax,
-				KindColorAlpha( card.pToast->kind, flAlpha ), flRounding );
-			pDrawList->PopClipRect();
-
-			const ImVec2 textPos( rectMin.x + flAccentBarW + flPadding, rectMin.y + flPadding );
-			const ImU32 uTextColor = gamescope::palette::Text( 0.92f * flAlpha );
-			pDrawList->AddText( pFont, flFontSize, textPos, uTextColor, card.pToast->sText.c_str(), nullptr, flWrapWidth );
-
-			flCursorY += card.size.y + flGap;
+			const Toast &t = *c.pToast;
+			const float flIn = EaseOutCubic( ComputeVisibility( t ) );
+			// It comes from a little above and leaves in place.
+			const float flUp = ui::GetAnimations() == ui::Animations::Full && t.flAgeSec < kInAnimSec ? ( 1.0f - flIn ) * kSlideDistance * k : 0.0f;
+			const ImVec2 a( x, std::round( y - flUp ) ), b( x + w, a.y + std::round( c.h ) );
+			const ImRect rc( a, b );
+			const float r = 10.0f * k;
+			ui::kit::Shadow( pDl, rc, r, 10.0f * k, 30.0f * k, 0.40f * flIn );
+			pDl->AddRectFilled( a, b, ui::Dim( ui::WithAlpha( ui::Col( ui::Role::Palette ), std::min( 1.0f, GetUiOpacity() + 0.04f ) ), flIn ), r );
+			pDl->AddRect( ImVec2( a.x + 0.5f, a.y + 0.5f ), ImVec2( b.x - 0.5f, b.y - 0.5f ), ui::Dim( ui::Col( ui::Role::Rim ), flIn ), r );
+			float yy = a.y + kCardPadY * k;
+			const auto Lines = [ & ]( const std::vector<std::string> &lines, const ToastType &type, ui::Role eCol )
+			{
+				const float flSize = ToastFontSize( type );
+				for ( const std::string &s : lines )
+				{
+					ui::kit::Text( pDl, ImVec2( a.x + kCardPadX * k, std::round( yy + ( kLineH * k - flSize ) * 0.5f ) ), type.eRole, flSize, ui::Dim( ui::Col( eCol ), flIn ), s.c_str() );
+					yy += kLineH * k;
+				}
+			};
+			Lines( c.title, kToastTitle, ui::Role::TextPrimary );
+			Lines( c.text, kToastText, ui::Role::TextBody );
+			// The line at the foot runs down with the time that is left. Clipped out of the card itself,
+			// so it follows the round corners.
+			const float flLeft = std::clamp( 1.0f - ( t.flAgeSec - kInAnimSec ) / t.flDurationSec, 0.0f, 1.0f );
+			pDl->PushClipRect( ImVec2( a.x, b.y - 2.0f * k ), ImVec2( a.x + w * flLeft, b.y ), true );
+			pDl->AddRectFilled( a, b, ui::Dim( KindColor( t.kind ), flIn ), r );
+			pDl->PopClipRect();
+			y += c.h + flGap;
 		}
 	}
 
@@ -730,8 +660,8 @@ namespace gamescope::Notifications
 
 	static void DrawGlyphWarmUp()
 	{
-		fonts::WarmGlyphs( ImGui::GetBackgroundDrawList(), ToastFont(), ToastFontSize(),
-			ImGui::GetIO().DisplaySize.x );
+		for ( const ToastType &t : { kToastTitle, kToastText } )
+			fonts::WarmGlyphs( ImGui::GetBackgroundDrawList(), ui::FontOf( t.eRole ), ToastFontSize( t ), ImGui::GetIO().DisplaySize.x );
 	}
 
 	// One hidden frame on this file's context -- NewFrame, optionally the
@@ -817,7 +747,7 @@ namespace gamescope::Notifications
 
 		const double flMs = double( get_time_in_nanos() - ulStartNanos ) / 1e6;
 		s_NotifLog.infof( "warm-up done in %.2f ms (%d hidden frames, glyphs U+%04X..U+%04X at %.0fpx, texture %ux%u, layers pushed: 0)",
-			flMs, kWarmUpFrames, fonts::kBakedFirst, fonts::kBakedLast, ToastFontSize(), s_uTextureWidth, s_uTextureHeight );
+			flMs, kWarmUpFrames, fonts::kBakedFirst, fonts::kBakedLast, ToastFontSize( kToastTitle ), s_uTextureWidth, s_uTextureHeight );
 	}
 
 	// The residual first-toast cost (2026-09-05, second pass). With the
@@ -1033,6 +963,26 @@ namespace gamescope::Notifications
 	// Notifications.h: everything they bind to is file-static in this
 	// translation unit, and a second writer of notification_placement is
 	// exactly the bug this arrangement prevents.
+	void SetPlacement( int nVert, int nHoriz )
+	{
+		EnsureConfigLoaded();
+		s_GlobalOverlay.notification_placement = ComposePlacement( nVert, nHoriz );
+		PersistPlacement();
+	}
+
+	Outline MessageOutline( float flScreenW, float flScreenH, float flScale )
+	{
+		EnsureConfigLoaded();
+		Outline o;
+		ParsePlacement( s_GlobalOverlay.notification_placement, o.nVert, o.nHoriz );
+		o.w = kCardWidth * flScale;
+		o.h = 66.0f * flScale;     // a title and one line, DrawToasts()
+		const float m = kEdgeMargin * flScale;
+		o.x = o.nHoriz == 0 ? m : o.nHoriz == 1 ? ( flScreenW - o.w ) * 0.5f : flScreenW - m - o.w;
+		o.y = o.nVert == 0 ? m : o.nVert == 1 ? ( flScreenH - o.h ) * 0.5f : flScreenH - m - o.h;
+		return o;
+	}
+
 	void RegisterRows( ui::Area &area )
 	{
 		// NO area.Group() HERE. PanelConfig.cpp's BuildAppearanceArea()
@@ -1126,8 +1076,8 @@ namespace gamescope::Notifications
 			.Default( false )
 			.Keywords( "notification toast mute silence quiet" );
 
-		area.Action( "notifications.test", "Test notification", "send",
-			[]{ Show( "This is a test notification.", Kind::Info ); } )
+		area.Action( "notifications.test", "Test notification", "Send",
+			[]{ Show( "Test notification. This is where notifications appear.", Kind::Info ); } )
 			.Brief( "Shows one message right now" )
 			.Short( "Shows one message right now, where it will really appear." )
 			.Help( "Shows one toast right now, so placement can be judged where it actually "

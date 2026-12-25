@@ -103,10 +103,15 @@ namespace gamescope::ui::shell
 		// The line with the name above tiles and the like. It is left out where the card has the same name.
 		float NameLine( const Entry &e, const ImRect &rc, float y, bool bBare, bool bDead, const std::string &sFact, const char *pszHint, bool bDraw )
 		{
-			if ( bBare )
+			if ( bBare && !pszHint )
 				return 0.0f;
-			const float h = LineH(), cy = y + h * 0.5f, x0 = rc.Min.x + ur( Pad() ), x1 = rc.Max.x - ur( Pad() );
-			if ( bDraw )
+			const float h = bBare ? ur( 22.0f ) : LineH(), cy = y + h * 0.5f, x0 = rc.Min.x + ur( Pad() ), x1 = rc.Max.x - ur( Pad() );
+			if ( bDraw && bBare )
+			{
+				DrawText( ImRect( x1 - ( x1 - x0 ) * 0.4f, y, x1 + 1.0f, y + h ), TypeRole::Fact, Col( Role::TextBody ), sFact.c_str(), TextAlign::Right );
+				DrawText( ImRect( x0, y, x1, y + h ), TypeRole::Meta, Col( Role::TextBody ), ( (char)std::toupper( pszHint[ 0 ] ) + std::string( pszHint + 1 ) ).c_str() );
+			}
+			else if ( bDraw )
 			{
 				const float w = sFact.empty() ? 0.0f : W( TypeRole::Fact, sFact.c_str() );
 				const float x = NameAt( e, &e, x0, cy, x1 - w - u( 12.0f ), TypeRole::Label, bDead );
@@ -115,7 +120,7 @@ namespace gamescope::ui::shell
 				if ( pszHint && x + u( 10.0f ) + W( TypeRole::Meta, pszHint ) < x1 - w - u( 12.0f ) )
 					DrawText( ImRect( x + u( 10.0f ), y, x1 - w, y + h ), TypeRole::Meta, Col( Role::TextBody ), pszHint );
 			}
-			return h;
+			return h + ( bBare ? ur( 6.0f ) : 0.0f );
 		}
 
 		float TextTiles( const Entry &e, const ImRect &rc, float y, bool bDead, bool bDraw )
@@ -240,7 +245,7 @@ namespace gamescope::ui::shell
 				if ( nV != AsInt( e.Binding().Get() ) ) e.Binding().Set( Value{ nV } );
 				if ( nH != AsInt( e.BindingB().Get() ) ) e.BindingB().Set( Value{ nH } );
 				if ( nMX != AsInt( e.AnchorMarginX().Get() ) ) e.AnchorMarginX().Set( Value{ nMX } );
-				if ( nMY != AsInt( e.AnchorMarginY().Get() ) ) e.AnchorMarginY().Set( Value{ nMY } );
+				if ( !e.AnchorOneMargin() && nMY != AsInt( e.AnchorMarginY().Get() ) ) e.AnchorMarginY().Set( Value{ nMY } );
 			};
 			if ( hAll.bPressed )
 			{
@@ -264,6 +269,8 @@ namespace gamescope::ui::shell
 				DragAxis( ImClamp( mouse.y - pSt->GetFloat( idY ), 0.0f, flSH - sz.y ), sz.y, flSH, nV, nMY );
 				if ( nH == 1 ) nMX = nKeepX;
 				if ( nV == 1 ) nMY = nKeepY;
+				if ( e.AnchorOneMargin() )   // one margin for both edges: the nearer one
+					nMX = nMY = nH == 1 ? nMY : nV == 1 ? nMX : std::min( nMX, nMY );
 				Store();
 			}
 			at = At_();
@@ -302,9 +309,6 @@ namespace gamescope::ui::shell
 				const Fact f = e.LiveAt( i ).second();
 				if ( f.sLabel.empty() && f.sValue.empty() )
 					continue;
-				// "value\nsentence"
-				const size_t nl = f.sValue.find( '\n' );
-				const std::string sVal = f.sValue.substr( 0, nl ), sText = nl == std::string::npos ? std::string() : f.sValue.substr( nl + 1 );
 				if ( yy > y )
 				{
 					if ( bDraw && config::LiveSettings().overlay.separator_lines )
@@ -316,10 +320,10 @@ namespace gamescope::ui::shell
 				if ( bDraw )
 				{
 					DrawText( ImRect( x0, yy, x1, yy + ur( 20.0f ) ), TypeRole::Value, Col( Role::TextPrimary ), f.sLabel.c_str() );
-					DrawText( ImRect( x0, yy, x1, yy + ur( 20.0f ) ), TypeRole::Value, Col( Role::TextPrimary ), sVal.c_str(), TextAlign::Right );
+					DrawText( ImRect( x0, yy, x1, yy + ur( 20.0f ) ), TypeRole::Value, Col( Role::TextPrimary ), f.sValue.c_str(), TextAlign::Right );
 				}
 				yy += ur( 20.0f );
-				yy += kit::Prose( ImVec2( x0, yy ), x1 - x0, TypeRole::Meta, 18.0f, bDraw ? Col( Role::TextBody ) : 0, sText.c_str() );
+				yy += kit::Prose( ImVec2( x0, yy ), x1 - x0, TypeRole::Meta, 18.0f, bDraw ? Col( Role::TextBody ) : 0, f.sNote.c_str() );
 				yy += ur( 5.0f );
 			}
 			return yy - y;
@@ -1127,6 +1131,8 @@ namespace gamescope::ui::shell
 		auto plan = PlanAll( nCols );
 		if ( nCols == 1 && f.bTwo && !bDoc && !plan.second[ 0 ].bFits )
 			plan = PlanAll( nCols = 2 );
+		if ( nCols == 2 && plan.first[ 1 ].empty() )
+			plan = PlanAll( nCols = 1 );
 
 		float flAll = 0.0f;
 		for ( const Plan &p : plan.second )

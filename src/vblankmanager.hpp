@@ -66,6 +66,48 @@ namespace gamescope
             return lAbs * 100 <= int64_t( ulPeriod ) * nTolerancePct;
         }
 
+        // Upstream's wake-up lead (Low-latency wake-up off): a draw time that jumps up and
+        // decays slowly, plus the red zone. It has a state, so it is stepped on every
+        // schedule, used or not: the lead of the position the switch is NOT in is what the
+        // delay profiler's saving is made of (superdoc/features/delay-profiler.md).
+        struct UpstreamLead
+        {
+            uint64_t ulRolling;   // rolling peak exponential average of the draw time
+
+            // ulDraw: the last draw, already raised to the compositing floor. bPreemptive: a
+            // re-arm ahead of time, which must not step the average. Returns the lead.
+            constexpr uint64_t Next( uint64_t ulDraw, uint64_t ulRedZone, uint64_t ulDecay, uint64_t ulDecayMax, uint64_t ulRefreshInterval, bool bPreemptive )
+            {
+                // This is a rolling average when ulDraw < ulRolling, and a maximum when
+                // ulDraw > ulRolling.
+                //
+                // This allows us to deal with spikes in the draw buffer time very easily.
+                // eg. if we suddenly spike up (eg. because of test commits taking a stupid long time),
+                // we will then be able to deal with spikes in the long term, even if several commits after
+                // we get back into a good state and then regress again.
+
+                // If we go over half of our deadzone, be more defensive about things and
+                // spike up back to our current drawtime (sawtooth).
+                uint64_t ulNew;
+                if ( int64_t( ulDraw ) - int64_t( ulRedZone / 2 ) > int64_t( ulRolling ) )
+                    ulNew = ulDraw;
+                else
+                    ulNew = ( ( ulDecay * ulRolling ) + ( ulDecayMax - ulDecay ) * ulDraw ) / ulDecayMax;
+
+                // If we need to offset for our draw more than half of our vblank, something is very wrong.
+                // Clamp our max time to half of the vblank if we can.
+                const uint64_t ulCap = ulRefreshInterval - ulRedZone;
+                if ( ulCap < ulNew )
+                    ulNew = ulCap;
+
+                // If this is not a pre-emptive re-arming, then update
+                // the rolling internal max draw time for next time.
+                if ( !bPreemptive )
+                    ulRolling = ulNew;
+                return ulNew + ulRedZone;
+            }
+        };
+
         // Which host `presented` times may anchor the grid (ritz_timer_feedback_anchor 1/2).
         // A host showing a frame at once (VRR below its maximum, a host that tears) stamps
         // it shortly after gamescope's commit, early against the vblank gamescope aimed at;
@@ -170,6 +212,9 @@ namespace gamescope
         // The vblank offset by the redzone/scheduling calculation.
         // This is when we want to wake-up by to meet that vblank time above.
         uint64_t ulScheduledWakeupPoint = 0;
+        // The lead this schedule would have used with Low-latency wake-up the other way (the
+        // one it did use is the difference of the two above). Read by the delay profiler only.
+        uint64_t ulOtherLead = 0;
     };
 
     struct VBlankTime
@@ -261,6 +306,8 @@ namespace gamescope
         // The lead the last (non-VRR or VRR) schedule used, ns: how long before its
         // vblank the timer wakes. For the log; 0 before the first schedule.
         uint64_t GetLastLead() const;
+        // When the armed timer wakes next, or 0 (not armed, or the nudge thread's timer).
+        uint64_t NextArmedWake() const { return m_ulArmedWake.load( std::memory_order_relaxed ); }
         // The largest of the last kDrawTimeWindow draw times, ns (0 = none yet).
         uint64_t GetRecentMaxDrawTime() const;
         // The mean of the last kDrawTimeWindow draw times, ns (0 = none yet), and how
@@ -321,6 +368,7 @@ namespace gamescope
         size_t m_nDrawRingCount = 0;
         std::atomic<uint64_t> m_ulRecentMaxDrawTime = { 0 };
         std::atomic<uint64_t> m_ulLastLead = { 0 };
+        std::atomic<uint64_t> m_ulArmedWake = { 0 };   // NextArmedWake()
         std::atomic<LeadKind> m_eLastLeadKind = { LeadKind::Default };
 
         //////////////////////////////////
@@ -330,7 +378,7 @@ namespace gamescope
         // Internal rolling peak exponential avg. draw time.
         // This is updated in CalcNextWakeupTime when not
         // doing pre-emptive timer re-arms.
-        uint64_t m_ulRollingMaxDrawTime = kStartingVBlankDrawTime;
+        vblanksched::UpstreamLead m_UpstreamLead{ kStartingVBlankDrawTime };
 
         // This accounts for some time we cannot account for (which (I think) is the drm_commit -> triggering the pageflip)
         // It would be nice to make this lower if we can find a way to track that effectively

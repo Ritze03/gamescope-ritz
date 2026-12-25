@@ -398,21 +398,19 @@ namespace gamescope::ui::shell
 				return false;
 		return SegmentsWidth( r ) < flRoom - 24.0f - ImMin( 170.0f, W( TypeRole::Label, r.Title().c_str() ) / Scale() );
 	}
-	bool Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill )
+	int SegmentsAt( const char *pszId, const ImRect &rc, const Option *opts, size_t nOpts, int nNow, bool bDead, bool bFill )
 	{
-		const auto &opts = r.Options();
-		const int nNow = AsInt( r.Bind().Get() );
-		ImGui::PushID( r.Id().c_str() );
+		ImGui::PushID( pszId );
 		Fill( rc, Soft( Col( Role::Field1 ), bDead ), 9.0f );
 		const float flIn = ur( 3.0f );
 		float flSum = 0.0f;
 		std::vector<float> ws;
-		for ( const Option &o : opts )
+		for ( size_t i = 0; i < nOpts; i++ )
 		{
-			ws.push_back( std::ceil( W( TypeRole::Control, o.pszLabel ) ) + u( bFill ? 12.0f : 22.0f ) );
+			ws.push_back( std::ceil( W( TypeRole::Control, opts[ i ].pszLabel ) ) + u( bFill ? 12.0f : 22.0f ) );
 			flSum += ws.back();
 		}
-		const float flMore = opts.empty() ? 0.0f : ( rc.GetWidth() - 2.0f * flIn - flSum ) / (float)opts.size();
+		const float flMore = nOpts == 0 ? 0.0f : ( rc.GetWidth() - 2.0f * flIn - flSum ) / (float)nOpts;
 		float x = rc.Min.x + flIn;
 		std::vector<ImRect> cells;
 		for ( float w : ws )
@@ -420,14 +418,14 @@ namespace gamescope::ui::shell
 			cells.push_back( ImRect( std::round( x ), rc.Min.y + flIn, std::round( x + w + flMore ), rc.Max.y - flIn ) );
 			x += w + flMore;
 		}
-		for ( size_t i = 0; i < opts.size(); i++ )
+		for ( size_t i = 0; i < nOpts; i++ )
 			if ( opts[ i ].nValue == nNow )
 			{
 				const float a = kit::Glide( Id( "tx" ), cells[ i ].Min.x - rc.Min.x, tok::kDurGlide ), b = kit::Glide( Id( "tw" ), cells[ i ].GetWidth(), tok::kDurGlide );
 				Fill( ImRect( rc.Min.x + a, cells[ i ].Min.y, rc.Min.x + a + b, cells[ i ].Max.y ), bDead ? White( 0.10f ) : Col( Role::AccentSeg ), 6.0f );
 			}
-		bool bChanged = false;
-		for ( size_t i = 0; i < opts.size(); i++ )
+		int nPick = -1;
+		for ( size_t i = 0; i < nOpts; i++ )
 		{
 			ImGui::PushID( (int)i );
 			const bool bOn = opts[ i ].nValue == nNow;
@@ -438,17 +436,23 @@ namespace gamescope::ui::shell
 				Soft( bOn ? IM_COL32_WHITE : kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
 			ImGui::PopID();
 			if ( h.bPressed )
-			{
-				Picked( r, at );
-				if ( !bOn )
-				{
-					Commit( r, Value{ opts[ i ].nValue } );
-					bChanged = true;
-				}
-			}
+				nPick = (int)i;
 		}
 		ImGui::PopID();
-		return bChanged;
+		return nPick;
+	}
+
+	bool Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill )
+	{
+		const auto &opts = r.Options();
+		const int nNow = AsInt( r.Bind().Get() ), n = SegmentsAt( r.Id().c_str(), rc, opts.data(), opts.size(), nNow, bDead, bFill );
+		if ( n < 0 )
+			return false;
+		Picked( r, at );
+		if ( opts[ n ].nValue == nNow )
+			return false;
+		Commit( r, Value{ opts[ n ].nValue } );
+		return true;
 	}
 
 	// ---- buttons ---------------------------------------------------------------------------------
@@ -1078,11 +1082,14 @@ namespace gamescope::ui::shell
 			case Kind::Action:
 			{
 				const bool bArmed = s_sArmedAction == r.Id();
-				const char *psz = bArmed ? pE->ConfirmPrompt().c_str() : pE->Verb().empty() ? "Apply" : pE->Verb().c_str();
+				std::string sVerb = bArmed ? pE->ConfirmPrompt() : pE->Verb();
+				if ( sVerb.empty() )
+					sVerb = "Apply";
+				const char *psz = sVerb.c_str();
 				const float w = ur( ButtonWidth( psz ) );
 				ImGui::PushID( r.Id().c_str() );
 				const ImRect rc( x1 - w, std::round( cy ) - ur( 15.0f ), x1, std::round( cy ) + ur( 15.0f ) );
-				if ( ButtonAt( "verb", rc, psz, pE->NeedsConfirm() ? Look::Red : Look::Plain, bDead ) )
+				if ( ButtonAt( "verb", rc, psz, pE->NeedsConfirm() ? Look::Red : pE->IsNextStep() ? Look::Main : Look::Plain, bDead ) )
 				{
 					Picked( r, at );
 					Activate( r, at.eWhere );

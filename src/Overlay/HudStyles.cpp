@@ -370,7 +370,7 @@ namespace gamescope::hudstyle
 		{
 			// The composite blends in linear light, where half-covering white still looks
 			// 73 % bright. Converted so that the setting is how dark it LOOKS.
-			const float flAlpha = 1.0f - std::pow( 1.0f - flPlate, 2.2f );
+			const float flAlpha = v.bEncodedBlend ? flPlate : 1.0f - std::pow( 1.0f - flPlate, 2.2f );
 			p.colPlate = ( palette::kSurfaceRgb & ~IM_COL32_A_MASK ) | ( (ImU32)std::lround( flAlpha * 255.0f ) << IM_COL32_A_SHIFT );
 			p.colPlateEdge = palette::White( 0.10f * std::min( 1.0f, flPlate * 1.6f ) );
 		}

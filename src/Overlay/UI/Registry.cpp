@@ -517,7 +517,7 @@ namespace gamescope::ui
 
 	std::string Parameter::DisabledReason() const
 	{
-		if ( m_pOwner && m_pOwner->m_pArea && m_pOwner->m_pArea->MainIsOff() && !IsReadOnly( m_eKind ) )
+		if ( m_pOwner && !IsReadOnly( m_eKind ) && m_pOwner->MainGreys() )
 			return MainOffReason( *m_pOwner->m_pArea );
 		if ( !m_Enabled || m_Enabled() )
 			return {};
@@ -738,6 +738,18 @@ namespace gamescope::ui
 	}
 
 	bool Area::MainIsOff() const { return m_bMainGreys && MainEntry() && !MainOn(); }
+
+	Area &Area::AlsoUsedBy( std::function<bool()> fnUsed, const char *pszHelp, std::initializer_list<const char *> ids )
+	{
+		for ( const auto &p : m_Entries )
+			for ( const char *pszId : ids )
+				if ( p->m_sId == pszId )
+				{
+					p->m_UsedElsewhere = fnUsed;
+					p->m_sHelp += std::string( " " ) + pszHelp;
+				}
+		return *this;
+	}
 
 	void Registry::Report( std::function<void( Area & )> fnRegister )
 	{
@@ -999,6 +1011,12 @@ namespace gamescope::ui
 		return IsReadOnly( m_eKind );
 	}
 
+	bool Entry::MainGreys() const
+	{
+		return m_pArea && m_pArea->MainIsOff() && m_pArea->MainEntry() != this
+		    && !( m_UsedElsewhere && m_UsedElsewhere() );
+	}
+
 	std::string Entry::DisabledReason() const
 	{
 		// The launch-option lock wins when both apply: it names an actual
@@ -1008,7 +1026,7 @@ namespace gamescope::ui
 		// useful to show while the real blocker is the launch flag.
 		if ( IsLaunchLocked() )
 			return m_sLaunchLockReason;
-		if ( m_pArea && !ReadOnly() && m_pArea->MainIsOff() && m_pArea->MainEntry() != this )
+		if ( !ReadOnly() && MainGreys() )
 			return MainOffReason( *m_pArea );
 		if ( m_Enabled && !m_Enabled() )
 			return m_sReason;
@@ -1247,35 +1265,6 @@ namespace gamescope::ui
 	// The wanted count, collapsed to the columns that have a shown row: each
 	// distinct pinned column with a shown group counts once, and every shown
 	// unpinned group may fill one more. Capped at the request, floor 1.
-	int Area::WantedColumns() const
-	{
-		if ( m_nWantedColumns <= 0 )
-			return 0;
-		const int nWant = std::min( m_nWantedColumns, 8 );
-		bool bPinned[ 8 ] = {};
-		int  nPinned = 0, nFree = 0;
-		size_t nLastFree = (size_t)-1;
-		for ( size_t i = 0, n = EntryCount(); i < n; ++i )
-		{
-			const Entry *p = &EntryAt( i );
-			// A full-width Note sits above the columns, in no group's column.
-			if ( p->IsFullWidthNote() )
-				continue;
-			const int nPin = GroupPin( p->m_nGroup );
-			if ( nPin >= 0 )
-			{
-				const int c = std::min( nPin, nWant - 1 );
-				if ( !bPinned[ c ] ) { bPinned[ c ] = true; ++nPinned; }
-			}
-			else if ( p->m_nGroup != nLastFree )
-			{
-				nLastFree = p->m_nGroup;
-				++nFree;
-			}
-		}
-		return std::max( 1, std::min( nWant, nPinned + nFree ) );
-	}
-
 	const Entry &Area::NoEntry() { return SinkEntry(); }
 
 	void Area::SnapshotShown() const
@@ -1449,14 +1438,14 @@ namespace gamescope::ui
 	{
 		switch ( eGroup )
 		{
-			case RailGroup::Display:  return "DISPLAY";
-			case RailGroup::Motion:   return "MOTION";
-			case RailGroup::Overlay:  return "OVERLAY";
-			case RailGroup::Input:    return "INPUT";
-			case RailGroup::Audio:    return "AUDIO";
-			case RailGroup::Misc:     return "MISC";
-			case RailGroup::Settings: return "SETTINGS";
-			case RailGroup::Other:    return "OTHER";
+			case RailGroup::Display:  return "Display";
+			case RailGroup::Motion:   return "Motion";
+			case RailGroup::Overlay:  return "Overlay";
+			case RailGroup::Input:    return "Input";
+			case RailGroup::Audio:    return "Audio";
+			case RailGroup::Misc:     return "Misc";
+			case RailGroup::Settings: return "Settings";
+			case RailGroup::Other:    return "Other";
 			// RailGroupForId() never returns this -- it is the accordion's
 			// own "every group closed" value (see that section below) --
 			// but the switch stays exhaustive rather than falling through.
@@ -1537,119 +1526,6 @@ namespace gamescope::ui
 			if ( sAreaId == kRailOrder[ i ].pszAreaId )
 				return kRailOrder[ i ].eGroup;
 		return RailGroup::Other;   // an area not yet placed in the table
-	}
-
-	// =========================================================================
-	//  The rail accordion -- see the declarations' own comment in Registry.h
-	// =========================================================================
-	std::vector<const Area *> VisibleRailAreas( const std::vector<const Area *> &railAreas,
-	                                             RailGroup eOpen )
-	{
-		std::vector<const Area *> out;
-		for ( const Area *pArea : railAreas )
-			if ( pArea && RailGroupFor( *pArea ) == eOpen )
-				out.push_back( pArea );
-		return out;
-	}
-
-	float RailContentHeightPx( const std::vector<const Area *> &railAreas, RailGroup eOpen )
-	{
-		using namespace railmetrics;
-
-		float     y              = kPad;
-		RailGroup eLastGroup     = RailGroup::Nothing;
-		bool      bFirst         = true;
-		// I5 (2026-09-27, spacing): whether the group we just FINISHED
-		// walking was the open one -- if so its own row block still owes
-		// the trailing half-gap (kHeaderGapOpen) before the NEXT header,
-		// mirrored exactly against DrawRail()'s own Walk() in Shell.cpp
-		// (see that function's own comment on why the gap moved here
-		// instead of staying entirely above the first row).
-		bool      bPrevShowedRows  = false;
-		int       nRowsInPrevGroup = 0;
-
-		for ( const Area *pArea : railAreas )
-		{
-			if ( !pArea )
-				continue;
-			const RailGroup eGroup = RailGroupFor( *pArea );
-
-			// A header is drawn on every group change -- ALWAYS, regardless
-			// of which group (if any) is open, exactly the way DrawRail()'s
-			// own Walk() decides where to call fnSection().
-			if ( bFirst || eGroup != eLastGroup )
-			{
-				if ( !bFirst && bPrevShowedRows )
-				{
-					// The group just finished: its own row block (rest
-					// height, every row fully open) plus the trailing
-					// half-gap before THIS new header.
-					y += (float)nRowsInPrevGroup * kItemH;
-					y += kHeaderGapOpen;
-				}
-				eLastGroup       = eGroup;
-				bFirst           = false;
-				nRowsInPrevGroup = 0;
-
-				// I5: the OPEN group's own header gets the halved gap above
-				// its first row (kHeaderGapOpen); a closed header keeps the
-				// full kHeaderGap to its neighbour, I3's own fix untouched.
-				const bool bThisShowsRows = ( eGroup == eOpen );
-				y += kHeaderH + ( bThisShowsRows ? kHeaderGapOpen : kHeaderGap );
-				bPrevShowedRows = bThisShowsRows;
-			}
-
-			// Only the OPEN group's rows take height -- a collapsed group's
-			// areas are not drawn and take no height (D2/D6).
-			if ( eGroup == eOpen )
-				++nRowsInPrevGroup;
-		}
-
-		// The table ends mid-group: if the LAST group was the open one, its
-		// row block still counts (but earns no trailing gap -- there is no
-		// next header to space it from).
-		if ( bPrevShowedRows )
-			y += (float)nRowsInPrevGroup * kItemH;
-
-		return y + kPad;
-	}
-
-	// =========================================================================
-	//  The rail accordion's two independent heights -- see the declarations'
-	//  own comment in Registry.h (I7, 2026-09-27) for the bug this fixes.
-	// =========================================================================
-	void StepRailAccordionAnim( RailAccordionAnim &s, RailGroup eNewOpen, float flNewOpenTargetH,
-	                             float flDurationSeconds, float flDeltaTime )
-	{
-		if ( eNewOpen != s.eOpenGroup )
-		{
-			// The group that WAS commanded open takes the closing slot,
-			// starting from whatever height it had already reached -- a
-			// group clicked shut before it finished opening reverses
-			// smoothly instead of jumping to full height first. See the
-			// struct's own "KNOWN TRADEOFF" comment for what happens when
-			// the closing slot is already occupied by an earlier switch.
-			if ( s.eOpenGroup != RailGroup::Nothing )
-			{
-				s.eClosingGroup = s.eOpenGroup;
-				s.flClosingH    = s.flOpenH;
-			}
-			s.eOpenGroup = eNewOpen;
-			s.flOpenH    = 0.0f;   // the newly opening group always grows from 0
-		}
-
-		const float flOpenTarget = ( s.eOpenGroup != RailGroup::Nothing ) ? flNewOpenTargetH : 0.0f;
-		s.flOpenH = Approach( s.flOpenH, flOpenTarget, flDurationSeconds, flDeltaTime );
-
-		if ( s.eClosingGroup != RailGroup::Nothing )
-		{
-			s.flClosingH = Approach( s.flClosingH, 0.0f, flDurationSeconds, flDeltaTime );
-			if ( s.flClosingH <= 0.0f )
-			{
-				s.flClosingH    = 0.0f;
-				s.eClosingGroup = RailGroup::Nothing;
-			}
-		}
 	}
 
 	bool Registry::ClaimId( const std::string &sId )

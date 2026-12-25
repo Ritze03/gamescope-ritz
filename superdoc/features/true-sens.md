@@ -542,6 +542,8 @@ the first click the left half says `Appears with your first click`. The texts co
 
 The live half is drawn by the composite UNDER this layer, so the plate has a hole there; its two round
 corners are drawn over it.
+`Why not LiveView_Draw(), which can round:` it belongs to the menu's ImGui
+context and only copies while the menu paints; this panel is in the HUD layer, with the menu closed.
 
 **Where it is drawn: the HUD layer, not a notification.** `TrueSens_DrawHud( pDrawList, w, h,
 flYOffset )` in `src/Overlay/TrueSensHud.cpp` is called by `FpsDisplay_AddLayer()` into the HUD

@@ -130,4 +130,10 @@ namespace gamescope::Notifications
 	// overlay object). This function adds its rows into whatever group is
 	// already open and must not push one of its own.
 	void RegisterRows( ui::Area &area );
+
+	// For the menu's picture of the screen (PaneMenu.cpp): where a message of one line stands, in
+	// output pixels, at this size of messages; 0..2 = top/left, middle, bottom/right.
+	struct Outline { float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f; int nVert = 0, nHoriz = 2; };
+	Outline MessageOutline( float flScreenW, float flScreenH, float flScale );
+	void SetPlacement( int nVert, int nHoriz );
 }
