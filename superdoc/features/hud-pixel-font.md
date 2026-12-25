@@ -1,6 +1,6 @@
 # HUD pixel fonts
 
-The HUD's **Font** setting (`fps_display.font`, area `system.hud`, a dropdown, added
+The HUD's **Font** setting (`fps_display.font`, area `system.hud`, buttons, added
 2026-11-30) has three values: `current` (default; the overlay's Hero font, unchanged), `3x5` and `5x7`
 (two separate pixel fonts, this page). Hub: [fps-display.md](fps-display.md).
 
@@ -32,7 +32,7 @@ never scaled in between. The scale is the font's own stored multiplier, 1 to 4:
 28. Each of the three fonts keeps its own size (`font_size` in px is Current's only), so switching
 fonts back and forth restores each one's setting.
 
-In the Shell the "Font size" row depends on the Font dropdown, through `Entry::ShownWhen()` on
+In the Shell the "Font size" row depends on Font, through `Entry::ShownWhen()` on
 three rows (`hud.font_size` px slider 10-96 for Current; `hud.font_scale_3x5` and
 `hud.font_scale_5x7`, integer sliders 1-4 shown with the unit "x"). The pixel fonts no longer read
 `font_size`.

@@ -363,7 +363,6 @@ namespace gamescope
 		a.Picture( ui::PictureKind::Zoom, true );
 		a.MainSwitch( "zoom.enabled" );
 		a.Columns( 2 );
-		a.SeenInGame();
 
 		a.Keywords( "zoom magnify magnifier scope sniper aim ads hold toggle" );
 		a.Summary( []
@@ -488,7 +487,6 @@ namespace gamescope
 			       "magnifies over the other 90%; letting go plays the same thing backwards. 0 "
 			       "zooms instantly." )
 			.Range( 0.0f, 2000.0f ).Step( 10.0f ).Unit( "ms" )
-			.ZeroMeans( "Instant" )
 			.Default( S{}.fade_ms )
 			.Keywords( "zoom fade duration time animation ramp smooth speed" );
 
@@ -506,7 +504,6 @@ namespace gamescope
 			.Help( "Sharpens the magnified picture inside the projector, so it looks less blurry. "
 			       "Only the projector is affected, never the rest of the screen. 0 is off." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
-			.ZeroMeans( "Off" )
 			.Default( S{}.sharpen )
 			.Keywords( "zoom sharpen sharpness crisp clarity unsharp blur blurry" );
 

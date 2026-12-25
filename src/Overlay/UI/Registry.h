@@ -474,6 +474,9 @@ namespace gamescope::ui
 		Entry &Default( Value vA, Value vB );          // composites with two axes (Anchor)
 		Entry &Help( const char *pszHelp );            // REQUIRED -- law 4
 		Entry &Range( float flLo, float flHi );
+		// A default that is not fixed: the accent colour of a colour that follows it, the size of
+		// the screen. Reset calls the setter with it (IsResetting() is true then).
+		Entry &DefaultFrom( std::function<Value()> fn ) { m_DefaultFn = std::move( fn ); SyncRange(); return *this; }
 		// The range and the default are read again whenever someone asks: for a value whose
 		// unit depends on the game ("Crosshair box size" in pixels of the game).
 		struct LiveRange { float flLo = 0.0f, flHi = 1.0f; Value def; };
@@ -1004,6 +1007,8 @@ namespace gamescope::ui
 		bool        m_bAnchorOneMargin = false;
 		void SyncRange() const
 		{
+			if ( m_DefaultFn )
+				m_Default = m_DefaultFn();
 			if ( !m_RangeFn )
 				return;
 			LiveRange r = m_RangeFn();
@@ -1012,6 +1017,7 @@ namespace gamescope::ui
 			m_Default = std::move( r.def );
 		}
 		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
+		std::function<Value()>     m_DefaultFn;             // DefaultFrom()
 		mutable Value m_Default;
 		Value       m_DefaultB;
 		mutable float m_flLo = 0.0f, m_flHi = 0.0f;
@@ -1133,8 +1139,13 @@ namespace gamescope::ui
 		CardDecl &Wide()                      { m_bWide = true; return *this; }
 		CardDecl &Draws( CardPicture e )      { m_ePicture = e; return *this; }
 		// Rows whose id starts with this stand in two or three short columns after the
-		// others, and one reason for all of them is said once.
+		// others.
 		CardDecl &Grid( const char *pszPrefix ) { m_sGrid = pszPrefix; return *this; }
+		// Says in the card why rows of it are greyed (the first reason; CardView::sReason). For a
+		// card whose rows wait for something on another card; else the row's own page is enough.
+		CardDecl &SaysWhy()                   { m_bSaysWhy = true; return *this; }
+		// "2 on" in the heading: how many of its switches are on (CardView::sCount).
+		CardDecl &CountsOn()                  { m_bCountsOn = true; return *this; }
 
 		const std::string &Name() const       { return m_sName; }
 		const std::string &CaptionText() const { return m_sCaption; }
@@ -1152,7 +1163,7 @@ namespace gamescope::ui
 		std::string m_sName, m_sCaption, m_sHead, m_sGrid;
 		std::vector<std::string> m_Ids;
 		int         m_nColumn = 0;
-		bool        m_bFolds = false, m_bStartsOpen = false, m_bWide = false;
+		bool        m_bFolds = false, m_bStartsOpen = false, m_bWide = false, m_bSaysWhy = false, m_bCountsOn = false;
 		CardPicture m_ePicture = CardPicture::Nothing;
 	};
 
@@ -1164,6 +1175,8 @@ namespace gamescope::ui
 		const Entry               *pHead = nullptr;   // the switch in the heading
 		std::vector<const Entry *> rows;
 		const CardDecl            *pDecl = nullptr;   // null: made from a registry group
+		std::string                sReason;           // SaysWhy(): why rows are greyed, "" = nothing to say
+		std::string                sCount;            // CountsOn(): "2 on", "" = none is on
 		// The one row a click anywhere on the card selects, or null when it has several.
 		const Entry *Only() const;
 	};

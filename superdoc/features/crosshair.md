@@ -55,7 +55,7 @@ rows are declared.
 | | Right | Hide when cursor visible | `hide_when_cursor_visible` | Default **off** (2026-09-28). A separate switch from "Hide while holding right-click" above — both may apply at once. See [Hide when cursor visible](#hide-when-cursor-visible). |
 | Scaling | Right | Apply scaling | `apply_scaling` | see [Two rendering paths](#two-rendering-paths) |
 | Scaling | Right | Scale from (dropdown) | `scale_from` + `scale_width`/`scale_height` | see [Scale from](#scale-from-a-fixed-reference-resolution-2026-10-22) |
-| Scaling | Right | Reference width / height (steppers) | `scale_width`, `scale_height` | 320-7680 x 200-4320; enabled once a size is picked |
+| Scaling | Right | Reference width / height (steppers) | `scale_width`, `scale_height` | 320-7680 x 200-4320; typing one picks Custom in Scale from |
 | Scaling | Right | Use current game resolution (button) | `scale_from`, `scale_width`, `scale_height` | copies the game's size into Scale from |
 
 Pixel sizes are **ints**, not floats: the whole point of the 1px mode is
@@ -169,8 +169,8 @@ reference. Tuned at 1280x960 stretched to 1920x1080 the scale is 1.5 x
   button. A preset pick writes `scale_from = "custom"` plus its size; a
   custom size equal to a preset reads as that preset. Picking Custom from
   Game resolution seeds the steppers with the game's current size. The
-  steppers are enabled for any non-Game choice (not only literal Custom):
-  editing one off-preset just flips the dropdown to Custom.
+  steppers work with Game resolution too: typing one picks Custom
+  (2026-12-25; a reset does not).
 - **Config** (per profile, `crosshair` section, additive, no schema bump):
   `scale_from` `"game"|"custom"` (default `"game"`, unknown reads as
   game), `scale_width` / `scale_height` (default 1920 / 1080, clamped on

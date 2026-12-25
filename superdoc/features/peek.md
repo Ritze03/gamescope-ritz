@@ -21,8 +21,8 @@ There is no setting. `overlay.peek` (one day old) is ignored and no longer writt
 | Pressing the picture, if the picture **is** the game (`fnGame` in `Pane.cpp`) | on release |
 
 "Visible in the game" is `Area::SeenInGame()`, overridden per row by `Entry::SeenInGame( bool )`; a
-parameter follows its row. Marked: Upscaling, HDR, Shaders, Frame generation, Motion blur, HUD,
-Crosshair, Zoom. The right column says so under such a slider. V needs no modifier and does nothing
+parameter follows its row. Marked: Upscaling, HDR, Shaders, Motion blur, HUD, Crosshair. Not:
+Frame generation (no single frame shows it), Zoom and the "hide" rows (only there while a key is held). The right column says so under such a slider. V needs no modifier and does nothing
 while text is typed, a dropdown, the search or a dialog is open, or a hotkey is being recorded.
 
 ## How

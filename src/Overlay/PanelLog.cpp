@@ -317,7 +317,7 @@ namespace gamescope
 		// server, to gamescope's native Wayland clients, and (when nested)
 		// to the host session's clipboard. See
 		// superdoc/features/clipboard-sync.md.
-		a.Action( "log.copy", "Copy to clipboard", "copy", []
+		a.Action( "log.copy", "Copy to clipboard", "Copy", []
 			{
 				std::string sOut;
 				for ( const ui::ContentLine &line : BuildLines() )

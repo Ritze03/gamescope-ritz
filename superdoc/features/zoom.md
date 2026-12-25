@@ -41,7 +41,7 @@ for a rectangle: only what the shape uses is shown).
 | | Only while the cursor is hidden | `mouse_scale_hidden_only` | Default off. When `mouse_scale` is also on, only divides the mouse speed while the game's own cursor is hidden. See below. |
 | | Keep the button from the game | `consume_button` | Default off. Swallows the zoom chord's own mouse button, press and release, instead of forwarding it. See below. |
 | | Scroll to change zoom level | `scroll_adjust` | Default off. While zoomed, the wheel steps `factor` by 0.25 instead of reaching the game. See below. |
-| | Fade duration | `fade_ms` | 0–2000 ms, step 10, default **200**. `ZeroMeans("Instant")`. One duration for the whole staged reveal — see below. |
+| | Fade duration | `fade_ms` | 0–2000 ms, step 10, default **200**. One duration for the whole staged reveal — see below. |
 | | Sharpen | `sharpen` | 0–1, step 0.05, default **0** (off). Sharpens the projector's own picture only. See "Sharpen" below. |
 | Projection | Shape | `shape` | `"circle"`, `"rectangle"`, `"square"`. |
 | | Size | `size` | Circle diameter / square side, as a fraction (0.05–1) of the game's on-screen **height**. Hidden for a rectangle. |
