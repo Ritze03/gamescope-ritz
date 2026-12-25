@@ -330,7 +330,7 @@ struct FrameInfo_t
 	bool useNISLayer0;
 	bool bFadingOut;
 	BlurMode blurLayer0;
-	int blurRadius;
+	int blurRadius;   // up to kMaxBlurRadius from the shader's tables, above that blur.h's wide_blur(): sigma about 2/3 of it, px
 
 	// Set whenever a layer this frame uses ALPHA_BLENDING_MODE_INVERT (the
 	// FPS HUD's Inverted colour mode). REDESIGNED 2026-09-27

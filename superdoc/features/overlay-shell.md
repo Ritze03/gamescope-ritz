@@ -156,7 +156,9 @@ one that comes from the parent has an arrow up ([profiles.md](profiles.md)).
 **Seeing the game**: dragging a slider with the right button, or holding V, takes the menu away while it
 lasts; pressing a picture that is the game does too ([peek.md](peek.md)).
 
-**Dialogs** (`OpenModal()`): one at a time, over a dark layer. Esc and Cancel close, Enter takes. `fnPrimaryEnabled`
+**Dialogs** (`OpenModal()`): one at a time, over a dark layer. Esc and Cancel close, Enter takes, also from a
+field of one line; the key or
+click that opened it does neither (`ClickBeside()`, also for dropdowns and the search). `fnPrimaryEnabled`
 greys the button, `fnValidate` refuses with a reason in the body. Panes that scroll
 (`ModalPaneRow()`, `ModalPaneBegin()`), checkboxes with a half state and a text field without length
 limit exist for Export and Import. The clipboard is reached through hooks (`SetClipboardHooks()`), so the
@@ -265,7 +267,7 @@ The membership is the user's own; how it came about (names in capitals in the ol
 | Up, Down | next row; in the rail next page |
 | Left, Right | change the value; with Shift finer. In the rail: into the list |
 | Space, Enter | use the row: flip, open, press |
-| Ctrl+Left, Ctrl+Right | page before, page after |
+| Ctrl+Left, Ctrl+Right | page before, page after, round at the ends |
 | Ctrl+F | search |
 | Ctrl+D | the selected row back to its default |
 | Ctrl+I | right column: always, only for a selected row, never |

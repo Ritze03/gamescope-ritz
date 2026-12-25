@@ -27,10 +27,10 @@ namespace gamescope::ui
 		Disc,       // filled; pt[0] centre, flRadius radius
 	};
 
-	// Six points is the most any glyph below needs (Profiles' back card). A
+	// Eight points is the most any glyph below needs (the small star of Shaders). A
 	// fixed array rather than a pointer keeps the whole set constexpr and
 	// keeps the data in one contiguous block the compiler can fold.
-	inline constexpr size_t kIconMaxPts = 6;
+	inline constexpr size_t kIconMaxPts = 8;
 
 	struct IconShape
 	{

@@ -419,6 +419,7 @@ Graph( rc, win );
 					DrawText( ImRect( f.x, f.y, x1, f.y + h ), TypeRole::Group, Col( Role::TextPrimary ), e.Title().c_str() );
 				f.y += h;
 			}
+			const float flUnderName = f.y;
 			if ( !sWhy.empty() )
 			{
 				const Area *pArea = SelectedArea();
@@ -466,7 +467,7 @@ Graph( rc, win );
 				bool bCut = false;
 				const std::string sText = s_bMore ? e.HelpText() : !bShort ? Clamp( e.HelpText(), f.w, c ? 3 : 5, &bCut ) : c ? Clamp( e.ShortText(), f.w, 3, &bCut ) : e.ShortText();
 				ImVec2 vEnd( f.x, f.y );
-				if ( !c )
+				if ( !c && f.y == flUnderName )
 					f.y += ur( 2.0f );
 				const float y0 = f.y;
 				f.Text( TypeRole::Body, flLine, Col( Role::TextBody ), sText, 0.0f, 0, nullptr, &vEnd );

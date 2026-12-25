@@ -14,7 +14,7 @@ opens it in [keybinds.md](keybinds.md).
 | --- | --- |
 | `src/Overlay/UI/CommandPalette.{h,cpp}` | The pure half: `Build()`, `Score()`, `PaletteItem`, the score bands, UTF-8 query editing helpers, `WorstCharsToReach()`. ImGui-free. |
 | `src/Overlay/UI/ShellSearch.cpp` | The drawn half: `DrawPaletteWindow()`, the rows with their controls. |
-| `src/Overlay/UI/Shell.cpp` | `OpenPalette()`, `Items()` (settings and pages), `RunPaletteKeyboard()`, the launcher branch of `Draw()`. `PaletteJump()` is in `ShellState.cpp`. |
+| `src/Overlay/UI/Shell.cpp` | `OpenPalette()`, `Items()` (the first 40), `RunPaletteKeyboard()`, the launcher branch of `Draw()`. `PaletteJump()` is in `ShellState.cpp`. |
 | `src/Overlay/UI/Shell.h` | The thread-safe request API: `RequestPalette()`, `RequestLauncher()`, `RequestClosePalette()`, `RequestLauncherClosePreservingQuery()`, `LauncherOnlyActive()`, `PaletteActive()`, `NotifyOverlayHidden()`. |
 | `src/wlserver.cpp` | `wlserver_check_ritz_keybinds()`, `case Action::Launcher`: what the hotkey does. |
 | `tests/test_overlay_ui.cpp` | Scoring, ranking, the discoverability test. |
@@ -28,16 +28,17 @@ opens it in [keybinds.md](keybinds.md).
   returns a stable-sorted `std::vector<PaletteItem>`. Neither touches ImGui, so the tests exercise
   them with no compositor.
 - **Bands (low is better)**: `kScoreExact` (title starts with the query, and the empty query),
-  `kScoreTitle` (title contains it), `kScoreId` (config key / id contains it), `kScoreKeyword`
-  (the title + id + keywords blob contains it), `kScoreFuzzy` (characters appear in order),
-  `kScoreNoMatch` (filtered out).
+  `kScoreWord` (a word of it does), `kScoreTitle` (title contains it), `kScoreId` (config key / id
+  contains it), `kScoreKeyword` (the title + id + keywords blob contains it), `kScoreFuzzy` (three or
+  more characters appear in order **in the title**), `kScoreNoMatch` (filtered out). In one band pages
+  come first, then rows, then Params and parts, and among those the shorter name. The order is the
+  approved design's (2026-12-25). `Why` scattered letters count in the title only: over the whole blob
+  "shar" matched more than a hundred settings and the count under the list said nothing.
 - **Browsing is search with an empty query.** `Score()` returns `kScoreExact` for an empty query, so
-  every item matches at equal rank and the *stable* sort keeps registration order, which is rail and
-  sheet order. `Why:` there is deliberately no second "list everything" path; one code path is what
+  every item matches at equal rank and the *stable* sort keeps the rail's order and the pages'. `Why:` there is deliberately no second "list everything" path; one code path is what
   stops the browse list and the search list drifting apart.
-- **Params are searchable exactly like rows**, labelled `Parent » Param` (U+00BB, not the mockup's
-  U+25B8: `Fonts.cpp` bakes Basic Latin + Latin-1 only and anything else draws as the fallback box).
-  A Param's haystack includes its parent's title and keywords, so "hdr denoise" finds a Param called
+- **Params are searchable exactly like rows**, labelled `Parent: Param`; a row that is part of another
+  one reads the same. The parent's title is part of the name, so "hdr denoise" finds a Param called
   Denoise under HDR: users search by where they remember a setting living, not just its name. `Why`
   params are indexed at all: this loop is the whole of "a setting in the Inspector is one keystroke
   from anywhere", and the reason the Param budget law is credible rather than merely strict.
@@ -51,10 +52,10 @@ opens it in [keybinds.md](keybinds.md).
   settings, whatever they score: a readout called Status must not push a setting down. Settings that
   match by scattered letters only (`kScoreFuzzy`) follow the readouts, or "profiler" would list
   twenty of them before the delay profiler. The settings' order among themselves never changes.
-- **The path column shows the config key**, not the area id (`PaletteItem::sPath`, decision D5).
-  `Why:` an area id is a UI grouping label with no promise that the settings inside share it as a
-  key prefix (four of eleven areas did not at the time); the key is what a reviewer checks against
-  the on-disk JSON.
+- **The second column says where it is**: `Group / Page`, never the key or an id (2026-12-25, the
+  approved design). `PaletteItem::sPath` still carries the config key for `overlay_e2_palette`.
+- **A row that is not on its page right now** (`PaletteItem::sHiddenId`) shows its own value greyed out;
+  Enter opens the page at the row that decides about it (`Entry::LeadsTo()`).
 - **Discoverability test.** `WorstCharsToReach( reg, nTopN, &id )` returns the fewest leading title
   characters that bring the worst-case setting into the top N. Direction B gated its build on this
   (3 characters or fewer); here it ships as a **test**, not a registration abort (decision D16).
@@ -71,7 +72,7 @@ directly into `s_sPaletteQuery` (`AppendUtf8()`, `PopUtf8()` for Backspace, `Pop
 - it buys no IME here anyway: this ImGui context has no platform backend (custom Wayland input,
   `ImGui_ImplVulkan` for rendering), so the IME-position callback is null either way.
 
-What is lost (selection, caret placement, paste, dead keys) is acceptable for a search box a couple
+What is lost (selecting a part, caret placement, paste, dead keys) is acceptable for a search box a couple
 of words long. wlserver fills the queue from the compositor's own xkb state, so the text arrives as
 layout-correct UTF-8. The palette is the sole consumer while open and clears the queue. Any edit
 resets the highlight to the top: the old index would otherwise point at a different setting, and an
@@ -89,14 +90,16 @@ arrow key after typing could silently adjust the wrong row.
 - **Esc** closes the palette only. Over a shell the shell stays; in the Launcher Esc **gives the game
   back** (the launcher branch notices `!s_bPaletteOpen` and calls `CloseShell()`), and so does a
   click outside of it. The line at the bottom says what the keys do for the highlighted row.
-- **Ctrl+F** opens the search from inside the menu (checked first, so it also works while the
-  palette is open; reopening clears the query, as every palette in every editor does).
+- **Ctrl+F** opens the search from inside the menu; pressed again while it is open, nothing is lost: what
+  is typed stays. Opening it anew starts empty.
+- **Ctrl+A** marks the whole query (`s_bPaletteAll`): the next letter replaces it, Backspace empties it.
 - A click-guard: the pointer position is `-FLT_MAX` until the first motion event and counts as
   "outside the panel" for any rect test, so without a check the first click of a session dismissed
   the Launcher wherever it was aimed (found in the acceptance run).
-- At most 40 rows are listed: the answer to a long list is a better query. Pages are found by their
-  name as well (`Items()`), and a row that is hidden now through the one that decides about it
-  (`Entry::LeadsTo()`).
+- At most 40 rows are listed: the answer to a long list is a better query. "best 40" stands under it then, else
+  the real count. Pages are found by their name as well.
+- In the menu a dark veil lies between it and the search; the Launcher leaves the game as it is, no blur
+  and no darkening (`shell::LauncherAlone()`).
 
 ## The Launcher binding
 

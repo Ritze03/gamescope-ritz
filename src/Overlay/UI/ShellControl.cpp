@@ -69,7 +69,7 @@ namespace gamescope::ui::shell
 		kit::Dl()->AddRectFilled( rc.Min, rc.Max, kit::Mix( colOff, colOn, t ), flR );
 		const float x = ImLerp( rc.Min.x + flR, rc.Max.x - flR, t );
 		kit::Dl()->AddCircleFilled( ImVec2( x, rc.GetCenter().y ), d * 0.5f,
-			kit::Mix( Soft( White( 0.92f ), bDead ), Soft( Col( Role::Ink ), bDead, 0.7f ), t ) );
+			kit::Mix( Soft( White( 0.92f ), bDead ), Col( Role::Ink ), t ) );
 		return h.bPressed;
 	}
 
@@ -286,8 +286,10 @@ namespace gamescope::ui::shell
 	{
 		static std::string s_s;
 		static bool s_bWasActive = false;
+		static ImGuiID s_id = 0;
 		const int nFrame = ImGui::GetFrameCount();
-		const bool bNew = nFrame - s_nEditSeen > 1;
+		const bool bNew = nFrame - s_nEditSeen > 1 || s_id != ImGui::GetID( pszId );
+		s_id = ImGui::GetID( pszId );
 		s_nEditSeen = nFrame;
 		*pbDone = false;
 		if ( bNew )
@@ -295,9 +297,11 @@ namespace gamescope::ui::shell
 			s_s = *ps;
 			s_bWasActive = false;
 		}
-		Fill( rc, Black( 0.34f ), 6.0f );
-		kit::Ring( rc, u( 6.0f ), Col( Role::AccentBase ), u( 1.5f ) );
-		const float flSize = FontSizeOf( eRole ), flPad = u( 6.0f );
+		// A field keeps its own shape while it is typed in; a number only gets one now.
+		const float flRound = bRight ? 6.0f : 8.0f;
+		Fill( rc, Black( bRight ? 0.34f : 0.26f ), flRound );
+		kit::Ring( rc, u( flRound ), Col( Role::AccentBase ), u( 1.5f ) );
+		const float flSize = FontSizeOf( eRole ), flPad = u( bRight ? 6.0f : 12.0f );
 		ImGui::PushFont( FontOf( eRole ), flSize );
 		const float flText = ImMin( ImGui::CalcTextSize( s_s.c_str() ).x + u( 3.0f ), rc.GetWidth() - 2.0f * flPad );
 		const float x = bRight ? rc.Max.x - flPad - flText : rc.Min.x + flPad;
@@ -311,9 +315,16 @@ namespace gamescope::ui::shell
 		ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
 		if ( !s_bWasActive )
 			ImGui::SetKeyboardFocusHere();
-		const bool bEnter = ImGui::InputText( pszId, s_s.data(), s_s.capacity() + 1,
+		ImGui::PushID( pszId );   // not as the label, which is drawn beside the field
+		bool bEnter = ImGui::InputText( "##edit", s_s.data(), s_s.capacity() + 1,
 			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackResize,
 			[]( ImGuiInputTextCallbackData *p ) { p->Buf = controls::TextBufferResize( *(std::string *)p->UserData, p->BufTextLen ); return 0; }, &s_s );
+		ImGui::PopID();
+		if ( ImGui::IsItemActive() && ImGui::IsKeyPressed( ImGuiKey_Tab, false ) )
+		{
+			bEnter = true;   // ImGui's own navigation, which would leave the field, is off here
+			ImGui::ClearActiveID();
+		}
 		const bool bLeft = ImGui::IsItemDeactivated();
 		s_bWasActive |= ImGui::IsItemActive();
 		ImGui::PopStyleVar( 2 );
@@ -323,6 +334,7 @@ namespace gamescope::ui::shell
 		if ( !bEnter && !bLeft )
 			return false;
 		*pbDone = true;
+		s_id = 0;
 		if ( !bEnter && ImGui::IsKeyPressed( ImGuiKey_Escape ) )
 			return false;
 		*ps = s_s.c_str();
@@ -364,6 +376,8 @@ namespace gamescope::ui::shell
 
 	float NumberAt( const Ref &r, float x1, float cy, TypeRole eRole, const At &at, bool bDead )
 	{
+		if ( at.eWhere == Where::Search )
+			eRole = TypeRole::SideValue;   // its rows are lower than a page's
 		const std::string s = ValueText( r ), sWhere = WhereId( r.Id(), at.eWhere );
 		const float w = std::ceil( W( eRole, s.c_str() ) );
 		ImGui::PushID( r.Id().c_str() );
@@ -375,7 +389,7 @@ namespace gamescope::ui::shell
 			if ( EditAt( "num", ImRect( x1 - ww, std::round( cy ) - hh, x1, std::round( cy ) + hh ), &sNew, &bDone, eRole, true ) )
 				CommitTyped( r, sNew );
 			if ( bDone )
-				s_sEditing.clear();
+				EndTyping();
 			ImGui::PopID();
 			return x1 - ww;
 		}
@@ -394,7 +408,7 @@ namespace gamescope::ui::shell
 			if ( h.bPressed )
 			{
 				Picked( r, at );
-				s_sEditing = sWhere;
+				StartTyping( sWhere );
 			}
 		}
 		// Beside another value (TypeRole::Control) it is as quiet as the words around it.
@@ -516,12 +530,15 @@ namespace gamescope::ui::shell
 		const float flR = u( rc.GetWidth() > u( 60.0f ) ? 8.0f : 5.0f );
 		const Entry *pA = e.AlphaRow();
 		const float a = pA ? AsFloat( pA->Binding().Get() ) : 1.0f;
+		const int n = AsInt( e.Binding().Get() );
+		// Blended here, so that it can be made paler as a whole.
+		const auto On = [ & ]( ImU32 colUnder ) { return kit::Mix( colUnder, IM_COL32( ( n >> 16 ) & 255, ( n >> 8 ) & 255, n & 255, 255 ), ImSaturate( a ) ); };
 		ImDrawList *pDl = kit::Dl();
 		const int nVtx = pDl->VtxBuffer.Size;
+		pDl->AddRectFilled( rc.Min, rc.Max, On( IM_COL32( 73, 78, 86, 255 ) ), flR );
 		if ( a < 1.0f )
 		{
 			// A see-through colour lies on a checkerboard.
-			pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( 73, 78, 86, 255 ), flR );
 			const float q = ImMax( 2.0f, ur( 5.0f ) );
 			ImGui::PushClipRect( kit::Inset( rc, 1.0f, 1.0f ).Min, kit::Inset( rc, 1.0f, 1.0f ).Max, true );
 			for ( int j = 0; rc.Min.y + (float)j * q < rc.Max.y; j++ )
@@ -530,12 +547,10 @@ namespace gamescope::ui::shell
 					const ImVec2 a( rc.Min.x + (float)i * q, rc.Min.y + (float)j * q ), b( ImMin( a.x + q, rc.Max.x ), ImMin( a.y + q, rc.Max.y ) );
 					const bool bCorner = ( a.x < rc.Min.x + flR || b.x > rc.Max.x - flR ) && ( a.y < rc.Min.y + flR || b.y > rc.Max.y - flR );
 					if ( !bCorner )
-						pDl->AddRectFilled( a, b, IM_COL32( 125, 130, 138, 255 ) );
+						pDl->AddRectFilled( a, b, On( IM_COL32( 125, 130, 138, 255 ) ) );
 				}
 			ImGui::PopClipRect();
 		}
-		const int n = AsInt( e.Binding().Get() );
-		pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( ( n >> 16 ) & 255, ( n >> 8 ) & 255, n & 255, (int)std::lround( ImSaturate( a ) * 255.0f ) ), flR );
 		const float hv = kit::Hover( h.id, h.bHover );
 		kit::Ring( rc, flR, White( 0.22f + 0.40f * hv ), u( 1.0f + 0.5f * hv ) );
 		if ( bDead )
@@ -842,8 +857,7 @@ namespace gamescope::ui::shell
 					Commit( r, Value{ d.nValue } );
 				CloseDrop();
 			}
-			else if ( d.bOpen && !d.rc.Contains( m ) && flNow - d.flAt > 0.02
-				&& ( ImGui::IsMouseClicked( 0 ) || ( ImGui::GetIO().MouseWheel != 0.0f ) ) )
+			else if ( d.bOpen && ( ClickBeside( d.rc, d.flAt ) || ( ImGui::GetIO().MouseWheel != 0.0f && !d.rc.Contains( m ) ) ) )
 				CloseDrop();
 		}
 		ImGui::End();
@@ -905,13 +919,15 @@ namespace gamescope::ui::shell
 			if ( opts.size() > 2 && !bDead )
 				return DropButton( r, s, x1 + u( 2.0f ), cy, at, false, true );
 			const float w = std::ceil( W( TypeRole::Control, s.c_str() ) );
-			const ImRect rc( x1 - w - u( 14.0f ), std::round( cy ) - ur( 15.0f ), x1 + u( 2.0f ), std::round( cy ) + ur( 15.0f ) );
+			// Greyed it is only text, without the room of a button around it.
+			const float flPad = bDead ? 0.0f : 8.0f, flOut = bDead ? 0.0f : 2.0f;
+			const ImRect rc( x1 - w - u( 2.0f * flPad - flOut ), std::round( cy ) - ur( 15.0f ), x1 + u( flOut ), std::round( cy ) + ur( 15.0f ) );
 			ImGui::PushID( r.Id().c_str() );
 			const Hit h = Press( "pair", rc, !bDead && opts.size() == 2 );
 			ImGui::PopID();
 			const float hv = kit::Hover( h.id, h.bHover );
 			Fill( rc, Dim( Col( Role::Field2 ), hv ), 8.0f );
-			DrawText( ImRect( rc.Min.x + u( 8.0f ), rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::Control, Soft( kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), bDead, kDeadText ), s.c_str() );
+			DrawText( ImRect( rc.Min.x + u( flPad ), rc.Min.y, rc.Max.x + 1.0f, rc.Max.y ), TypeRole::Control, Soft( kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), bDead, kDeadText ), s.c_str() );
 			if ( opts.size() == 2 )
 			{
 				const Option &o = opts[ opts[ 0 ].nValue == AsInt( r.Bind().Get() ) ? 1 : 0 ];
@@ -923,7 +939,7 @@ namespace gamescope::ui::shell
 					Commit( r, Value{ o.nValue } );
 				}
 			}
-			return rc.Min.x + u( 8.0f );
+			return rc.Min.x + u( flPad );
 		}
 
 		float FactAt( const std::string &s, float x1, float cy, float flMax, bool bDead, bool bWarn = false )
@@ -1056,7 +1072,7 @@ namespace gamescope::ui::shell
 				if ( EditAt( "text", rc, &s, &bDone, TypeRole::Code, false ) )
 					Commit( r, Value{ s } );
 				if ( bDone )
-					s_sEditing.clear();
+					EndTyping();
 			}
 			else
 			{
@@ -1066,7 +1082,7 @@ namespace gamescope::ui::shell
 				if ( h.bPressed )
 				{
 					Picked( r, at );
-					s_sEditing = sWhere;
+					StartTyping( sWhere );
 				}
 			}
 			ImGui::PopID();
@@ -1260,7 +1276,7 @@ namespace gamescope::ui::shell
 				[[fallthrough]];
 			case Kind::Stepper:
 			case Kind::Slider:
-				s_sEditing = WhereId( r.Id(), eWhere );
+				StartTyping( WhereId( r.Id(), eWhere ) );
 				return true;
 			case Kind::Action:
 				if ( r.pE->NeedsConfirm() && s_sArmedAction != r.Id() )

@@ -412,18 +412,19 @@ Captures were taken headless. Top to bottom, exactly the sketch:
      -- `730 2` -- and stripped of characters a name refuses; empty with no usable
      ID). It follows edits to GameID, goes back to empty when the switch is turned
      off, and is never touched once the user typed something or while the name field
-     has the keyboard. Copy and Edit keep their own prefill. `Why:` the user: *"when
+     has the keyboard. Copy starts with the next free name (`Rust 2`), Edit with the profile's own. `Why:` the user: *"when
      creating a new profile and it's game specific, make the profile name the game ID
      by default. Right now it's just not filled at all by default."* A new game profile inherits the general
      profile in play (`NewGameInherits()`: the session profile when it is general,
      else the session's own parent), so it starts as a clean child storing nothing.
-   - **Copy** (`Copy 'Rust'`): the same fields prefilled from the selected profile;
+   - **Copy** (`Copy Rust`, field `Name of the copy`): the same fields prefilled from the selected profile;
      primary **Copy** -> `CopyProfile()` of its *resolved* values, then selected.
-   - **Edit** (`Edit 'Rust'`): the same fields prefilled from the profile's own
+   - **Edit** (`Edit Rust`): the same fields prefilled from the profile's own
      metadata; primary **Save** -> `EditProfileMeta()` (rename follows every pointer;
      becoming general clears app id and inherits).
-   - **Delete** (`Delete 'Rust'?`): `Are you sure?` and, when it has children, `N
-     profiles inherit from it and will keep its values.`; primary **Delete** is
+   - **Delete** (`Delete Rust?`): what is lost (`panelconfig::DeleteText()`): for a general
+     profile that its children keep their values, for a game profile how many values are set
+     only for this game and that it uses Default from then on; primary **Delete** is
      danger-tinted. The last remaining profile's Delete chip is disabled and the
      Inspector's CONFIGURE page says why (`DeleteBlocker()`): deleting the only profile
      would recreate `Default` from the built-in defaults behind the user's back.

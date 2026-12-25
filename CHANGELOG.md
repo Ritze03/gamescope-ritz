@@ -22,6 +22,9 @@ All notable user-facing changes, newest first. Categories:
   that row stays over your game; holding V clears everything.
 - **Search**: opens with Ctrl+F, lets you change settings right in the list, and also
   finds settings that are hidden right now.
+- **Launcher**: it leaves your game bright and sharp behind it.
+- **Messages**: they show above the open menu instead of behind it.
+- **Profiles**: a copy starts with a free name, and Delete says what will be lost.
 - **Short explanations**: every setting has a short line and a short text in plain
   words; the full text is still there.
 - **Colour picker**: one for all colours, as simple swatches, RGBA or HSVA, with the
@@ -72,6 +75,9 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing,
   and fine tuning sits under Expert settings.
 - **HUD**: one Margin setting for both edges instead of two.
+- **HUD and crosshair**: hidden behind the open menu; they come back while you look at
+  the game with V or a picture.
+- **Backdrop blur**: stronger at the same setting, so the text is easier to read.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 
 ## 2026-12-24

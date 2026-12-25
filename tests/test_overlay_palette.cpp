@@ -170,7 +170,8 @@ TEST_CASE( "palette: the five score bands rank in the documented order", "[overl
 	REQUIRE( ui::Score( "sharpness", "display.filter.sharpness", "sharpness display.filter.sharpness rcas", "sharp" )
 	         == ui::kScoreExact );
 	REQUIRE( ui::Score( "rcas denoise", "display.filter.sharpness.rcas_denoise", "rcas denoise grain", "denoise" )
-	         == ui::kScoreTitle );
+	         == ui::kScoreWord );
+	REQUIRE( ui::Score( "rcas denoise", "x", "rcas denoise grain", "noise" ) == ui::kScoreTitle );
 	REQUIRE( ui::Score( "scaler", "display.filter.scaler", "scaler display.filter.scaler aspect", "display" )
 	         == ui::kScoreId );
 	REQUIRE( ui::Score( "allow tearing", "monitor.tearing", "allow tearing monitor.tearing vsync", "vsync" )
@@ -179,6 +180,31 @@ TEST_CASE( "palette: the five score bands rank in the documented order", "[overl
 	         == ui::kScoreFuzzy );
 	REQUIRE( ui::Score( "sharpness", "display.filter.sharpness", "sharpness display.filter.sharpness rcas", "zzq" )
 	         == ui::kScoreNoMatch );
+	// Scattered letters: only in the name, and never for two of them.
+	REQUIRE( ui::Score( "sharpness", "display.filter.sharpness", "sharpness display.filter.sharpness rcas", "dsp" )
+	         == ui::kScoreNoMatch );
+	REQUIRE( ui::Score( "sharpness", "x", "sharpness x", "sn" ) == ui::kScoreNoMatch );
+}
+
+TEST_CASE( "palette: in one band pages, rows, what belongs to a row, and the shorter name first", "[overlay_palette]" )
+{
+	static bool s_b = false;
+	const auto B = ui::Bind( &s_b );
+	ui::Registry reg;
+	ui::Area &a = reg.Add( "image.shaders", "Shaders", ui::Section::Display );
+	a.Switch( "t.sharpness", "Sharpness", B ).Help( "H." );
+	a.Switch( "t.sharpener", "Sharpener", B ).Help( "H." )
+		.Param( "strength", "Strength", ui::Bind( &s_b ) ).Help( "H." );
+	a.Switch( "t.guard", "Guard", B ).Help( "H." ).PartOf( "t.sharpener" );
+	a.Switch( "t.pre", "Pre-Sharpen", B ).Help( "H." );
+	ui::Area &z = reg.Add( "system.zoom", "Sharp page", ui::Section::Display );
+	z.Switch( "t.sharpen", "Sharpen", B ).Help( "H." );
+	z.Switch( "t.black", "Black", B ).Help( "H." ).Keywords( "sharp" );
+	std::vector<std::string> got;
+	for ( const ui::PaletteItem &it : ui::Build( reg, "shar" ) )
+		got.push_back( it.sLabel );
+	REQUIRE( got == std::vector<std::string>{ "Sharp page", "Sharpen", "Sharpness", "Sharpener",
+		"Sharpener: Guard", "Sharpener: Strength", "Pre-Sharpen", "Black", "Shaders" } );
 }
 
 TEST_CASE( "palette: a title prefix outranks a keyword hit", "[overlay_palette]" )
@@ -212,8 +238,7 @@ TEST_CASE( "palette: a param row is labelled with its parent and flagged", "[ove
 	const std::vector<ui::PaletteItem> hits = ui::Build( f.reg, "denoise" );
 	REQUIRE( hits.size() >= 1 );
 	REQUIRE( hits[ 0 ].bParam );
-	REQUIRE( hits[ 0 ].sLabel.find( "Sharpness" ) != std::string::npos );
-	REQUIRE( hits[ 0 ].sLabel.find( "RCAS denoise" ) != std::string::npos );
+	REQUIRE( hits[ 0 ].sLabel == "Sharpness: RCAS denoise" );
 }
 
 TEST_CASE( "palette: the path column is the CONFIG KEY, never the area id", "[overlay_palette]" )
