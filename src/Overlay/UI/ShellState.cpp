@@ -74,7 +74,7 @@ namespace gamescope::ui::shell
 
 	const char *AnchorName( int nVert, int nHoriz )
 	{
-		constexpr const char *k[ 3 ][ 3 ] = { { "Top left", "Top", "Top right" }, { "Left", "Middle", "Right" }, { "Bottom left", "Bottom", "Bottom right" } };
+		constexpr const char *k[ 3 ][ 3 ] = { { "top left", "top", "top right" }, { "left", "middle", "right" }, { "bottom left", "bottom", "bottom right" } };
 		return k[ std::clamp( nVert, 0, 2 ) ][ std::clamp( nHoriz, 0, 2 ) ];
 	}
 
@@ -101,6 +101,18 @@ namespace gamescope::ui::shell
 		return ColorCode( e, AsInt( e.Binding().Get() ), pA ? AsFloat( pA->Binding().Get() ) : 1.0f );
 	}
 
+	// "1.00 ×", "−24 dB": as many decimals as the step has, so that a value stands still in a drag, and
+	// more only where a typed value needs them.
+	static std::string NumberText( float v, float flStep, std::string sUnit )
+	{
+		const auto Needs = []( float f ) { int d = 0; for ( float k = f; d < 2 && std::fabs( k - std::round( k ) ) > 1e-3f * ImMax( 1.0f, std::fabs( k ) * 0.01f ); d++ ) k *= 10.0f; return d; };
+		char sz[ 48 ];
+		snprintf( sz, sizeof( sz ), "%.*f", ImMax( Needs( flStep ), Needs( v ) ), std::fabs( v ) );
+		std::string s = ( v < 0.0f && strtof( sz, nullptr ) != 0.0f ? "\u2212" : "" ) + std::string( sz );
+		sUnit.erase( 0, sUnit.find_first_not_of( ' ' ) == std::string::npos ? sUnit.size() : sUnit.find_first_not_of( ' ' ) );
+		return s + ( sUnit.empty() ? "" : sUnit == "deg" ? "°" : sUnit == "x" ? " ×" : sUnit == ":1" ? " : 1" : " " + sUnit );
+	}
+
 	std::string ValueTextOf( const Ref &r, const Value &v )
 	{
 		if ( std::holds_alternative<bool>( v ) )
@@ -124,6 +136,8 @@ namespace gamescope::ui::shell
 			return r.ZeroWord();
 		if ( r.pE && r.pE->ValueTextOf() )
 			return r.pE->ValueTextOf()( v );
+		if ( r.IsNumber() )
+			return NumberText( AsFloat( v ), r.StepSize(), r.Unit() );
 		std::string s = ValueToString( v );
 		if ( !s.empty() && !r.Unit().empty() )
 			s += " " + r.Unit();

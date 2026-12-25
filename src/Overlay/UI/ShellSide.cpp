@@ -136,7 +136,9 @@ namespace gamescope::ui::shell
 				const bool bOn = i == nV * 3 + nH;
 				const float hv = kit::Hover( h.id, h.bHover && !bOn );
 				Fill( c, kit::Mix( Dim( Col( Role::Field1 ), hv ), Col( Role::AccentSeg ), kit::Glide( h.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade ) ), 6.0f );
-				DrawText( c, TypeRole::Control, bOn ? IM_COL32_WHITE : kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), AnchorName( i / 3, i % 3 ), TextAlign::Center );
+				std::string sName = AnchorName( i / 3, i % 3 );
+				sName[ 0 ] = (char)std::toupper( sName[ 0 ] );
+				DrawText( c, TypeRole::Control, bOn ? IM_COL32_WHITE : kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), sName.c_str(), TextAlign::Center );
 				if ( h.bPressed )
 				{
 					if ( i / 3 != nV ) e.Binding().Set( Value{ i / 3 } );
