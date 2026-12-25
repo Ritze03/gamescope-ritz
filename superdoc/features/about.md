@@ -49,6 +49,10 @@ with an embedded placeholder and the version shows "unknown". Format rules for a
 found" state, and costs no I/O on the render thread.
 
 The line under the page's name is only "Built on <date>" since 2026-12-25; version and base commit are rows.
+Commit, tree state, base check and `gamescope --version` stand in Compatibility > Current state, row
+**Build** (`changelog.build`), not in the right column here. *Why:* they are for a bug report, not for a reader.
+The page starts at the first dated block (`FromFirstDate()`), the values are counts ("N entries", the number
+of components in `THIRD-PARTY-LICENSES.md`), and licence texts are joined to paragraphs (`JoinParagraphs()`).
 
 ## The parser
 

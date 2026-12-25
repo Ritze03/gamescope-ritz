@@ -111,19 +111,25 @@ TEST_CASE( "the list labels game profiles as [Game] <profile name>, never the ga
 
 TEST_CASE( "a line's secondary text: inherits <parent>, or launch option on the override's line", "[overlay_profiles]" )
 {
-	// A game profile's line names its game (muted, right-aligned), then
-	// its parent: `Counter-Strike 2 · inherits Comp`, or the game alone.
+	// A game profile names its parent, or its game when it follows none.
 	REQUIRE( ListSecondary( Game( "CS2", "730", "Counter-Strike 2", "Comp" ), "Comp", false )
-	         == "Counter-Strike 2 · inherits Comp" );
+	         == "inherits Comp" );
 	REQUIRE( ListSecondary( Game( "CS2", "730", "Counter-Strike 2" ), "CS2", false ) == "Counter-Strike 2" );
 	REQUIRE( ListSecondary( Game( "252490", "252490" ), "252490", false ) == "252490" );
-	REQUIRE( ListSecondary( General( "Comp" ), "Comp", false ).empty() );
+	REQUIRE( ListSecondary( General( "Comp" ), "Comp", false ) == "general" );
 	// `--profile Casual`: the line the session edits says so, first -- the
 	// override is the more surprising fact.
-	REQUIRE( ListSecondary( General( "Casual" ), "Casual", true ) == "launch option" );
+	REQUIRE( ListSecondary( General( "Casual" ), "Casual", true ) == "launch option · general" );
 	REQUIRE( ListSecondary( Game( "CS2", "730", "Counter-Strike 2", "Comp" ), "CS2", true )
-	         == "launch option · Counter-Strike 2 · inherits Comp" );
-	REQUIRE( ListSecondary( General( "Comp" ), "Casual", true ).empty() );
+	         == "launch option · inherits Comp" );
+	REQUIRE( ListSecondary( General( "Comp" ), "Casual", true ) == "general" );
+}
+
+TEST_CASE( "ShortPath writes the home folder as ~, and only the home folder", "[overlay_profiles]" )
+{
+	REQUIRE( ShortPath( "/home/x/.config/gamescope-ritz", "/home/x" ) == "~/.config/gamescope-ritz" );
+	REQUIRE( ShortPath( "/home/xy/.config", "/home/x" ) == "/home/xy/.config" );
+	REQUIRE( ShortPath( "/srv/cfg", nullptr ) == "/srv/cfg" );
 }
 
 TEST_CASE( "Filter Game Profiles hides other games' profiles and never a general one", "[overlay_profiles]" )

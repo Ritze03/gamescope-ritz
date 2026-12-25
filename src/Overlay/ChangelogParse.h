@@ -28,4 +28,12 @@ namespace gamescope
 	// Handles LF and CRLF. A trailing newline does not produce a final blank
 	// line.
 	std::vector<ui::ContentLine> ParseChangelog( std::string_view svText );
+
+	// Without what stands before the first dated heading (the file's title and preamble). A file
+	// without a dated heading stays whole.
+	std::vector<ui::ContentLine> FromFirstDate( std::vector<ui::ContentLine> lines );
+
+	// Hard-wrapped plain lines joined to paragraphs, so a licence fills the width it gets. A list
+	// item ("1.", "-", "(a)") and a copyright line start a new one; a line of only - or = is a gap.
+	std::vector<ui::ContentLine> JoinParagraphs( const std::vector<ui::ContentLine> &lines );
 }

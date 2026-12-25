@@ -302,6 +302,19 @@ namespace gamescope::overlay
 				pDl->AddRectFilled( ImVec2( c.x + r.rc.x0 * n, c.y + r.rc.y0 * n ), ImVec2( c.x + r.rc.x1 * n, c.y + r.rc.y1 * n ), ui::Dim( r.col, flAlpha ) );
 			pDl->Flags = nOld;
 		}
+		// The same over the game's picture under this camera. The composite mixes a see-through
+		// crosshair with the game in linear light, which is brighter than the menu's own mixing.
+		void CrosshairOnGame( Pane &p, const Pane::Cam &cam, ImVec2 c, float n, float flAlpha, const CrosshairFrame &fr )
+		{
+			const auto &rects = Crosshair_Pixels( fr, {} ).rects;
+			const bool bClear = std::any_of( rects.begin(), rects.end(), [ & ]( const auto &r ) { return (float)( r.col >> IM_COL32_A_SHIFT ) * flAlpha < 254.5f; } );
+			if ( !bClear || !panefx::Begin( kit::Dl(), panefx::Fx::Blend ) )
+				return CrosshairPixelsAt( c, n, flAlpha, fr );
+			const ImVec2 o = p.Px( 0.0f, 0.0f );
+			for ( const CrosshairPixels::Rect &r : rects )
+				p.GamePart( cam, ( c.x + r.rc.x0 * n - o.x ) / Scale(), ( c.y + r.rc.y0 * n - o.y ) / Scale(), ( r.rc.x1 - r.rc.x0 ) * n / Scale(), ( r.rc.y1 - r.rc.y0 ) * n / Scale(), 0.0f, true, ui::Dim( r.col, flAlpha ) );
+			panefx::End( kit::Dl() );
+		}
 		CrosshairFrame FrameNow( const pic::GameOnScreen &g )
 		{
 			CrosshairFrame fr;
@@ -337,7 +350,8 @@ namespace gamescope::overlay
 			return;
 		}
 		p.Rect( 0.0f, 0.0f, w, h, Black( 1.0f ) );
-		p.GamePart( p.In( cx - g.Width() * z * 0.5f, cy - g.Height() * z * 0.5f, g.Width() * z, g.Height() * z ), 0.0f, 0.0f, w, h );
+		const Pane::Cam cam = p.In( cx - g.Width() * z * 0.5f, cy - g.Height() * z * 0.5f, g.Width() * z, g.Height() * z );
+		p.GamePart( cam, 0.0f, 0.0f, w, h );
 
 		const float q = p.Seg( 0.3f, 1.0f );
 		if ( z > 5.0f )
@@ -348,7 +362,7 @@ namespace gamescope::overlay
 			for ( float y = oy; y < h; y += z ) p.Rect( 0.0f, y, w, 1.0f / Scale(), Black( 1.0f ) );
 		}
 		p.flAlpha = 1.0f;
-		CrosshairPixelsAt( mid, n, c.enabled ? 1.0f : 0.35f, fr );
+		CrosshairOnGame( p, cam, mid, n, c.enabled ? 1.0f : 0.35f, fr );
 
 		const float L = (float)c.line_length, G = (float)c.line_gap, W = (float)c.line_width, D = (float)c.dot_size, O = c.outline_enabled ? (float)c.outline_width : 0.0f;
 		const auto Tip = [ & ]( float x, float y, float a, float b, const char *t, const std::string &s ) { p.Tip( cx + x * zx, cy + y * zy, a * zx, b * zy, t, s ); };
@@ -503,12 +517,13 @@ namespace gamescope::overlay
 			         HudPart{ "A number in the game", p.w - 36 * u, 75 * u, 30 * u, 11 * u } };
 		}
 		// The crosshair of a game, for which the one of this menu stands in, n device pixels a pixel.
-		void StandInCrosshair( ImVec2 gs, ImVec2 mid, float n )
+		void StandInCrosshair( Pane &p, const Pane::Cam &cam, ImVec2 mid, float n )
 		{
 			CrosshairFrame fr;
+			const ImVec2 gs = p.GameSize();
 			fr.flCenterX = gs.x * 0.5f - std::floor( gs.x * 0.5f );
 			fr.flCenterY = gs.y * 0.5f - std::floor( gs.y * 0.5f );
-			CrosshairPixelsAt( mid, n, 1.0f, fr );
+			CrosshairOnGame( p, cam, mid, n, 1.0f, fr );
 		}
 		void DrawStandIn( Pane &p, float a, float dx = 0.0f )
 		{
@@ -566,7 +581,7 @@ namespace gamescope::overlay
 			p.flAlpha = k;
 			DrawStandIn( p, 1.0f );
 			p.flAlpha = 1.0f;
-			StandInCrosshair( p.GameSize(), p.Px( cx, cy ), Px( std::max( 0.8f, p.Cover().z / p.GameSize().x ) ) );
+			StandInCrosshair( p, p.Cover(), p.Px( cx, cy ), Px( std::max( 0.8f, p.Cover().z / p.GameSize().x ) ) );
 			int i = 0;
 			for ( const HudPart &m : StandIn( p ) )
 			{
@@ -602,8 +617,9 @@ namespace gamescope::overlay
 		const float n = h / GlideTimes( p, "cut", std::max( 48.0f, 2.0f * ( flSide + 2.0f * flEdge ) ) );
 		const auto GX = [ & ]( float x ) { return cx + ( x - gs.x * 0.5f ) * n; };
 		const auto GY = [ & ]( float y ) { return cy + ( y - gs.y * 0.5f ) * n; };
-		p.GamePart( { 0.5f, 0.5f, gs.x * n }, 0.0f, 0.0f, w, h );
-		StandInCrosshair( gs, p.Px( GX( std::floor( gs.x * 0.5f ) ), GY( std::floor( gs.y * 0.5f ) ) ), Px( n ) );
+		const Pane::Cam cam{ 0.5f, 0.5f, gs.x * n };
+		p.GamePart( cam, 0.0f, 0.0f, w, h );
+		StandInCrosshair( p, cam, p.Px( GX( std::floor( gs.x * 0.5f ) ), GY( std::floor( gs.y * 0.5f ) ) ), Px( n ) );
 		if ( const float flGrid = std::clamp( ( n - 3.0f ) / 3.0f, 0.0f, 1.0f ) * k; flGrid > 0.0f )
 		{
 			for ( float x = std::ceil( gs.x * 0.5f - cx / n ); GX( x ) < w; x++ ) p.Rect( GX( x ), 0.0f, 1.0f / Scale(), h, Black( 0.16f * flGrid ) );

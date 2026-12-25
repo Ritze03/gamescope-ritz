@@ -91,7 +91,7 @@ namespace gamescope
 
 	// Read-only environment facts for the Compatibility area. Desktop is the
 	// DesktopName() of the host desktop ("Other" when unknown); Backend is e.g.
-	// "Wayland (nested)", "SDL", "DRM", "Headless" ("unknown" before the backend
+	// "Wayland, nested", "SDL", "DRM", "Headless" ("unknown" before the backend
 	// exists); Gpu is "unknown" until Diagnostics_SetGpuName() is called (the Vulkan
 	// physical device name; nothing waits for it).
 	struct CompatFacts

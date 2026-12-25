@@ -936,14 +936,9 @@ namespace gamescope
 		{
 			a.Facts( "audio.server", "Audio server",
 				[]{
-					std::string s;
-					if ( s_bCaptureActive )
-						s = "capture on  ·  ";
-					else if ( Audio::Capture::GetWanted() )
-						s = "capture not active  ·  ";
-					return s + DetectionSummary() + "  ·  " +
-					       std::to_string( s_AreaState.nTotalAudioStreams ) + " stream" +
-					       ( s_AreaState.nTotalAudioStreams == 1 ? "" : "s" );
+					// Everything else about it is in the readout.
+					return std::string( s_bCaptureActive ? "captured" : Audio::Capture::GetWanted() ? "capture not active"
+						: s_AreaState.bWpctlAvailable ? "not captured" : "wpctl not found" );
 				} )
 				.Brief( "What the volume acts on" )
 				.Short( "Whether the sound is captured and what the volume acts on." )
@@ -1012,7 +1007,12 @@ namespace gamescope
 
 		reg.Report( []( ui::Area &a )
 		{
-			a.Facts( "audio.effects.status", "Audio effects", []{ return DynamicsStatusLine(); } )
+			a.Facts( "audio.effects.status", "Audio effects", []{
+				EnsureConfigLoaded();
+				return std::string( s_CachedSettings.audio.dynamics.preset == "off" ? "off" : !s_bCaptureActive ? "waiting for capture"
+					: Audio::Capture::GetDynamicsStatus().uChannels ? "active" : "not supported" );
+			} )
+				.Live( "now", []{ return ui::Fact{ "", DynamicsStatusLine() }; } )
 				.Brief( "What the effects do right now" )
 				.Short( "The effects need Capture game audio in the Mixer." )
 				.Help( "What the effects are doing right now. Effects act on the captured game audio, "

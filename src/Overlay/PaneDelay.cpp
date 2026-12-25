@@ -574,7 +574,7 @@ namespace gamescope::overlay
 
 			const auto motions = d.Motions();
 			if ( motions.empty() )
-				g.Cut( 0.0f, y + 19.0f, "Frame generation and Motion blur are off and add nothing", w, { .s = 13.5f } );
+				g.Cut( 0.0f, y + 16.0f, "Frame generation and Motion blur are off and add nothing", w, { .s = 13.5f } );
 			else
 			{
 				float x = g.Text( 0.0f, y + 19.0f, "Motion", { .s = 13.5f } ) + 8.0f;
@@ -598,7 +598,7 @@ namespace gamescope::overlay
 					x += cw + 8.0f;
 				}
 			}
-			y += 28.0f;
+			y += motions.empty() ? 22.0f : 28.0f;
 
 			const dp::Entry &desk = d.b[ dp::Id::Host ];
 			if ( d.Known() && ( desk.eKind == dp::Kind::Outside || d.b.bHostMissing ) )
@@ -646,10 +646,10 @@ namespace gamescope::overlay
 					g.Fill( cw * (float)i, 0.0f, 1.0f, 46.0f, Col( Role::Line ) );
 				const float nw = g.Text( x, 21.5f, a[ i ].sValue, { .s = 22.0f, .c = Col( Role::TextPrimary ), .bBold = true, .bEven = true, .k = -0.02f } );
 				g.Text( x + nw + 4.0f, 21.5f, a[ i ].sUnit, { .s = 14.0f } );
-				const float tw = g.Text( x, 41.0f, a[ i ].sName, {} );
+				const float tw = g.Text( x, 42.5f, a[ i ].sName, {} );
 				// Where there is no room for it, "~" and the pointer's card say it.
 				if ( const Pen::Style t{ .s = 12.0f, .c = Col( Role::TextMeta ) }; !a[ i ].sTag.empty() && x + tw + 8.0f + Pen::W( a[ i ].sTag, t ) < cw * (float)( i + 1 ) - 6.0f )
-					g.Text( x + tw + 8.0f, 41.0f, a[ i ].sTag, t );
+					g.Text( x + tw + 8.0f, 42.5f, a[ i ].sTag, t );
 				g.Point( cw * (float)i, 0.0f, cw, 46.0f, -1, std::string( 1, (char)std::toupper( a[ i ].sName[ 0 ] ) ) + a[ i ].sName.substr( 1 ), a[ i ].sTip.c_str() );
 			}
 			return 56.0f;

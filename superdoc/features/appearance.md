@@ -79,7 +79,7 @@ acts on the next frame. An unknown word in the file reads as the default.
 | `overlay.display_scale` (Theme) | `ui_scale` | 1.0 | Whole-overlay size on top of the automatic scale, 0.5-2.0x, applied on release. |
 | `overlay.animations` (Theme) | `animations` | full | Full / Reduced (short fades only) / Off, over every animation of the overlay and the toasts. |
 | `overlay.outside_margin` (Theme) | `outside_margin` | 5 (stored default 7.5, [THEME-API.md](../ui/THEME-API.md) section 2) | Space between the Shell window and the screen edge, per side, in % of the surface, 0-25 (step 0.5), applied on release. |
-| `overlay.background_blur` (Backdrop) | `background_blur` | 1.0 | Blur of the game behind the open overlay. |
+| `overlay.background_blur` (Backdrop) | `background_blur` | 1.0 | Blur of the game behind the open overlay; 1.0 is a sigma of about 22 px ([compositing-vulkan.md](compositing-vulkan.md)). |
 | `overlay.background_darkening` (Backdrop) | `background_darkening` | 0.8 | Dimming of the game behind the overlay. |
 | `overlay.window_opacity` (Transparency) | `window_opacity` | 0.95 | See-through-ness of the window, 0.3-1 (theme default 0.94). Text is never dimmed. |
 | `overlay.opacity_notifications` (Transparency) | `opacity_notifications` | 0.9 | Toast opacity, 0.3-1. |

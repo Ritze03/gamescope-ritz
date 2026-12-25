@@ -61,6 +61,14 @@ namespace gamescope
 			return m.kind == config::ProfileKind::Game ? "[Game] " + m.name : m.name;
 		}
 
+		// "~/.config/..." for a path below the home folder.
+		inline std::string ShortPath( const std::string &s, const char *pszHome )
+		{
+			const std::string_view svHome = pszHome ? pszHome : "";
+			return !svHome.empty() && svHome.back() != '/' && s.starts_with( svHome ) && s.size() > svHome.size() && s[ svHome.size() ] == '/'
+				? "~" + s.substr( svHome.size() ) : s;
+		}
+
 		// The list's tag / label split of ListLabel(): the tag is drawn
 		// muted, the label in the label role.
 		inline std::string ListTag( const config::ProfileMeta &m )
@@ -84,9 +92,8 @@ namespace gamescope
 
 		// The right-aligned, muted secondary text of one line:
 		// "launch option" on the line the `--profile` override selected (it
-		// is what the session edits, but not the assignment); the game's
-		// name on a game profile's line, then "inherits <parent>" when it
-		// inherits -- `Counter-Strike 2 · inherits Comp`, or the game alone.
+		// is what the session edits, but not the assignment); "general", or
+		// "inherits <parent>" on a game profile that inherits, else its game.
 		inline std::string ListSecondary( const config::ProfileMeta &m, std::string_view svSessionProfile,
 		                                  bool bSessionOverride )
 		{
@@ -101,9 +108,10 @@ namespace gamescope
 			};
 			if ( bSessionOverride && m.name == svSessionProfile )
 				Add( "launch option" );
-			Add( GameName( m ) );
-			if ( m.kind == config::ProfileKind::Game && !m.inherits.empty() )
-				Add( "inherits " + m.inherits );
+			if ( m.kind != config::ProfileKind::Game )
+				Add( "general" );
+			else
+				Add( m.inherits.empty() ? GameName( m ) : "inherits " + m.inherits );
 			return s;
 		}
 

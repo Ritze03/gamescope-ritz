@@ -51,6 +51,11 @@ namespace gamescope::ui
 		Key,        // Mono: keycaps
 		Control,    // options, dropdowns
 		ControlStrong, // buttons
+		Segment,    // options side by side over the whole width
+		Option,     // options as lines, the rows of the change list
+		OptionStrong,
+		ValueWas,   // that list: the default and the value now
+		ValueNow,
 		Chip,
 		Group,      // caption of a card, rail groups
 		RailGroup,

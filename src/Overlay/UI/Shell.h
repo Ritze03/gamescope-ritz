@@ -110,6 +110,10 @@ namespace gamescope::ui::shell
 	// Draw() on its own thread, same contract as RequestPalette().
 	void RequestClosePalette();
 
+	// How much of the game's own picture the menu takes, 0 to 1: 0 for the launcher alone and while
+	// the menu is out of the way (Peek.h). Render thread.
+	float Covers( float flMenuAlpha );
+
 	// D25: the overlay was hidden by something OUTSIDE the shell -- the Right
 	// Shift tap, Ctrl+Shift+O, gamescopectl. Drops any launcher state, so the
 	// next open is not a launcher nobody asked for.

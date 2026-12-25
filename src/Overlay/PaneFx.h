@@ -1,5 +1,6 @@
 // PaneFx.h -- drawing a picture's image or text through a shader of our own (pane_fx_frag.frag): the
-// inverted HUD text, the zoom's sharpening, the upscaling filters and a picture without colour, in the menu's own pass.
+// inverted HUD text, the zoom's sharpening, the upscaling filters, a picture without colour and
+// a see-through crosshair, in the menu's own pass.
 //
 //     const bool bFx = panefx::Begin( pDl, panefx::Fx::Unsharp );
 //     ... AddImage with the parameters in its colour if bFx, a plain one else ...
@@ -13,7 +14,7 @@
 namespace gamescope::panefx
 {
 	// In the order of pane_fx_frag.frag's modes.
-	enum class Fx { Invert, Unsharp, Nearest, Linear, Pixel, Fsr, Nis, Grey, Count };
+	enum class Fx { Invert, Unsharp, Nearest, Linear, Pixel, Fsr, Nis, Grey, Blend, Count };
 
 	bool Begin( ImDrawList *pDl, Fx eFx );
 	void End( ImDrawList *pDl );

@@ -256,7 +256,7 @@ namespace gamescope
 			.Help( "Advice for using True Sens: set a low sensitivity in the game itself, then let True Sens "
 			       "scale it to your recorded feel. Read-only." );
 
-		a.Action( "true_sens.record_game", "Record this game", "Record", []{ Record( Target::Game ); } )
+		a.Action( "true_sens.record_game", "Record this game", "Start", []{ Record( Target::Game ); } )
 			.Picture( ui::PictureKind::RecordSteps )
 			.Brief( "Measures one full turn in this game" )
 			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
@@ -324,7 +324,7 @@ namespace gamescope
 			.Help( "Your recorded Low sensitivity: the hand distance of one full turn. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
-		a.Action( "true_sens.record_low", "Record Low", "Record", []{ Record( Target::Low ); } )
+		a.Action( "true_sens.record_low", "Record Low", "Start", []{ Record( Target::Low ); } )
 			.Picture( ui::PictureKind::RecordSteps )
 			.Brief( "Measures the slow one" )
 			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
@@ -345,7 +345,7 @@ namespace gamescope
 			.Help( "Your recorded High sensitivity: the hand distance of one full turn. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
-		a.Action( "true_sens.record_high", "Record High", "Record", []{ Record( Target::High ); } )
+		a.Action( "true_sens.record_high", "Record High", "Start", []{ Record( Target::High ); } )
 			.Picture( ui::PictureKind::RecordSteps )
 			.Brief( "Measures the fast one" )
 			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "

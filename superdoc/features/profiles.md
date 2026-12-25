@@ -381,8 +381,8 @@ Captures were taken headless. Top to bottom, exactly the sketch:
    to edge, the one composite that spends the label column). One line per profile
    from `ListProfiles()`: general ones by name, game ones as a muted `[Game]` tag plus
    **the profile's own name** (`ListLabel()`); the muted right-aligned text is the
-   game's title (else its app id) and the parent -- `Counter-Strike 2 · inherits
-   Comp`, or the game alone -- with `launch option` first on the line a `--profile`
+   parent (`inherits Comp`), its game when it follows none, or `general` for a general
+   profile (2026-12-25) -- with `launch option` first on the line a `--profile`
    override selected (`ListSecondary()`). **The label rule** (2026-09-06, user
    feedback verbatim: *"It shows the process/game name. Not the actual profile
    name."*): wherever a profile is named -- list, badge, Status, toasts, modal titles
@@ -477,7 +477,10 @@ Captures were taken headless. Top to bottom, exactly the sketch:
   after its label (a press follows the parent again), an inherited one a quiet arrow up if its
   value is not the program's default. The right column says "Comes from the profile Comp", or
   "Set for this game" with **Reset to inherited**, which drops the row's key *and* its parameters' (`ResetKeyToInherited()`,
-  the same scope as `reset`). The key a row resolves to is its `Entry::Key()` /
+  the same scope as `reset`). Wherever a text names what the parent has (right column, list of changes, foot
+  line, the arrow's tip) it is the parent's REAL value, `Registry::ParentText()` over `config::SessionParentKey()`
+  / `SessionParentSettings()`. `Why:` it used to be the program's default, which is wrong as soon as the parent
+  changed that setting itself; a value that cannot be known is not named. The key a row resolves to is its `Entry::Key()` /
   `Parameter::Key()` (`"fps_display.enabled"`), else its registry id when that is
   already a real key (`crosshair.line_length`); a row that resolves to nothing
   (`audio.*`, `cursor.*`, the Log's filter) shows nothing

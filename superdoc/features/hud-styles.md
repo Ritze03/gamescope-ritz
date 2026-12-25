@@ -102,7 +102,10 @@ CPU load, GPU load. `Why:` the first look at Strip or Panel is then complete, an
   a click goes to one of nine spots and keeps the margins; dragging the block picks the side by
   thirds and sets the margins in steps of 4 px. Left / Right walk the nine positions.
 - **Picture** (`PictureKind::Hud`, `View_Hud` in `PaneGame.cpp`, `HudPreview.h`): the HUD over the running game,
-  drawn by the same code, in real size (Number up to twice, by a larger font). While it is dragged the whole
+  drawn by the same code, enlarged until it is easy to read (Strip and Panel up to 1.65 times, Number 2.75
+  times, by a larger font; a pixel font only in whole steps). The rate in it is the real one also while the HUD
+  is off: `MeasureForPreview()` measures it once for each paint of the menu, nothing with the menu closed. With
+  the HUD off the style tiles and Placement are grey (`PaneFx.h`'s `Grey`) and the nine places stay. While it is dragged the whole
   screen is shown with its nine places; the third of the way decides the place, the nearer edge the margin, in
   steps of 4 px. Inverted text differs pixel by pixel here, in the game one sample decides for the whole text.
 - `fps_display_force "<n>"` also replaces the other values and the graph by fixed samples, for

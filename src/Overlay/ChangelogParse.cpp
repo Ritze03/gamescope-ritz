@@ -1,6 +1,8 @@
 // The changelog parser -- see ChangelogParse.h for what it is and is not.
 #include "ChangelogParse.h"
 
+#include <algorithm>
+#include <cctype>
 #include <string>
 
 namespace gamescope
@@ -184,5 +186,46 @@ namespace gamescope
 			vec.pop_back();
 
 		return vec;
+	}
+
+	std::vector<ui::ContentLine> FromFirstDate( std::vector<ui::ContentLine> lines )
+	{
+		const auto it = std::find_if( lines.begin(), lines.end(), []( const ContentLine &l )
+			{ return l.eKind == ContentKind::Heading && !l.sText.empty() && ( std::isdigit( (unsigned char)l.sText[ 0 ] ) || l.sText[ 0 ] == '[' ); } );
+		if ( it != lines.end() )
+			lines.erase( lines.begin(), it );
+		return lines;
+	}
+
+	std::vector<ui::ContentLine> JoinParagraphs( const std::vector<ui::ContentLine> &lines )
+	{
+		std::vector<ContentLine> out;
+		bool bOpen = false;   // the last line of `out` is a paragraph that goes on
+		for ( ContentLine l : lines )
+		{
+			if ( l.eKind != ContentKind::Plain )
+			{
+				bOpen = false;
+				out.push_back( std::move( l ) );
+				continue;
+			}
+			l.sText.erase( 0, IndentOf( l.sText ) );
+			if ( l.sText.find_first_not_of( "-=" ) == std::string::npos )
+			{
+				bOpen = false;
+				out.push_back( ContentLine{} );
+				continue;
+			}
+			const std::string &s = l.sText;
+			const size_t n = s.find_first_not_of( "0123456789" );
+			const bool bItem = ( n && n != std::string::npos && s[ n ] == '.' ) || s.starts_with( "- " ) || s.starts_with( "* " )
+				|| ( s.size() > 2 && s[ 0 ] == '(' && s[ 2 ] == ')' ) || s.starts_with( "Copyright" );
+			if ( bOpen && !bItem )
+				out.back().sText += " " + s;
+			else
+				out.push_back( std::move( l ) );
+			bOpen = true;
+		}
+		return out;
 	}
 }

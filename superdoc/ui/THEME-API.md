@@ -69,6 +69,7 @@ peek::Hold();                              // the right button drags a slider of
 peek::Look();                              // nothing stays: V, or a pressed picture
 const float fl = peek::Amount();           // 0 menu .. 1 only the game and the row
 a.SeenInGame();   entry.SeenInGame( false );   // registry markers: area, row
+entry.BigSlider();                             // a sub-row drawn with the large slider in the right column
 ```
 
 Everything not inside a `Row` or `Keep` fades without knowing about it.
@@ -247,7 +248,7 @@ The pictures with the game or this menu in them (`src/Overlay/PaneGame.cpp`, `Pa
 | --- | --- | --- |
 | `LiveCompare`, `SharpCompare`, `AdaptiveBrightness` | the game before and after the Shaders effects, line to drag, right click: middle; a "sharp" row shows whole game pixels | live picture |
 | `SplitPreview` | the whole game as "Preview (split screen)" shows it | live picture |
-| `Hud` | the HUD in its corner in real size (the plain number enlarged), drag it anywhere, margins while they are set | `HudPreview.h` |
+| `Hud` | the HUD in its corner enlarged to be readable, drag it anywhere, margins while they are set | `HudPreview.h` |
 | `Crosshair`, `CrosshairHide` | the real crosshair pixels over game pixels, one whole factor; five moments of hiding | `Crosshair_Pixels()` |
 | `Zoom`, `Aim` | the lens in its shape, size and factor; how far the aim moves | `Zoom.h`'s sizes, live picture |
 | `UiBox` | the UI protection box in game pixels, or stand-ins for a HUD (Whole screen, Static HUD protection) | `fghost::UiBoxPixels()` |
@@ -262,6 +263,9 @@ the game's picture through a filter or by its difference to what is below it (th
 are made on a thread of their own, until then `Begin()` is false and the plain picture is drawn. `Why` no
 FSR or NIS in the live picture itself: it is taken before the scaling, so `Pixels` runs the filter on an example.
 NIS there is a stand-in: edge-directed enlarging with a strong clamped sharpening, not the NIS code.
+`Blend` mixes a see-through crosshair with the game in linear light, as the composite does it; the menu's own
+mixing is darker. `Unsharp` is stronger than the zoom's own filter: `Why:` the lens is a few times smaller
+here and the same amount would not be seen; both raise the finest contrast about twofold at most.
 
 Rules they follow, for a new one too:
 
@@ -371,6 +375,9 @@ for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter
   are empty while the page's main switch is off.
 - **`DefaultFrom( fn )`**: a default that is not fixed (the accent of a colour that follows it, the screen's
   size). A reset calls the setter with it; a setter that must store "follow" instead asks `ui::IsResetting()`.
+- **`FromSettings( fn )`**: this row's value in other settings, for "Default has 72 fps". Only needed where the
+  file does not simply hold the row's value (a percentage of a raw level, a switch kept in a word); the rest is
+  read from the stored key (`Registry::ParentValue()`, `ValueFromRaw()`).
 - **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
 - **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now, or that something else decides 
   (Auto V-Sync under Adaptive sync, Filter while the game fills the screen).
