@@ -37,7 +37,14 @@ namespace gamescope::overlay
 		std::string Percent( float fl ) { return std::to_string( (int)std::lround( fl * 100.0f ) ) + " %"; }
 		// A number that glides by a factor: every step of a zoom then looks equally large.
 		float GlideTimes( const Pane &p, const char *pszName, float fl ) { return std::exp( p.Glide( pszName, std::log( std::max( fl, 1e-3f ) ) ) ); }
-		void Caption( const Pane &p, const std::string &s ) { p.Text( p.h < 220 ? 12.0f : 18.0f, p.h - ( p.h < 220 ? 10.0f : 16.0f ), s, { .s = p.h < 220 ? 12.5f : 13.5f, .c = T1(), .bBold = true } ); }
+		// One line at the bottom left; smaller if it would reach the "?".
+		void Caption( const Pane &p, const std::string &s )
+		{
+			const bool bLow = p.h < 220.0f;
+			const float x = bLow ? 12.0f : 18.0f, fs = bLow ? 12.5f : 13.5f, room = p.w - x - 34.0f;
+			const float wd = p.TextW( s, { .s = fs, .bBold = true } );
+			p.Text( x, p.h - ( bLow ? 10.0f : 16.0f ), s, { .s = wd > room ? fs * room / wd : fs, .c = T1(), .bBold = true } );
+		}
 
 		// ---- the Shaders effects ----------------------------------------------------
 		const char *NoEffect() { return config::LiveSettings().reshade.enabled ? "No effect is on" : "Shaders are off"; }
@@ -176,8 +183,10 @@ namespace gamescope::overlay
 			return q;
 		};
 		const bool bNumber = c.style == "number";
-		const float flTimes = bNumber ? std::max( 1.0f, std::floor( std::min( 2.0f, w * 0.4f / ( size.x * u ) ) ) )
-		                              : std::min( { 1.0f, w * 0.78f / ( size.x * u ), h * 0.74f / ( size.y * u ) } );
+		// Screen pixels per HUD pixel: the plain number twice as large, on a finely drawn menu more.
+		const float flFine = std::max( 1.0f, Scale() );
+		const float flTimes = bNumber ? std::max( 1.0f, std::floor( std::min( 2.0f * flFine, w * 0.4f / ( size.x * u ) ) ) )
+		                              : std::min( { flFine, w * 0.78f / ( size.x * u ), h * 0.74f / ( size.y * u ) } );
 		static bool s_bDragging = false;
 		const float flNear = screen.x * u * std::min( flTimes, std::max( 0.2f, w * 0.9f / ( size.x * u ) ) );
 		Pane::Cam cam = Fit( { place.nHoriz * 0.5f, place.nVert * 0.5f, GlideTimes( p, "zoom", s_bDragging ? w : flNear ) } );
@@ -477,7 +486,7 @@ namespace gamescope::overlay
 		};
 		Bar( h * 0.30f, u, "Without zoom", 1.0f, White( 0.5f ) );
 		Bar( h * 0.62f, u * b, "While zoomed", b, Accent( 1.0f ) );
-		Caption( p, !c.mouse_scale ? "The same hand movement goes further on the screen" : c.mouse_scale_hidden_only ? "Matched while the game hides its cursor" : "The same hand movement, the same distance" );
+		Caption( p, !c.mouse_scale ? p.w < 400.0f ? "The same hand movement goes further" : "The same hand movement goes further on the screen" : c.mouse_scale_hidden_only ? "Matched while the game hides its cursor" : "The same hand movement, the same distance" );
 	}
 
 	// ---- frame generation: what is protected --------------------------------------------
@@ -502,6 +511,7 @@ namespace gamescope::overlay
 			p.Disc( dx + m.x + 11 * u, m.y + 11 * u, 1.5f * u, White( 1.0f ) );
 			p.Rect( dx + l.x, l.y, l.w, l.h, Black( 0.55f ), 2.0f );
 			p.Rect( dx + l.x + 1.5f * u, l.y + 1.5f * u, l.w * 0.68f, l.h - 3 * u, White( 0.9f ), 1.0f );
+			p.Text( dx + b.x + b.w + 1.0f, b.y + b.h - u + 1.0f, "24 / 90", { .s = 9 * u, .c = Black( 0.6f ), .a = A::Right, .bBold = true, .bEven = true } );     // readable on a bright game
 			p.Text( dx + b.x + b.w, b.y + b.h - u, "24 / 90", { .s = 9 * u, .c = White( 1.0f ), .a = A::Right, .bBold = true, .bEven = true } );
 			p.flAlpha = flOld;
 		}
@@ -557,6 +567,7 @@ namespace gamescope::overlay
 				p.Tip( m.x - 4.0f, m.y - 4.0f, m.w + 8.0f, m.h + 8.0f, m.pszName, bIn ? "It stands still, so it stays exact." : "Too wide and solid: the V2 kind protects thin things only." );
 			}
 			const float e = 1.0f + ( 1.0f - p.Seg( 0.0f, 1.0f ) ) * 0.5f, bw = ( w - 20.0f ) * e, bh = ( h - 20.0f ) * e;
+			p.Box( cx - bw * 0.5f, cy - bh * 0.5f, bw, bh, Black( 0.4f * k ), 3.5f, 3.0f );
 			if ( bV2 )
 				p.DashBox( cx - bw * 0.5f, cy - bh * 0.5f, bw, bh, Accent( k ), 1.75f, 7.0f, 4.0f );
 			else

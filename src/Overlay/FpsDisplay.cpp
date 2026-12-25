@@ -2530,9 +2530,9 @@ namespace gamescope
 		config::FpsDisplaySettings &cfg = s_Settings.fps_display;
 		const bool bNumber = hudstyle::FromString( cfg.style ) == hudstyle::Style::Number;
 		const ImVec2 want = HudPreview_Size();
-		// The plain number is enlarged by a larger font, not by stretching it.
+		// Enlarged by a larger font, not by stretching it.
 		const config::FpsDisplaySettings saved = cfg;
-		if ( bNumber && flScale > 1.0f )
+		if ( flScale > 1.0f )
 		{
 			cfg.font_size *= flScale;
 			cfg.outline_strength = std::min( 4.0f, cfg.outline_strength * flScale );

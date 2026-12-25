@@ -86,9 +86,9 @@ namespace gamescope::overlay
 		}
 		const Pane::Style left{ .c = T1(), .bEven = true };
 		const std::string s = Fmt( "Screen %d %s %d", (int)g.flOutW, X, (int)g.flOutH ), s2 = Fmt( "%s %d %s %d", bExample ? "Example" : "Game", (int)gw, X, (int)gh );
-		const float wd = p.TextW( s, left ) + p.TextW( s2, left ) + 28.0f, yb = y + bh + ( bLow ? 24.0f : 32.0f );
-		p.Text( w * 0.5f - wd * 0.5f, yb, s, left );
-		p.Text( w * 0.5f + wd * 0.5f, yb, s2, { .c = bSame && !bExample ? T1() : Accent( 1.0f ), .a = A::Right, .bEven = true } );
+		const float wd = p.TextW( s, left ) + p.TextW( s2, left ) + ( bLow ? 16.0f : 28.0f ), yb = y + bh + ( bLow ? 24.0f : 32.0f ), cx = w * 0.5f - ( bLow ? 10.0f : 0.0f );
+		p.Text( cx - wd * 0.5f, yb, s, left );
+		p.Text( cx + wd * 0.5f, yb, s2, { .c = bSame && !bExample ? T1() : Accent( 1.0f ), .a = A::Right, .bEven = true } );
 	}
 
 	// Every shape in the chosen colours, large; a click takes one. Below, the pointer in the size it
