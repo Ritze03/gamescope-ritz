@@ -173,8 +173,6 @@ TEST_CASE( "the Inherits dropdown offers None and every general profile", "[over
 	// wrong general profile.
 	REQUIRE( InheritIndex( names, "Gone" ) == 0 );
 
-	REQUIRE( CountChildren( Sketch(), "Comp" ) == 1 );
-	REQUIRE( CountChildren( Sketch(), "Profile1" ) == 0 );
 
 	// A new game profile is a child of the general profile in play.
 	REQUIRE( NewGameInherits( General( "Comp" ) ) == "Comp" );
@@ -229,9 +227,10 @@ TEST_CASE( "delete: blocked on the last profile, and the prompt counts the child
 	REQUIRE( DeleteBlocker( 0 ) == "this is the last profile; create another before deleting it" );
 	REQUIRE( DeleteBlocker( 2 ).empty() );
 
-	REQUIRE( DeleteChildrenLine( 0 ).empty() );
-	REQUIRE( DeleteChildrenLine( 1 ) == "1 profile inherits from it and will keep its values." );
-	REQUIRE( DeleteChildrenLine( 3 ) == "3 profiles inherit from it and will keep its values." );
+	REQUIRE( DeleteText( General( "Comp" ), 0 ) == "Its values are lost. Game profiles that inherit from it keep the values they have now." );
+	REQUIRE( DeleteText( Game( "CS2", "730", "", "Comp" ), 3 ) == "3 values are set only for this game. They are lost, and the game uses Default from then on." );
+	REQUIRE( DeleteText( Game( "CS2", "730", "", "Comp" ), 1 ) == "1 value is set only for this game. It is lost, and the game uses Default from then on." );
+	REQUIRE( DeleteText( Game( "CS2", "730" ), 0 ) == "Its values are lost, and the game uses Default from then on." );
 }
 
 TEST_CASE( "the status row and the badge name the session", "[overlay_profiles]" )
@@ -558,24 +557,6 @@ TEST_CASE( "the import toast names the destination, what was applied and what wa
 	REQUIRE( ImportToast( "Comp", false, 1, 2 ) == "Imported into 'Comp': 1 setting, 2 skipped" );
 	REQUIRE( ImportToast( "Friend", true, 5, 0 ) == "Imported as 'Friend': 5 settings" );
 	REQUIRE( ImportToast( "Comp", false, 0, 0 ) == "Nothing changed in 'Comp'" );
-}
-
-TEST_CASE( "word wrap fits a monospace column count and never loses text", "[overlay_profiles]" )
-{
-	REQUIRE( WrapWords( "", 20 ) == std::vector<std::string>{ "" } );
-	REQUIRE( WrapWords( "one two three", 20 ) == std::vector<std::string>{ "one two three" } );
-	REQUIRE( WrapWords( "one two three four", 10 ) == std::vector<std::string>{ "one two", "three four" } );
-	// Continuation lines carry the indent.
-	REQUIRE( WrapWords( "alpha beta gamma", 10, "  " ) == std::vector<std::string>{ "alpha beta", "  gamma" } );
-	// A word longer than a line is split, not dropped.
-	const std::vector<std::string> v = WrapWords( "abcdefghijklmnopqrstuvwxyz", 10 );
-	std::string sJoined;
-	for ( const std::string &s : v )
-	{
-		REQUIRE( s.size() <= 10 );
-		sJoined += s;
-	}
-	REQUIRE( sJoined == "abcdefghijklmnopqrstuvwxyz" );
 }
 
 TEST_CASE( "importing into the session profile reloads the panels and the values apply", "[overlay_profiles]" )

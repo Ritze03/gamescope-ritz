@@ -540,6 +540,81 @@ TEST_CASE( "dialog: Esc cancels, Enter and the button take it, each once", "[ove
 	t.Frame( 20 );
 }
 
+TEST_CASE( "what opens by a click is not closed by it, nor by the second half of a double click", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	const ImVec2 vAway( 10.0f, 10.0f );
+	const ImRect rcButton( 40.0f, 40.0f, 120.0f, 70.0f );   // far away from everything that opens
+	const auto Check = [ & ]( std::function<void()> fnOpen, std::function<void()> fnDraw, std::function<bool()> fnIsOpen )
+	{
+		for ( const Animations e : { Animations::Full, Animations::Off } )
+		{
+			SetAnimations( e );
+			Session t( [ & ]
+			{
+				const bool bUnder = shell::s_bInput;
+				shell::s_bInput = !fnIsOpen();
+				if ( shell::ButtonAt( "open", rcButton, "Open" ) )
+					fnOpen();
+				shell::s_bInput = bUnder;
+				fnDraw();
+			} );
+			t.Click( rcButton.GetCenter() );
+			REQUIRE( fnIsOpen() );
+			t.Down();
+			t.Up();
+			REQUIRE( fnIsOpen() );
+			t.Frame( 30 );
+			t.Click( vAway );
+			REQUIRE_FALSE( fnIsOpen() );
+			t.Frame( 30 );
+		}
+		SetAnimations( Animations::Full );
+	};
+	Check( []
+	{
+		ModalSpec s;
+		s.sTitle = "Title";
+		s.bCloseOnBackdrop = true;
+		OpenModal( s );
+	}, [] { DrawModal( kSlab ); }, IsModalOpen );
+
+	const shell::Ref ch = shell::FindRef( "t.ch" );
+	Check( [ & ] { shell::OpenDrop( ch, shell::Where::List ); },
+		[ & ] { shell::Control( ch, 700.0f, 400.0f, shell::At{ .flRoom = 100.0f }, false ); shell::DrawDrop(); }, shell::DropOpen );
+
+	const auto Search = [ & ]( bool bLauncher )
+	{
+		shell::s_View.f = Frame::For( 1600.0f, 900.0f, 1.0f, 1.0f, 5.0f, SideHost::Always, false );
+		shell::s_View.o = ImVec2( shell::s_View.f.x, shell::s_View.f.y );
+		shell::DrawPaletteWindow( bLauncher, Build( shell::Reg(), "" ) );
+	};
+	for ( const bool bLauncher : { false, true } )
+		Check( [] { shell::s_bPaletteOpen = true; }, [ & ] { Search( bLauncher ); }, [] { return shell::s_bPaletteOpen; } );
+}
+
+TEST_CASE( "dialog: the key that opened it does not confirm it", "[overlay_atoms]" )
+{
+	int nTaken = 0;
+	bool bOnce = false;
+	Session t( [ & ]
+	{
+		if ( !bOnce && ImGui::IsKeyPressed( ImGuiKey_Enter, false ) )
+		{
+			bOnce = true;
+			ModalSpec s;
+			s.fnPrimary = [ & ] { nTaken++; };
+			OpenModal( s );
+		}
+		DrawModal( kSlab );
+	} );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( ( bOnce && nTaken == 0 && IsModalOpen() ) );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( nTaken == 1 );
+	t.Frame( 20 );
+}
+
 TEST_CASE( "dialog: a refused one stays open, and one can open the next", "[overlay_atoms]" )
 {
 	const ScopedScale scale( 1.0f );

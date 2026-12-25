@@ -22,6 +22,9 @@ All notable user-facing changes, newest first. Categories:
   that row stays over your game; holding V clears everything.
 - **Search**: opens with Ctrl+F, lets you change settings right in the list, and also
   finds settings that are hidden right now.
+- **Launcher**: it leaves your game bright and sharp behind it.
+- **Messages**: they show above the open menu instead of behind it.
+- **Profiles**: a copy starts with a free name, and Delete says what will be lost.
 - **Short explanations**: every setting has a short line and a short text in plain
   words; the full text is still there.
 - **Colour picker**: one for all colours, as simple swatches, RGBA or HSVA, with the
