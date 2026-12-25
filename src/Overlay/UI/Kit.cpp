@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <cmath>
 #include <string_view>
+#include <mutex>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -70,9 +71,37 @@ namespace gamescope::ui
 			io.ConfigErrorRecoveryEnableTooltip = false;
 		}
 
-		bool AddItem( const ImRect &rc, ImGuiID id, const char *pszName )
+		namespace
+		{
+			std::mutex s_ItemsLock;
+			std::vector<Item> s_Items, s_ItemsShown;
+			int s_nItemsFrame = -1;
+			std::string s_sOf;
+		}
+		std::vector<Item> Items()
+		{
+			std::lock_guard lock( s_ItemsLock );
+			return s_ItemsShown;
+		}
+		Of::Of( std::string s ) { if ( s_bCheckIds ) sBefore = std::exchange( s_sOf, std::move( s ) ); }
+		Of::~Of() { if ( s_bCheckIds ) s_sOf = std::move( sBefore ); }
+
+		void NoteItem( const ImRect &rc, const char *pszName, bool bLive, bool bSeen )
+		{
+			if ( !s_bCheckIds )
+				return;
+			if ( const int n = ImGui::GetFrameCount(); std::exchange( s_nItemsFrame, n ) != n )
+			{
+				std::lock_guard lock( s_ItemsLock );
+				s_ItemsShown = std::exchange( s_Items, {} );
+			}
+			s_Items.push_back( { s_sOf, pszName, rc, bLive, bSeen } );
+		}
+
+		bool AddItem( const ImRect &rc, ImGuiID id, const char *pszName, bool bLive )
 		{
 			const bool bSeen = ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap );
+			NoteItem( rc, pszName, bLive, bSeen && ImGui::GetCurrentWindow()->ClipRect.Contains( rc.GetCenter() ) );
 			if ( s_bCheckIds && bSeen )
 			{
 				static std::unordered_map<ImGuiID, int> s_Frames;   // when an id was last used

@@ -198,8 +198,10 @@ namespace gamescope::ui::shell
 		// scripts/overlay-ids.py walks every page and search result with this on.
 		ConCommand cc_overlay_e2_ids(
 			"overlay_e2_ids",
-			"Look for controls that share an ImGui id: overlay_e2_ids <on|off|dump>. dump prints what was "
-			"found since the last one, and a total.",
+			"Look for controls that share an ImGui id: overlay_e2_ids <on|off|dump|items>. dump prints what "
+			"was found since the last one, and a total; items prints everything that can be pressed right "
+			"now, tab-separated: the row it belongs to, what it is, its rectangle in pixels, whether a "
+			"press does something, whether it is in sight.",
 			[]( std::span<std::string_view> args )
 			{
 				const std::string_view sv = args.size() >= 2 ? args[ 1 ] : "dump";
@@ -207,6 +209,14 @@ namespace gamescope::ui::shell
 				{
 					kit::s_bCheckIds = sv == "on";
 					kit::s_IdConflicts.clear();
+					return;
+				}
+				if ( sv == "items" )
+				{
+					for ( const kit::Item &i : kit::Items() )
+						console_log.infof( "item\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d", i.sOf.empty() ? "-" : i.sOf.c_str(), i.sName.c_str(),
+							(int)i.rc.Min.x, (int)i.rc.Min.y, (int)i.rc.Max.x, (int)i.rc.Max.y, i.bLive, i.bSeen );
+					console_log.infof( "items end" );
 					return;
 				}
 				for ( const std::string &s : kit::s_IdConflicts )

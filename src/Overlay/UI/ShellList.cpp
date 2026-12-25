@@ -430,6 +430,7 @@ namespace gamescope::ui::shell
 		// Draws it at y, or only says how high it is. *pnFlex counts the rows whose height is the page's choice.
 		float Row( const Entry &e, float x, float y, float w, const Opt &o, bool bDraw, int *pnFlex )
 		{
+			const kit::Of of( WhereId( e.Id(), Where::List ) );
 			const float P = ur( Pad() );
 			const std::string sWhy = bDraw ? e.DisabledReason() : std::string();
 			const bool bDead = !sWhy.empty();
@@ -1100,6 +1101,7 @@ namespace gamescope::ui::shell
 
 	void DrawRowLine( const Ref &r, const ImRect &rc, const At &at )
 	{
+		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		const Entry *pRow = r.Row();
 		const std::string sWhy = r.Reason();
 		const bool bDead = !sWhy.empty();

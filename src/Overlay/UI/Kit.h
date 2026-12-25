@@ -33,9 +33,28 @@ namespace gamescope::ui
 		void HideImGuiMessages( ImGuiIO &io );
 		// Everything that can be clicked or pointed at is put on the page by this. While the check is on
 		// (overlay_e2_ids, tests), two things of one id in one frame are noted, wherever the pointer is.
-		bool AddItem( const ImRect &rc, ImGuiID id, const char *pszName );
+		// bLive: a press on it does something now.
+		bool AddItem( const ImRect &rc, ImGuiID id, const char *pszName, bool bLive = true );
 		inline bool                     s_bCheckIds = false;
 		inline std::vector<std::string> s_IdConflicts;   // "name at x,y", each once
+
+		// ... and with it what stands where, for whatever wants to press it as a player does.
+		struct Item
+		{
+			std::string sOf, sName;   // the row it belongs to, "side/hud.enabled", and what it is there
+			ImRect rc;
+			bool bLive = false, bSeen = false;   // bSeen: its middle is not scrolled out of sight
+		};
+		void NoteItem( const ImRect &rc, const char *pszName, bool bLive, bool bSeen );   // done by AddItem()
+		std::vector<Item> Items();        // of the last whole frame; from any thread
+		// Whose controls are being drawn, until it goes out of scope.
+		struct Of
+		{
+			explicit Of( std::string s );
+			~Of();
+			Of( const Of & ) = delete;
+			std::string sBefore;
+		};
 
 		inline ImRect Inset( const ImRect &rc, float flX, float flY ) { return ImRect( rc.Min.x + flX, rc.Min.y + flY, rc.Max.x - flX, rc.Max.y - flY ); }
 		inline ImRect CentreIn( const ImRect &rc, float flW, float flH )

@@ -334,6 +334,7 @@ Graph( rc, win );
 		// A value of the selected setting that is worth the big slider (Entry::BigSlider()).
 		void BigRow( const Ref &r, const ImRect &rc, float flTop, float flName, const At &at )
 		{
+			const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 			const std::string sWhy = r.Reason();
 			const float x0 = rc.Min.x + ur( 8.0f ), x1 = rc.Max.x - ur( 8.0f ), y = rc.Min.y + flTop, cy = y + flName * 0.5f;
 			const peek::Row keep( WhereId( r.Id(), at.eWhere ), rc.Min, rc.Max, ImVec2( u( 10.0f ), u( 5.0f ) ) );
@@ -351,6 +352,7 @@ Graph( rc, win );
 		// ---- the selected setting -----------------------------------------------------------------------
 		void Details( const Entry &e, Flow &f )
 		{
+			const kit::Of of( WhereId( e.Id(), Where::Side ) );
 			const Frame &v = s_View.f;
 			const bool c = v.bCompact;
 			const std::string sWhy = e.DisabledReason();
@@ -375,17 +377,17 @@ Graph( rc, win );
 				const float h = ur( c ? 28.0f : 34.0f ), cy = f.y + h * 0.5f;
 				float x1 = f.x + f.w;
 				const peek::Row keep( WhereId( val.Id(), Where::Side ), ImVec2( f.x, f.y ), ImVec2( x1, f.y + h ), ImVec2( u( 18.0f ), u( 12.0f ) ) );
-				// The heading is there to be read, so it is never grey; it just cannot be used.
-				const bool bInput = std::exchange( s_bInput, s_bInput && !bDead );
+				// The name is there to be read, so it is never grey. What cannot be used is, for the row's own
+				// reason only: a switch that is off greys its number, never itself.
 				if ( bSwitch )
 				{
 					const ImRect rcS = SwitchRect( x1, cy, false );
-					if ( SwitchAt( "sw", rcS, bOn, false, false ) )
+					if ( SwitchAt( "sw", rcS, bOn, false, !sWhy.empty() ) )
 						Toggle( &e );
 					x1 = rcS.Min.x - u( 16.0f );
 				}
 				if ( ( val.GetKind() == Kind::Slider || val.GetKind() == Kind::Stepper ) && bOn )
-					x1 = NumberAt( val, x1, cy, TypeRole::Hero, at, false ) - u( 16.0f );
+					x1 = NumberAt( val, x1, cy, TypeRole::Hero, at, bDead ) - u( 16.0f );
 				else if ( bChoice && !bNotes && !bTiles )
 				{
 					const std::string s = ValueText( &e );
@@ -402,7 +404,6 @@ Graph( rc, win );
 						x1 -= w + u( 16.0f );
 					}
 				}
-				s_bInput = bInput;
 				// The name gets smaller before it is cut.
 				const float flFull = FontSizeOf( TypeRole::Setting ), wT = kit::TextWidth( TypeRole::Setting, flFull, e.Title().c_str() ), flRoom = x1 - f.x;
 				const float flSize = wT > flRoom ? ImMax( flFull * 0.72f, std::floor( flFull * flRoom / wT * 0.99f ) ) : flFull;

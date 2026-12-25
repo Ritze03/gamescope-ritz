@@ -148,7 +148,11 @@ are not there.
 parameters and parts, what it reads live; at the bottom the default, a way back and the config key.
 With nothing selected: what the page shows at rest, and what has been changed on it. It never
 changes its width with the page or the selection. `Why:` the list must not jump because something
-was clicked. **Every setting stays reachable without it**: with the column off, a row's
+was clicked. A control there does exactly what the same control on the row does, off to on as well
+as on to off, and takes no click only for the row's own `Reason()`, which is then written there and
+the control is grey. `Why:` until 2026-12-26 a switch with a number of its own (every effect of
+Shaders) was dead there while off, because the number was. The unit test "the right column does what
+the row does" presses every control of the test pages in both places. **Every setting stays reachable without it**: with the column off, a row's
 parameters stand under it.
 
 **In a game profile** a value that is set for this game has a mark that takes it back to the parent's;

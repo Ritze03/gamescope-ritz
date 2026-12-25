@@ -36,7 +36,7 @@ namespace gamescope::ui::shell
 	{
 		Hit h;
 		h.id = Id( pszId );
-		if ( !kit::AddItem( rc, h.id, pszId ) || !bEnabled )
+		if ( !kit::AddItem( rc, h.id, pszId, bEnabled && s_bInput ) || !bEnabled )
 			return h;
 		if ( !s_bInput && ImGui::GetActiveID() != h.id )
 			return h;
@@ -98,7 +98,7 @@ namespace gamescope::ui::shell
 		s.fl = fl;
 		const ImGuiID id = Id( pszId );
 		const ImGuiIO &io = ImGui::GetIO();
-		if ( !kit::AddItem( rc, id, pszId ) || bDead )
+		if ( !kit::AddItem( rc, id, pszId, !bDead && s_bInput ) || bDead )
 		{
 			// It went grey or out of sight in the middle of a drag: the pointer is free again.
 			if ( ImGui::GetActiveID() == id && ( bDead || !io.MouseDown[ s_Drag.nButton ] ) )
@@ -191,6 +191,7 @@ namespace gamescope::ui::shell
 
 	void SliderFor( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bBig )
 	{
+		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		const float flNow = AsFloat( r.Bind().Get() );
 		ImGui::PushID( r.Id().c_str() );
 		const ImGuiID id = Id( "slider" );
@@ -241,6 +242,7 @@ namespace gamescope::ui::shell
 	// The accent hue: the rainbow itself is the track.
 	void HueBar( const Ref &r, const ImRect &rc, const At &at, bool bDead )
 	{
+		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		ImGui::PushID( r.Id().c_str() );
 		const float flLo = 0.0f, flHi = 360.0f, flNow = AsFloat( r.Bind().Get() );
 		const ImGuiID id = Id( "slider" );
@@ -364,6 +366,7 @@ namespace gamescope::ui::shell
 
 	float NumberAt( const Ref &r, float x1, float cy, TypeRole eRole, const At &at, bool bDead )
 	{
+		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		if ( at.eWhere == Where::Search )
 			eRole = TypeRole::SideValue;   // its rows are lower than a page's
 		const std::string s = ValueText( r ), sWhere = WhereId( r.Id(), at.eWhere );
@@ -479,6 +482,7 @@ namespace gamescope::ui::shell
 
 	bool Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill )
 	{
+		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		const auto &opts = r.Options();
 		const int nNow = AsInt( r.Bind().Get() ), n = SegmentsAt( r.Id().c_str(), rc, opts.data(), opts.size(), nNow, bDead, bFill );
 		if ( n < 0 )
@@ -803,6 +807,7 @@ namespace gamescope::ui::shell
 			| ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoInputs );
 		if ( bShown )
 		{
+			const kit::Of of( "d" + d.sId );
 			ImDrawList *pDl = kit::Dl();
 			const int nVtx = pDl->VtxBuffer.Size;
 			ImRect rcClip( d.rc.Min.x - flOut, d.rc.Min.y - flOut, d.rc.Max.x + flOut, d.rc.Max.y + flOut );
@@ -827,6 +832,7 @@ namespace gamescope::ui::shell
 				const Option &o = d.opts[ i ];
 				const float y = rcIn.Min.y + (float)i * flRowH - std::round( d.scroll.flPos );
 				const ImRect rcRow( rcIn.Min.x, y, rcIn.Max.x, y + flRowH );
+				kit::NoteItem( rcRow, "pick", d.bOpen, rcIn.Contains( rcRow.GetCenter() ) );
 				const bool bOver = d.bOpen && rcRow.Contains( m ) && rcIn.Contains( m ), bOn = o.nValue == d.nValue;
 				if ( bOver && ( ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f ) )
 					d.nFocus = -1;
@@ -1085,6 +1091,7 @@ namespace gamescope::ui::shell
 
 	float Control( const Ref &r, float x1, float cy, const At &at, bool bDead )
 	{
+		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		const float flGap = u( 12.0f ), flLabel = W( TypeRole::Label, r.Title().c_str() ) / Scale();
 		const float cw = at.flRoom;
 		float x = x1;

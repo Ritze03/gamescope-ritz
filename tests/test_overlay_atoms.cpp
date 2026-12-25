@@ -34,6 +34,7 @@
 #include "Overlay/HudPreview.h"
 #include "Overlay/PaneFx.h"
 #include "Overlay/LiveView.h"
+#include "Overlay/Pane.h"
 #include "Keybinds.h"
 #include "Config/ConfigManager.h"
 #include "Overlay/UI/Tokens.h"
@@ -290,6 +291,8 @@ namespace
 	bool s_bLocked = false, s_bLaunch = false;
 	std::string s_sText;
 	struct All { bool bSw = false, bDead = false, bGate = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
+	struct Side { bool bMain = true, bFx1 = false, bFx2 = false, bKeep1 = false, bKeep2 = false, bKeep3 = false, bLevel = false, bParent = false, bChild = false, bNo = false;
+		float fl1 = 0.5f, fl2 = 0.5f, fl3 = 0.5f, flChild = 5.0f; int nHow = 0, nCount = 4; } s_side;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
 {
@@ -344,6 +347,30 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	static int s_nLevel = 0;
 	k.Choice( "k.level", "Level", Bind( &s_nLevel ), kMany, 7 ).Default( 0 ).Help( "h" ).PartOf( "k.locked" ).OnRow();
 
+	// What the right column has to change: switches with a number of their own (the effects of Shaders),
+	// two that exclude each other, settings under a switch, a level beside a switch, a page's own switch.
+	Area &m = reg.Add( "t.side", "Side", Section::Display );
+	m.Switch( "s.main", "Main", Bind( &s_side.bMain ) ).Default( true ).Help( "h" );
+	m.MainSwitch( "s.main" );
+	const auto Fx = [ & ]( const char *pszId, bool *pb, bool *pbOther ) -> Entry &
+	{
+		return m.Switch( pszId, pszId, AnyBind::Of<bool>( [ = ] { return *pb; }, [ = ]( bool b ) { *pb = b; if ( b && pbOther ) *pbOther = false; } ) ).Default( false ).Help( "h" );
+	};
+	const auto Under = [ & ]( Entry &e, float *pfl, bool *pb )
+	{
+		e.Param( "strength", "Strength", AnyBind::Of<float>( pfl ) ).Range( 0.0f, 1.0f ).Step( 0.05f ).Default( 0.5f ).Help( "h" ).OnRow();
+		e.Param( "keep", "Keep", AnyBind::Of<bool>( pb ) ).Default( false ).Help( "h" );
+		e.Param( "count", "Count", AnyBind::Of<int>( &s_side.nCount ) ).Range( 0.0f, 9.0f ).Step( 1.0f ).Default( 4 ).Help( "h" );
+	};
+	Under( Fx( "s.fx1", &s_side.bFx1, &s_side.bFx2 ), &s_side.fl1, &s_side.bKeep1 );
+	Under( Fx( "s.fx2", &s_side.bFx2, &s_side.bFx1 ), &s_side.fl2, &s_side.bKeep2 );
+	Fx( "s.level", &s_side.bLevel, nullptr );
+	m.Choice( "s.level.how", "How", Bind( &s_side.nHow ), kMany, 7 ).Default( 0 ).Help( "h" ).PartOf( "s.level" ).OnRow();
+	Fx( "s.parent", &s_side.bParent, nullptr );
+	m.Switch( "s.child", "Child", Bind( &s_side.bChild ) ).Default( false ).Help( "h" ).PartOf( "s.parent" ).DisabledUnless( []{ return s_side.bParent; }, "Needs its parent" );
+	m.Slider( "s.childsl", "Child slider", Bind( &s_side.flChild ) ).Range( 0.0f, 10.0f ).Step( 1.0f ).Default( 5.0f ).Help( "h" ).PartOf( "s.parent" );
+	Under( Fx( "s.no", &s_side.bNo, nullptr ).DisabledUnless( []{ return false; }, "Not now" ), &s_side.fl3, &s_side.bKeep3 );
+
 	// Pages for the left column, under the ids it knows.
 	for ( const char *psz : { "display.general", "display.resolution", "display.upscaling", "image.framegen", "image.motionblur", "system.hud", "system.crosshair", "system.zoom" } )
 	{
@@ -353,6 +380,7 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 }
 
 // What the page and the left column draw besides themselves; none of it is tested here.
+int g_nOutputRefresh = 60000;
 namespace gamescope
 {
 	std::string PanelChangelog_Version() { return "0"; }
@@ -367,6 +395,9 @@ namespace gamescope
 		float  DelayCard( ui::CardPicture, ImVec2, float, bool, std::string * ) { return 0.0f; }
 		float  DelayHeader( const ImRect &, bool, bool ) { return 0.0f; }
 		float  DelaySavingLine( const std::string &, ImVec2, float, bool ) { return 0.0f; }
+		bool   Pane::Draw( ui::PictureKind, const ImRect &, const std::string &, bool ) { return false; }
+		bool   Pane::IsGame( ui::PictureKind ) { return false; }
+		bool   Pane::GameHdr() { return false; }
 		ImVec2 HudPreview_At( ImDrawList *, ImVec2, float, int, float, bool ) { return ImVec2( 1, 1 ); }
 	}
 }
@@ -1676,4 +1707,152 @@ TEST_CASE( "dialog: a box scrolls its own content and leaves ImGui as it was", "
 	REQUIRE( rcFirst.Min.y < y - 100.0f );
 	CloseModal();
 	t.Frame( 20 );
+}
+
+// The right column changes a setting exactly as its row does: every row of every page, off and on, up and down.
+TEST_CASE( "overlay: the right column does what the row does", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	bool bMain = true;
+	const auto Clean = [ & ] { s_all = {}; s_side = {}; s_side.bMain = bMain; s_bSwitch = s_bLocked = false; s_flSlider = 0.0f; s_nChoice = 0; };
+	const auto All = []
+	{
+		std::string s;
+		for ( size_t a = 0; a < shell::Reg().AreaCount(); a++ )
+			for ( size_t i = 0; i < shell::Reg().AreaAt( a ).EntryCount(); i++ )
+			{
+				const Entry &e = shell::Reg().AreaAt( a ).EntryAt( i );
+				if ( e.Binding().IsBound() )
+					s += e.Id() + "=" + ValueToString( e.Binding().Get() ) + " ";
+				for ( size_t p = 0; p < e.ParamCount(); p++ )
+					s += e.ParamAt( p ).Id() + "=" + ValueToString( e.ParamAt( p ).Binding().Get() ) + " ";
+			}
+		return s;
+	};
+	Clean();
+	PageAt();
+	kit::s_bCheckIds = true;
+	Session t( []
+	{
+		shell::s_bInput = !shell::DropOpen();
+		shell::DrawList( *shell::SelectedArea() );
+		shell::DrawSide( *shell::SelectedArea() );
+		shell::s_bInput = true;
+		shell::DrawDrop();
+	} );
+	const auto Find = []( char cWhere, const std::string &sId, const std::string &sName )
+	{
+		std::vector<kit::Item> out;
+		for ( const kit::Item &i : kit::Items() )
+			if ( i.sOf == cWhere + sId && i.sName == sName )
+				out.push_back( i );
+		return out;
+	};
+	// Sets the page up, presses one control there, and says what is stored then: "" if it is not there.
+	const auto After = [ & ]( const std::string &sSel, const std::function<void()> &fnFrom, char cWhere, const shell::Ref &r, const std::string &sName, size_t n, float flAt, bool *pbLive )
+	{
+		Clean();
+		fnFrom();
+		shell::Select( shell::FindRef( sSel ).pE );
+		t.To( ImVec2( 5.0f, 1070.0f ) );
+		t.Frame( 40 );
+		const std::vector<kit::Item> v = Find( cWhere, r.Id(), sName );
+		if ( v.size() <= n )
+			return std::string();
+		*pbLive = v[ n ].bLive;
+		t.Click( ImVec2( v[ n ].rc.Min.x + v[ n ].rc.GetWidth() * flAt, v[ n ].rc.GetCenter().y ) );
+		if ( sName == "drop" && shell::DropOpen() )
+		{
+			t.Frame( 40 );
+			const std::vector<kit::Item> l = Find( 'd', r.Id(), "pick" );
+			REQUIRE( l.size() == r.Options().size() );
+			t.Click( l[ flAt < 0.4f ? 0 : 2 ].rc.GetCenter() );   // the first or the third
+			t.Frame( 40 );
+		}
+		return All();
+	};
+	int nDone = 0, nLocked = 0;
+	for ( const char *pszArea : { "t.page", "t.all", "t.side", "t.side/off", "t.keys", "t.color", "t.fold" } )
+	{
+		bMain = !strchr( pszArea, '/' );
+		pszArea = bMain ? pszArea : "t.side";
+		const Area &area = *shell::Reg().FindArea( pszArea );
+		shell::GoTo( pszArea );
+		for ( size_t i = 0; i < area.EntryCount(); i++ )
+		{
+			const Entry &e = area.EntryAt( i );
+			std::vector<shell::Ref> refs = { &e };
+			if ( const Parameter *p = shell::Lead( e ) )
+				refs.push_back( p );
+			for ( const shell::Ref &r : shell::SideRows( e ) )
+				refs.push_back( r );
+			if ( e.IsPart() )
+				continue;   // with its parent
+			for ( const shell::Ref &r : refs )
+				for ( const bool bParentOn : { false, true } )
+				{
+					if ( &e == r.pE && bParentOn )
+						continue;
+					const auto Parent = [ & ]( bool b ) { if ( e.GetKind() == Kind::Switch && !( r.pE == &e ) ) e.Binding().Set( Value{ b } ); };
+					INFO( pszArea << " " << r.Id() << ( bParentOn ? ", parent on" : ", parent off" ) );
+					const auto Try = [ & ]( const std::function<void()> &fnFrom, const char *pszName, size_t n, float flAt )
+					{
+						Clean();
+						fnFrom();
+						const bool bLocked = !r.Reason().empty();
+						const std::string sBefore = All();
+						bool bLive = false;
+						const std::string sSide = After( e.Id(), fnFrom, 's', r, pszName, n, flAt, &bLive );
+						if ( sSide.empty() )
+							return false;
+						INFO( pszName << " " << n << " from " << sBefore );
+						CHECK( bLive == !bLocked );
+						CHECK( ( sSide != sBefore ) == !bLocked );
+						( bLocked ? nLocked : nDone )++;
+						const std::string sRow = After( e.Id(), fnFrom, 'l', r, pszName, n, flAt, &bLive );
+						if ( !sRow.empty() && r.GetKind() != Kind::Slider )
+							CHECK( sRow == sSide );
+						return true;
+					};
+					switch ( r.GetKind() )
+					{
+						case Kind::Switch:
+							for ( const bool b : { false, true } )
+								CHECK( Try( [ & ] { Parent( bParentOn ); r.Bind().Set( Value{ b } ); }, "sw", 0, 0.5f ) );
+							break;
+						case Kind::Slider:
+							for ( const float fl : { 0.1f, 0.9f } )
+							{
+								const bool bThere = Try( [ & ] { Parent( bParentOn ); r.Bind().Set( Value{ ( r.Lo() + r.Hi() ) * 0.5f } ); }, "slider", 0, fl );
+								CHECK( bThere == ( !r.pP || r.pP != shell::Lead( e ) || ( bParentOn && r.Reason().empty() ) ) );   // the number of a switch that is off, or locked, has no slider there
+							}
+							break;
+						case Kind::Stepper:
+							for ( const char *psz : { "+", "-" } )
+								if ( r.pE != &e )
+									CHECK( Try( [ & ] { Parent( bParentOn ); r.Bind().Set( Value{ (int)( r.Lo() + r.Hi() ) / 2 } ); }, psz, 0, 0.5f ) );
+							break;
+						case Kind::Choice:
+							for ( size_t n = 0; n < r.Options().size(); n++ )
+								if ( r.pE == &e )
+								{
+									const int nFrom = r.Options()[ n ? 0 : 1 ].nValue;
+									CHECK( ( Try( [ & ] { r.Bind().Set( Value{ nFrom } ); }, "o", n, 0.5f ) || Try( [ & ] { r.Bind().Set( Value{ nFrom } ); }, "opt", n, 0.5f ) ) );
+								}
+							break;
+						default: break;
+					}
+					if ( r.GetKind() == Kind::Choice && r.pE != &e )
+						for ( const float fl : { 0.3f, 0.5f } )
+							CHECK( Try( [ & ] { Parent( bParentOn ); r.Bind().Set( Value{ r.Options()[ 1 ].nValue } ); }, "drop", 0, fl ) );
+				}
+		}
+	}
+	bMain = true;
+	Clean();
+	kit::s_bCheckIds = false;
+	shell::Select( nullptr );
+	CHECK( nDone > 60 );
+	CHECK( nLocked > 4 );
 }

@@ -16,7 +16,7 @@ endforeach
 # renderer, no compositor. That is why imgui_dep and font_headers are here:
 # ImRect's inline maths for the pure tests, and the real embedded Geist faces
 # so the atoms measure text exactly as the shipping binary does.
-foreach src : ['Overlay/UI/Tokens.cpp', 'Overlay/UI/Registry.cpp', 'Overlay/UI/CommandPalette.cpp', 'Overlay/UI/Frame.cpp', 'Overlay/UI/Colors.cpp', 'Overlay/UI/Icons.cpp', 'Overlay/UI/Controls.cpp', 'Overlay/UI/Dialog.cpp', 'Overlay/UI/ShellControl.cpp', 'Overlay/UI/ShellKeys.cpp', 'Overlay/UI/ShellState.cpp', 'Overlay/UI/ShellFrame.cpp', 'Overlay/UI/ShellList.cpp', 'Overlay/UI/ShellSearch.cpp', 'Overlay/UI/ShellPicker.cpp', 'Overlay/UI/Peek.cpp', 'Overlay/UI/Kit.cpp', 'Overlay/Fonts.cpp', 'Overlay/FontKern.cpp', 'Overlay/Palette.cpp', 'Overlay/ChangelogParse.cpp', 'Overlay/CursorShapes.cpp']
+foreach src : ['Overlay/UI/Tokens.cpp', 'Overlay/UI/Registry.cpp', 'Overlay/UI/CommandPalette.cpp', 'Overlay/UI/Frame.cpp', 'Overlay/UI/Colors.cpp', 'Overlay/UI/Icons.cpp', 'Overlay/UI/Controls.cpp', 'Overlay/UI/Dialog.cpp', 'Overlay/UI/ShellControl.cpp', 'Overlay/UI/ShellKeys.cpp', 'Overlay/UI/ShellState.cpp', 'Overlay/UI/ShellFrame.cpp', 'Overlay/UI/ShellList.cpp', 'Overlay/UI/ShellSearch.cpp', 'Overlay/UI/ShellSide.cpp', 'Overlay/UI/ShellPicker.cpp', 'Overlay/UI/Peek.cpp', 'Overlay/UI/Kit.cpp', 'Overlay/Fonts.cpp', 'Overlay/FontKern.cpp', 'Overlay/Palette.cpp', 'Overlay/ChangelogParse.cpp', 'Overlay/CursorShapes.cpp']
 	unittest_src += srcdir / src
 endforeach
 

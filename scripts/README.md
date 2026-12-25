@@ -262,6 +262,11 @@ does the same for a page of every control and a dialog, without a screen.
 GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 scripts/overlay-ids.py [path/to/gamescopectl]
 ```
 
+`overlay_e2_ids items` prints everything that can be pressed right now: the row it belongs to (`l`
+page, `s` right column, `p` search, `d` open dropdown, then the id), what it is, its rectangle in
+pixels, whether a press does something, whether it is in sight. That is where a script finds what to
+click with a real pointer.
+
 `Why:` two search results of one id shared their clicks, and ImGui showed its red message in the menu;
 a release build now never shows ImGui's own messages (`kit::HideImGuiMessages()`).
 
