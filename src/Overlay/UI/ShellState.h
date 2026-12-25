@@ -147,6 +147,7 @@ namespace gamescope::ui::shell
 	inline bool        s_bPaletteOpen = false;
 	inline bool        s_bLauncherOnly = false;
 	inline std::string s_sPaletteQuery;
+	inline bool        s_bPaletteAll = false;            // Ctrl+A: the next letter replaces the query
 	inline int         s_nPaletteSel = 0;
 	inline float       s_flPaletteCaretAt = 0.0f;
 

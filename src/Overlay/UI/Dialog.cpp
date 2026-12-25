@@ -238,8 +238,8 @@ namespace gamescope::ui
 			if ( bLive && s.nFrame != ImGui::GetFrameCount() )
 			{
 				const bool bEsc = ImGui::IsKeyPressed( ImGuiKey_Escape, false );
-				// Enter in a field ends the typing only.
-				const bool bEnter = ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) ) && !ImGui::IsAnyItemActive() && s_nEditSeen < ImGui::GetFrameCount() - 1 && bOk;
+				// In the field of one line, too: the body has taken over what was typed.
+				const bool bEnter = ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) ) && !ImGui::IsAnyItemActive() && bOk;
 				const bool bBackdrop = s.spec.bCloseOnBackdrop && ClickBeside( rc, s.flAt );
 				// The callback may open the next dialog: this one is closed first.
 				if ( bCancel || bEsc || bBackdrop )

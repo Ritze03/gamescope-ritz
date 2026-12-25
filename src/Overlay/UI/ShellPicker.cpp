@@ -108,19 +108,55 @@ namespace gamescope::ui::shell
 		}
 		std::vector<ImU32> Rainbow() { return { 0xFF0000FFu, 0xFF00FFFFu, 0xFF00FF00u, 0xFFFFFF00u, 0xFFFF0000u, 0xFFFF00FFu, 0xFF0000FFu }; }
 
-		// One line: name, number, bar.
-		Slide Channel( const char *pszName, const std::string &sVal, const ImRect &rc, float fl, const std::vector<ImU32> &cols, bool bChecks, bool bDead )
+		// One line: name, number, bar. The number can be typed like every other one: r is the row it
+		// belongs to, or null for a part of the colour, which goes from 0 to flMax.
+		Slide Channel( const char *pszName, const Ref &r, const std::string &sVal, float flMax, const ImRect &rc, float fl, const std::vector<ImU32> &cols, bool bChecks, bool bDead )
 		{
 			const float w = std::round( ( rc.GetWidth() - 2.0f * ur( 8.0f ) ) * 0.52f ), cy = std::round( rc.GetCenter().y );
 			const ImRect rcB( rc.Max.x - ur( 8.0f ) - w, cy - ur( 7.0f ), rc.Max.x - ur( 8.0f ), cy + ur( 7.0f ) );
-			const Slide s = SliderAt( pszName, ImRect( rcB.Min.x, cy - ur( 14.0f ), rcB.Max.x, cy + ur( 14.0f ) ), fl, bDead );
+			Slide s = SliderAt( pszName, ImRect( rcB.Min.x, cy - ur( 14.0f ), rcB.Max.x, cy + ur( 14.0f ) ), fl, bDead );
 			if ( bChecks )
 				Checks( rcB );
 			Ramps( rcB, cols, rcB.GetHeight() * 0.5f );
 			kit::Rim( rcB, rcB.GetHeight() * 0.5f, White( 0.14f ) );
 			Knob( rcB, s.fl );
 			DrawText( ImRect( rc.Min.x + ur( 8.0f ), rc.Min.y, rcB.Min.x - u( 60.0f ), rc.Max.y ), TypeRole::SideLabel, Col( Role::TextPrimary ), pszName );
-			DrawText( ImRect( rc.Min.x, rc.Min.y, rcB.Min.x - u( 12.0f ), rc.Max.y ), TypeRole::SideValue, Col( Role::TextPrimary ), sVal.c_str(), TextAlign::Right );
+			const float x1 = rcB.Min.x - u( 12.0f );
+			if ( r )
+			{
+				NumberAt( r, x1, cy, TypeRole::SideValue, At{ .eWhere = Where::Side }, bDead );
+				return s;
+			}
+			const std::string sWhere = std::string( "part" ) + pszName;
+			const float wV = W( TypeRole::SideValue, sVal.c_str() );
+			ImGui::PushID( pszName );
+			if ( s_sEditing == sWhere )
+			{
+				std::string sNew = std::to_string( (int)std::lround( fl * flMax ) );
+				bool bDone = false;
+				if ( EditAt( "num", ImRect( x1 - ImMax( wV + u( 14.0f ), u( 54.0f ) ), cy - ur( 13.0f ), x1, cy + ur( 13.0f ) ), &sNew, &bDone, TypeRole::SideValue, true ) )
+				{
+					char *pEnd = nullptr;
+					const float v = std::strtof( sNew.c_str(), &pEnd );
+					if ( pEnd != sNew.c_str() && std::isfinite( v ) )
+					{
+						s.bChanged = true;
+						s.fl = ImSaturate( v / flMax );
+					}
+				}
+				if ( bDone )
+					s_sEditing.clear();
+			}
+			else
+			{
+				const ImRect rcHit( x1 - wV - u( 4.0f ), cy - u( 12.0f ), x1 + u( 4.0f ), cy + u( 12.0f ) );
+				const Hit h = Press( "val", rcHit, !bDead );
+				Fill( rcHit, Dim( Col( Role::Field2 ), kit::Hover( h.id, h.bHover ) ), 5.0f );
+				DrawText( ImRect( rc.Min.x, rc.Min.y, x1, rc.Max.y ), TypeRole::SideValue, Col( Role::TextPrimary ), sVal.c_str(), TextAlign::Right );
+				if ( h.bPressed )
+					s_sEditing = sWhere;
+			}
+			ImGui::PopID();
 			return s;
 		}
 
@@ -322,7 +358,7 @@ namespace gamescope::ui::shell
 					snprintf( sz, sizeof( sz ), "%d", (int)rgb[ i ] );
 				else
 					snprintf( sz, sizeof( sz ), i ? "%d %%" : "%d°", (int)std::lround( v[ i ] * ( i ? 100.0f : 360.0f ) ) );
-				const Slide s = Channel( kNames[ bRgb ][ i ], sz, ImRect( xl, y, xr, y + hR ), bRgb ? rgb[ i ] / 255.0f : v[ i ], cols, false, bDead );
+				const Slide s = Channel( kNames[ bRgb ][ i ], {}, sz, bRgb ? 255.0f : i ? 100.0f : 360.0f, ImRect( xl, y, xr, y + hR ), bRgb ? rgb[ i ] / 255.0f : v[ i ], cols, false, bDead );
 				if ( s.bChanged )
 				{
 					if ( bRgb )
@@ -347,7 +383,7 @@ namespace gamescope::ui::shell
 			const float d = pA->Hi() - pA->Lo(), f = d > 0.0f ? ( AsFloat( pA->Binding().Get() ) - pA->Lo() ) / d : 1.0f;
 			const ImRect rc( xl, y, xr, y + hR );
 			const peek::Row keep( WhereId( pA->Id(), Where::Side ), rc.Min, rc.Max, ImVec2( u( 8.0f ), u( 5.0f ) ) );
-			const Slide s = Channel( pA->Title().c_str(), ValueText( pA ), rc, ImSaturate( f ), { Rgb( nRgb ) & ~IM_COL32_A_MASK, Rgb( nRgb ) }, true, bDead );
+			const Slide s = Channel( pA->Title().c_str(), pA, {}, 0.0f, rc, ImSaturate( f ), { Rgb( nRgb ) & ~IM_COL32_A_MASK, Rgb( nRgb ) }, true, bDead );
 			if ( s.bChanged )
 				Commit( pA, Value{ std::round( ( pA->Lo() + s.fl * d ) * 100.0f ) / 100.0f } );
 			MarkAt( *pA, pA, x + W( TypeRole::SideLabel, pA->Title().c_str() ) + u( 5.0f ), rc.GetCenter().y, bDead );

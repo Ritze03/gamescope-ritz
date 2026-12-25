@@ -133,6 +133,7 @@ and `Key` (keycaps).
   else as a dropdown (`IsSegmented()`). A caller does not pick; `.Segmented()` / `.Dropdown()` only for
   a good reason. An option can explain itself: `Option{ value, label, "one line" }`.
 - A number can be typed: press it, Enter takes it, Esc gives up. Typed numbers are clamped, not snapped.
+  The colour picker's code and numbers too: 3, 4, 6 or 8 digits, with or without #.
 - A value that is not the default has a small arrow in front, a press resets it. In a game profile an
   arrow up means "comes from the parent".
 - **What opens scrolls into view** (`Scroll::Reveal`), and opens where the pointer is.
