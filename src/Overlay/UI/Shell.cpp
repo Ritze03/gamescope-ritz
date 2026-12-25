@@ -128,6 +128,7 @@ namespace gamescope::ui::shell
 			StopHold();
 			ForgetFrame();
 			s_sEditing.clear();
+			s_sEditNext.clear();
 			s_bMore = false;
 			s_bPaletteOpen = false;
 			s_bKeyNav = false;
@@ -151,12 +152,12 @@ namespace gamescope::ui::shell
 		{
 			const std::vector<const Area *> areas = Reg().RailAreas();
 			int nAt = 0;
+			if ( areas.empty() )
+				return;
 			for ( size_t i = 0; i < areas.size(); i++ )
 				if ( areas[ i ]->Id() == s_sSelectedArea )
 					nAt = (int)i;
-			const int nNext = std::clamp( nAt + nDir, 0, (int)areas.size() - 1 );
-			if ( areas.empty() || nNext == nAt )
-				return;
+			const int n = (int)areas.size(), nNext = ( nAt + nDir + n ) % n;   // round at both ends
 			SetSelectedArea( areas[ (size_t)nNext ]->Id() );
 			Select( nullptr );
 		}
@@ -508,7 +509,7 @@ namespace gamescope::ui::shell
 		if ( !s_sArmedAction.empty() && ( (float)ImGui::GetTime() - s_flArmedAt > kArmTimeout || !Reg().FindEntry( s_sArmedAction ) ) )
 			s_sArmedAction.clear();
 		if ( !s_sEditing.empty() && s_nEditSeen >= 0 && ImGui::GetFrameCount() - s_nEditSeen > 3 && s_nEditSeen > ImGui::GetFrameCount() - 30 )
-			s_sEditing.clear();   // its field is not on the page any more
+			EndTyping();   // its field is not on the page any more
 
 		const Area *pArea = SelectedArea();
 		s_ulActiveAreaHash.store( AreaHash( pArea ? std::string_view( pArea->Id() ) : std::string_view{} ), std::memory_order_release );

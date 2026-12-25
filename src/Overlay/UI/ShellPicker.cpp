@@ -145,7 +145,7 @@ namespace gamescope::ui::shell
 					}
 				}
 				if ( bDone )
-					s_sEditing.clear();
+					EndTyping();
 			}
 			else
 			{
@@ -154,7 +154,7 @@ namespace gamescope::ui::shell
 				Fill( rcHit, Dim( Col( Role::Field2 ), kit::Hover( h.id, h.bHover ) ), 5.0f );
 				DrawText( ImRect( rc.Min.x, rc.Min.y, x1, rc.Max.y ), TypeRole::SideValue, Col( Role::TextPrimary ), sVal.c_str(), TextAlign::Right );
 				if ( h.bPressed )
-					s_sEditing = sWhere;
+					StartTyping( sWhere );
 			}
 			ImGui::PopID();
 			return s;
@@ -303,7 +303,7 @@ namespace gamescope::ui::shell
 					}
 				}
 				if ( bDone )
-					s_sEditing.clear();
+					EndTyping();
 			}
 			else
 			{
@@ -311,7 +311,7 @@ namespace gamescope::ui::shell
 				Fill( rcF, Black( 0.26f + 0.10f * kit::Hover( h2.id, h2.bHover ) ), 8.0f );
 				DrawText( rcF, TypeRole::Code, Col( Role::TextPrimary ), sCode.c_str(), TextAlign::Center );
 				if ( h2.bPressed )
-					s_sEditing = sWhere;
+					StartTyping( sWhere );
 			}
 			if ( ButtonAt( "copy", rcB, bCopied ? "Copied" : "Copy" ) )
 			{

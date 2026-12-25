@@ -1001,6 +1001,26 @@ TEST_CASE( "controls: a typed number is read, kept inside its range, never put o
 	t.Frame( 3 );
 	t.Click( ImVec2( 900.0f, 700.0f ) );
 	REQUIRE( s_all.nStep == 42 );
+	// Left for another number, drawn before or after it, and with Tab: taken, and the other one is typed next.
+	const auto Leave = [ & ]( float y, const char *psz, float yTo )
+	{
+		if ( shell::s_sEditing.empty() )
+			t.Click( ImVec2( 397.0f, y ) );
+		t.Frame( 2 );
+		for ( const char *p = psz; *p; p++ )
+			ImGui::GetIO().AddInputCharacter( (unsigned)*p );
+		t.Frame( 2 );
+		yTo > 0.0f ? t.Click( ImVec2( 397.0f, yTo ) ) : t.Key( ImGuiKey_Tab );
+		t.Frame( 3 );
+	};
+	Leave( 200.0f, "2.5", 100.0f );
+	REQUIRE_THAT( s_all.fl, WithinAbs( 2.5f, 1e-4f ) );
+	REQUIRE_FALSE( shell::s_sEditing.empty() );
+	Leave( 100.0f, "55", 200.0f );
+	REQUIRE( s_all.nStep == 55 );
+	Leave( 200.0f, "4.5", -1.0f );
+	REQUIRE_THAT( s_all.fl, WithinAbs( 4.5f, 1e-4f ) );
+	REQUIRE( shell::s_sEditing.empty() );
 	shell::Select( nullptr );
 }
 
