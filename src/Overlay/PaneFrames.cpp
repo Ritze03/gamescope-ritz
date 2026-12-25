@@ -179,8 +179,11 @@ namespace gamescope::overlay
 		const bool bLive = hold.eState == delayprofile::LiveHold::State::Live && !gl && !pr && !cur;
 		const auto [aFrames, aShown] = Moments( n + 1, ImVec2( Px( z ), Px( zh ) ), run );
 		// With Dynamic often no picture on the screen is one of the game's own.
-		const bool bAllMade = bLive && m > 1 && (int)aShown.size() == kLiveFramesMax
-			&& std::all_of( aShown.begin(), aShown.end(), []( const Moment &o ) { return o.bMade; } );
+		// A second without one: the few there are must not make the tiles blink.
+		static double s_flRealAt = 0.0;
+		if ( (int)aShown.size() < kLiveFramesMax || !std::all_of( aShown.begin(), aShown.end(), []( const Moment &o ) { return o.bMade; } ) )
+			s_flRealAt = ImGui::GetTime();
+		const bool bAllMade = bLive && m > 1 && ImGui::GetTime() - s_flRealAt > 1.0;
 		// The picture that was on the screen for game frame i and a share after it, if it is among the last six.
 		const auto Shown = [ & ]( int i, float tau, bool made ) -> const Moment *
 		{

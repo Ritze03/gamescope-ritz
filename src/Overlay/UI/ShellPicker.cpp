@@ -297,7 +297,8 @@ namespace gamescope::ui::shell
 					float a;
 					if ( ParseCode( s, &n, &a ) )
 					{
-						Put( e, n );
+						Commit( &e, Value{ n } );
+						Read( e );   // hue and the others follow
 						if ( a >= 0.0f && pA )
 							Commit( pA, Value{ ImClamp( a, pA->Lo(), pA->Hi() ) } );
 					}
