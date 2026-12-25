@@ -266,7 +266,7 @@ The membership is the user's own; how it came about (names in capitals in the ol
 | Up, Down | next row; in the rail next page |
 | Left, Right | change the value; with Shift finer. In the rail: into the list |
 | Space, Enter | use the row: flip, open, press |
-| Ctrl+Left, Ctrl+Right | page before, page after |
+| Ctrl+Left, Ctrl+Right | page before, page after, round at the ends |
 | Ctrl+F | search |
 | Ctrl+D | the selected row back to its default |
 | Ctrl+I | right column: always, only for a selected row, never |
