@@ -302,6 +302,10 @@ for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter
   parent's row now. A part has no parts.
 - **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
 - **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now.
+- **`VerbText( fn )`** and **`NextStepWhen( fn )`** on an Action: the button's text when it changes with the
+  state ("Record" / "Record again"), and whether it is what the user does next (filled with the accent).
+- **`Fact::sNote`**: the sentence below a `Live()` line, for `RowStyle::Ways`. A fact without a label is not
+  drawn.
 - **`Style( RowStyle )`**: a row that wants more than a line (tiles, a wide bar, a small screen, the
   delay profiler). A painter that does not know a style draws the plain row.
 - New `PictureKind`s without a painter have size 0 (`Pictures.cpp`'s `default`), which means "show

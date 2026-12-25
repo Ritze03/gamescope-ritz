@@ -218,9 +218,9 @@ namespace gamescope::keybinds
 			// one letter away from (but never equal to) the reserved
 			// Ctrl+Alt+Shift+O. Held for ~2 s before it does anything.
 			{ "force_quit", "Force-quit game", "Ctrl+Alt+Shift+Q",
-			  "Hold this chord for two seconds to close the game gamescope launched (it is asked "
-			  "to quit first, then killed if it does not). Gamescope itself keeps running until "
-			  "the game is gone. Letting go early does nothing.",
+			  "Hold this chord for two seconds to close the game Gamescope-Ritz launched (it is "
+			  "asked to quit first, then killed if it does not). Gamescope-Ritz itself keeps "
+			  "running until the game is gone. Letting go early does nothing.",
 			  true },
 		};
 

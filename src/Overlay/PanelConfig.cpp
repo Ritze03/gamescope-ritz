@@ -664,7 +664,7 @@ namespace gamescope
 				return;
 			if ( bExport )
 			{
-				MetaLine( ctx, "Clipboard sync is off, so this copy stays inside gamescope and the desktop", ui::Role::TextMeta );
+				MetaLine( ctx, "Clipboard sync is off, so this copy stays inside Gamescope-Ritz and the desktop", ui::Role::TextMeta );
 				MetaLine( ctx, "will not see it. Turn it on in Settings > System > Clipboard sync.", ui::Role::TextMeta );
 			}
 			else
@@ -1432,6 +1432,7 @@ namespace gamescope
 			for ( size_t i = 0; i < s_InheritLabels.size(); ++i )
 				s_InheritOptions.push_back( ui::Option{ (int)i, s_InheritLabels[ i ].c_str() } );
 
+			a.Card( "Saved profiles", { "profiles.list", "profiles.inherits", "profiles.filter" } );
 			a.Group( "Profiles" );
 
 			a.Composite( "profiles.list", "Profiles", ui::CompositeKind::List,
@@ -1470,31 +1471,32 @@ namespace gamescope
 					return ui::Fact{ "profiles directory", config::ProfilesDir() };
 				} );
 
-			if ( session.kind == config::ProfileKind::Game )
-			{
-				a.Choice( "profiles.inherits", "Inherits",
-					ui::AnyBind::Of<int>(
-						[]{
-							EnsureProfilesLoaded();
-							return panelconfig::InheritIndex( s_Profiles.inheritNames, SessionMeta().inherits );
-						},
-						SetInherits ),
-					s_InheritOptions.data(), s_InheritOptions.size() )
-					// Dropdown, not segmented (2026-09-06, user feedback: "The
-					// inheritance selector should be a dropdown. Not multiple
-					// buttons."). The option set is every saved general
-					// profile -- user-created and unbounded, not a fixed
-					// handful of words -- exactly ui-design-guide.md's
-					// Dropdown-vs-segmented rule for when to force this.
-					.Dropdown()
-					.Brief( "Where all other values come from" )
-					.Short( "Only what you change here is stored, everything else follows this profile. None "
-					        "keeps a full copy." )
-					.Help( "The general profile this game profile takes its values from. Only what you "
-					       "change here is stored in this profile; everything else follows the parent as "
-					       "it changes. None makes it stand alone with a full copy of the values." )
-					.Keywords( "inherits inherit parent base general profile" );
-			}
+			// A general profile inherits nothing: the row is hidden, and the search leads to the list.
+			const bool bGame = session.kind == config::ProfileKind::Game;
+			a.Choice( "profiles.inherits", "Inherits",
+				ui::AnyBind::Of<int>(
+					[]{
+						EnsureProfilesLoaded();
+						return panelconfig::InheritIndex( s_Profiles.inheritNames, SessionMeta().inherits );
+					},
+					SetInherits ),
+				s_InheritOptions.data(), s_InheritOptions.size() )
+				// Dropdown, not segmented (2026-09-06, user feedback: "The
+				// inheritance selector should be a dropdown. Not multiple
+				// buttons."). The option set is every saved general
+				// profile -- user-created and unbounded, not a fixed
+				// handful of words -- exactly ui-design-guide.md's
+				// Dropdown-vs-segmented rule for when to force this.
+				.Dropdown()
+				.Brief( "Where all other values come from" )
+				.Short( "Only what you change here is stored, everything else follows this profile. None "
+				        "keeps a full copy." )
+				.Help( "The general profile this game profile takes its values from. Only what you "
+				       "change here is stored in this profile; everything else follows the parent as "
+				       "it changes. None makes it stand alone with a full copy of the values." )
+				.ShownWhen( [ bGame ]{ return bGame; } )
+				.LeadsTo( "profiles.list" )
+				.Keywords( "inherits inherit parent base general profile" );
 
 			a.Switch( "profiles.filter", "Filter game profiles",
 				ui::AnyBind::Of<bool>(
@@ -1542,8 +1544,40 @@ namespace gamescope
 				palette::AutoScale() );
 		}
 
+		// A Choice whose value is stored as one of a few words (anything else reads as the default).
+		constexpr const char *kCompactModeKeys[] = { "auto", "disabled", "enabled" };
+		constexpr ui::Option kCompactModeOptions[] = { { 0, "Auto" }, { 1, "Disabled" }, { 2, "Enabled" } };
+		constexpr const char *kColorPickerKeys[] = { "simple", "rgba", "hsva" };
+		constexpr ui::Option kColorPickerOptions[] = {
+			{ 0, "Simple", "One field, quick" }, { 1, "RGBA", "Red, green, blue" }, { 2, "HSVA", "Hue, saturation, brightness" } };
+
+		ui::AnyBind TextChoiceBind( std::string config::OverlaySettings::*pField, const char *const ( &keys )[ 3 ] )
+		{
+			return ui::AnyBind::Of<int>(
+				[ pField, &keys ]
+				{
+					EnsureGeneralSettingsLoaded();
+					const auto Index = [ & ]( const std::string &s )
+					{ return int( std::find( std::begin( keys ), std::end( keys ), s ) - std::begin( keys ) ); };
+					const int n = Index( s_GeneralSettings.overlay.*pField );
+					return n < 3 ? n : Index( config::OverlaySettings{}.*pField );
+				},
+				[ pField, &keys ]( int n )
+				{
+					EnsureGeneralSettingsLoaded();
+					s_GeneralSettings.overlay.*pField = keys[ std::clamp( n, 0, 2 ) ];
+					QueueGeneralSave();
+				} );
+		}
+
 		void BuildAppearanceArea( ui::Area &a )
 		{
+			a.Card( "Theme", { "overlay.accent_hue", "overlay.display_scale", "overlay.outside_margin", "overlay.animations", "overlay.color_picker" } );
+			a.Card( "Layout", { "overlay.compact_mode", "overlay.rail_one_open", "overlay.separator_lines" } );
+			a.Card( "Window", { "overlay.window_opacity", "overlay.background_blur", "overlay.background_darkening" }, 1 );
+			a.Card( "Notifications", { "overlay.startup_announce", "overlay.notification_scale", "overlay.opacity_notifications",
+			                           "overlay.notification_placement", "notifications.muted", "notifications.test" }, 1 );
+
 			a.Group( "Theme" );
 
 			// SPEC §4.4's "Accent hue" composite: a 2-line band whose body is
@@ -1702,6 +1736,59 @@ namespace gamescope
 			// slider it does not affect. The CONFIG KEY IS UNCHANGED
 			// (overlay.notification_scale); this is a grouping change only.
 
+			a.Choice( "overlay.color_picker", "Colour picker", TextChoiceBind( &config::OverlaySettings::color_picker, kColorPickerKeys ),
+				kColorPickerOptions, std::size( kColorPickerOptions ) )
+				.Brief( "For every colour here" )
+				.Short( "How you pick a colour, everywhere in this menu. The number of a colour can always be "
+				        "typed or pasted." )
+				.Help( "How you pick a colour, for every colour in this menu. HSVA has one slider each for "
+				       "hue, saturation and brightness, RGBA for red, green and blue. Simple is one field "
+				       "with all colours: point at the one you want. Opacity has a slider of its own in "
+				       "both, where a colour can be see-through, and the number of a colour can always be "
+				       "typed or pasted. The same choice stands above every colour picker." )
+				.Default( 2 )
+				.Keywords( "colour color picker simple rgba hsva rgb hue saturation field slider hex" )
+			.Picture( ui::PictureKind::ColorPicker );
+
+			a.Group( "Layout" );
+
+			a.Choice( "overlay.compact_mode", "Compact mode", TextChoiceBind( &config::OverlaySettings::compact_mode, kCompactModeKeys ),
+				kCompactModeOptions, std::size( kCompactModeOptions ) )
+				.Brief( "Hides these texts" )
+				.Short( "Auto hides the short explanations where room runs out. Disabled always shows them, "
+				        "Enabled always hides them." )
+				.Help( "The short explanations below the names. Auto: a column hides them by itself when it "
+				       "runs out of room. Disabled: they always stay, and a long page scrolls. Enabled: they "
+				       "are hidden everywhere, so more settings fit on the screen. Select a setting to read "
+				       "about it on the right." )
+				.Default( 0 )
+				.Keywords( "compact dense short explanations texts hide small space" )
+			.Picture( ui::PictureKind::Menu );
+
+			a.Switch( "overlay.rail_one_open", "One open category at a time",
+				ui::AnyBind::Of<bool>(
+					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.rail_one_open; },
+					[]( bool b ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.rail_one_open = b; QueueGeneralSave(); } ) )
+				.Brief( "In the left column" )
+				.Short( "On: opening a category closes the other one. Off: categories stay open until you "
+				        "close them." )
+				.Help( "For the left column. On: opening a category closes the one that was open. Off: "
+				       "categories stay open until you close them." )
+				.Default( config::OverlaySettings{}.rail_one_open )
+				.Keywords( "category categories accordion left column rail open close one" )
+			.Picture( ui::PictureKind::Menu );
+
+			a.Switch( "overlay.separator_lines", "Separator lines",
+				ui::AnyBind::Of<bool>(
+					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.separator_lines; },
+					[]( bool b ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.separator_lines = b; QueueGeneralSave(); } ) )
+				.Brief( "Between the settings" )
+				.Help( "Draws a thin line between the settings of a card. Off: only the space between them "
+				       "separates them." )
+				.Default( config::OverlaySettings{}.separator_lines )
+				.Keywords( "separator lines divider line between settings card" )
+			.Picture( ui::PictureKind::Menu );
+
 			a.Group( "Backdrop" );
 
 			a.Slider( "overlay.background_blur", "Backdrop blur",
@@ -1749,7 +1836,7 @@ namespace gamescope
 				.Default( config::ThemeDefault( &config::OverlaySettings::window_opacity ) )
 				.Keywords( "opacity transparency window alpha see-through backdrop" );
 
-			a.Slider( "overlay.opacity_notifications", "Notifications",
+			a.Slider( "overlay.opacity_notifications", "Notification transparency",
 				BindOverlayFloat( &config::OverlaySettings::opacity_notifications ) )
 				.Picture( ui::PictureKind::ToastPlacement )
 				.Brief( "How solid messages are" )
@@ -1840,6 +1927,12 @@ namespace gamescope
 	// The switch is gone (2026-12-25): a drag with the right button shows the game.
 	bool PanelConfig_PeekEnabled() { return true; }
 
+	const config::OverlaySettings &PanelConfig_Overlay()
+	{
+		EnsureGeneralSettingsLoaded();
+		return s_GeneralSettings.overlay;
+	}
+
 	void PanelConfig_SettleScales()
 	{
 		EnsureGeneralSettingsLoaded();
@@ -1893,7 +1986,7 @@ namespace gamescope
 		ui::Area &profiles = reg.Add( "setup.profiles", "Profiles", ui::Section::Setup );
 		profiles.Picture( ui::PictureKind::Live, true );
 		profiles.Keywords( "profile preset game general inherits create copy edit delete named config per-game" );
-		profiles.Summary( []{ return "editing " + SessionBadge(); } );
+		profiles.Summary( []{ return SessionMeta().name + " is in use, every change is saved at once"; } );
 		profiles.Rebuilds( ProfilesHash, BuildProfilesArea );
 
 		// ---- Appearance ----------------------------------------------
@@ -1904,8 +1997,8 @@ namespace gamescope
 		appearance.Summary( []{
 			EnsureGeneralSettingsLoaded();
 			char sz[ 96 ];
-			std::snprintf( sz, sizeof( sz ), "hue %.0f deg  ·  scale %.2fx",
-				palette::g_LiveTheme.flAccentHue, UserScaleNow() );
+			std::snprintf( sz, sizeof( sz ), "Hue %.0f, %.0f %% opaque", palette::g_LiveTheme.flAccentHue,
+				config::ThemeValue( s_GeneralSettings.overlay, &config::OverlaySettings::window_opacity ) * 100.0f );
 			return std::string( sz );
 		} );
 		// Always global, whatever profile the session edits -- the one

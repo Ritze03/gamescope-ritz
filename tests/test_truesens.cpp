@@ -570,6 +570,45 @@ TEST_CASE( "truesens: recording hint lines", "[truesens]" )
 	CHECK( h.action.empty() );
 }
 
+TEST_CASE( "truesens: where the player stands, and the next step", "[truesens]" )
+{
+	Standing s;
+	CHECK( s.Line() == "Start by recording your Low sensitivity" );
+	CHECK( s.Next() == Target::Low );
+	s.bHigh = true;
+	CHECK( s.Line() == "Start by recording your High sensitivity" );
+	CHECK( s.Next() == Target::High );
+	s.dInches = 10.0; // 8000 counts at 800 DPI
+	CHECK( s.Line() == "Now record this game" );
+	CHECK( s.Next() == Target::Game );
+	CHECK( s.Mult() == 0.0 );
+	s.dCounts = 7280.0;
+	CHECK( s.Next() == Target::Idle );
+	CHECK( s.Line() == "Everything is recorded, turn it on to use it" );
+	s.bEnabled = true;
+	CHECK( s.Line() == "Ready: your mouse is slowed to 0.91 \xC3\x97 in this game" );
+	s.dCounts = 12000.0;
+	CHECK( s.Line() == "Ready: your mouse is sped up to 1.50 \xC3\x97 in this game" );
+	s.dCounts = 8010.0;
+	CHECK( s.Line() == "Ready: this game already feels like your High" );
+	s.bRecording = true;
+	CHECK( s.Line() == "A recording is waiting, close the menu to go on" );
+}
+
+TEST_CASE( "truesens: three digits and centimetres", "[truesens]" )
+{
+	CHECK( FormatThreeDigits( 4.3356 ) == "4.34" );
+	CHECK( FormatThreeDigits( 0.43356 ) == "0.434" );
+	CHECK( FormatThreeDigits( 0.0043356 ) == "0.00434" );
+	CHECK( FormatThreeDigits( 43.356 ) == "43.4" );
+	CHECK( FormatThreeDigits( 1234.4 ) == "1234" );
+	CHECK( FormatThreeDigits( 100.0 ) == "100" );
+	CHECK( FormatThreeDigits( 2.0 ) == "2" );
+	CHECK( FormatThreeDigits( 0.0 ) == "\xE2\x80\x93" );
+	CHECK( FormatCm( 10.0 ) == "25.4 cm" );
+	CHECK( FormatCm( 0.0 ) == "not recorded" );
+}
+
 TEST_CASE( "truesens: the Recording row always has a value", "[truesens]" )
 {
 	CHECK( RecordingStatusText( Target::Idle, Phase::Idle, 0 ) == "None" );

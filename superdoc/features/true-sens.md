@@ -461,42 +461,34 @@ recording headless: `true_sens_record low`, click, move, click.
 ## The area
 
 `src/Overlay/TrueSensArea.cpp` (`TrueSens_RegisterArea`, declared in `TrueSens.h`), area id
-`system.true_sens`, label **True Sens**, rail group INPUT after Null binds (D20). Summary
-`on` / `off` (this game's switch); badge `per game`, or `shared` while the session has no
-identified game (the values live outside every profile, so the default profile badge would
-lie). Every row is a registry row: it is in the sheet, the Inspector and (when it has a
-setter) the Launcher's search. Row ids are `true_sens.<name>`.
+`system.true_sens`, rail group INPUT after Null binds (D20). Badge `per game`, or `shared` while the session
+has no identified game (the values live outside every profile). Redesigned 2026-12-25 as two steps: your own
+sensitivity once, every game once.
 
-| Group | Row id | Kind | Label | Notes |
-| --- | --- | --- | --- | --- |
-| Top, full width | `tip` | Note | Tip | The owner's sentence (D8), 2 lines, above both columns. |
-| Left, This game | `shared` | Facts | Game | "not identified, shared"; shown only while `TrueSens_SessionKeyShared()` (D2). |
-| Left, This game | `enabled` | Switch | True Sens | This game's switch (D7 step 1). |
-| Left, This game | `profile` | Choice | Sensitivity | Low / High, segmented (D1, D7 step 4). |
-| Left, Game setup | `ingame` | Text | In-game sensitivity | What the game's sensitivity is set to right now (`ingame_sens`); enter it before recording; changing it in the game later needs only a new entry here. |
-| Left, Game setup | `record_game` | Action | Record game sensitivity | verb "Record"; greyed while a recording is armed or running. |
-| Left, Game setup | `game_value` | Facts | Game sensitivity | `TrueSens_GameText()`, plus " at 7" when `recorded_sens` is known ("5000 counts per 360° at 7"). |
-| Left, Game setup | `calc` | Facts | Best in-game value | `TrueSens_CalcIngameSens()` (up to 4 decimals, trailing zeros trimmed) or what is missing, in the player's order: "Enter the in-game value", "Record the game first", "Record Low first" / "Record High first". |
-| Left, Game setup | `multiplier` | Facts | Multiplier | "Off", "Record the game first", "Record Low first" or the value (D21); "1.00x" inside the dead band. From the effective counts. |
-| Right, True sensitivity | `dpi` | Stepper | Mouse DPI | 100..32000 (`kMinDpi`..`kMaxDpi`), step 50, default 800, can be typed. |
-| Right, True sensitivity | `low` / `high` | Facts | Low / High | `TrueSens_LowText()` / `HighText()`, cm per 360°. |
-| Right, True sensitivity | `record_low` / `record_high` | Action | Record Low / Record High | greyed while a recording is armed or running. |
-| Right, Recording | `stop` | Action | Stop recording | verb "Stop"; the cancel; enabled only while armed or recording, else greyed ("No recording is running."). |
-| Right, Recording | `recording` | Facts | Recording | always shown: "None" / "Low, waiting for the first click" / "Low, 1234 counts so far". |
-| Right, Recording | `outcome` | Note | Last recording | `TrueSens_LastOutcome()` in full, 3 lines reserved, orange when nothing was stored; "No recording yet" before the first (see below). |
+| Card | Rows | Notes |
+| --- | --- | --- |
+| **Recording** (wide, on top) | `recording`, `stop`, `outcome` | The first two only while a recording waits or runs, `outcome` only after one that failed or was refused (why, and what to do, orange). |
+| **Your sensitivity**, "Once, for all games" (left) | `low`, `high`, `dpi` | The value in cm and the button in one line: `record_low` / `record_high` are parts of their value (`PartOf`, `OnRow`). |
+| **This game**, "Once for every game" (right) | `shared`, `profile` ("Use my"), `ingame`, `game_value` ("One full turn"), `calc` | `shared` only without an identified game. `record_game` is a part of `game_value`, `tip` of `ingame`, `multiplier` of `calc`. |
 
-**Nothing in the area moves while a recording is armed or running (D23).** The owner
-(2026-11-25): *"make sure that while recording, the controls in the GUI (especially the stop
-recording button) doesnt move around."* Every row exists in every state at the same
-position: no row is hidden or added because of the recording state (only `shared` depends on
-something else, the session's game, which does not change). While a recording is armed or
-running every row except **Stop recording** and **Recording** is **greyed** with the reason
-"A recording is running. Stop recording cancels it." (`DisabledUnless( kNotRecording, ... )`
-on each row; the Inspector shows the reason); the two Notes (the tip and Last recording) stay
-readable and are not greyed. Stop recording is enabled only while armed or recording, else
-greyed with "No recording is running.". `Why greyed and not hidden:` hiding the Record rows
-and adding Stop (the first design) moved every control, which is what the owner complained
-about.
+**The line under the page's name** names the next step (`truesens::Standing::Line()`, pure, tested): "Start by
+recording your Low sensitivity", "Now record this game", "Everything is recorded, turn it on to use it",
+"Ready: your mouse is slowed to 0.91 × in this game". The Record button of that step is filled with the accent
+(`Entry::NextStepWhen()`, `Standing::Next()`), the others are plain; a button reads "Record again" once there
+is a value (`Entry::VerbText()`).
+
+**One full turn** is a hand distance in cm like Low and High, from the effective counts and the current DPI, so
+the three can be compared (it was a number of counts before).
+
+**The calculator is always on the page** (`calc`, `RowStyle::Ways`: two `Live()` facts with a sentence each):
+"Best in-game value" with three significant digits, or what is missing; below it, once both recordings exist,
+"True Sens corrects the rest". `Why:` the player sets the game by this number, so it must not hide.
+
+`Why the Recording card appears instead of staying greyed (D23, changed):` the owner had asked that nothing moves
+while recording; a recording closes the menu at once, so the page is not on screen when the card appears. All
+other rows are still inactive while a recording is armed or runs.
+
+A stored recording also shows a message ("Low is recorded: 34.6 cm for one full turn") as the menu comes back.
 
 **Record arms and closes the window (D6, D24).** A record Action calls
 `TrueSens_StartRecording( target )` and, only when that succeeds,
@@ -504,7 +496,7 @@ about.
 aims, left clicks, turns, left clicks again, and the window opens again by itself on this
 area with the result (see "The recorder"). A refusal (Zoom active, already recording) keeps
 the window open: the core has already put its reason into `TrueSens_LastOutcome()`, so the
-**Last recording** row shows it (in the warning tone), with no second mechanism. The Launcher: a record Action is a row
+**Last recording** row appears with it. The Launcher: a record Action is a row
 the palette finds, but picking a row there only jumps the Shell to it (`PaletteJump`); an
 Action is never run from the palette, so nothing closes twice and the player presses it in
 the Shell.
@@ -518,33 +510,7 @@ stores nothing.
 **The Recording row** always shows a value (`truesens::RecordingStatusText()`): "None",
 "Low, waiting for the first click", "Low, 3120 counts so far" (High / Game alike).
 
-**The outcome in full.** One **Note** row (`true_sens.outcome`, Registry kind `Note`, see
-[overlay-shell.md](overlay-shell.md#the-note-row)) of `Lines( 3 )`: the core's text, word-wrapped to
-the column in the normal label font. The text is one to three sentences, the first what
-happened, the next what to do ("Turn Zoom off before recording."); the longest, "Low stored:
-... The game's value was stored too." and "No mouse movement was seen. The game has to hold
-the mouse (cursor hidden) while you turn.", take two lines at 1920x1080 and also at the
-narrowest two-column sheet (UI scale 1.1 at 1920x1080, a sheet of about 850 base units); the
-third reserved line is spare for longer numbers and for a narrow one-column sheet. The tone is
-orange (`NoteTone::Warn`) only when something went wrong (a failed recording or a refused
-start) and the normal text colour for a stored value, for "Recording cancelled. Nothing was
-stored." and for "No recording yet": the core says which with `TrueSens_LastOutcomeWarns()`
-(the tone used to be guessed from " stored: " in the text). The Note keeps
-the **previous** text while a new recording is armed or running and is replaced when the
-new result arrives (it used to be emptied at the start); before the first recording it reads
-"No recording yet". Its height is fixed by `Lines( 3 )`, so nothing below or beside it moves
-with the text. `Why fixed:` the owner's rule above. The first version showed only the first clause, so the player never saw what
-to do; the second split the text over up to eight Facts rows of 22 characters (short
-right-aligned fragments, every row below moving when the text changed). A text longer than
-three lines would end in "..." with the whole text in the Inspector (Configure page, and
-Details "NOW").
-
-**Why the multiplier row has its own wording.** `TrueSens_MultiplierText()` says "not
-recorded" whenever no multiplier acts, also while the switch is off, which reads wrong
-(D21). The row says what is missing, in the order the player fixes it: the game first, then
-the chosen Low or High.
-
-**The in-game value and the best value (D9, D17, changed 2026-11-25).** The group "Game setup" reads in the order of the procedure (see "The maths", `Why the entered value`): the in-game field, Record game sensitivity, the recorded Game sensitivity (with " at <value>"), the Best in-game value and the Multiplier. The in-game field is a Text row (no decimal field exists). The
+**The in-game value and the best value (D9, D17, changed 2026-11-25).** The in-game field is a Text row (no decimal field exists). The
 setter does the checking: `0.35` and `0,35` are accepted, spaces ignored, anything that is
 not a positive finite number (also `abc`, `-1`, `0`) is refused with the message "Enter a
 number above 0" drawn beside the field (`StatusWhen`), and the stored value stays as it was.
@@ -557,30 +523,6 @@ raised against: `TrueSens_IngameGeneration()` changes with every stored change (
 recording), and `IngameStatus()` shows the message only while it is unchanged, so the warning
 never sits beside a valid field.
 
-**Two columns.** The owner: *"Make the UI page use two collumns."* `Columns( 2 )`, and
-`GroupColumn()` pins the groups: left what belongs to this game (This game, then Game setup), right what is global and the recording state (True sensitivity: Mouse DPI, Low,
-High and the record buttons, then Recording with the outcome). The sheet has two columns from
-a base width of 840 (`kTwoColMin`, `Layout.h`), three from 1680; the area asks for two, so a
-narrower sheet falls back to one column: checked, 1920x1080 has two columns and 1280x720 has
-one (the groups then stack in declaration order: This game, Game setup, True sensitivity, Recording,
-the tip still on top). The first version used one column because greedy packing
-split the sequence; pinning removes that.
-
-**The tip (D8).** The owner: *"At the top, the player should be told, that setting a low
-ingame sensitivity is usually the most reliable way for using true sens in a game."* One
-full-width **Note** (`true_sens.tip`, `.FullWidth().Lines( 2 )`) above the columns, in normal
-case: "Setting a low in-game sensitivity is usually the most reliable way to use True Sens in a
-game." It is one line at 1920x1080, at the narrowest two-column sheet and at 1280x720 (one
-column); the second reserved line is for a narrow one-column sheet (a large UI scale), where
-the sentence would otherwise end in "..." (the Inspector still shows it whole). `Why` a Note and not group captions: until 2026-11-25 there was no
-running-text row, so the sentence was split across the captions of the two columns' first
-groups (small, muted, uppercase, five rows apart in the one-column fallback), those groups
-lost their real captions and the Low/High rows had to be labelled "Low (true sensitivity)" /
-"High (true sensitivity)". The Note restores the captions "This game" and "True sensitivity"
-and the plain labels Low and High. The first version showed "Tip: A low in-game sensitivity
-works best" with the sentence only in the help, which the owner's wording ("the player should
-be told") does not allow.
-
 **Icon.** A ruler with three ticks hanging from its top edge and a solid marker pointing down at
 the middle tick (a measured, calibrated value), built from the glyph set's own primitives
 (`Icons.cpp`). `Why:` the owner picked it from eight candidates (*"Icon C looks the best"*,
@@ -589,21 +531,17 @@ rings.
 
 ## Recording hint
 
-While a recording is armed or runs the Shell is closed (D6), so a lasting hint at the top
-centre of the output says what is happening (one plate since 2026-12-25). From top to bottom:
+While a recording is armed or runs the Shell is closed (D6), so one plate at the top centre of the output says
+what is happening (2026-12-25; before, a plate with two lines and the pair below it with a gap). From top to
+bottom: `Recording your Low sensitivity` / `your High sensitivity` / `this game` (accent); what to do now
+(`Aim at a spot you can find again, then left click`, then `Turn around once until both pictures match, then
+left click again`); the three steps, the current one filled, done ones ticked (`truesens::kRecordingSteps`, the
+words of the menu's picture); the picture pair; its captions `Starting point` and `Now, 12.4 cm moved`. Before
+the first click the left half says `Appears with your first click`. The texts come from the pure
+`truesens::HintLines( target, phase, bPair )`; without the pictures the sentence does not speak of them.
 
-- what is recorded, in the accent colour: `Recording your Low sensitivity` / `... High ...` /
-  `Recording this game`;
-- what to do: armed, `Aim at a spot you can find again, then left click`; recording, `Turn around once
-  until both pictures match, then left click again` (without pictures: `Turn around once to the same
-  spot, then left click again`). Both lines are the pure `truesens::HintLines( target, phase, bPair )`,
-  unit-tested without ImGui;
-- the three steps in the words of the menu's picture, the current one filled, done ones ticked;
-- the picture pair (see "Reference picture"), below it `Starting point` and `Now, 12.4 cm moved`
-  (`TrueSens_RecordingNet()` through the mouse DPI). Before the first click the left half says
-  `Appears with your first click`.
-
-`Why one plate:` plate and pair were two boxes with a gap, and nothing said which step comes next.
+The live half is drawn by the composite UNDER this layer, so the plate has a hole there; its two round
+corners are drawn over it.
 
 **Where it is drawn: the HUD layer, not a notification.** `TrueSens_DrawHud( pDrawList, w, h,
 flYOffset )` in `src/Overlay/TrueSensHud.cpp` is called by `FpsDisplay_AddLayer()` into the HUD
@@ -638,14 +576,12 @@ touch it. No second layer, no second ImGui context (layers are limited to 6).
   closes draws the same picture again; the 500 ms timer above keeps running while hidden. The
   Launcher alone (no Shell) keeps the hint and the pair.
 
-**Look and size.** Written for 1080 lines, scale `clamp( output height / 1080, 0.75, 4 )`; if it would
-exceed 94 % of the width everything shrinks. Top margin 2.5 % of the height. The plate has a hole where
-the live half is, because the composite draws that half under this layer; its two round corners are
-drawn over it. If the FPS readout is anchored top-centre the plate starts below the readout's bottom
-edge.
+**Look and size.** Everything scales with `clamp( output height / 1080, 0.75, 4 )`, and shrinks when the plate
+would be wider than 94 % of the output. Top margin 2.5 % of the height. If the FPS readout is anchored
+top-centre the plate starts below it (`flYOffset`).
 
-**The reference picture pair** is drawn by the same function into the same draw list, in the
-plate (see "Reference picture"). `TrueSens_DrawHud()` returns the plate's bottom edge
+**The reference picture pair** is drawn by the same function into the same draw list, inside
+the plate (see "Reference picture"). `TrueSens_DrawHud()` returns the plate's bottom edge
 in px (0 = nothing drawn).
 
 Not checked: a real HDR (PQ) client; a 10-bit SDR client was.

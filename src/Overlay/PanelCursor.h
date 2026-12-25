@@ -35,6 +35,11 @@ namespace gamescope
 		uint32_t uOutlineRgb = 0x000000;  // 0xRRGGBB -- already resolved: the custom colour, or the live accent when bOutlineFollowsAccent is true
 		uint32_t uInlayRgb = 0x000000;    // 0xRRGGBB
 
+		// The page's main switch. On: this pointer is the one of the menu, also where the host could
+		// show its own. Off: the host's or the game's cursor wherever there is one (bEverywhere and
+		// bOverrideGame are then false), this one only where there would be none.
+		bool bEnabled = true;
+
 		// "Use everywhere" -- off (default) leaves the game-side cursor
 		// exactly as upstream, on makes this pointer the game's fallback
 		// cursor too (steamcompmgr.cpp's SetDefaultCursorImage(), via

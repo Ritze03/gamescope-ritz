@@ -238,7 +238,6 @@ namespace gamescope
 		using ui::Col;
 		constexpr ui::TypeSpec kTitle{ Family::Sans, 500, 13.0f, 13.0f, 0.0f }, kAction{ Family::Sans, 400, 16.5f, 16.5f, 0.0f },
 			kStep{ Family::Sans, 400, 13.0f, 13.0f, 0.0f }, kNumber{ Family::Sans, 500, 12.0f, 12.0f, 0.0f };
-		static constexpr const char *kSteps[ 3 ] = { "Aim, left click", "Turn around once", "Left click again" };
 		constexpr float kPadX = 14.0f, kPadY = 12.0f, kPairY = 93.0f;   // kPairY: from the plate's top to the pictures
 
 		// Everything is written for 1080 lines. A narrow window shrinks the whole plate.
@@ -249,7 +248,7 @@ namespace gamescope
 			flActionW = TextWidth( kAction, PxOf( kAction ), hint.action.c_str() );
 			flStepsW = 40.0f * z;
 			for ( int i = 0; i < 3; i++ )
-				flStepsW += 27.0f * z + ( flStepW[ i ] = TextWidth( kStep, PxOf( kStep ), kSteps[ i ] ) );
+				flStepsW += 27.0f * z + ( flStepW[ i ] = TextWidth( kStep, PxOf( kStep ), truesens::kRecordingSteps[ i ] ) );
 			flInner = std::max( flActionW, flStepsW );
 			const float flMax = flWidth * 0.94f - 2.0f * kPadX * z;
 			if ( flInner <= flMax || flMax <= 0.0f )
@@ -322,7 +321,7 @@ namespace gamescope
 				const char sz[ 2 ] = { (char)( '1' + i ), 0 };
 				Centred( c.x, flY, 20.0f, kNumber, i == nNow ? Col( Role::Ink ) : c1, sz );
 			}
-			Line( x + 27.0f * z, flY, 20.0f, kStep, i == nNow ? c1 : c2, kSteps[ i ] );
+			Line( x + 27.0f * z, flY, 20.0f, kStep, i == nNow ? c1 : c2, truesens::kRecordingSteps[ i ] );
 			x += 47.0f * z + flStepW[ i ];
 		}
 		if ( !pr.ok )

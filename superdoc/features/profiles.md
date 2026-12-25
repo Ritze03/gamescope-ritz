@@ -370,6 +370,9 @@ audit re-run in `results-after-fix.txt`: 42 failures -> 0.
 
 ## The Profiles area (`setup.profiles`)
 
+(Since 2026-12-25 its rows stand in one card, "Saved profiles", and the line under the page's name reads
+"<profile> is in use, every change is saved at once".)
+
 `src/Overlay/PanelConfig.cpp` (drawing and the config calls) and `PanelConfig.h`'s
 `panelconfig` namespace (every decision, pure, pinned by `tests/test_overlay_profiles.cpp`).
 Captures were taken headless. Top to bottom, exactly the sketch:

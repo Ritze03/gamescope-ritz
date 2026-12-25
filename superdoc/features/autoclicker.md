@@ -30,6 +30,9 @@ object resolves to them — the precedent `ZoomSettings` itself set.
 
 ## The settings
 
+The line under the page's name says what the key does ("Hold Mouse4 for 10 clicks per second"). While the
+main switch is off every row, the key too, is inactive (`Area::MainGreysRows()`, 2026-12-25).
+
 | Group | Row | Config field | Notes |
 | --- | --- | --- | --- |
 | Autoclicker | Enable autoclicker | `enabled` | Master switch, default **off**. The chord does nothing at all while this is off, and turning it off stops a run in progress. |

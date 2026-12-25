@@ -5,6 +5,7 @@
 #include "Autoclicker.h"
 #include "Config/ConfigManager.h"
 #include "Fonts.h"
+#include "KeyboardLayout.h"
 #include "Keybinds.h"
 #include "Palette.h"
 #include "TrueSens.h"
@@ -40,7 +41,7 @@ namespace gamescope::overlay
 
 		// ---- the keyboard -----------------------------------------------------------------------
 		// A key by its xkb position name. What stands on it and which chord it belongs to come from the
-		// session's keymap, the one the keybinds are matched with. bFixed: the text is ours.
+		// session's keymap (KeyboardLayout.h), or from here where pszText is set.
 		struct Key { const char *pszPos; float flW = 1.0f; const char *pszText = nullptr; xkb_keysym_t uSym = XKB_KEY_NoSymbol; bool bTall = false; };
 		struct Cap { std::string sText, sName; xkb_keysym_t uSym = XKB_KEY_NoSymbol; float flW = 1.0f; bool bTall = false; };
 		struct Board
@@ -50,71 +51,20 @@ namespace gamescope::overlay
 			bool bIso = false;
 		};
 
-		// The accent a dead key makes, as a character of its own.
-		const char *DeadText( xkb_keysym_t u )
+		Board KeyBoard()
 		{
-			switch ( u )
-			{
-				case XKB_KEY_dead_grave:       return "`";
-				case XKB_KEY_dead_acute:       return "\xC2\xB4";
-				case XKB_KEY_dead_circumflex:  return "^";
-				case XKB_KEY_dead_tilde:       return "~";
-				case XKB_KEY_dead_diaeresis:   return "\xC2\xA8";
-				case XKB_KEY_dead_cedilla:     return "\xC2\xB8";
-				case XKB_KEY_dead_macron:      return "\xC2\xAF";
-				case XKB_KEY_dead_caron:       return "\xCB\x87";
-				case XKB_KEY_dead_breve:       return "\xCB\x98";
-				case XKB_KEY_dead_abovedot:    return "\xCB\x99";
-				case XKB_KEY_dead_abovering:   return "\xCB\x9A";
-				case XKB_KEY_dead_ogonek:      return "\xCB\x9B";
-				case XKB_KEY_dead_doubleacute: return "\xCB\x9D";
-				default:                       return nullptr;
-			}
-		}
-
-		std::string KeyText( xkb_keysym_t uSym )
-		{
-			if ( const char *psz = DeadText( uSym ) )
-				return psz;
-			const xkb_keysym_t uUp = uSym == XKB_KEY_ssharp ? uSym : xkb_keysym_to_upper( uSym );
-			// A script the bundled face does not have: the key stays blank rather than showing a box.
-			const uint32_t cp = xkb_keysym_to_utf32( uUp );
-			ImFont *pFont = fonts::Get( fonts::Style::Label );
-			if ( cp <= 0x20 || !pFont || !pFont->IsGlyphInFont( (ImWchar)cp ) )
-				return "";
-			char sz[ 8 ] = {};
-			return xkb_keysym_to_utf8( uUp, sz, sizeof( sz ) ) > 0 ? sz : "";
-		}
-
-		// Whether this layout is normally sold with a flat Enter key (ANSI). Nobody can ask the keyboard.
-		bool UsuallyIso()
-		{
-			const char *psz = getenv( "XKB_DEFAULT_LAYOUT" );
-			const std::string_view sv = psz && *psz ? psz : "us", s = sv.substr( 0, sv.find( ',' ) );
-			for ( const char *pszAnsi : { "us", "pl", "kr", "cn", "th", "il" } )
-				if ( s == pszAnsi )
-					return false;
-			return true;
-		}
-
-		const Board &KeyBoard()
-		{
-			static Board s_b;
-			static xkb_keymap *s_pFor = nullptr;
-			static std::string s_sShape;
-			xkb_keymap *pMap = wlserver.keymap_normal;
-			const std::string &sShape = config::LiveSettings().overlay.keyboard_shape;
-			if ( pMap == s_pFor && sShape == s_sShape && !s_b.aRows[ 0 ].empty() )
-				return s_b;
-			s_pFor = pMap;
-			s_sShape = sShape;
+			const KeyboardLayoutData &layout = CurrentKeyboardLayout();
 			Board b;
-			b.bIso = sShape == "iso" || ( sShape != "ansi" && UsuallyIso() );
-			if ( const char *psz = pMap ? xkb_keymap_layout_get_name( pMap, 0 ) : nullptr )
-				b.sLayout = psz;
-			b.sLayout = b.sLayout.substr( 0, b.sLayout.find( " (" ) );
-			if ( b.sLayout.empty() )
-				b.sLayout = "English";
+			b.bIso = layout.bIso;
+			b.sLayout = layout.sName;
+			// A script the bundled face does not have: the key stays blank rather than showing a box.
+			const auto InFont = []( const std::string &s )
+			{
+				unsigned int cp = 0;
+				ImTextCharFromUtf8( &cp, s.c_str(), nullptr );
+				ImFont *pFont = fonts::Get( fonts::Style::Label );
+				return cp > 0x20 && pFont && pFont->IsGlyphInFont( (ImWchar)cp );
+			};
 
 			static const char *const kF[] = { "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" };
 			static const char *const kTop[] = { "AE01", "AE02", "AE03", "AE04", "AE05", "AE06", "AE07", "AE08", "AE09", "AE10", "AE11", "AE12" };
@@ -126,14 +76,12 @@ namespace gamescope::overlay
 				Cap c{ .flW = k.flW, .bTall = k.bTall };
 				if ( k.pszText )
 					c.sText = k.pszText, c.uSym = k.uSym;
-				else if ( k.pszPos && pMap )
+				else if ( k.pszPos )
 				{
-					const xkb_keysym_t *pSyms = nullptr;
-					const xkb_keycode_t uCode = xkb_keymap_key_by_name( pMap, k.pszPos );
-					if ( uCode != XKB_KEYCODE_INVALID && xkb_keymap_key_get_syms_by_level( pMap, uCode, 0, 0, &pSyms ) > 0 )
+					if ( const KeyboardKey *pKey = layout.Find( k.pszPos ) )
 					{
-						c.sText = KeyText( pSyms[ 0 ] );
-						c.uSym = xkb_keysym_to_upper( pSyms[ 0 ] );   // as the hotkeys compare them
+						c.sText = InFont( pKey->sLabel ) ? pKey->sLabel : "";
+						c.uSym = xkb_keysym_to_upper( pKey->uSym );   // as the hotkeys compare them
 					}
 				}
 				else
@@ -180,8 +128,7 @@ namespace gamescope::overlay
 			Add( 5, { "RWIN", 1.25f, "Super", XKB_KEY_Super_R } );
 			Add( 5, { "", 1.25f, "Menu", XKB_KEY_Menu } );
 			Add( 5, { "RCTL", 1.25f, "Ctrl", XKB_KEY_Control_R } );
-			s_b = std::move( b );
-			return s_b;
+			return b;
 		}
 
 		// A polygon with rounded corners.
