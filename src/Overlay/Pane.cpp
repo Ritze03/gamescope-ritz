@@ -1,0 +1,435 @@
+#include "Pane.h"
+
+#include "Config/ConfigManager.h"
+#include "Fonts.h"
+#include "LiveView.h"
+#include "Palette.h"
+#include "Pictures.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace gamescope::overlay
+{
+	using namespace gamescope::ui;
+	using ui::PictureKind;
+
+	namespace
+	{
+		// ---- the pictures ---------------------------------------------------
+		void View_Live( Pane &p ) { p.Game( p.Cover() ); }
+
+		// Stand-in: the picture of the menu before this one, until a kind has its own function.
+		template <PictureKind E>
+		void View_Old( Pane &p )
+		{
+			const ImRect rc = p.Bounds();
+			const ImVec2 v = Pictures_Size( E, rc.GetWidth() );
+			if ( v.x < 2.0f )
+				return View_Live( p );
+			const float flH = std::min( v.y, rc.GetHeight() ), y = std::round( rc.Min.y + ( rc.GetHeight() - flH ) * 0.5f ),
+			            x = std::round( rc.Min.x + ( rc.GetWidth() - v.x ) * 0.5f );
+			Pictures_Draw( E, ImRect( x, y, x + v.x, y + flH ) );
+		}
+
+		struct View
+		{
+			PictureKind eKind;
+			void     ( *fn )( Pane & );
+			bool        bPlain;                  // a drawing on its own ground, not on the game
+			bool     ( *fnGame )() = nullptr;    // it is the game itself (now): press it to see it
+		};
+		bool Yes() { return true; }
+
+		// THE TABLE: one line per kind. A kind without a line shows the game.
+		constexpr View kViews[] = {
+			{ PictureKind::Live,               View_Live,                                 false, Yes },
+			{ PictureKind::LiveCompare,        View_Old<PictureKind::LiveCompare>,        false, Yes },
+			{ PictureKind::SharpCompare,       View_Old<PictureKind::SharpCompare>,       false, Yes },
+			{ PictureKind::AdaptiveBrightness, View_Old<PictureKind::AdaptiveBrightness>, false, Yes },
+			{ PictureKind::UiBox,              View_Old<PictureKind::UiBox>,              false },
+			{ PictureKind::Hud,                View_Old<PictureKind::Hud>,                false, [] { return config::LiveSettings().fps_display.enabled; } },
+			{ PictureKind::Crosshair,          View_Old<PictureKind::Crosshair>,          false, [] { return config::LiveSettings().crosshair.enabled; } },
+			{ PictureKind::Delay,              View_Old<PictureKind::Delay>,              true },
+			{ PictureKind::Zoom,               View_Old<PictureKind::Zoom>,               false },
+			{ PictureKind::Cursor,             View_Old<PictureKind::Cursor>,             true },
+			{ PictureKind::FrameGen,           View_Old<PictureKind::FrameGen>,           true },
+			{ PictureKind::FrameTiming,        View_Old<PictureKind::FrameTiming>,        true },
+			{ PictureKind::MotionBlur,         View_Old<PictureKind::MotionBlur>,         true },
+			{ PictureKind::Scaling,            View_Old<PictureKind::Scaling>,            true },
+			{ PictureKind::AudioCurve,         View_Old<PictureKind::AudioCurve>,         true },
+			{ PictureKind::HdrCurve,           View_Old<PictureKind::HdrCurve>,           true },
+			{ PictureKind::NullBinds,          View_Old<PictureKind::NullBinds>,          true },
+			{ PictureKind::Autoclicker,        View_Old<PictureKind::Autoclicker>,        true },
+			{ PictureKind::TrueSens,           View_Old<PictureKind::TrueSens>,           true },
+			{ PictureKind::ToastPlacement,     View_Old<PictureKind::ToastPlacement>,     true },
+			{ PictureKind::SplitPreview,       View_Live,                                 false, Yes },
+			{ PictureKind::Rate,               View_Old<PictureKind::FrameTiming>,        true },
+			{ PictureKind::Pace,               View_Old<PictureKind::FrameTiming>,        true },
+		};
+		const View &ViewOf( PictureKind eKind )
+		{
+			for ( const View &v : kViews )
+				if ( v.eKind == eKind )
+					return v;
+			return kViews[ 0 ];
+		}
+
+		// Text of a picture: the design's CSS size and one of the bundled faces.
+		TypeSpec Spec( const Pane::Style &o )
+		{
+			return { o.bMono ? Family::Mono : Family::Sans, o.bName ? 600 : o.bBold ? 500 : 400, o.s, o.s, o.s > 0.0f ? o.k / o.s : 0.0f, o.bEven };
+		}
+		float FontPx( const Pane::Style &o ) { return fonts::RasterSize( ui::Px( o.s * kEmToFont ) ); }
+
+		// Since when each kind is on screen; one that was gone for a frame appears again.
+		struct { double flAt = 0.0; int nSeen = -9; } s_Shown[ (int)PictureKind::Count ];
+	}
+
+	bool Pane::IsGame( PictureKind eKind ) { const View &v = ViewOf( eKind ); return v.fnGame && v.fnGame(); }
+
+	double Pane::Now() const
+	{
+		if ( GetAnimations() != Animations::Full )
+			return 1e6;
+		kit::NoteMoving();
+		return ImGui::GetTime() * 1000.0;
+	}
+	float Pane::Glide( const char *pszName, float flTo ) const { return kit::Glide( ImGui::GetID( pszName ), flTo, tok::kDurSurface ); }
+
+	// ---- shapes ---------------------------------------------------------------
+	void Pane::Rect( float x, float y, float rw, float rh, ImU32 col, float flRound ) const
+	{
+		if ( rw > 0.0f && rh > 0.0f )
+			kit::Dl()->AddRectFilled( Px( x, y ), Px( x + rw, y + rh ), A( col ), ui::Px( flRound ) );
+	}
+	void Pane::Box( float x, float y, float rw, float rh, ImU32 col, float flWidth, float flRound ) const
+	{
+		ImDrawList *pDl = kit::Dl();
+		pDl->PathRect( Px( x, y ), Px( x + rw, y + rh ), ui::Px( flRound ) );
+		pDl->PathStroke( A( col ), ImDrawFlags_Closed, ui::Px( flWidth ) );
+	}
+	void Pane::Line( float x0, float y0, float x1, float y1, ImU32 col, float flWidth, float flDash, float flGap ) const
+	{
+		const float flLen = std::hypot( x1 - x0, y1 - y0 );
+		if ( flLen <= 0.0f )
+			return;
+		if ( flDash <= 0.0f )
+			return kit::Line( Px( x0, y0 ), Px( x1, y1 ), A( col ), ui::Px( flWidth ) );
+		const float dx = ( x1 - x0 ) / flLen, dy = ( y1 - y0 ) / flLen, flStep = flDash + ( flGap > 0.0f ? flGap : flDash );
+		for ( float f = 0.0f; f < flLen; f += flStep )
+		{
+			const float e = std::min( flLen, f + flDash );
+			kit::Line( Px( x0 + dx * f, y0 + dy * f ), Px( x0 + dx * e, y0 + dy * e ), A( col ), ui::Px( flWidth ) );
+		}
+	}
+	void Pane::Poly( const std::vector<ImVec2> &pts, ImU32 col, float flWidth, bool bClosed ) const
+	{
+		ImDrawList *pDl = kit::Dl();
+		for ( const ImVec2 &v : pts )
+			pDl->PathLineTo( Px( v.x, v.y ) );
+		pDl->PathStroke( A( col ), bClosed ? ImDrawFlags_Closed : 0, ui::Px( flWidth ) );
+	}
+	void Pane::Fill( const std::vector<ImVec2> &pts, ImU32 col ) const
+	{
+		ImDrawList *pDl = kit::Dl();
+		for ( const ImVec2 &v : pts )
+			pDl->PathLineTo( Px( v.x, v.y ) );
+		pDl->PathFillConcave( A( col ) );
+	}
+	void Pane::Disc( float x, float y, float r, ImU32 col ) const { kit::Dl()->AddCircleFilled( Px( x, y ), ui::Px( r ), A( col ) ); }
+	void Pane::Ring( float x, float y, float r, ImU32 col, float flWidth ) const { kit::Dl()->AddCircle( Px( x, y ), ui::Px( r ), A( col ), 0, ui::Px( flWidth ) ); }
+	void Pane::Grad( float x, float y, float rw, float rh, ImU32 a, ImU32 b, bool bSideways ) const
+	{
+		a = A( a );
+		b = A( b );
+		kit::Dl()->AddRectFilledMultiColor( Px( x, y ), Px( x + rw, y + rh ), a, bSideways ? b : a, b, bSideways ? a : b );
+	}
+	void Pane::Clip( float x, float y, float rw, float rh ) const { kit::Dl()->PushClipRect( Px( x, y ), Px( x + rw, y + rh ), true ); }
+
+	// ---- text -------------------------------------------------------------------
+	float Pane::TextW( const std::string &s, const Style &o ) const { return kit::TextWidth( Spec( o ), FontPx( o ), s.c_str() ) / Scale(); }
+	void Pane::Text( float x, float y, const std::string &s, const Style &o ) const
+	{
+		const float flSize = FontPx( o );
+		const float flX = o.a == Align::Left ? x : x - TextW( s, o ) * ( o.a == Align::Center ? 0.5f : 1.0f );
+		ImVec2 v = Px( flX, y );
+		v.y -= flSize * 1005.0f / 1300.0f;   // the face's ascent
+		kit::Text( kit::Dl(), ImVec2( std::round( v.x ), std::round( v.y ) ), Spec( o ), flSize, A( o.c ? o.c : Col( Role::OnPane2 ) ), s.c_str() );
+	}
+	float Pane::Label( float x, float y, const std::string &s, const Style &o_ ) const
+	{
+		Style o = o_;
+		if ( o.s == 13.0f )
+			o.s = 12.5f;
+		o.c = o.c ? o.c : Col( Role::OnPane );
+		o.a = Align::Left;
+		const float flW = TextW( s, o ) + 14.0f, x0 = o_.a == Align::Right ? x - flW : o_.a == Align::Center ? x - flW * 0.5f : x;
+		Rect( x0, y, flW, 22.0f, palette::Black( o.bg ), 5.0f );
+		Text( x0 + 7.0f, y + 15.5f, s, o );
+		return flW;
+	}
+	void Pane::Measure( float x0, float y0, float x1, float y1, const std::string &s, ImU32 col, At eAt, float flWidth ) const
+	{
+		const bool bUp = x0 == x1;
+		col = col ? col : Col( Role::OnPane );
+		for ( int i = 0; i < 2; i++ )       // first its dark halo
+		{
+			const ImU32 c = i ? col : palette::Black( 0.70f );
+			const float t = i ? flWidth : 4.5f, k = i ? 4.0f : 5.0f;
+			Line( x0, y0, x1, y1, c, t );
+			if ( bUp )
+			{
+				Line( x0 - k, y0, x0 + k, y0, c, t );
+				Line( x0 - k, y1, x0 + k, y1, c, t );
+			}
+			else
+			{
+				Line( x0, y0 - k, x0, y0 + k, c, t );
+				Line( x1, y1 - k, x1, y1 + k, c, t );
+			}
+		}
+		if ( s.empty() )
+			return;
+		const float cx = ( x0 + x1 ) * 0.5f, cy = ( y0 + y1 ) * 0.5f;
+		if ( bUp )
+			Label( eAt == At::Before ? x0 - 9.0f : x0 + 9.0f, cy - 11.0f, s, { .a = eAt == At::Before ? Align::Right : Align::Left, .bEven = true } );
+		else if ( eAt == At::Before )
+			Label( x0 - 9.0f, y0 - 11.0f, s, { .a = Align::Right, .bEven = true } );
+		else if ( eAt == At::After )
+			Label( x1 + 9.0f, y0 - 11.0f, s, { .bEven = true } );
+		else
+			Label( cx, eAt == At::Below ? y0 + 9.0f : y0 - 31.0f, s, { .a = Align::Center, .bEven = true } );
+	}
+
+	// ---- the pointer --------------------------------------------------------------
+	bool Pane::Over( float x, float y, float rw, float rh ) const { return mx >= x && mx < x + rw && my >= y && my < y + rh; }
+
+	void Pane::Tip( float x, float y, float rw, float rh, const std::string &sTitle, const std::string &sText, float flDelay )
+	{
+		if ( rw < 0.0f ) { x += rw; rw = -rw; }
+		if ( rh < 0.0f ) { y += rh; rh = -rh; }
+		m_Parts.push_back( { x, y, rw, rh, sTitle, sText, flDelay } );
+	}
+
+	namespace
+	{
+		bool Item( const Pane &p, const char *pszId, float x, float y, float rw, float rh, bool bInput, bool *pbHover, bool *pbHeld )
+		{
+			const ImRect rc( p.Px( x, y ), p.Px( x + rw, y + rh ) );
+			const ImGuiID id = ImGui::GetID( pszId );
+			*pbHover = *pbHeld = false;
+			if ( !bInput || !ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap ) )
+				return false;
+			return ImGui::ButtonBehavior( rc, id, pbHover, pbHeld, ImGuiButtonFlags_PressedOnClick | ImGuiButtonFlags_AllowOverlap );
+		}
+	}
+
+	bool Pane::Click( const char *pszId, float x, float y, float rw, float rh, bool *pbHover )
+	{
+		bool bHover, bHeld;
+		const bool bPressed = Item( *this, pszId, x, y, rw, rh, m_bInput, &bHover, &bHeld );
+		if ( pbHover )
+			*pbHover = bHover;
+		return bPressed;
+	}
+
+	Pane::Drag Pane::Grab( const char *pszId, float x, float y, float rw, float rh, float flValue )
+	{
+		static float s_flAtPress = 0.0f;     // one thing is dragged at a time
+		static ImVec2 s_vPress;
+		Drag d;
+		if ( Item( *this, pszId, x, y, rw, rh, m_bInput, &d.bHover, &d.bHeld ) )
+		{
+			s_flAtPress = flValue;
+			s_vPress = ImGui::GetIO().MousePos;
+		}
+		if ( d.bHeld )
+		{
+			const ImVec2 m = ImGui::GetIO().MousePos;
+			d.dx = ( m.x - s_vPress.x ) / Scale();
+			d.dy = ( m.y - s_vPress.y ) / Scale();
+			d.v = s_flAtPress;
+			SetPointerDragActive( true );
+		}
+		return d;
+	}
+
+	// The part under the pointer, its card, and the "?" that says there is one.
+	void Pane::DrawTips( bool bPlain )
+	{
+		static Part  s_Shown;
+		static float s_flShown = 0.0f;
+		const bool bInside = m_bInput && Over( 0.0f, 0.0f, w, h ) && !ImGui::IsAnyItemActive();
+		if ( m_Parts.empty() )
+		{
+			s_flShown = 0.0f;
+			return;
+		}
+		Tip( w - 28.0f, h - 28.0f, 28.0f, 28.0f, "What is this?", "Point at a line, a block or a colour: each part says what it means." );
+		const Part *pAt = nullptr;
+		for ( const Part &q : m_Parts )
+		{
+			const float ex = std::max( 4.0f, ( 12.0f - q.w ) * 0.5f ), ey = std::max( 4.0f, ( 12.0f - q.h ) * 0.5f );
+			if ( bInside && Over( q.x - ex, q.y - ey, q.w + 2.0f * ex, q.h + 2.0f * ey ) && ( !pAt || q.w * q.h < pAt->w * pAt->h ) )
+				pAt = &q;
+		}
+		if ( pAt )
+			s_Shown = *pAt;
+		const float flDur = MotionDuration( 0.12f, Motion::Fade ), flStep = flDur > 0.0f ? ImGui::GetIO().DeltaTime / flDur : 1.0f;
+		s_flShown = std::clamp( s_flShown + ( pAt ? flStep : -flStep ), 0.0f, 1.0f );
+		if ( s_flShown > 0.0f && s_flShown < 1.0f )
+			kit::NoteMoving();
+
+		const Part &c = s_Shown;
+		const bool bHelp = s_flShown > 0.0f && c.sTitle == "What is this?";
+		flAlpha = 1.0f;
+		if ( s_flShown > 0.0f && bPlain )
+		{
+			const float e = c.w < 6.0f || c.h < 6.0f ? 5.0f : 3.0f;
+			const float x0 = std::max( 1.0f, c.x - e ), y0 = std::max( 1.0f, c.y - e ), x1 = std::min( w - 1.0f, c.x + c.w + e ), y1 = std::min( h - 1.0f, c.y + c.h + e );
+			flAlpha = s_flShown;
+			const ImU32 col = WithAlpha( Col( Role::PaneGround ), 0.52f );
+			Rect( 0.0f, 0.0f, w, y0, col );
+			Rect( 0.0f, y1, w, h - y1, col );
+			Rect( 0.0f, y0, x0, y1 - y0, col );
+			Rect( x1, y0, w - x1, y1 - y0, col );
+			Box( x0, y0, x1 - x0, y1 - y0, Accent( 1.0f ), 1.5f, 5.0f );
+			flAlpha = 1.0f;
+		}
+		const float x = w - 17.0f, y = h - 17.0f;
+		Disc( x, y, 10.0f, bHelp ? Accent( 1.0f ) : bInside ? Col( Role::OnPane ) : WithAlpha( Col( Role::PaneGround ), 0.72f ) );
+		if ( !bHelp && !bInside )
+			Ring( x, y, 9.4f, palette::White( 0.34f ), 1.2f );
+		Text( x, y + 4.6f, "?", { .c = bHelp || bInside ? Col( Role::Ink ) : Col( Role::OnPane ), .a = Align::Center, .bBold = true } );
+		if ( pAt )
+			kit::Tip( pAt->sTitle.c_str(), pAt->sText.c_str(), pAt->flDelay );
+	}
+
+	// ---- the running game ------------------------------------------------------------
+	namespace
+	{
+		const LivePicture &Whole_() { return LiveView_Get( LiveSource::Whole ); }
+		float Aspect( const LivePicture &g ) { return g.nGameHeight > 0 ? (float)g.nGameWidth / (float)g.nGameHeight : 16.0f / 9.0f; }
+	}
+	bool Pane::GameReady( std::string *psWhy ) const
+	{
+		const LivePicture &g = Whole_();
+		if ( psWhy )
+			*psWhy = g.bReady ? "" : g.pszReason;
+		return g.bReady && g.nWidth > 0;
+	}
+	ImVec2 Pane::GameSize() const { const LivePicture &g = Whole_(); return ImVec2( (float)std::max( 1, g.nGameWidth ), (float)std::max( 1, g.nGameHeight ) ); }
+	Pane::Cam Pane::Cover() const { return Fit( { 0.5f, 0.5f, std::max( w, h * Aspect( Whole_() ) ) } ); }
+	Pane::Cam Pane::Whole() const { return { 0.5f, 0.5f, std::min( w, h * Aspect( Whole_() ) ) }; }
+	Pane::Cam Pane::Fit( Cam c ) const
+	{
+		const float a = Aspect( Whole_() );
+		c.z = std::max( c.z, std::max( w, h * a ) );
+		const float hx = std::min( 0.5f, w / c.z * 0.5f ), hy = std::min( 0.5f, h * a / c.z * 0.5f );
+		c.cx = std::clamp( c.cx, hx, 1.0f - hx );
+		c.cy = std::clamp( c.cy, hy, 1.0f - hy );
+		return c;
+	}
+	Pane::Cam Pane::Pixels( int *pnTimes ) const
+	{
+		// As small as possible with the pane still full of the one-to-one copy (LiveView.h: 640 x 400).
+		const int n = std::max( { 2, (int)std::ceil( ui::Px( w ) / 640.0f ), (int)std::ceil( ui::Px( h ) / 400.0f ) } );
+		if ( pnTimes )
+			*pnTimes = n;
+		return Fit( { 0.5f, 0.5f, GameSize().x * (float)n / Scale() } );
+	}
+	ImVec2 Pane::AtPixel( const Cam &c, float x, float y ) const
+	{
+		const ImVec2 v = GameSize();
+		return ImVec2( w * 0.5f + ( x / v.x - c.cx ) * c.z, h * 0.5f + ( y / v.y - c.cy ) * c.z * v.y / v.x );
+	}
+	bool Pane::Game( const Cam &c, bool bEffects, float x0, float x1 )
+	{
+		const LivePicture &all = Whole_();
+		if ( !all.bReady || all.nWidth <= 0 )
+		{
+			const std::string sWhy = all.pszReason;
+			const bool bHdr = sWhy.find( "HDR" ) != std::string::npos;
+			Text( w * 0.5f, h * 0.5f - 2.0f, bHdr ? "No picture while the game shows HDR" : sWhy, { .s = 14.0f, .c = Col( Role::OnPane ), .a = Align::Center, .bBold = true } );
+			Text( w * 0.5f, h * 0.5f + 20.0f, "Hold V to see the game", { .a = Align::Center } );
+			return false;
+		}
+		x0 = std::clamp( x0, 0.0f, w );
+		x1 = std::clamp( x1, 0.0f, w );
+		if ( x1 <= x0 )
+			return true;
+		const float a = Aspect( all ), gw = (float)all.nGameWidth, gh = (float)all.nGameHeight;
+		// What of the game the pane shows, 0..1.
+		const float gx0 = c.cx + ( x0 - w * 0.5f ) / c.z, gx1 = c.cx + ( x1 - w * 0.5f ) / c.z,
+		            gy0 = c.cy - h * 0.5f / ( c.z / a ), gy1 = c.cy + h * 0.5f / ( c.z / a );
+		const float fx0 = c.cx - w * 0.5f / c.z, fx1 = c.cx + w * 0.5f / c.z;
+		const LivePicture *pPic = &all;
+		float rx0 = 0.0f, ry0 = 0.0f, rx1 = 1.0f, ry1 = 1.0f;       // what of the game the texture holds
+		if ( ( fx1 - fx0 ) * gw <= 640.5f && ( gy1 - gy0 ) * gh <= 400.5f )
+		{
+			const LivePicture &crop = LiveView_Get( LiveSource::Crop, c.cx, c.cy );
+			if ( crop.bReady && crop.nWidth > 0 )
+			{
+				pPic = &crop;
+				const float cw = (float)crop.nWidth, ch = (float)crop.nHeight;
+				const float px = std::floor( std::clamp( c.cx * gw - cw * 0.5f, 0.0f, std::max( 0.0f, gw - cw ) ) );
+				const float py = std::floor( std::clamp( c.cy * gh - ch * 0.5f, 0.0f, std::max( 0.0f, gh - ch ) ) );
+				rx0 = px / gw; rx1 = ( px + cw ) / gw;
+				ry0 = py / gh; ry1 = ( py + ch ) / gh;
+			}
+		}
+		const ImVec2 q0( w * 0.5f + ( std::max( 0.0f, gx0 ) - c.cx ) * c.z, h * 0.5f + ( std::max( 0.0f, gy0 ) - c.cy ) * c.z / a ),
+		             q1( w * 0.5f + ( std::min( 1.0f, gx1 ) - c.cx ) * c.z, h * 0.5f + ( std::min( 1.0f, gy1 ) - c.cy ) * c.z / a );
+		const auto U = [ & ]( float g ) { return ( std::clamp( g, 0.0f, 1.0f ) - rx0 ) / ( rx1 - rx0 ) * pPic->uvMax.x; };
+		const auto V = [ & ]( float g ) { return ( std::clamp( g, 0.0f, 1.0f ) - ry0 ) / ( ry1 - ry0 ) * pPic->uvMax.y; };
+		kit::Dl()->AddImage( bEffects ? pPic->texAfter : pPic->texBefore, Px( q0.x, q0.y ), Px( q1.x, q1.y ),
+		                     ImVec2( U( gx0 ), V( gy0 ) ), ImVec2( U( gx1 ), V( gy1 ) ), A( IM_COL32_WHITE ) );
+		return true;
+	}
+
+	// ---- the frame around a picture -----------------------------------------------------
+	bool Pane::Draw( PictureKind eKind, const ImRect &rc, const std::string &sSelected, bool bInput )
+	{
+		const View &v = ViewOf( eKind );
+		const double flNow = ImGui::GetTime();
+		auto &shown = s_Shown[ (int)v.eKind ];
+		if ( ImGui::GetFrameCount() - shown.nSeen > 1 )
+			shown.flAt = flNow;
+		shown.nSeen = ImGui::GetFrameCount();
+		Pane c;
+		c.m_rc = rc;
+		c.m_bInput = bInput;
+		c.w = rc.GetWidth() / Scale();
+		c.h = rc.GetHeight() / Scale();
+		c.sSel = sSelected;
+		const Animations eAnim = GetAnimations();
+		const float flDur = eAnim == Animations::Full ? 0.42f : eAnim == Animations::Reduced ? tok::kDurState : 0.0f;
+		c.p = flDur > 0.0f ? std::clamp( (float)( flNow - shown.flAt ) / flDur, 0.0f, 1.0f ) : 1.0f;
+		if ( c.p < 1.0f )
+			kit::NoteMoving();
+		const ImVec2 m = ImGui::GetIO().MousePos;
+		if ( bInput && rc.Contains( m ) )
+		{
+			c.mx = ( m.x - rc.Min.x ) / Scale();
+			c.my = ( m.y - rc.Min.y ) / Scale();
+		}
+
+		ImGui::PushID( "pane" );
+		ImGui::PushID( (int)v.eKind );
+		ImGui::PushClipRect( rc.Min, rc.Max, true );
+		c.Rect( 0.0f, 0.0f, c.w, c.h, WithAlpha( Col( Role::PaneGround ), 1.0f ) );
+		// The whole picture as one area; what it holds comes after it and takes the pointer first.
+		bool bHover = false, bHeld = false;
+		const bool bGame = v.fnGame && v.fnGame();
+		if ( bGame )
+			Item( c, "all", 0.0f, 0.0f, c.w, c.h, bInput, &bHover, &bHeld );
+		v.fn( c );
+		c.DrawTips( v.bPlain );
+		ImGui::PopClipRect();
+		ImGui::PopID();
+		ImGui::PopID();
+		return bGame && bHeld;
+	}
+}

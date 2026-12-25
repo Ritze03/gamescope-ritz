@@ -151,23 +151,38 @@ with "Works once <title of the main switch> is on"; no row needs its own conditi
 
 ## 8. Pictures
 
-A row or area declares **which** picture belongs to it; `src/Overlay/Pictures.cpp` alone draws it,
-into any rectangle. No draw callbacks from panel files (the [styling guide](STYLING-GUIDE.md)'s
-rule). A new picture is an enumerator in `UI/Registry.h` and a case in both functions:
+A row or an area declares **which** picture belongs to it (`.Picture( ui::PictureKind::Thing )`);
+`src/Overlay/Pane.{h,cpp}` draws it on top of the right column. The pane has one size per window
+(480 x 270 base units at 1920x1080, always 16:9), so a picture is drawn for that one shape.
+**One function per kind, one line in the table `kViews`.** To add or replace one:
 
 ```cpp
-enum class PictureKind : uint8_t { ..., MyThing };                    // Registry.h
-case PictureKind::MyThing: return ImVec2( flWidth, Px( 96.0f ) );     // Pictures_Size()
-case PictureKind::MyThing: pic::DrawMyThing( rc ); break;             // Pictures_Draw()
-a.Choice( "my.row", ... ).Picture( ui::PictureKind::MyThing );        // one row
-a.Picture( ui::PictureKind::MyThing, true );    // the area; true = also every row without its own
-const ImVec2 sz = overlay::Pictures_Size( entry.PictureOf(), flWidth );   // a design's painter
-overlay::Pictures_Draw( ui::PictureKind::Delay, rcCard );             // or anywhere, any size
+// src/Overlay/PaneMyThing.cpp (add it to src/meson.build), declared above kViews in Pane.cpp
+void View_MyThing( Pane &p )                          // base units from the pane's top left
+{
+	const float x = p.Glide( "x", Value() * p.w );    // follows a setting in 0.24 s
+	p.Rect( 0, 0, x, p.h * p.Seg( 0, .6f ), Col( Role::AccentBase ), 3 );   // appears
+	p.Label( 10, 10, "What it shows" );
+	p.Tip( 0, 0, x, p.h, "The blue part", "What it means." );   // named under the pointer, "?"
+	if ( const auto d = p.Grab( "edge", x - 8, 0, 16, p.h, Value() ) )
+		SetValue( d.v + d.dx / p.w );
+}
+{ PictureKind::MyThing, View_MyThing, /*bPlain*/ true },   // the line in kViews
 ```
 
-The declared size does not depend on whether there is data yet. Today's Shell draws a row's
-picture above its VALUES and an area's (`Area::PictureOf()`) in the Overview, the Inspector with
-nothing selected.
+- `bPlain`: a drawing on its own dark ground. Otherwise it stands on the running game:
+  `p.Game( p.Cover() )`, `Whole()`, `Fit()`, or `Pixels()` for whole game pixels; it returns false,
+  and has said why, when there is no picture.
+- The fourth column `fnGame` says the picture **is** the game (so pressing it shows the game without
+  the menu). `Why:` on a drawing that press would make no sense, so only the game itself has it.
+- `p.sSel` is the selected row. A picture reads the settings each frame and never keeps a copy.
+- `p.Now()` only for what moves by itself: it asks for the next frame and stands still unless
+  Animations is Full.
+- A kind without a line shows the game. `View_Old<Kind>` is the stand-in: the picture of the menu
+  before this one (`Pictures.cpp`), until the kind has its own function. When the last user of a
+  `Pictures*.cpp` painter is gone, delete the painter.
+
+The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rectangle:
 
 | `PictureKind` | Shows | Data | Works from | Good at |
 | --- | --- | --- | --- | --- |

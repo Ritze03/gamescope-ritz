@@ -11,10 +11,9 @@
 
 namespace gamescope::ui
 {
-	ImFont *FontOf( TypeRole eRole )
+	static ImFont *FontFor( const TypeSpec &t )
 	{
 		using fonts::Style;
-		const TypeSpec &t = Type( eRole );
 		if ( t.nWeight >= 600 )
 			return fonts::Get( Style::Name );
 		if ( t.eFamily == Family::Mono )
@@ -22,6 +21,7 @@ namespace gamescope::ui
 		return fonts::Get( t.nWeight >= 500 ? Style::Section : Style::Label );
 	}
 
+	ImFont *FontOf( TypeRole eRole ) { return FontFor( Type( eRole ) ); }
 	float FontSizeOf( TypeRole eRole ) { return fonts::RasterSize( TypeSizePx( eRole ) ); }
 
 	namespace
@@ -69,23 +69,24 @@ namespace gamescope::ui
 	{
 		ImDrawList *Dl() { return ImGui::GetWindowDrawList(); }
 
-		float TextWidth( TypeRole eRole, float flSize, const char *pszText, const char *pszEnd )
+		float TextWidth( TypeRole eRole, float flSize, const char *pszText, const char *pszEnd ) { return TextWidth( Type( eRole ), flSize, pszText, pszEnd ); }
+		void  Text( ImDrawList *pDl, ImVec2 pos, TypeRole eRole, float flSize, ImU32 col, const char *pszText, const char *pszEnd ) { Text( pDl, pos, Type( eRole ), flSize, col, pszText, pszEnd ); }
+
+		float TextWidth( const TypeSpec &t, float flSize, const char *pszText, const char *pszEnd )
 		{
 			if ( !pszText || !*pszText )
 				return 0.0f;
-			ImFont *pFont = FontOf( eRole );
-			const TypeSpec &t = Type( eRole );
+			ImFont *pFont = FontFor( t );
 			if ( Plain( t ) )
 				return pFont->CalcTextSizeA( flSize, FLT_MAX, 0.0f, pszText, pszEnd ).x;
 			return WalkGlyphs( pFont, flSize, t, pszText, pszEnd ? pszEnd : pszText + strlen( pszText ), []( ImWchar, float ) {} );
 		}
 
-		void Text( ImDrawList *pDl, ImVec2 pos, TypeRole eRole, float flSize, ImU32 col, const char *pszText, const char *pszEnd )
+		void Text( ImDrawList *pDl, ImVec2 pos, const TypeSpec &t, float flSize, ImU32 col, const char *pszText, const char *pszEnd )
 		{
 			if ( !pszText || !*pszText || ( col & IM_COL32_A_MASK ) == 0 )
 				return;
-			ImFont *pFont = FontOf( eRole );
-			const TypeSpec &t = Type( eRole );
+			ImFont *pFont = FontFor( t );
 			if ( Plain( t ) )
 			{
 				pDl->AddText( pFont, flSize, pos, col, pszText, pszEnd );
@@ -352,6 +353,86 @@ namespace gamescope::ui
 		}
 
 		// ---- Scrolling --------------------------------------------------------
+		namespace
+		{
+			std::string s_sTip, s_sTipText, s_sTipShown;
+			float  s_flTipDelay = 0.0f;
+			int    s_nTipFrame = -1, s_nTipShownFrame = -1;
+			double s_flTipSince = 0.0, s_flTipShownAt = 0.0;
+		}
+
+		void Tip( const char *pszTitle, const char *pszText, float flDelay )
+		{
+			const int nFrame = ImGui::GetFrameCount();
+			if ( s_sTip != pszTitle || s_sTipText != pszText || nFrame - s_nTipFrame > 1 )
+				s_flTipSince = ImGui::GetTime();
+			s_sTip = pszTitle;
+			s_sTipText = pszText;
+			s_flTipDelay = flDelay;
+			s_nTipFrame = nFrame;
+		}
+
+		void DrawTip( ImDrawList *pDl )
+		{
+			const int nFrame = ImGui::GetFrameCount();
+			if ( s_nTipFrame != nFrame || s_sTip.empty() )
+				return;
+			const double flNow = ImGui::GetTime();
+			if ( flNow - s_flTipSince < (double)s_flTipDelay )
+			{
+				NoteMoving();
+				return;
+			}
+			if ( nFrame - s_nTipShownFrame > 1 )
+				s_flTipShownAt = flNow;
+			s_nTipShownFrame = nFrame;
+			const float flFade = MotionDuration( 0.11f, Motion::Fade );
+			const float a = flFade > 0.0f ? Ease( (float)( flNow - s_flTipShownAt ) / flFade ) : 1.0f;
+			if ( a < 1.0f )
+				NoteMoving();
+
+			const float flPadX = Px( 13.0f ), flMax = Px( 300.0f ) - 2.0f * flPadX;
+			ImFont *pFont = FontOf( TypeRole::Control ), *pBold = FontOf( TypeRole::ControlStrong );
+			const float flSize = FontSizeOf( TypeRole::Control ), flLine = std::round( Px( 19.0f ) ), flOff = std::round( ( flLine - flSize ) * 0.5f );
+			// Broken by hand: this goes into a list that belongs to no window.
+			struct Line { const char *p, *q; ImFont *pFont; float y; };
+			std::vector<Line> lines;
+			float y = Px( 9.0f ), w = 0.0f;
+			const auto Break = [ & ]( const std::string &str, ImFont *pF )
+			{
+				for ( const char *p = str.c_str(), *e = p + str.size(); p < e; )
+				{
+					const char *q = pF->CalcWordWrapPosition( flSize, p, e, flMax );
+					if ( q == p )
+						q++;
+					lines.push_back( { p, q, pF, y } );
+					w = ImMax( w, pF->CalcTextSizeA( flSize, FLT_MAX, 0.0f, p, q ).x );
+					y += flLine;
+					for ( p = q; p < e && ( *p == ' ' || *p == '\n' ); )
+						p++;
+				}
+			};
+			Break( s_sTip, pBold );
+			const size_t nTitle = lines.size();
+			if ( !s_sTipText.empty() )
+			{
+				y += Px( 2.0f );
+				Break( s_sTipText, pFont );
+			}
+			const ImVec2 vSize( std::ceil( w + 2.0f * flPadX ), std::ceil( y + Px( 10.0f ) ) ), vAll = ImGui::GetIO().DisplaySize, m = ImGui::GetIO().MousePos;
+			const float g = Px( 16.0f ), e = 6.0f;
+			ImVec2 v( m.x + g + vSize.x > vAll.x - e ? m.x - g * 0.6f - vSize.x : m.x + g,
+			          m.y + g * 1.3f + vSize.y > vAll.y - e ? m.y - g * 0.7f - vSize.y : m.y + g * 1.3f );
+			v = ImVec2( std::round( ImClamp( v.x, e, ImMax( e, vAll.x - vSize.x - e ) ) ), std::round( ImMax( e, v.y ) ) );
+			const ImRect rc( v, ImVec2( v.x + vSize.x, v.y + vSize.y ) );
+			Shadow( pDl, rc, Px( 9.0f ), Px( 10.0f ), Px( 30.0f ), 0.45f * a );
+			pDl->AddRectFilled( rc.Min, rc.Max, Dim( Col( Role::Tip ), a ), Px( 9.0f ) );
+			pDl->AddRect( rc.Min, rc.Max, palette::White( 0.12f * a ), Px( 9.0f ), 0, Hairline() );
+			for ( size_t i = 0; i < lines.size(); i++ )
+				pDl->AddText( lines[ i ].pFont, flSize, ImVec2( std::round( rc.Min.x + flPadX ), std::round( rc.Min.y + lines[ i ].y + flOff ) ),
+				              Dim( Col( i < nTitle ? Role::TextPrimary : Role::TextBody ), a ), lines[ i ].p, lines[ i ].q );
+		}
+
 		float ScrollTowards( float flPos, float flGoal, float flDeltaTime )
 		{
 			if ( GetAnimations() == Animations::Off )
@@ -432,6 +513,16 @@ namespace gamescope::ui
 				for ( ImDrawCmd &cmd : pDl->CmdBuffer )
 				{
 					const unsigned int nNew = (unsigned)out.Size;
+					// Only what was clipped to this list: its neighbours share the draw list.
+					const bool bInside = cmd.ClipRect.x >= e.rc.Min.x - 1.0f && cmd.ClipRect.z <= e.rc.Max.x + 1.0f
+					                  && cmd.ClipRect.y >= y0 - 1.0f && cmd.ClipRect.w <= y1 + 1.0f;
+					if ( !bInside && !cmd.UserCallback )
+					{
+						for ( unsigned int i = 0; i < cmd.ElemCount; i++ )
+							out.push_back( pDl->IdxBuffer.Data[ cmd.IdxOffset + i ] );
+						cmd.IdxOffset = nNew;
+						continue;
+					}
 					if ( cmd.UserCallback != nullptr )
 					{
 						cmd.IdxOffset = nNew;

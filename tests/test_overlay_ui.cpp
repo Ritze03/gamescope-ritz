@@ -2060,6 +2060,7 @@ TEST_CASE( "icons: every glyph stays inside SPEC 8.0's 24-unit grid", "[overlay_
 			switch ( sh.eOp )
 			{
 				case ui::IconOp::Circle:
+				case ui::IconOp::Disc:
 				case ui::IconOp::HalfDisc:
 					REQUIRE( sh.flRadius > 0.0f );
 					REQUIRE( sh.nPoints == 1 );
@@ -2089,7 +2090,7 @@ TEST_CASE( "icons: every glyph stays inside SPEC 8.0's 24-unit grid", "[overlay_
 				// a circle tangent to the box passes and one hanging out
 				// of it does not. A teardrop's apex (point 0) is a plain
 				// point -- only its centre carries the radius.
-				const float r = ( sh.eOp == ui::IconOp::Circle ||
+				const float r = ( sh.eOp == ui::IconOp::Circle || sh.eOp == ui::IconOp::Disc ||
 				                  sh.eOp == ui::IconOp::HalfDisc ||
 				                  sh.eOp == ui::IconOp::Teardrop ) ? sh.flRadius : 0.0f;
 				const float rr = ( sh.eOp == ui::IconOp::Teardrop && p == 0 ) ? 0.0f : r;
@@ -2131,7 +2132,7 @@ TEST_CASE( "icons: every rail group has its own icon, and no two share a drawing
 		for ( size_t s = 0; s < pIcons[ i ]->nShapes; ++s )
 		{
 			const ui::IconShape &sh = pIcons[ i ]->shapes[ s ];
-			const float r = ( sh.eOp == ui::IconOp::Circle || sh.eOp == ui::IconOp::HalfDisc ||
+			const float r = ( sh.eOp == ui::IconOp::Circle || sh.eOp == ui::IconOp::Disc || sh.eOp == ui::IconOp::HalfDisc ||
 			                  sh.eOp == ui::IconOp::Teardrop ) ? sh.flRadius : 0.0f;
 			for ( size_t p = 0; p < sh.nPoints; ++p )
 			{

@@ -8,6 +8,7 @@
 
 #include "EffectPreview.h"
 #include "HudPreview.h"
+#include "Pane.h"
 #include "PicturesKit.h"
 #include "UiBoxPreview.h"
 #include "convar.h"
@@ -157,7 +158,7 @@ namespace gamescope::overlay
 					flRow = 0.0f;
 				}
 				ImGui::PushID( (int)i );
-				Pictures_Draw( (PictureKind)t.nKind, ImRect( x, y, x + t.w, y + t.h ) );
+				Pane::Draw( (PictureKind)t.nKind, ImRect( x, y, x + t.w, y + t.h ), "" );
 				ImGui::PopID();
 				x += t.w + g;
 				flRow = std::max( flRow, t.h );

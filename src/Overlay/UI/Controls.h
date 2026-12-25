@@ -121,7 +121,7 @@ namespace gamescope::ui
 		// 24-unit grid's edge. The Icon comes from Icons.h; this function
 		// contains no coordinates and knows nothing about which glyph it is
 		// drawing (D20.1).
-		void RailIcon( const Icon &icon, ImVec2 vCenterPx, float flBoxPx, ImU32 col );
+		void RailIcon( const Icon &icon, ImVec2 vCenterPx, float flBoxPx, ImU32 col, ImU32 colHeart = 0 );   // 0: like the rest
 	}
 
 	// =========================================================================

@@ -158,7 +158,7 @@ namespace gamescope::ui
 		// pixels, and it holds no coordinates of its own -- so a glyph can be
 		// re-drawn, re-proportioned or replaced without touching a draw call,
 		// and the draw calls can change without touching a glyph.
-		void RailIcon( const Icon &icon, ImVec2 vCenterPx, float flBoxPx, ImU32 col )
+		void RailIcon( const Icon &icon, ImVec2 vCenterPx, float flBoxPx, ImU32 colBody, ImU32 colHeart )
 		{
 			// SPEC §8.0: "stroke 1.7" on the 24-unit grid, so the pen scales
 			// with the box and the set reads as one family at every step of
@@ -179,6 +179,7 @@ namespace gamescope::ui
 			for ( size_t i = 0; i < icon.nShapes; ++i )
 			{
 				const IconShape &s = icon.shapes[ i ];
+				const ImU32 col = s.bHeart && colHeart ? colHeart : colBody;
 
 				ImVec2 pts[ kIconMaxPts ];
 				for ( size_t j = 0; j < s.nPoints && j < kIconMaxPts; ++j )
@@ -202,7 +203,11 @@ namespace gamescope::ui
 						break;
 
 					case IconOp::FillRect:
-						Dl()->AddRectFilled( pts[ 0 ], pts[ 1 ], col );
+						Dl()->AddRectFilled( pts[ 0 ], pts[ 1 ], col, 0.75f * k );
+						break;
+
+					case IconOp::Disc:
+						Dl()->AddCircleFilled( pts[ 0 ], s.flRadius * k, col );
 						break;
 
 					case IconOp::FillPoly:

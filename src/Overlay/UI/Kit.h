@@ -40,6 +40,9 @@ namespace gamescope::ui
 		// flSize overrides the role's size (screen px, ImGui's font size), e.g. a name that shrinks to fit.
 		void  Text( ImDrawList *pDl, ImVec2 pos, TypeRole eRole, float flSize, ImU32 col, const char *pszText, const char *pszEnd = nullptr );
 		float TextWidth( TypeRole eRole, float flSize, const char *pszText, const char *pszEnd = nullptr );
+		// The same for a style that is no role (the pictures): weight, tracking and even digits of `t`.
+		void  Text( ImDrawList *pDl, ImVec2 pos, const TypeSpec &t, float flSize, ImU32 col, const char *pszText, const char *pszEnd = nullptr );
+		float TextWidth( const TypeSpec &t, float flSize, const char *pszText, const char *pszEnd = nullptr );
 		// Wrapped prose with the design's line height (base units). Returns the height in screen px;
 		// col 0 only measures. nMaxLines > 0 cuts at a word and reports it.
 		float Prose( const ImVec2 &pos, float flWidth, TypeRole eRole, float flLineH, ImU32 col,
@@ -81,6 +84,12 @@ namespace gamescope::ui
 		void  NoteMoving();
 		void  BeginFrame();     // once per frame, before anything draws
 		void  Forget();         // the menu is gone
+
+		// ---- The card at the pointer ------------------------------------------
+		// Says what the thing under the pointer is. Call it every frame while the pointer is there;
+		// it comes after flDelay seconds. DrawTip() once, after everything else.
+		void Tip( const char *pszTitle, const char *pszText = "", float flDelay = 0.22f );
+		void DrawTip( ImDrawList *pDl );
 
 		// ---- Scrolling --------------------------------------------------------
 		// One goal, one position. The wheel and keys move the goal, every frame covers half of what is
