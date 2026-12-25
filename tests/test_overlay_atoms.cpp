@@ -282,6 +282,7 @@ namespace
 	float s_flSlider = 0.0f;
 	int   s_nChoice = 0;
 	bool s_bLocked = false, s_bLaunch = false;
+	std::string s_sText;
 	struct All { bool bSw = false, bDead = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
@@ -313,6 +314,7 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	Area &k = reg.Add( "t.keys", "Keys", Section::Display );
 	static std::string s_sKeys;
 	k.Text( "k.open", "Open", Bind( &s_sKeys ) ).Chord( "launcher" ).Help( "h" );
+	k.Text( "k.text", "Text", Bind( &s_sText ) ).Help( "h" );
 	k.Switch( "k.locked", "Locked", Bind( &s_bLocked ) ).Default( false ).Help( "h" ).Key( "k.locked" )
 		.LockedByLaunchOption( []{ return s_bLaunch; }, "--it" );
 
@@ -736,6 +738,23 @@ TEST_CASE( "controls: recording new keys ends with a click anywhere else, or wit
 	t.Frame();
 	REQUIRE_FALSE( kb::CaptureActive() );
 	kb::TakeCaptureResult();
+}
+
+TEST_CASE( "controls: a long text survives being edited", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	s_sText = std::string( 600, 'a' );
+	const shell::Ref r = shell::FindRef( "k.text" );
+	Session t( [ & ] { shell::Control( r, 400.0f, 100.0f, shell::At{}, false ); } );
+	shell::s_sEditing = shell::WhereId( "k.text", shell::Where::List );
+	t.Frame( 4 );
+	t.Key( ImGuiKey_End );
+	ImGui::GetIO().AddInputCharacter( 'b' );
+	t.Frame( 2 );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( shell::s_sEditing.empty() );
+	REQUIRE( s_sText == std::string( 600, 'a' ) + "b" );
 }
 
 TEST_CASE( "controls: what a launch option holds is not reset", "[overlay_atoms]" )

@@ -284,7 +284,7 @@ namespace gamescope::ui::shell
 	// ---- typing -------------------------------------------------------------------------
 	bool EditAt( const char *pszId, const ImRect &rc, std::string *ps, bool *pbDone, TypeRole eRole, bool bRight )
 	{
-		static char s_sz[ 256 ];
+		static std::string s_s;
 		static bool s_bWasActive = false;
 		const int nFrame = ImGui::GetFrameCount();
 		const bool bNew = nFrame - s_nEditSeen > 1;
@@ -292,14 +292,14 @@ namespace gamescope::ui::shell
 		*pbDone = false;
 		if ( bNew )
 		{
-			snprintf( s_sz, sizeof( s_sz ), "%s", ps->c_str() );
+			s_s = *ps;
 			s_bWasActive = false;
 		}
 		Fill( rc, Black( 0.34f ), 6.0f );
 		kit::Ring( rc, u( 6.0f ), Col( Role::AccentBase ), u( 1.5f ) );
 		const float flSize = FontSizeOf( eRole ), flPad = u( 6.0f );
 		ImGui::PushFont( FontOf( eRole ), flSize );
-		const float flText = ImMin( ImGui::CalcTextSize( s_sz ).x + u( 3.0f ), rc.GetWidth() - 2.0f * flPad );
+		const float flText = ImMin( ImGui::CalcTextSize( s_s.c_str() ).x + u( 3.0f ), rc.GetWidth() - 2.0f * flPad );
 		const float x = bRight ? rc.Max.x - flPad - flText : rc.Min.x + flPad;
 		ImGui::SetCursorScreenPos( ImVec2( x, rc.Min.y ) );
 		ImGui::SetNextItemWidth( bRight ? flText : rc.GetWidth() - 2.0f * flPad );
@@ -311,7 +311,9 @@ namespace gamescope::ui::shell
 		ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
 		if ( !s_bWasActive )
 			ImGui::SetKeyboardFocusHere();
-		const bool bEnter = ImGui::InputText( pszId, s_sz, sizeof( s_sz ), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll );
+		const bool bEnter = ImGui::InputText( pszId, s_s.data(), s_s.capacity() + 1,
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackResize,
+			[]( ImGuiInputTextCallbackData *p ) { p->Buf = controls::TextBufferResize( *(std::string *)p->UserData, p->BufTextLen ); return 0; }, &s_s );
 		const bool bLeft = ImGui::IsItemDeactivated();
 		s_bWasActive |= ImGui::IsItemActive();
 		ImGui::PopStyleVar( 2 );
@@ -323,7 +325,7 @@ namespace gamescope::ui::shell
 		*pbDone = true;
 		if ( !bEnter && ImGui::IsKeyPressed( ImGuiKey_Escape ) )
 			return false;
-		*ps = s_sz;
+		*ps = s_s.c_str();
 		return true;
 	}
 

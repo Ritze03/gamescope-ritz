@@ -77,16 +77,16 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-24
 
 ### Added
-- **Search finds readouts**: search and the Launcher now also find information rows, such as
-  the delay profiler, below the settings.
-- **Automatic size**: the menu and the toasts now fit your screen by themselves; UI scale
-  is on top of that, and your current size is kept.
+- **Search finds readouts**: search and the Launcher now also find information rows,
+  such as the delay profiler, below the settings.
+- **Automatic size**: the menu and the toasts now fit your screen by themselves; UI
+  scale is on top of that, and your current size is kept.
 - **See the game**: hold V to fade the menu away and look at the game at any time.
 - **Animations**: a new choice in Appearance: Full, Reduced or Off.
-- **Live shader comparison**: Shaders > Preview shows the running game without and with the
-  effects, right inside the menu.
-- **Delay monitor**: the Compatibility page opens with a picture of how much delay is added in
-  total and by which feature, with estimates kept apart.
+- **Live shader comparison**: Shaders > Preview shows the running game without and
+  with the effects, right inside the menu.
+- **Delay monitor**: the Compatibility page opens with a picture of how much delay is
+  added in total and by which feature, with estimates kept apart.
 - **Pictures for settings**: scaling, the frame limiter, frame generation, motion blur,
   the crosshair, zoom, cursor, HDR, audio effects and more now show what they do.
 - **Comparison divider**: drag the line in the Shaders picture to compare; the Sharpener
