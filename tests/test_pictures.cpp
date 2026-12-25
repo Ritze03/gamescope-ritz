@@ -12,16 +12,8 @@
 using namespace gamescope::pictures;
 using Catch::Approx;
 
-TEST_CASE( "history: newest right, a column keeps its highest", "[pictures]" )
+TEST_CASE( "the middle value", "[pictures]" )
 {
-	std::array<float, 4> c;
-	const std::vector<float> few = { 1.0f, 2.0f };
-	REQUIRE( HistoryColumns( few, 8, c ) == 2.0f );
-	REQUIRE( ( c[ 0 ] == 0.0f && c[ 2 ] == 0.0f && c[ 3 ] == 2.0f ) );
-	const std::vector<float> many = { 99.0f, 1, 9, 1, 1, 1, 1, 5, 1 };   // the 99 is too old
-	REQUIRE( HistoryColumns( many, 8, c ) == 9.0f );
-	REQUIRE( ( c[ 0 ] == 9.0f && c[ 3 ] == 5.0f ) );
-	REQUIRE( HistoryColumns( {}, 8, c ) == 0.0f );
 	std::array<float, 5> m = { 5, 1, 9, 3, 2 };
 	REQUIRE( Median( m ) == 3.0f );
 	REQUIRE( Median( {} ) == 0.0f );

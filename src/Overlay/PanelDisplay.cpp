@@ -677,6 +677,7 @@ namespace gamescope
 		ui::Area &a = reg.Add( "display.general", "General", ui::Section::Display );
 		a.Columns( 2 );
 		a.Picture( ui::PictureKind::FrameTiming, true );
+		a.AtRest( ui::PictureKind::Live );
 		a.Keywords( "general quick toggle vrr adaptive sync freesync gsync tearing "
 		            "maximize fullscreen nested window low latency wake-up wakeup vblank lead auto vsync v-sync" );
 		a.Summary( []{
@@ -861,6 +862,7 @@ namespace gamescope
 	{
 		ui::Area &a = reg.Add( "display.upscaling", "Upscaling", ui::Section::Display );
 		a.Picture( ui::PictureKind::Pixels, true );
+		a.AtRest( ui::PictureKind::Live );
 		a.SeenInGame();
 		a.Keywords( "upscale scaling resample filter fsr nis sharpen scaler aspect" );
 		a.Summary( []{

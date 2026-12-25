@@ -11,7 +11,7 @@ graph's ring and the breakdown, pure, `tests/test_delay_profile.cpp`), `src/Dela
 frame's parts and savings, pure), `DelayProfile_Note()` in `steamcompmgr.cpp`
 (one sample per new game frame shown), the row and its page in
 `src/Overlay/PanelDiagnostics.cpp`. The page is a readout page (`ui::Entry::ReadoutPage()`): the
-right column lists the `.Live()` facts; the graph is in the picture above them (`PictureKind::Delay`). Background:
+right column lists the `.Live()` facts. Background:
 [low-latency analysis](../planning/low-latency-analysis.md#profiler-what-exists-and-what-is-missing).
 
 ## The page
@@ -20,15 +20,6 @@ Short explanation, **Delay while playing** (total, its parts, then the
 desktop apart, what the two low-latency switches save, Picture, New frames go out), then **What adds
 delay**, with short notes on what is measured and what is estimated. Every value is also a search
 keyword of the one row.
-
-## Graph
-
-One bar per new game frame for the last 240 (`kFrames`), newest on the right, so spikes that the
-means hide are visible. A bar is that frame's waiting + drawing + head start. Not in it: the
-desktop's time (not ours), a missed refresh (only known later, from the desktop's report), and frame
-generation's and blur's estimates. The top of the graph is the highest bar, named in the caption
-(`Profiler::Highest()`). It freezes with the other values and restarts with the first frame after the
-menu closed; before any play there is a "play a moment" text instead.
 
 ## "While playing"
 
@@ -211,7 +202,8 @@ numbers agree everywhere:
   and why, and Details. Pointing at a cause dims the others.
 - **The top bar** (`DelayHeader()`): the total and its measured parts. Estimates are not in it.
 - **Under the two low-latency switches** (`DelaySavingLine()`): what the switch saves right now.
-- **The picture** `PictureKind::Delay`: total, bar and the last 240 pictures of play.
+- No picture of its own: the right column shows the game, as the approved design does (2026-12-25).
+  There is no frame time graph in the menu; Details names the highest of the last 240 pictures.
 
 Solid is measured, outlined is saved or worked out, and "~" stands before every number that is not
 measured. Turning one of the two switches in the menu gives a worked-out number (`Breakdown::bWorkedOut`).

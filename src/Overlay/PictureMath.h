@@ -9,26 +9,6 @@
 
 namespace gamescope::pictures
 {
-	// ---- the frame-time history ------------------------------------------------
-	// nCols columns out of the newest samples (oldest first), nSlots samples wide, newest at the
-	// right; a column holding several samples shows the highest. Returns the highest of all.
-	inline float HistoryColumns( std::span<const float> samples, size_t nSlots, std::span<float> cols )
-	{
-		std::fill( cols.begin(), cols.end(), 0.0f );
-		float flTop = 0.0f;
-		if ( cols.empty() || nSlots == 0 )
-			return flTop;
-		const size_t nSkip = samples.size() > nSlots ? samples.size() - nSlots : 0;
-		const size_t nPad = nSlots - ( samples.size() - nSkip );
-		for ( size_t i = nSkip; i < samples.size(); i++ )
-		{
-			float &c = cols[ std::min( cols.size() - 1, ( nPad + i - nSkip ) * cols.size() / nSlots ) ];
-			c = std::max( c, samples[ i ] );
-			flTop = std::max( flTop, samples[ i ] );
-		}
-		return flTop;
-	}
-
 	// The middle value; reorders the samples. 0 for none.
 	inline float Median( std::span<float> v )
 	{

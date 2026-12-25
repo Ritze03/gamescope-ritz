@@ -1069,6 +1069,7 @@ namespace gamescope::Notifications
 					s_Settings.notifications.muted = bMuted;
 					PersistMuted();
 				} ) )
+			.Picture( ui::PictureKind::Live )
 			.Brief( "No messages at all" )
 			.Short( "Shows no messages at all." )
 			.Help( "Silences every toast. Unlike placement above, this follows the usual per-game "
@@ -1078,6 +1079,7 @@ namespace gamescope::Notifications
 
 		area.Action( "notifications.test", "Test notification", "Send",
 			[]{ Show( "Test notification. This is where notifications appear.", Kind::Info ); } )
+			.Picture( ui::PictureKind::Live )
 			.Brief( "Shows one message right now" )
 			.Short( "Shows one message right now, where it will really appear." )
 			.Help( "Shows one toast right now, so placement can be judged where it actually "

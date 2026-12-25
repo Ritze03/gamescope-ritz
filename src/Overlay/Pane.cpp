@@ -44,7 +44,6 @@ namespace gamescope::overlay
 	void View_Rate( Pane &p );
 	void View_Pace( Pane &p );
 	void View_NumberTrace( Pane &p );
-	void View_Delay( Pane &p );
 
 	namespace
 	{
@@ -69,7 +68,6 @@ namespace gamescope::overlay
 			{ PictureKind::UiBox,              View_UiBox,                                false },
 			{ PictureKind::Hud,                View_Hud,                                  false, [] { return config::LiveSettings().fps_display.enabled; } },
 			{ PictureKind::Crosshair,          View_Crosshair,                            false, [] { return config::LiveSettings().crosshair.enabled; } },
-			{ PictureKind::Delay,              View_Delay,                                true },
 			{ PictureKind::Zoom,               View_Zoom,                                 false },
 			{ PictureKind::Cursor,             View_Pointer,                              true },
 			{ PictureKind::FrameGen,           View_Strip,                                true },

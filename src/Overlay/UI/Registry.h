@@ -459,8 +459,6 @@ namespace gamescope::ui
 		LiveCompare,          // the running game, left without and right with the Shaders effects
 		Hud,                  // the HUD as configured (HudPreview.h)
 		SharpCompare,         // the middle of the game in real pixels, without and with the effects
-		Delay,                // the latency monitor: what gamescope and its modules add
-		DelayLine,            // the same in one line
 		Crosshair,            // the real crosshair, enlarged
 		Zoom,                 // the zoom's shape, size and factor over the game
 		Cursor,               // the pointer in real size and enlarged, and every shape
@@ -1316,7 +1314,9 @@ namespace gamescope::ui
 		// bRows: also the picture of every row that has none of its own (all of them change it).
 		Area &Picture( PictureKind eKind, bool bRows = false ) { m_ePicture = eKind; m_bRowPicture = bRows; return *this; }
 		PictureKind RowPicture() const { return m_bRowPicture ? m_ePicture : PictureKind::Nothing; }
-		PictureKind PictureOf() const { return m_ePicture; }
+		// What stands there while no row is selected, if that is not the rows' picture.
+		Area &AtRest( PictureKind eKind ) { m_eRestPicture = eKind; return *this; }
+		PictureKind PictureOf() const { return m_eRestPicture != PictureKind::Nothing ? m_eRestPicture : m_ePicture; }
 
 		// ---- the layer badge (P3b) ---------------------------------------
 		// A short tag drawn right-aligned in the sheet header. It exists for
@@ -1589,6 +1589,7 @@ namespace gamescope::ui
 		std::function<bool()>        m_OnState;
 		bool                         m_bSeenInGame = false;
 		PictureKind                  m_ePicture = PictureKind::Nothing;
+		PictureKind                  m_eRestPicture = PictureKind::Nothing;
 		bool                         m_bRowPicture = false;
 		std::function<std::string()> m_Badge;
 		std::function<bool()>        m_Available;

@@ -1980,6 +1980,7 @@ namespace gamescope
 		ui::Area &appearance = reg.Add( "setup.appearance", "Appearance", ui::Section::Setup );
 		appearance.Columns( 2 );
 		appearance.Picture( ui::PictureKind::Window, true );
+		appearance.AtRest( ui::PictureKind::Live );
 		appearance.Keywords( "appearance theme accent hue scale opacity backdrop blur notification" );
 		appearance.Summary( []{
 			EnsureGeneralSettingsLoaded();

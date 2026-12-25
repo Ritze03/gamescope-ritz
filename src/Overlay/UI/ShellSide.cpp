@@ -66,7 +66,6 @@ namespace gamescope::ui::shell
 			{ PictureKind::About, "Gamescope-Ritz", "A fork of gamescope, the micro-compositor for games." },
 			{ PictureKind::Window, "This menu", "Its window over the game." },
 			{ PictureKind::ToastPlacement, "Notifications", "Where they appear, drawn to scale." },
-			{ PictureKind::Delay, "Added delay", "What Gamescope-Ritz and its modules add." },
 		};
 
 		// The column's flow: what is drawn next goes to y.
