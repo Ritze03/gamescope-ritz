@@ -1745,8 +1745,6 @@ namespace gamescope
 	// `flBottom` is the box's bottom edge, for what is drawn below it.
 	struct ReadoutBox { ImVec2 vCentre{ -1.0f, -1.0f }; float flBottom = 0.0f; };
 
-	// The box's size as last drawn, for the settings page's Placement picture.
-	static ImVec2 s_vLastBoxSize{};
 	static int s_nLastFps = 0, s_nLastOut = -1;     // the last reading, for the menu's picture
 	static bool s_bLastGenerating = false;
 
@@ -1824,7 +1822,6 @@ namespace gamescope
 		{
 			const hudstyle::Hud hud( cfg, StyledValues( L, s_nForcedFps >= 0 ), nHoriz );
 			const ImVec2 size = hud.Size();
-			s_vLastBoxSize = size;
 			if ( size.x <= 0.0f )
 				return kNotDrawn;
 			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, flMargin ),
@@ -1882,7 +1879,6 @@ namespace gamescope
 
 		DrawFpsModuleContent( pDrawList, nudgedOrigin, boxSize, L );
 
-		s_vLastBoxSize = L.bPixel ? boxSize : ImVec2( boxSize.x, std::round( cfg.font_size * 0.72f ) );   // about the digits themselves
 		return { ImVec2( nudgedOrigin.x + boxSize.x * 0.5f, nudgedOrigin.y + boxSize.y * 0.5f ), nudgedOrigin.y + boxSize.y };
 	}
 
@@ -2487,14 +2483,29 @@ namespace gamescope
 	}
 
 	// ---- the menu's picture of the HUD (HudPreview.h) ----------------------------
+	// The HUD measures only while it is on. The menu's pictures want the real rate also while it is
+	// off: measured here then, once for each picture of the menu, and not at all with the menu closed.
+	static void MeasureForPreview()
+	{
+		static int s_nFrame = -1;
+		if ( s_Settings.fps_display.enabled || s_nForcedFps >= 0 || s_nFrame == ImGui::GetFrameCount() )
+			return;
+		s_nFrame = ImGui::GetFrameCount();
+		const DisplayRates r = UpdateAndGetDisplayFps();
+		s_bGliding.store( false, std::memory_order_relaxed );     // there is no HUD to repaint
+		s_nLastFps = (int)std::lround( s_Settings.fps_display.fps_shown == "output" ? r.flOutput : r.flGame );
+		s_nLastOut = r.bSwitchOn ? std::max( (int)std::lround( r.flOutput ), 0 ) : -1;
+		s_bLastGenerating = r.bGenerating;
+	}
 	static FpsModuleLayout PreviewLayout()
 	{
+		MeasureForPreview();
 		const bool bBoth = s_Settings.fps_display.fps_shown == "both", bLive = overlay::HudPreview_Live();
 		return MeasureFpsModule( overlay::HudPreview_Fps(), !bBoth ? -1 : bLive ? s_nLastOut : 288, bLive ? s_bLastGenerating : true,
 			overlay::HudPreview_Place().nVert, overlay::HudPreview_Place().nHoriz );
 	}
-	bool overlay::HudPreview_Live() { return s_nForcedFps < 0 && s_nLastFps > 0; }
-	int overlay::HudPreview_Fps() { return s_nForcedFps >= 0 ? s_nForcedFps : s_nLastFps > 0 ? s_nLastFps : 144; }
+	bool overlay::HudPreview_Live() { return s_nForcedFps < 0; }
+	int overlay::HudPreview_Fps() { return s_nForcedFps >= 0 ? s_nForcedFps : std::max( 0, s_nLastFps ); }
 	overlay::HudPlace overlay::HudPreview_Place()
 	{
 		EnsureConfigLoaded();
@@ -2575,49 +2586,34 @@ namespace gamescope
 		pDl->PopClipRect();
 	}
 
-	ImVec2 overlay::HudPreview_At( ImDrawList *pDrawList, ImVec2 vAt, float flScale, int nStyle, float flAlpha )
+	ImVec2 overlay::HudPreview_At( ImDrawList *pDrawList, ImVec2 vAt, float flScale, int nStyle, float flAlpha, bool bGrey )
 	{
 		EnsureConfigLoaded();
 		config::FpsDisplaySettings &cfg = s_Settings.fps_display;
-		const std::string sStyle = cfg.style;
+		const std::string sStyle = cfg.style, sAnchor = cfg.anchor, sShown = cfg.fps_shown;
 		if ( nStyle >= 0 )
+		{
+			// A tile shows a style, not this page's place: one number, read from the left.
 			cfg.style = hudstyle::ToString( nStyle );
-		const bool bLive = s_nForcedFps < 0 && s_nLastFps > 0;
-		FpsModuleLayout L = MeasureFpsModule( bLive ? s_nLastFps : s_nForcedFps >= 0 ? s_nForcedFps : 144, -1, false, 1, 1 );
-		if ( cfg.color_mode == "inverted" )
-			L.textColor = gamescope::palette::Text( 1.0f );
-		const ImVec4 clip( pDrawList->GetClipRectMin().x, pDrawList->GetClipRectMin().y, pDrawList->GetClipRectMax().x, pDrawList->GetClipRectMax().y );
-		// ImGui drops text outside the clip rectangle while it is added, before it is moved into place.
-		if ( flAlpha > 0.0f )
-			pDrawList->PushClipRect( ImVec2( -1e5f, -1e5f ), ImVec2( 1e5f, 1e5f ) );
-		const int nFirstCmd = pDrawList->CmdBuffer.Size - 1, nFirst = pDrawList->VtxBuffer.Size;
-		ImVec2 size;
-		if ( hudstyle::FromString( cfg.style ) == hudstyle::Style::Number )
-		{
-			size = ImVec2( L.flContentWidth, L.flContentHeight );
-			if ( flAlpha > 0.0f )
-				DrawFpsModuleContent( pDrawList, ImVec2( 0.0f, 0.0f ), size, L );
+			cfg.anchor = ComposePlacement( 0, 0 );
+			if ( sShown == "both" )
+				cfg.fps_shown = "game";
 		}
-		else
+		const ImVec2 size = HudPreview_Size();
+		if ( flAlpha > 0.0f && size.x > 0.0f )
 		{
-			const hudstyle::Hud hud( cfg, StyledValues( L, !bLive ), 0 );
-			size = hud.Size();
-			if ( flAlpha > 0.0f )
-				hud.Draw( pDrawList, ImVec2( 0.0f, 0.0f ) );
+			const int nFirst = pDrawList->VtxBuffer.Size;
+			HudPreview_Draw( pDrawList, vAt, flScale, flAlpha, false );
+			for ( int i = nFirst; bGrey && i < pDrawList->VtxBuffer.Size; i++ )
+			{
+				ImU32 &c = pDrawList->VtxBuffer[i].col;
+				const ImU32 y = ( ( ( c >> IM_COL32_R_SHIFT ) & 0xff ) * 54 + ( ( c >> IM_COL32_G_SHIFT ) & 0xff ) * 183 + ( ( c >> IM_COL32_B_SHIFT ) & 0xff ) * 19 ) >> 8;
+				c = IM_COL32( y, y, y, ( c >> IM_COL32_A_SHIFT ) & 0xff );
+			}
 		}
 		cfg.style = sStyle;
-		if ( flAlpha <= 0.0f )
-			return size;
-		for ( int i = nFirst; i < pDrawList->VtxBuffer.Size; i++ )
-		{
-			ImDrawVert &v = pDrawList->VtxBuffer[i];
-			v.pos = ImVec2( vAt.x + v.pos.x * flScale, vAt.y + v.pos.y * flScale );
-			v.col = ui::Dim( v.col, flAlpha );
-		}
-		for ( int i = nFirstCmd; i < pDrawList->CmdBuffer.Size; i++ )
-			if ( pDrawList->CmdBuffer[i].ClipRect.x <= -1e5f )
-				pDrawList->CmdBuffer[i].ClipRect = clip;
-		pDrawList->PopClipRect();
+		cfg.anchor = sAnchor;
+		cfg.fps_shown = sShown;
 		return size;
 	}
 
@@ -2769,7 +2765,7 @@ namespace gamescope
 			        "bit away from there." )
 			.Help( "Where the HUD sits. Click a spot, or drag the block. The margin is its "
 			       "distance from the edges." )
-			.AnchorPicture( []{ return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, s_vLastBoxSize.x, s_vLastBoxSize.y }; }, MarginBind() )
+			.AnchorPicture( []{ const ImVec2 v = overlay::HudPreview_Size(); return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, v.x, v.y }; }, MarginBind() )
 			.Default( 0, 2 )
 			.Keywords( "anchor placement position corner where margin offset" )
 			.Style( ui::RowStyle::Place );

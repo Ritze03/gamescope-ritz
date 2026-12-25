@@ -32,6 +32,7 @@
 #include "Overlay/UI/Peek.h"
 #include "Overlay/UI/ShellState.h"
 #include "Overlay/HudPreview.h"
+#include "Overlay/PaneFx.h"
 #include "Overlay/LiveView.h"
 #include "Keybinds.h"
 #include "Config/ConfigManager.h"
@@ -332,13 +333,15 @@ namespace gamescope
 	std::string PanelChangelog_Version() { return "0"; }
 	void ui::shell::OpenPalette() {}
 	void ui::shell::CloseShell() {}
+	bool panefx::Begin( ImDrawList *, Fx ) { return false; }
+	void panefx::End( ImDrawList * ) {}
 	namespace overlay
 	{
 		const LivePicture &LiveView_Get( LiveSource, float, float ) { static LivePicture s; return s; }
 		float  DelayCard( ui::CardPicture, ImVec2, float, bool, std::string * ) { return 0.0f; }
 		float  DelayHeader( const ImRect &, bool, bool ) { return 0.0f; }
 		float  DelaySavingLine( const std::string &, ImVec2, float, bool ) { return 0.0f; }
-		ImVec2 HudPreview_At( ImDrawList *, ImVec2, float, int, float ) { return ImVec2( 1, 1 ); }
+		ImVec2 HudPreview_At( ImDrawList *, ImVec2, float, int, float, bool ) { return ImVec2( 1, 1 ); }
 	}
 }
 namespace
