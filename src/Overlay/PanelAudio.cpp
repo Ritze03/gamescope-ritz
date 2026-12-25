@@ -846,6 +846,7 @@ namespace gamescope
 							SaveManualNode();
 						} ),
 					s_vecStreamOptions.data(), s_vecStreamOptions.size() )
+					.Dropdown()   // what is playing decides how many there are
 					.Brief( "Which sound belongs to the game" )
 					.Short( "Only needed while Capture game audio is off: which sound is the game. Automatic "
 					        "finds it, or pick it by hand." )

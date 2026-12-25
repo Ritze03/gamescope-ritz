@@ -537,7 +537,7 @@ namespace gamescope::Notifications
 				const float flSize = ToastFontSize( type );
 				for ( const std::string &s : lines )
 				{
-					ui::kit::Text( pDl, ImVec2( a.x + kCardPadX * k, std::round( yy + ( kLineH * k - flSize ) * 0.5f ) ), type.eRole, flSize, ui::Dim( ui::Col( eCol ), flIn ), s.c_str() );
+					ui::kit::Text( pDl, ImVec2( a.x + kCardPadX * k, ui::kit::Baseline( yy + kLineH * k * 0.5f, flSize ) ), type.eRole, flSize, ui::Dim( ui::Col( eCol ), flIn ), s.c_str() );
 					yy += kLineH * k;
 				}
 			};

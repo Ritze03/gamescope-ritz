@@ -282,6 +282,8 @@ change from outside (Steam's atom, a host resize) both show the truth:
 2. Otherwise the live size is classified by `ClassifyAspect()` (`ResolutionPresets.h`, pure and
    unit-tested): on any shape's list → that shape; equal to the output's own size → Native;
    anything else → Custom.
+   With no size stored, a size equal to the screen's is Native also where a list has it
+   (2026-12-25): nobody chose the shape, and a fresh configuration must not look changed.
 
 **UPDATE, 2026-09-07 (tracker item 3): no more "shape + Custom" in step 2.** Before this, a
 size merely *close* to a shape's nominal ratio (the old `NearestAspect()`-based fallback, within

@@ -497,10 +497,10 @@ namespace gamescope
 		a.MainGreysRows();
 		a.Tag( []{ const int n = Cfg().reshade.enabled ? EffectsOn() : 0; return n ? std::to_string( n ) + " on" : std::string(); } );
 		a.Card( "Preview", { "image.shaders.preview_split" } );
-		a.Card( "Colour", { "image.shaders.saturation", "image.shaders.vibrancy", "image.shaders.color_boost" } );
-		a.Card( "Sharpening", { "image.shaders.presharpen", "image.shaders.sharpener" } );
+		a.Card( "Colour", { "image.shaders.saturation", "image.shaders.vibrancy", "image.shaders.color_boost" } ).CountsOn();
+		a.Card( "Sharpening", { "image.shaders.presharpen", "image.shaders.sharpener" } ).CountsOn();
 		a.Card( "Brightness", { "image.shaders.bloom", "image.shaders.shadow_lift", "image.shaders.adaptive_brightness",
-		                        "image.shaders.adaptive_gamma", "image.shaders.adaptive_brightness_v2" }, 1 );
+		                        "image.shaders.adaptive_gamma", "image.shaders.adaptive_brightness_v2" }, 1 ).CountsOn();
 		a.SeenInGame();
 
 		// PREVIEW (SPLIT SCREEN) -- NEW 2026-09-14, the user's own testing
@@ -573,13 +573,6 @@ namespace gamescope
 					[]{ return Cfg().reshade.saturation.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.saturation.strength, f ); } ) )
 				.OnRow()
-				.OnRow()
-				.OnRow()
-				.OnRow()
-				.OnRow()
-				.OnRow()
-				.OnRow()
-				.OnRow()
 				.Key( "reshade.saturation.strength" )
 				.Help( "Colour intensity. 1 is unchanged, 0 is black and white, 3 is maximum boost." )
 				.Range( 0.0f, 3.0f )
@@ -619,6 +612,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.vibrancy.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.vibrancy.strength, f ); } ) )
+				.OnRow()
 				.Key( "reshade.vibrancy.strength" )
 				.Help( "How much punchier the already-punchy colours get. 0 is unchanged." )
 				.Range( 0.0f, 5.0f )
@@ -646,6 +640,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.color_boost.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.color_boost.strength, f ); } ) )
+				.OnRow()
 				.Key( "reshade.color_boost.strength" )
 				.Help( "How strongly dull colours are boosted. 0 is unchanged." )
 				.Range( 0.0f, 3.0f )
@@ -692,6 +687,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.sharpener.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.sharpener.strength, f ); } ) )
+				.OnRow()
 				.Key( "reshade.sharpener.strength" )
 				.Help( "How strong the sharpening is. 0 leaves only the anti-aliasing." )
 				.Range( 0.0f, 1.0f )
@@ -768,6 +764,7 @@ namespace gamescope
 						PushAllToRenderer();
 						QueueSave();
 					} ) )
+				.OnRow()
 				.Key( "reshade.pre_sharpen.strength" )
 				.Help( "How strong the sharpening is." )
 				.Range( 0.0f, 2.0f )
@@ -875,6 +872,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.shadow_lift.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.shadow_lift.strength, f ); } ) )
+				.OnRow()
 				.Key( "reshade.shadow_lift.strength" )
 				.Help( "How much darker areas are brightened." )
 				.Range( 0.0f, 1.0f )
@@ -932,6 +930,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.adaptive_brightness.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness.strength, f ); } ) )
+				.OnRow()
 				.Key( "reshade.adaptive_brightness.strength" )
 				.Short( "From untouched to fully adjusted." )
 				.Help( "How strong the effect is: blends between the untouched picture and the "
@@ -1051,7 +1050,6 @@ namespace gamescope
 				       "stays dark instead of being lifted to grey. 0 turns this off." )
 				.Range( 0.0f, 0.5f )
 				.Step( 0.01f )
-				.ZeroMeans( "Off" )
 				.Default( AbDefaults{}.dark_floor )
 				.Keywords( "dark floor black crush destroy binarise binarize near black" )
 				.DisabledUnless( AdaptiveBrightnessEnabled, kNeedsAdaptiveBrightness );
@@ -1108,6 +1106,7 @@ namespace gamescope
 				ui::AnyBind::Of<float>(
 					[]{ return Cfg().reshade.adaptive_gamma.strength; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_gamma.strength, f ); } ) )
+				.OnRow()
 				.Key( "reshade.adaptive_gamma.strength" )
 				.Short( "From untouched to fully adjusted." )
 				.Help( "How strong the effect is: blends between the untouched picture and the "
@@ -1226,7 +1225,6 @@ namespace gamescope
 				       "stays dark instead of being lifted to grey. 0 turns this off." )
 				.Range( 0.0f, 0.5f )
 				.Step( 0.01f )
-				.ZeroMeans( "Off" )
 				.Default( AgDefaults{}.dark_floor )
 				.Keywords( "dark floor black crush destroy binarise binarize near black" );
 

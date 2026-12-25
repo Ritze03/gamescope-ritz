@@ -60,7 +60,7 @@ namespace gamescope
 		// y is the base line.
 		void DrawFace( ImDrawList *pDl, const Face &f, float x, float y, ImU32 col, const char *psz )
 		{
-			kit::Text( pDl, ImVec2( x, y - f.flPx * 1005.0f / 1300.0f ), f.t, f.flPx, col, psz );
+			kit::Text( pDl, ImVec2( x, y ), f.t, f.flPx, col, psz );
 		}
 
 		void Stroke( ImDrawList *pDl, ImVec2 a, ImVec2 b, float flRound, ImU32 col, float flWidth )

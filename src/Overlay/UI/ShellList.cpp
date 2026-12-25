@@ -587,17 +587,10 @@ namespace gamescope::ui::shell
 				}
 				x1 -= u( 22.0f );
 			}
-			else if ( area.Id() == "image.shaders" )
+			else if ( !c.sCount.empty() )
 			{
-				int n = 0;
-				for ( const Entry *p : c.rows )
-					n += p->GetKind() == Kind::Switch && AsBool( p->Binding().Get() );
-				if ( n )
-				{
-					const std::string s = std::to_string( n ) + " on";
-					DrawText( ImRect( rc.Min.x, rc.Min.y, x1, rc.Max.y ), TypeRole::Tag, Col( Role::TextBody ), s.c_str(), TextAlign::Right );
-					x1 -= W( TypeRole::Tag, s.c_str() ) + u( 12.0f );
-				}
+				DrawText( ImRect( rc.Min.x, rc.Min.y, x1, rc.Max.y ), TypeRole::Tag, Col( Role::TextBody ), c.sCount.c_str(), TextAlign::Right );
+				x1 -= W( TypeRole::Tag, c.sCount.c_str() ) + u( 12.0f );
 			}
 			// "(Experimental)" is said more quietly.
 			const std::string sName = c.sName.empty() && c.pHead ? c.pHead->Title() : c.sName;
@@ -627,7 +620,7 @@ namespace gamescope::ui::shell
 					if ( p->Title() == c.sName && p->GetRowStyle() != RowStyle::Plain )
 						MarkAt( *p, p, x + u( 5.0f ), y, false );
 			if ( !sLine.empty() )
-				DrawText( ImRect( x0, cy + u( 1.5f ), x1, cy + u( 19.5f ) ), TypeRole::Meta, Col( bWarn ? Role::WarnText : Role::TextBody ), sLine.c_str() );
+				DrawText( ImRect( x0, cy + u( 1.5f ), x1, cy + u( 19.5f ) ), TypeRole::Meta, Dim( Col( bWarn ? Role::WarnText : Role::TextBody ), bDead ? 0.60f : 1.0f ), sLine.c_str() );
 			return h + 2.0f * flM;
 		}
 
@@ -678,7 +671,6 @@ namespace gamescope::ui::shell
 			if ( c.pHead && bOpen )
 				Params( *c.pHead );
 
-			std::string sReason;
 			for ( const Entry *p : rows )
 			{
 				Opt o;
@@ -700,16 +692,12 @@ namespace gamescope::ui::shell
 					y += Row( *p, xr, y, wr, o, false, &s.nFlex );
 				Params( *p );
 				bAny = true;
-				if ( p == rows.front() )
-					sReason = p->DisabledReason();
-				else if ( p->DisabledReason() != sReason )
-					sReason.clear();
 			}
-			// One reason for all of them is said once, below.
-			if ( !sReason.empty() && !area.MainIsOff() && !( c.pHead && !c.pHead->DisabledReason().empty() ) )
+			// Why rows are greyed, for the cards that say so (CardDecl::SaysWhy).
+			if ( bOpen && !c.sReason.empty() )
 			{
 				y += ur( 2.0f );
-				y += kit::Prose( ImVec2( xr + ur( Pad() ), y ), wr - 2.0f * ur( Pad() ), TypeRole::Meta, 18.0f, bDraw ? Col( Role::WarnText ) : 0, sReason.c_str() );
+				y += kit::Prose( ImVec2( xr + ur( Pad() ), y ), wr - 2.0f * ur( Pad() ), TypeRole::Meta, 18.0f, bDraw ? Col( Role::WarnText ) : 0, c.sReason.c_str() );
 				y += ur( 6.0f );
 			}
 			if ( !grid.empty() )

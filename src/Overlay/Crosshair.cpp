@@ -867,7 +867,6 @@ namespace gamescope
 			.Help( "How far each arm starts from the centre, in pixels. 0 joins the arms into a "
 			       "solid plus." )
 			.Range( 0.0f, 64.0f ).Step( 1.0f ).Unit( "px" )
-			.ZeroMeans( "None" )
 			.Default( S{}.line_gap )
 			.Keywords( "line gap spacing centre center distance" )
 			.DisabledUnless( LineOn, kLineOffReason );
@@ -925,6 +924,7 @@ namespace gamescope
 			.PartOf( "crosshair.hide" );
 
 		a.Slider( "crosshair.hide_time", "Time to hide", CROSSHAIR_BIND( int, hide_time_ms ) )
+			.SeenInGame( false )   // only while right-click is held
 			.Key( "crosshair.hide_time_ms" )
 			.Picture( ui::PictureKind::CrosshairHide )
 			.Brief( "How long that takes" )
@@ -933,7 +933,6 @@ namespace gamescope
 			.Help( "How long the hide takes from the moment you press, in milliseconds. 0 hides "
 			       "at once. With Animate back on, coming back takes the same time." )
 			.Range( 0.0f, 2000.0f ).Step( 10.0f ).Unit( "ms" )
-			.ZeroMeans( "Instant" )
 			.Default( S{}.hide_time_ms )
 			.Keywords( "hide time duration milliseconds speed" )
 			.DisabledUnless( HideOn, kHideOffReason )
@@ -1022,7 +1021,6 @@ namespace gamescope
 		// (the game's own) is the old behaviour; a fixed one keeps the
 		// crosshair looking the same when the game's resolution changes.
 		auto ScaleOn = []{ EnsureConfigLoaded(); return s_Settings.crosshair.apply_scaling; };
-		auto ScaleCustom = []{ EnsureConfigLoaded(); return s_Settings.crosshair.scale_from == "custom"; };
 		constexpr const char *kScaleOffReason = "Apply scaling is off";
 
 		a.Choice( "crosshair.scale_from", "Scale from",
@@ -1042,25 +1040,36 @@ namespace gamescope
 			.DisabledUnless( ScaleOn, kScaleOffReason )
 			.PartOf( "crosshair.apply_scaling" );
 
-		a.Stepper( "crosshair.scale_width", "Reference width", CROSSHAIR_BIND( int, scale_width ) )
+		// Typing a size is picking Custom.
+		#define SCALE_REF_BIND( field ) \
+			ui::AnyBind::Of<int>( \
+				[]{ EnsureConfigLoaded(); return s_Settings.crosshair.field; }, \
+				[]( int v ) \
+				{ \
+					EnsureConfigLoaded(); \
+					s_Settings.crosshair.field = v; \
+					if ( !ui::IsResetting() ) \
+						s_Settings.crosshair.scale_from = "custom"; \
+					PersistAndRepaint(); \
+				} )
+
+		a.Stepper( "crosshair.scale_width", "Reference width", SCALE_REF_BIND( scale_width ) )
 			.Help( "Width of the resolution to scale from, in pixels." )
 			.Range( (float)crosshair::kScaleRefMinW, (float)crosshair::kScaleRefMaxW ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.scale_width )
 			.Keywords( "scale from reference width custom pixels" )
 			.DisabledUnless( ScaleOn, kScaleOffReason )
-			.AlsoDisabledUnless( ScaleCustom, "Pick Custom in Scale from to type a size" )
 			.PartOf( "crosshair.apply_scaling" );
 
-		a.Stepper( "crosshair.scale_height", "Reference height", CROSSHAIR_BIND( int, scale_height ) )
+		a.Stepper( "crosshair.scale_height", "Reference height", SCALE_REF_BIND( scale_height ) )
 			.Help( "Height of the resolution to scale from, in pixels." )
 			.Range( (float)crosshair::kScaleRefMinH, (float)crosshair::kScaleRefMaxH ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.scale_height )
 			.Keywords( "scale from reference height custom pixels" )
 			.DisabledUnless( ScaleOn, kScaleOffReason )
-			.AlsoDisabledUnless( ScaleCustom, "Pick Custom in Scale from to type a size" )
 			.PartOf( "crosshair.apply_scaling" );
 
-		a.Action( "crosshair.scale_use_game", "Use current game resolution", "use", []
+		a.Action( "crosshair.scale_use_game", "Use current game resolution", "Use", []
 		{
 			EnsureConfigLoaded();
 			if ( g_uBaseLayerSourceWidth == 0 || g_uBaseLayerSourceHeight == 0 )
@@ -1078,6 +1087,7 @@ namespace gamescope
 			.DisabledUnless( ScaleOn, kScaleOffReason )
 			.PartOf( "crosshair.apply_scaling" );
 
+		#undef SCALE_REF_BIND
 		#undef CROSSHAIR_BIND
 	}
 }
