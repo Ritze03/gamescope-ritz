@@ -774,6 +774,9 @@ raster's own texels bit-for-bit.
 
 ## Known limitation (pre-existing, shared with the HUD)
 
+**Known issue (2026-12-25): the opacity counts twice, so a see-through crosshair is darker than it is set to;
+the menu's crosshair picture (`PaneFx.h`'s `Blend`) copies that on purpose and has to change with it.**
+
 The ImGui Vulkan backend blends `SRC_ALPHA / ONE_MINUS_SRC_ALPHA` onto a
 texture cleared to `(0,0,0,0)`, i.e. the HUD texture ends up
 **premultiplied**, while the layer composites as
