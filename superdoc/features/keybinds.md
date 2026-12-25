@@ -468,6 +468,14 @@ that ConCommand's own comment in `wlserver.cpp`.
   a step nor a next option — every string that is not a chord is refused by
   design.
 
+**Ways out of a recording** (2026-12-25): Esc, a click anywhere but on the action's own row, another
+page, a dialog or the search opening, and the menu closing by whatever means (`WatchRecording()` in
+`UI/ShellControl.cpp`, the callback of `settings_overlay_visible`). `CancelCapture()` also takes back a
+result nobody has looked at yet. `Why:` the compositor sees a mouse button before the menu does, so the
+click on the close button was recorded as the new key. The left button alone is refused for every
+action that is not held. Every key of a recording asks for a frame, or the row would stay on "Press
+the new keys" over a still game.
+
 ## History
 
 - **Held action** (glossary detail): a keybind action flagged `bHeld` (`zoom`, `autoclicker`). Mouse buttons (`LMB`, `RMB`, `MMB`, `Mouse4`, `Mouse5`) became chord terms with it. See `superdoc/features/keybinds.md`'s "Held actions and mouse buttons".

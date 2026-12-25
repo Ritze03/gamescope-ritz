@@ -358,7 +358,12 @@ static bool wlserver_check_ritz_keybinds( xkb_keysym_t normalizedKeysym, bool pr
 {
 	using namespace gamescope::keybinds;
 
+	// New keys being recorded reach nobody else, so nothing else draws the menu: show each of them,
+	// and take the result, also over a game that stands still.
+	const bool bRecording = CaptureActive();
 	const KeyResult res = ProcessKey( normalizedKeysym, press, setPressedKeySyms );
+	if ( bRecording )
+		force_repaint();
 
 	// A HELD action's chord came apart (Keybinds.h's ActionInfo::bHeld).
 	// Reported on the release, before the fired check, because a release
