@@ -942,6 +942,7 @@ namespace gamescope
 			// gamescope's own compiled-in default really is near-maximum
 			// sharpening (main.cpp: g_upscaleFilterSharpness = 2, "0 (max)").
 			.Default( UiPercentFromRawSharpness( 2 ) )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ UiPercentFromRawSharpness( s.gamescope.sharpness ) }; } )
 			.NoEffectWhen( []{ return GameFillsScreen() ? std::string( "The game already fills the screen, so this only sharpens it. The picture shows a smaller game." ) : std::string(); } )
 			.Keywords( "sharpen sharpness rcas cas crisp clarity ringing" )
 			.DisabledUnless( SharpnessApplies,
@@ -1870,6 +1871,7 @@ namespace gamescope
 			.Step( (float)kDimStep )
 			.Unit( "px" )
 			.DefaultFrom( []{ return ui::Value{ ResolutionIsCustom() ? ScreenSize().nWidth : CustomWidth() }; } )   // the screen's; not changed while the shape decides
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.gamescope.nested_width > 0 ? (int)s.gamescope.nested_width : ScreenSize().nWidth }; } )
 			.Keywords( "width custom horizontal pixels" )
 			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
 			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )
@@ -1899,6 +1901,7 @@ namespace gamescope
 			.Step( (float)kDimStep )
 			.Unit( "px" )
 			.DefaultFrom( []{ return ui::Value{ ResolutionIsCustom() ? ScreenSize().nHeight : CustomHeight() }; } )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.gamescope.nested_height > 0 ? (int)s.gamescope.nested_height : ScreenSize().nHeight }; } )
 			.Keywords( "height custom vertical pixels" )
 			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
 			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )

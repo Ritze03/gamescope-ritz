@@ -78,6 +78,7 @@ namespace gamescope::ui::shell
 	std::string ValueText( const Ref &r );                       // now
 	std::string ValueTextOf( const Ref &r, const Value &v );     // ... for another one
 	std::string DefaultText( const Ref &r );
+	std::string WasText( const Ref &r );                         // what a reset goes back to
 	const char *OptionLabel( const Ref &r, int nValue );
 	const char *AnchorName( int nVert, int nHoriz );
 	std::string ColorCode( const Entry &e );                     // #RRGGBB, #RRGGBBAA with an opacity
@@ -90,6 +91,7 @@ namespace gamescope::ui::shell
 	void  ResetRow( const Ref &r );          // the same set, back to the default or to the parent's
 	bool  InGameProfile();
 	std::string RowDefaultText( const Entry &e );
+	std::string RowWasText( const Entry &e, bool *pbParent );    // ... of a row; true: its parent profile's
 	std::vector<Ref> ChangedOn( const Area &area );
 	const Parameter *Lead( const Entry &e );  // the number a switch carries on its row
 	bool  HasMore( const Entry &e );          // more to set in the right column

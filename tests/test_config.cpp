@@ -3169,6 +3169,32 @@ TEST_CASE( "a value set equal to the parent's reads as inherited -- the diff cei
     REQUIRE( LoadProfile( "Rust" )->gamescope.sharpness == 7 );
 }
 
+TEST_CASE( "SessionParentSettings / SessionParentKey give the parent's own value, not the default", "[config]" )
+{
+    TempConfigHome home;
+    ScopedSessionAppId scopedAppId( "252490" );
+
+    Settings comp{};
+    comp.gamescope.sharpness = 5;
+    REQUIRE( SaveProfile( General( "Comp" ), comp ) );
+    Settings rust = comp;
+    rust.gamescope.sharpness = 9;
+    REQUIRE( SaveProfile( Game( "Rust", "252490", "Comp" ), rust ) );
+    REQUIRE( SelectProfile( "Rust" ) );
+
+    REQUIRE( SessionParentSettings() );
+    REQUIRE( SessionParentSettings()->gamescope.sharpness == 5 );
+    REQUIRE( SessionParentKey( "gamescope.sharpness" ).pParent );
+    REQUIRE( SessionParentKey( "gamescope.sharpness" ).pParent->get<int>() == 5 );
+    REQUIRE( SessionParentKey( "gamescope.sharpness" ).pDefault );
+    REQUIRE_FALSE( SessionParentKey( "gamescope.not_there" ).pParent );
+
+    // A general profile follows nothing.
+    REQUIRE( SelectProfile( "Comp" ) );
+    REQUIRE_FALSE( SessionParentSettings() );
+    REQUIRE_FALSE( SessionParentKey( "gamescope.sharpness" ).pParent );
+}
+
 TEST_CASE( "GameEntry / SetGameAudioNode live in global.json's game entry, never in a profile", "[config]" )
 {
     TempConfigHome home;

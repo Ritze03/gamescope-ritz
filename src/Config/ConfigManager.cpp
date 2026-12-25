@@ -3380,6 +3380,42 @@ namespace gamescope::config
         return s_OverriddenCached;
     }
 
+    const Settings *SessionParentSettings()
+    {
+        static uint64_t s_ulSeq = ~0ull;
+        static Settings s_Parent;
+        ResolveSession();
+        if ( !s_oSessionParentSections )
+            return nullptr;
+        if ( s_ulSeq != s_ulMutationSeq )
+        {
+            s_Parent = SettingsFromJson( *s_oSessionParentSections );
+            s_ulSeq = s_ulMutationSeq;
+        }
+        return &s_Parent;
+    }
+
+    ParentKey SessionParentKey( std::string_view svDottedKey )
+    {
+        static const nlohmann::json s_Defaults = SectionsToJson( Settings{} );
+        ResolveSession();
+        const auto Find = [&]( const nlohmann::json &j ) -> const nlohmann::json *
+        {
+            const nlohmann::json *p = &j;
+            for ( std::string_view sv = svDottedKey; !sv.empty(); )
+            {
+                const size_t n = sv.find( '.' );
+                const auto it = p->is_object() ? p->find( std::string( sv.substr( 0, n ) ) ) : p->end();
+                if ( it == p->end() )
+                    return nullptr;
+                p = &*it;
+                sv = n == std::string_view::npos ? std::string_view{} : sv.substr( n + 1 );
+            }
+            return p;
+        };
+        return s_oSessionParentSections ? ParentKey{ Find( *s_oSessionParentSections ), Find( s_Defaults ) } : ParentKey{};
+    }
+
     bool ResetKeyToInherited( std::string_view svDottedKey )
     {
         ResolveSession();

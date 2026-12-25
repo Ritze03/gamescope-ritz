@@ -224,6 +224,13 @@ namespace gamescope::config
     // later). The alternative -- per-key "explicitly set" plumbing through
     // every panel -- was not worth it for this ceiling.
     const std::set<std::string> &OverriddenKeys();
+    // The session profile's parent with everything resolved, or null without one. Cached; valid
+    // until the next change of a profile.
+    const Settings *SessionParentSettings();
+    // One stored value of it, and what a new profile would store there; null pointers for a key or
+    // a parent that is not there.
+    struct ParentKey { const nlohmann::json *pParent = nullptr, *pDefault = nullptr; };
+    ParentKey SessionParentKey( std::string_view svDottedKey );
     // Whether a dotted key names a value a profile file can hold -- the
     // Overlay's inheritance markers ask before marking a row, so a row whose
     // registry id merely looks like a key ("audio.stream") shows nothing.

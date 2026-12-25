@@ -888,6 +888,7 @@ namespace gamescope
 			       "scene cuts. The V3 and V4 Motion versions have no mismatch ranges (they have "
 			       "their own Smear and Unsure settings): for them only Off matters, which stops "
 			       "their failed-estimate fallback." )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.framegen.safety != "off" }; } )
 			.Default( true )
 			.Keywords( "frame generation artifact safety artefacts ghosting trust fallback" )
 			.NoEffectWhen( []{ return HasSafetyLevels() ? std::string() : MotionLabel() + " has no levels, only on and off."; } );
@@ -919,6 +920,7 @@ namespace gamescope
 			       "level sets the mismatch range (0-255 levels) between fully interpolated and fully real: "
 			       "High 8-28, Default 12-40, Low 16-56, Very low 40-68 (smoothest ramp, ghosts more where "
 			       "the motion is wrong)." )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ IndexOf( s.framegen.safety != "off" ? s.framegen.safety : s.framegen.safety_level, kSafetyKeys, 5, 1 ) }; } )
 			.Default( 1 )
 			.Key( "framegen.safety_level" )
 			.Keywords( "frame generation artifact safety level strength" )
@@ -956,6 +958,7 @@ namespace gamescope
 			       "little picture quality in busy scenes; it does not fix a radar or minimap "
 			       "whose map itself moves. V4 uses this setting too, in its own way; its effect "
 			       "there is untested." )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.framegen.hud_protection != "off" }; } )
 			.Default( true )
 			.Keywords( "frame generation static hud protection ui wobble see-through" )
 			.NoEffectWhen( []{ EnsureConfigLoaded(); return V4InForce() ? std::string( "Not tested with V4 yet." ) : std::string(); } );
@@ -984,6 +987,7 @@ namespace gamescope
 			.Short( "Strong holds harder, but can keep slow motion near the HUD back." )
 			.Help( "Strong holds overlays harder, but can hold back genuinely slow motion near the HUD and "
 			       "cost a little picture quality in busy scenes." )
+			.FromSettings( []( const config::Settings &s ) { return ui::Value{ IndexOf( s.framegen.hud_protection != "off" ? s.framegen.hud_protection : s.framegen.hud_protection_level, kHudKeys, 3, 2 ) }; } )
 			.Default( 2 )
 			.Key( "framegen.hud_protection_level" )
 			.Keywords( "frame generation static hud protection level strength" )

@@ -21,6 +21,7 @@
 // directory re-read is the 2026-09-05 "restart to see a new profile" lesson.
 #include "PanelConfig.h"
 
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -1960,6 +1961,20 @@ namespace gamescope
 				if ( bOk )
 					force_repaint();
 				return bOk;
+			},
+			[]( const std::string &sKey )
+			{
+				const auto Raw = []( const nlohmann::json *p ) -> ui::Value
+				{
+					if ( !p || p->is_null() )     return {};
+					if ( p->is_boolean() )        return p->get<bool>();
+					if ( p->is_number_integer() ) return p->get<int>();
+					if ( p->is_number() )         return p->get<float>();
+					if ( p->is_string() )         return p->get<std::string>();
+					return {};
+				};
+				const config::ParentKey k = config::SessionParentKey( sKey );
+				return ui::ParentRaw{ Raw( k.pParent ), Raw( k.pDefault ), config::SessionParentSettings() };
 			} );
 
 		// ---- Profiles ------------------------------------------------

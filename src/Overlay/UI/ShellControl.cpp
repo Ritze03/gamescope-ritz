@@ -562,8 +562,13 @@ namespace gamescope::ui::shell
 		Fill( rc, Dim( Col( Role::Field3 ), hv ), 6.0f );
 		kit::ArrowBack( rc.GetCenter(), Dim( bDead ? White( 0.8f ) : Col( Role::AccentBase ), 0.72f + 0.28f * hv ) );
 		if ( h.bHover )
-			kit::Tip( InGameProfile() ? "Set for this game" : "Changed",
-				( InGameProfile() ? "Click to follow the profile " + sParent + " again." : "The default is " + sDef + ". Click to go back to it." ).c_str() );
+		{
+			bool bParent = false;
+			const std::string sWas = RowWasText( e, &bParent );
+			kit::Tip( bParent ? "Set for this game" : "Changed",
+				( bParent && sWas.empty() ? "Click to follow the profile " + sParent + " again."
+				  : ( bParent ? "The profile " + sParent + " has " + sWas : "The default is " + sDef ) + ". Click to go back to it." ).c_str() );
+		}
 		if ( h.bPressed )
 			ResetRow( r );
 	}

@@ -239,6 +239,11 @@ Graph( rc, win );
 				sText = area.MainEntry() && !area.MainOn() ? "Turn on Shaders to compare." : "Turn on an effect to compare.";
 			else if ( ( ePic == PictureKind::Hud || ePic == PictureKind::Crosshair ) && overlay::Pane::IsGame( ePic ) )
 				sText += " Press the picture to see it in the game.";
+			if ( area.Id() == "setup.profiles" )
+			{
+				sTitle = "What this profile changes";
+				sText = "Click a line to go to that setting.";
+			}
 			if ( sTitle.empty() )
 			{
 				sTitle = config::SessionGameName();
@@ -281,16 +286,18 @@ Graph( rc, win );
 				const Hit hit = Press( r.Id().c_str(), rc );
 				Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( hit.id, hit.bHover ) ), 7.0f );
 				const TypeRole eVal = r.Is( CompositeKind::Color ) ? TypeRole::Code : TypeRole::Tag;
-				const std::string sNow = ValueText( r ), sWas = DefaultText( r ), sPage = bAll && v.side > 400.0f ? PageOf( r ) : std::string();
+				const std::string sNow = ValueText( r ), sWas = WasText( r ), sPage = bAll && v.side > 400.0f ? PageOf( r ) : std::string();
 				float x = f.x + f.w;
 				const float wN = ImMin( W( eVal, sNow.c_str() ), f.w * 0.36f ), wW = ImMin( W( eVal, sWas.c_str() ), f.w * 0.30f );
 				DrawText( ImRect( x - wN - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eVal, Col( Role::TextPrimary ), sNow.c_str(), TextAlign::Right );
 				x -= wN + u( 13.0f );
-				kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
+				if ( !sWas.empty() )
+					kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
 				x -= u( 13.0f );
 				DrawText( ImRect( x - wW - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eVal, Col( Role::TextMeta ), sWas.c_str(), TextAlign::Right );
 				x -= wW + u( 10.0f );
-				const std::string sName = r.pP && r.pP->Owner() && r.pP->Owner()->Title() != r.Title() ? r.pP->Owner()->Title() + ": " + r.Title() : r.Title();
+				const std::string sName = r.pP && r.pP->Owner() && r.pP->Owner()->Title() != r.Title() ? r.pP->Owner()->Title() + ": " + r.Title()
+				                        : r.Title() + ( r.pP ? ", amount" : "" );
 				DrawText( ImRect( f.x, rc.Min.y, x, rc.Max.y ), TypeRole::Control, Col( Role::TextPrimary ), sName.c_str() );
 				const float xP = f.x + W( TypeRole::Control, sName.c_str() ) + u( 9.0f );
 				if ( !sPage.empty() && xP + u( 30.0f ) < x )
@@ -543,16 +550,18 @@ Graph( rc, win );
 			const bool bFact = IsReadOnly( eKind ) || eKind == Kind::Action;
 			const Mark m = bFact ? Mark::Nothing : RowMark( e );
 			const std::string sDef = bFact || !e.HasDefault() ? std::string() : RowDefaultText( e );
+			bool bParent = false;
+			const std::string sWas = m == Mark::Own ? RowWasText( e, &bParent ) : std::string();
 			std::string s;
 			if ( bFact )
 				s = eKind == Kind::Action ? "" : "Read only";
-			else if ( InGameProfile() && m == Mark::Own )
-				s = ( c ? "Not from " : "Set for this game, not from " ) + Reg().InheritedParent();
+			else if ( bParent )
+				s = ( c ? "" : "Set for this game, " ) + Reg().InheritedParent() + ( sWas.empty() ? " differs" : " has " + sWas );
 			else if ( m == Mark::Parent )
 				s = "Comes from the profile " + Reg().InheritedParent();
 			else if ( !sDef.empty() )
 				s = "Default " + sDef;
-			const char *pszReset = InGameProfile() && !c ? "Reset to inherited" : "Reset";
+			const char *pszReset = bParent && !c ? "Reset to inherited" : "Reset";
 			std::string sKey = Registry::KeyOf( e );
 			const float w0 = rcSide.GetWidth() - 2.0f * P, w1 = W( TypeRole::Meta, s.c_str() ) + ( m == Mark::Own && !e.IsLaunchLocked() ? u( 16.0f ) + W( TypeRole::Meta, pszReset ) : 0.0f );
 			const bool bTwo = !sKey.empty() && !s.empty() && w1 + u( 16.0f ) + W( TypeRole::Key, sKey.c_str() ) > w0;
