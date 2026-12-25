@@ -119,6 +119,7 @@ namespace gamescope
 			: gamescope::overlay::CursorArt_AccentRgb();
 		a.uInlayRgb = (uint32_t)o.cursor_inlay_color;
 		// The master switch off = the system's or the game's cursor wherever there is one.
+		a.bEnabled = o.cursor_enabled;
 		a.bEverywhere = o.cursor_enabled && o.cursor_everywhere;
 		a.bOverrideGame = o.cursor_enabled && o.cursor_override_game;
 		return a;

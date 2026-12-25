@@ -96,7 +96,9 @@ Default and Pointy are stored in `cursor_shape`, so that an older build keeps a 
 of the system or the game is used wherever there is one; `GetCursorAppearance()` answers as if "Use
 everywhere" and "Override game cursor" were off, and only those two rows are inactive. The custom pointer
 is still drawn where there would be none (embedded, or the menu over a game that holds the mouse), so its
-shape, size and colours stay usable. `Why:` the user must never lose the pointer. On is as before.
+shape, size and colours stay usable. `Why:` the user must never lose the pointer. On: the menu always shows the
+custom pointer; before, a nested session with a usable host cursor showed that one instead
+(`PresentOverlayCursor()` now gets `bEnabled`, which "Use everywhere" needs to be true anyway).
 
 **Soft** (`soft`, 2026-12-25) is the third shape: the Default triangle with rounded corners, 25 points; the
 first one is the middle of the rounded tip. While the outline follows the accent the user's own colour is
