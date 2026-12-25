@@ -455,7 +455,7 @@ namespace gamescope::ui
 	{
 		Nothing = 0,
 		AdaptiveBrightness,   // the before/after strip (EffectPreview.cpp)
-		UiBox,                // the game's pixels under the UI-protection box (UiBoxPreview.cpp)
+		UiBox,                // the game's pixels under the UI-protection box
 		LiveCompare,          // the running game, left without and right with the Shaders effects
 		Hud,                  // the HUD as configured (HudPreview.h)
 		SharpCompare,         // the middle of the game in real pixels, without and with the effects

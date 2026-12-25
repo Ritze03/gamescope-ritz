@@ -134,6 +134,13 @@ namespace gamescope
 		}
 	}
 
+	void PanelCursor_SetShape( const char *pszId )
+	{
+		EnsureConfigLoaded();
+		config::SetCursorShape( s_Settings.overlay, pszId );
+		QueueSave();
+	}
+
 	void PanelCursor_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "setup.cursor", "Cursor", ui::Section::Setup );

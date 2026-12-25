@@ -84,7 +84,7 @@ namespace gamescope
 		std::vector<Rect> rects;
 		crosshair::IRect bounds;
 	};
-	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame );
+	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame, const crosshair::HideState &hs = {} );
 
 	// Draws the crosshair for this frame into `pDrawList` (the HUD's
 	// background draw list). Returns true while the right-click hide

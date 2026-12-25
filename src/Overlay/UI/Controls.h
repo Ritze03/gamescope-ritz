@@ -132,23 +132,5 @@ namespace gamescope::ui
 		std::string ClipboardRead();
 		void        ClipboardWrite( std::string sText );
 		void InstallImGuiClipboard();   // ImGui's own fields use the hooks as well
-
-		// ---- before / after (EffectPreview.cpp) ----
-		struct ComparePreviewLayout
-		{
-			ImRect rcImage;        // 16:9
-			ImRect rcLeftLabel;    // "BEFORE", above the image
-			ImRect rcRightLabel;   // "AFTER"
-			float  flDividerX = 0.0f;
-		};
-		ComparePreviewLayout LayoutComparePreview( const ImRect &rcBlock );
-		float ComparePreviewHeight( float flWidthPx );
-		enum class ComparePreviewState { Placeholder, Ready };
-		struct ComparePreviewStatus
-		{
-			ComparePreviewState eState = ComparePreviewState::Placeholder;
-			const char *pszMessage = "";   // why there is none
-		};
-		ComparePreviewStatus ComparePreviewStatusFor( bool bEnabled, bool bSupported, bool bHaveFrame );
 	}
 }

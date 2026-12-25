@@ -43,7 +43,7 @@
 #include "CursorPolicy.h"
 #include "Overlay/UI/Kit.h"
 #include "Overlay/UI/Peek.h"
-#include "Overlay/LiveView.h"
+#include "Overlay/LiveViewRecord.h"
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/FpsDisplay.h"
@@ -57,6 +57,7 @@
 #include "Overlay/UI/Shell.h"
 #include "Overlay/UI/Tokens.h"
 #include "Overlay/Notifications.h"
+#include "Overlay/PaneViews.h"
 #include "Overlay/LoadedEvent.h"
 #include "Overlay/Diagnostics.h"
 #include "Config/ConfigManager.h"
@@ -517,7 +518,7 @@ namespace gamescope
 		init_info.QueueFamily = g_device.generalQueueFamily();
 		init_info.Queue = g_device.generalQueue();
 		init_info.DescriptorPool = VK_NULL_HANDLE;
-		init_info.DescriptorPoolSize = 64; // >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
+		init_info.DescriptorPoolSize = 128; // LiveView.cpp takes up to 34; >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
 		init_info.MinImageCount = 2;
 		init_info.ImageCount = 2;
 		init_info.PipelineCache = VK_NULL_HANDLE;
@@ -623,6 +624,8 @@ namespace gamescope
 			s_flFadeAtAnchor = s_flCurrentAlpha;
 			s_uFadeAnchorTimeMs = uNow;
 			s_bWasVisible = bVisible;
+			if ( bVisible )
+				overlay::PaneGame_MenuOpened();
 		}
 
 		const float flElapsed = float( uNow - s_uFadeAnchorTimeMs );
@@ -750,6 +753,8 @@ namespace gamescope
 				0, 0, nullptr, 0, nullptr, 1, &barrier );
 			s_bTextureNeedsInitialBarrier = false;
 		}
+
+		gamescope::overlay::LiveView_BeforeRender( rawCmdBuffer );
 
 		// Rendering (not sampling) view: the UNORM interpretation of the
 		// mutable-format image, so ImGui writes raw encoded bytes directly
@@ -1168,7 +1173,7 @@ namespace gamescope
 		ImGui::Render();
 		ui::peek::FadeDrawData( ImGui::GetDrawData() );
 		ui::kit::ApplyFades( ImGui::GetDrawData() );
-		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame() )
+		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( pFrameInfo->ulBaseCommitID ) )
 			RequestRepaint();
 
 		if ( !RenderAndSubmit() )

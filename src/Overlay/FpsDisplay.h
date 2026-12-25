@@ -388,6 +388,8 @@ namespace gamescope
 	// into its own offscreen texture and appends a Layer_t for it to
 	// *pFrameInfo. A no-op when disabled.
 	void FpsDisplay_AddLayer( FrameInfo_t *pFrameInfo );
+	// Whether the readout itself is on (the layer also exists for the crosshair alone).
+	bool FpsDisplay_ReadoutEnabled();
 
 	// 2026-09-05: pre-pays the readout's one-time costs so its first visible
 	// frame does not hitch -- the same lesson as the Shell's startup warm-up

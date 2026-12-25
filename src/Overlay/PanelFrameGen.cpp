@@ -1453,7 +1453,7 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_fov; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_fov = std::clamp( n, fghost::kMouseFovMin, fghost::kMouseFovMax ); PersistAndPush(); } ) )
-			.Picture( ui::PictureKind::Live )
+			.Picture( ui::PictureKind::MouseTurn )
 			.Brief( "As set in the game" )
 			.Short( "The same value as in the game's own settings, mostly 90. A wrong one moves the "
 			        "sides slightly wrong in quick turns." )
@@ -1494,7 +1494,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return fghost::DebugViewFromKey( s_Settings.framegen.debug_view ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.debug_view = fghost::kDebugViewKeys[ ClampIdx( n, fghost::kDebugViewCount - 1 ) ]; PersistAndPush(); } ),
 			kDebugViewOptions, std::size( kDebugViewOptions ) )
-			.Picture( ui::PictureKind::Live )
+			.Picture( ui::PictureKind::DebugViews )
 			.Brief( "What the method sees" )
 			.Short( "Draws a test view onto the made frames. The two UI views need UI protection." )
 			.Help( "Draws a test view onto the generated frames. UI highlighted marks what UI protection "
@@ -1515,7 +1515,7 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.debug_only_generated; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.debug_only_generated = b; PersistAndPush(); } ) )
-			.Picture( ui::PictureKind::Live )
+			.Picture( ui::PictureKind::DebugViews )
 			.Brief( "Hides the real frames" )
 			.Short( "Leaves the game's own frames out, to judge the made ones. No change with "
 			        "Smoothness, there every frame is made." )
@@ -1534,7 +1534,7 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.debug_stats; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.debug_stats = b; PersistAndPush(); } ) )
-			.Picture( ui::PictureKind::Live )
+			.Picture( ui::PictureKind::DebugViews )
 			.Brief( "Numbers over the game" )
 			.Short( "Version, frame rates, delay and graphics time in the top left corner." )
 			.Help( "Shows frame generation's numbers in the top left corner: motion version, frame "
