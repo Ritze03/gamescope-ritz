@@ -17,6 +17,8 @@ All notable user-facing changes, newest first. Categories:
   right away.
 - **Short explanations**: every setting has a short line and a short text in plain
   words; the full text is still there.
+- **Shaders switch**: turns all effects off and on together, your own ReShade file
+  included; your choice is kept.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you

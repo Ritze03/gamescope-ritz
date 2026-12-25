@@ -787,6 +787,10 @@ struct NativeEffectsState_t
 		return bAdaptiveBrightness || bAdaptiveGamma || ( bAdaptiveV2 && bV2Scene );
 	}
 
+	// "Shaders" is off (2026-12-25): nothing of the page runs, the user's own ReShade file
+	// included. The panel clears every flag above with it, so only that file has to ask.
+	bool bAllOff = false;
+
 	bool AnyEnabled() const
 	{
 		return bShadowLift || bSaturation || bVibrancy || bColorBoost || bPreSharpen || bSharpener || bBloom
@@ -797,8 +801,10 @@ extern NativeEffectsState_t g_nativeEffects;
 
 // True when the native pre-pass would run this frame (some bundled effect is
 // on). The backends OR this into their bNeedsFullComposite alongside
-// !g_reshade_effect.empty(), or direct scanout would silently skip it.
+// vulkan_user_effect_active(), or direct scanout would silently skip it.
 bool vulkan_native_effects_active();
+// The same for the user's own ReShade file: one is loaded and "Shaders" is on.
+bool vulkan_user_effect_active();
 
 // ---- The Inspector's Adaptive Brightness before/after preview -----------
 //

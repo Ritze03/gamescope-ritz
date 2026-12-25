@@ -4581,6 +4581,10 @@ TEST_CASE( "cards: declared ones first, everything else by its group, nothing tw
 	REQUIRE_FALSE( pOne->DisabledReason().size() );
 	s_bOn = false;
 	REQUIRE( pOne->DisabledReason() == "Works once Show page is on" );
+	a.OnState( []{ return false; } );                        // the lamp is not the switch
+	REQUIRE( a.ToggleMain() );
+	REQUIRE( ( s_bOn && a.MainOn() && a.State() == Area::OnOff::Off ) );
+	REQUIRE( pOne->DisabledReason().empty() );
 	REQUIRE_FALSE( reg.FindEntry( "t.main" )->DisabledReason().size() );
 	s_bOn = true;
 }

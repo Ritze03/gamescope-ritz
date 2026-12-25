@@ -1249,7 +1249,9 @@ namespace gamescope::ui
 		// MainSwitch( id ): the Switch row of this area that turns the whole thing
 		// on and off, so a navigation can draw a lamp and flip it. OnState( fn ) is for an
 		// area that has no such row but is still doing something or not (the frame
-		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip.
+		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip. With
+		// both, State() is the lamp ("something works") and MainOn() the switch: Shaders is
+		// switched on and still unlit while no effect is.
 		// Both optional; both cheap reads, asked every frame the navigation is drawn.
 		// Why declared and not guessed from the first row: "Preview" is the first
 		// switch of Shaders, "Adaptive sync" of General.
@@ -1257,6 +1259,7 @@ namespace gamescope::ui
 		Area &MainSwitch( const char *pszEntryId ) { m_sMainSwitch = pszEntryId; return *this; }
 		Area &OnState( std::function<bool()> fn )  { m_OnState = std::move( fn ); return *this; }
 		OnOff State() const;
+		bool  MainOn() const;
 		// The main switch's row, or null (none declared, or not shown right now).
 		const Entry *MainEntry() const;
 		// Flips it like a click on its row. False: no main switch, or the row is

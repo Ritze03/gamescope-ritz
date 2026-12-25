@@ -132,7 +132,9 @@ without the HUD, costs two atomic stores per game frame, and `Count()` says whet
 ## 7. Areas: on or off
 
 `Area::MainSwitch( id )` names the switch row that turns the area on; `Area::OnState( fn )` is for an
-area without one. `State()` is `NoState`, `Off` or `On`.
+area without one. `State()` is `NoState`, `Off` or `On`; with both, `State()` is the lamp
+(`OnState`: something works) and `MainOn()` the switch, as on Shaders, which is on and unlit while
+no effect is.
 
 ```cpp
 if ( area.State() != Area::OnOff::NoState )
@@ -142,7 +144,7 @@ if ( bLampClicked && !area.ToggleMain() && area.MainEntry() )
 ```
 
 Main switch: Frame generation, Motion blur, HUD, Crosshair, Zoom, Null binds, Autoclicker, True Sens,
-HDR, Steam Overlay. State only: Frame limiter (a limit is set), Shaders (an effect is on), Audio
+HDR, Steam Overlay, Frame limiter, Cursor, Shaders. State only: Audio
 effects (a preset is on).
 
 `Area::MainGreysRows()`: while the main switch is off every other row that can be set is greyed
