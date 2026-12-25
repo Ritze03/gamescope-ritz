@@ -222,6 +222,9 @@ TEST_CASE( "ClassifyAspect reports Native only for the output's own size", "[res
 	// list is what "trusts" a size as a shape, and this is the no-pick
 	// fallback, so list membership wins over the coincidence.
 	REQUIRE( ClassifyAspect( 1920, 1080, 1920, 1080 ) == kAspect16x9 );
+	// Nothing stored: nobody picked the shape, so it is the screen's.
+	REQUIRE( ClassifyAspect( 1920, 1080, 1920, 1080, true ) == kAspectNative );
+	REQUIRE( ClassifyAspect( 1280, 960, 1920, 1080, true ) == kAspect4x3 );
 }
 
 TEST_CASE( "ClassifyAspect flips an unmatched size to Custom, never to a nearby shape",

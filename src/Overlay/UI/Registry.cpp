@@ -519,6 +519,19 @@ namespace gamescope::ui
 			for ( const std::string &sId : c.Ids() )
 				if ( const Entry *p = Take( sId ) )
 					v.rows.push_back( p );
+			// While the main switch is off that is the reason for everything, and nothing is on.
+			if ( ( c.m_bSaysWhy || c.m_bCountsOn ) && !MainIsOff() )
+			{
+				int nOn = 0;
+				for ( const Entry *p : v.rows )
+				{
+					if ( c.m_bSaysWhy && v.sReason.empty() )
+						v.sReason = p->DisabledReason();
+					nOn += c.m_bCountsOn && p->GetKind() == Kind::Switch && p->Binding().Get() == Value{ true };
+				}
+				if ( nOn )
+					v.sCount = std::to_string( nOn ) + " on";
+			}
 			if ( v.pHead || !v.rows.empty() || c.Picture() != CardPicture::Nothing )
 				out.push_back( std::move( v ) );
 		}

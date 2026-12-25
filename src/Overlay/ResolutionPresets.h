@@ -151,8 +151,12 @@ namespace gamescope::resolution
 	// for that in-between state to display -- an inexact size now classifies
 	// straight as the Custom ASPECT, which is where "Custom" exclusively
 	// lives now.
-	inline int ClassifyAspect( int nWidth, int nHeight, int nOutputWidth, int nOutputHeight )
+	// bNoneStored: no size is stored, so nobody chose the shape: the screen's own size is Native
+	// then, also where it is on a list (a fresh configuration must not look changed).
+	inline int ClassifyAspect( int nWidth, int nHeight, int nOutputWidth, int nOutputHeight, bool bNoneStored = false )
 	{
+		if ( bNoneStored && nWidth == nOutputWidth && nHeight == nOutputHeight )
+			return kAspectNative;
 		for ( const AspectList &list : kAspectLists )
 			if ( MatchSizePreset( list.pSizes, list.nSizes, nWidth, nHeight ) > 0 )
 				return list.nAspect;

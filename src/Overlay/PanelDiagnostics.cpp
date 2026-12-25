@@ -303,7 +303,7 @@ namespace gamescope
 		a.Group( "Recommended settings" );
 		a.GroupColumn( 0 );
 
-		a.Action( "diagnostics.pick_recommended", "Pick recommended settings", "Apply",
+		a.Action( "diagnostics.pick_recommended", "Pick recommended settings", "Pick",
 			[]{ Diagnostics_ApplyRecommended(); } )
 			.Brief( "For the two switches above" )
 			.Short( "Sets the two switches above to what fits this desktop. Your own choice is only "

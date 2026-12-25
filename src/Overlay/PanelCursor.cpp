@@ -251,9 +251,13 @@ namespace gamescope
 				[]( int nPacked )
 				{
 					EnsureConfigLoaded();
-					s_Settings.overlay.cursor_outline_color = nPacked & 0xFFFFFF;
+					if ( ui::IsResetting() )
+						s_Settings.overlay.cursor_outline_color.reset();   // back to following the accent
+					else
+						s_Settings.overlay.cursor_outline_color = nPacked & 0xFFFFFF;
 					QueueSave();
 				} ) )
+			.DefaultFrom( []{ return ui::Value{ (int)PackRgb( gamescope::overlay::CursorArt_AccentRgb() ) }; } )
 			.Brief( "Follows the accent colour by default" )
 			.Short( "Follows the accent colour until you set your own." )
 			.Help( "Colour of the pointer's outline. Off follows the overlay's own accent colour "

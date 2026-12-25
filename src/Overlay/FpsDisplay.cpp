@@ -1305,7 +1305,7 @@ namespace gamescope
 		}
 		else // "fixed"
 		{
-			ImVec4 col = ModuleColorVec4( cfg.color_fps, gamescope::palette::kAccentValue, cfg.text_opacity );
+			ImVec4 col = ModuleColorVec4( cfg.color_fps, gamescope::palette::kAccent, cfg.text_opacity );
 			if ( bSpike )
 				col = ImVec4( 1.0f - col.x, 1.0f - col.y, 1.0f - col.z, col.w ); // "just invert the text colour"
 			L.textColor = ImGui::ColorConvertFloat4ToU32( col );
@@ -1707,7 +1707,7 @@ namespace gamescope
 	{
 		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
 		const ImU32 accent = cfg.color_mode == "inverted" ? L.textColor
-			: ImGui::ColorConvertFloat4ToU32( ModuleColorVec4( cfg.color_fps, gamescope::palette::kAccentValue, cfg.text_opacity ) );
+			: ImGui::ColorConvertFloat4ToU32( ModuleColorVec4( cfg.color_fps, gamescope::palette::kAccent, cfg.text_opacity ) );
 		if ( bSample )
 			return hudstyle::SampleValues( L.szNum, L.szPinned, accent );
 		hudstyle::Values v;
@@ -2660,7 +2660,7 @@ namespace gamescope
 		a.Card( "Visibility", { "hud.hide_above", "hud.lag_detection" } );
 		a.Card( "Modules", { "hud.fps_shown", "hud.module_fps", "hud.module_low", "hud.module_frametime", "hud.module_frametime_graph",
 		                     "hud.module_cpu_load", "hud.module_cpu_temp", "hud.module_gpu_load", "hud.module_gpu_temp",
-		                     "hud.module_gpu_power", "hud.module_vram", "hud.module_ram" }, 1 ).Grid( "hud.module_" );
+		                     "hud.module_gpu_power", "hud.module_vram", "hud.module_ram" }, 1 ).Grid( "hud.module_" ).SaysWhy();
 		a.Card( "Appearance", { "hud.font", "hud.color_mode", "hud.color_fps", "hud.outline_strength", "hud.background" }, 1 );
 
 		// Number colour and Text opacity (below) only ever affect Fixed
@@ -2825,6 +2825,7 @@ namespace gamescope
 			.Unit( "fps" )
 			.Default( config::FpsDisplaySettings{}.hide_above_fps )
 			.Key( "fps_display.hide_above_fps" )
+			.SeenInGame( false )
 			.Brief( "From this frame rate on" )
 			.Help( "The frame rate the HUD disappears above." )
 			.Keywords( "hide above threshold fps limit autohide" )
@@ -2908,7 +2909,6 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font = FontFromInt( n ); PersistSettings(); } ),
 			kFontOptions, std::size( kFontOptions ) )
 			.Key( "fps_display.font" )
-			.Dropdown()   // the owner asked for a dropdown; see STYLING-GUIDE.md's .Dropdown() note
 			.Brief( "Or a pixel font" )
 			.Short( "This menu's font, or one of two sharp pixel fonts. Each keeps its own size." )
 			.Help( "Which typeface the HUD's text uses: the overlay's own font, or one of two "
@@ -3024,15 +3024,19 @@ namespace gamescope
 					EnsureConfigLoaded();
 					return s_Settings.fps_display.color_fps.has_value()
 						? *s_Settings.fps_display.color_fps
-						: PackColorRgb( gamescope::palette::kAccentValue );
+						: PackColorRgb( gamescope::palette::kAccent );
 				},
 				[]( int nPacked )
 				{
 					EnsureConfigLoaded();
-					s_Settings.fps_display.color_fps = nPacked & 0xFFFFFF;
+					if ( ui::IsResetting() )
+						s_Settings.fps_display.color_fps.reset();   // back to following the accent
+					else
+						s_Settings.fps_display.color_fps = nPacked & 0xFFFFFF;
 					PersistSettings();
 				} ) )
 			.Key( "fps_display.color_fps" )
+			.DefaultFrom( []{ return ui::Value{ PackColorRgb( gamescope::palette::kAccent ) }; } )
 			.Brief( "The frame rate number" )
 			.Short( "Follows the accent colour until you set your own." )
 			.Help( "Colour of the number in Fixed mode. Off follows your UI's own accent colour "
@@ -3050,7 +3054,7 @@ namespace gamescope
 							return;
 						if ( !bCustom )   // the colour is kept for the next time
 							f.color_fps_own = f.color_fps;
-						f.color_fps = bCustom ? std::optional<int>( f.color_fps_own.value_or( PackColorRgb( gamescope::palette::kAccentValue ) ) ) : std::nullopt;
+						f.color_fps = bCustom ? std::optional<int>( f.color_fps_own.value_or( PackColorRgb( gamescope::palette::kAccent ) ) ) : std::nullopt;
 						PersistSettings();
 					} ) )
 				.Key( "fps_display.color_fps" )

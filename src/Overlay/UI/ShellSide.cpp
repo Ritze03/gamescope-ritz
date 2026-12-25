@@ -236,7 +236,7 @@ Graph( rc, win );
 			if ( ePic == PictureKind::LiveCompare && overlay::Pane::GameHdr() )
 				sText = "This game shows HDR. The effects run on SDR games only.";
 			else if ( ePic == PictureKind::LiveCompare && !lp.bEffects )
-				sText = "Turn on an effect to compare.";
+				sText = area.MainEntry() && !area.MainOn() ? "Turn on Shaders to compare." : "Turn on an effect to compare.";
 			else if ( ( ePic == PictureKind::Hud || ePic == PictureKind::Crosshair ) && overlay::Pane::IsGame( ePic ) )
 				sText += " Press the picture to see it in the game.";
 			if ( sTitle.empty() )

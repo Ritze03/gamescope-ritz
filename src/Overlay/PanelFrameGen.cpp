@@ -584,7 +584,6 @@ namespace gamescope
 		ui::Area &a = reg.Add( "image.framegen", "Frame generation", ui::Section::Display );
 		a.Picture( ui::PictureKind::FrameGen, true );
 		a.MainSwitch( "framegen.enabled" );
-		a.SeenInGame();
 
 		a.Keywords( "frame generation framegen interpolation fluid motion smooth fps multiplier "
 		            "target priority latency smoothness optical flow fsr3 fmf frames" );
@@ -1415,7 +1414,6 @@ namespace gamescope
 			       "at 60 and below, even steps in between. Off: no fading, you set Catch-up yourself. "
 			       "Catch-up only: only Catch-up fades. Whole effect: the whole turn fades. In both, "
 			       "Catch-up counts as 100 % from 95 FPS up." )
-			.Segmented()
 			.Default( 0 )
 			.Keywords( "frame generation mouse warp dynamic fade fps frame rate catch up strength" )
 			.PartOf( "framegen.mouse_warp" )
@@ -1450,7 +1448,7 @@ namespace gamescope
 			        "sides slightly wrong in quick turns." )
 			.Help( "The game's field of view, as the game's own setting shows it (most games: 90). "
 			       "A wrong value makes the sides of the picture move slightly wrong in quick turns." )
-			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f )
+			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f ).Unit( "deg" )
 			.Default( fghost::kMouseFovDefault )
 			.Keywords( "frame generation mouse warp field of view fov" )
 			.PartOf( "framegen.mouse_warp" )
