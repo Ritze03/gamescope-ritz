@@ -118,9 +118,10 @@ namespace gamescope::overlay
 			return r;
 		};
 		// x, y: the top left of the shape; flScale in base units.
-		const auto Draw = [ & ]( const PointerShape &q, float x, float y, float flScale )
+		const auto Draw = [ & ]( const PointerShape &q, float x, float y, float flScale, float flStroke )
 		{
 			CursorPaint c = paint;
+			c.flStroke = flStroke;
 			c.flScale = flScale * Scale();
 			const CursorPoint hot = q.nTipVertex >= 0 && q.nTipVertex < (int)q.outline.size() ? q.outline[ q.nTipVertex ] : q.hot;
 			const CursorPoint off = CursorTipOffset( q, c.flStroke * c.flScale, true );
@@ -142,7 +143,7 @@ namespace gamescope::overlay
 			const ImRect all = Extent( shapes[ i ], paint.flStroke );
 			const float k = s * Extent( shapes[ i ], 0.0f ).GetHeight() / all.GetHeight() * ( 0.8f + 0.2f * p.flAlpha );
 			if ( p.flAlpha > 0.02f )
-				Draw( shapes[ i ], x + cw * 0.5f - all.GetCenter().x * k, P + ( ch - 24.0f ) * 0.5f - all.GetCenter().y * k, k );
+				Draw( shapes[ i ], x + cw * 0.5f - all.GetCenter().x * k, P + ( ch - 24.0f ) * 0.5f - all.GetCenter().y * k, k, paint.flStroke );
 			p.Text( x + cw * 0.5f, P + ch - 12.0f, shapes[ i ].pszLabel, { .s = 13.5f, .c = T1(), .a = A::Center, .bBold = bNow } );
 		}
 		if ( bLow )
@@ -150,7 +151,9 @@ namespace gamescope::overlay
 		p.flAlpha = p.Seg( 0.4f, 1.0f );
 		p.Text( P, h - 26.0f, o.cursor_enabled ? Fmt( "Size in the menu, %.1f %s", paint.flScale, X ) : std::string( "Only where there is no other" ) );
 		const float q = p.Glide( "size", std::min( paint.flScale, 2.2f ) );
-		Draw( now, w - P - 60.0f - 8.0f * q, h - 34.0f - 10.0f * q, q );
+		// Its size with the outline, which is as thick as the slider says.
+		const float H0 = Extent( now, 0.0f ).GetHeight(), k = std::max( 0.2f, q - ( Extent( now, 1.0f ).GetHeight() - H0 ) * paint.flStroke / H0 );
+		Draw( now, w - P - 60.0f - 8.0f * q, h - 34.0f - 10.0f * q, k, paint.flStroke / k );
 	}
 
 	// ---- this menu -------------------------------------------------------------------

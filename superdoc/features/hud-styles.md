@@ -104,7 +104,7 @@ CPU load, GPU load. `Why:` the first look at Strip or Panel is then complete, an
 - **Picture** (`PictureKind::Hud`, `View_Hud` in `PaneGame.cpp`, `HudPreview.h`): the HUD over the running game,
   drawn by the same code, enlarged until it is easy to read (Strip and Panel up to 1.65 times, Number 2.75
   times, by a larger font; a pixel font only in whole steps). The game behind it is enlarged by the same factor,
-  which a label names. In Placement's small screen the HUD has its true proportion too. The rate in it is the real one also while the HUD
+  which a label names. In Placement's small screen the HUD is enlarged up to 4 times (27 % of the width, 42 % of the height), so that one can read and drag it. The rate in it is the real one also while the HUD
   is off: `MeasureForPreview()` measures it once for each paint of the menu, nothing with the menu closed. With
   the HUD off the style tiles and Placement are grey (`PaneFx.h`'s `Grey`) and the nine places stay. While it is dragged the whole
   screen is shown with its nine places; the third of the way decides the place, the nearer edge the margin, in
