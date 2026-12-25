@@ -279,7 +279,10 @@ namespace gamescope::overlay
 		if ( l.on )
 		{
 			R( l.X2, l.top, l.right, flSide, White( 0.075f ), 12.0f );
-			p.GamePart( p.In( OX + l.X2 * u, OY + l.top * u, l.right * u, l.ph * u ), OX + l.X2 * u, OY + l.top * u, l.right * u, l.ph * u );
+			// The picture in it is 16:9 and filled, whatever the shape of the game.
+			const ImVec2 gs = p.GameSize();
+			const float gw = std::max( l.right, l.ph * gs.x / gs.y ), gh = gw * gs.y / gs.x;
+			p.GamePart( p.In( OX + ( l.X2 + ( l.right - gw ) * 0.5f ) * u, OY + ( l.top + ( l.ph - gh ) * 0.5f ) * u, gw * u, gh * u ), OX + l.X2 * u, OY + l.top * u, l.right * u, l.ph * u );
 			Bar( l.X2 + 20.0f, l.top + l.ph + 34.0f, 150.0f, 20.0f, White( 0.8f ) );
 			Bar( l.X2 + 20.0f, l.top + l.ph + 62.0f, l.right * 0.8f, 15.0f, White( 0.36f ) );
 			Bar( l.X2 + 20.0f, l.top + l.ph + 84.0f, l.right * 0.6f, 15.0f, White( 0.36f ) );
