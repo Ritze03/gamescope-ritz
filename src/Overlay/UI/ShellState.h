@@ -17,6 +17,7 @@
 #include "Kit.h"
 #include "Registry.h"
 #include "Tokens.h"
+#include "../DelayView.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -223,11 +224,18 @@ namespace gamescope::ui::shell
 	void DrawSide( const Area &area );
 	// Where the added delay is shown; each returns what it takes up, in px, and 0 takes nothing.
 	// A card's picture: its height, rc has none of its own.
-	inline float CardPictureAt( CardPicture, const ImRect &, bool ) { return 0.0f; }
+	inline float CardPictureAt( CardPicture e, const ImRect &rc, bool bDraw )
+	{
+		std::string sGo;
+		const float h = overlay::DelayCard( e, rc.Min, rc.GetWidth(), bDraw, &sGo );
+		if ( !sGo.empty() )
+			GoTo( sGo );
+		return h;
+	}
 	// In the top bar, from rc's left edge: its width. bWord: with "Added delay" in front.
-	inline float DelayHeaderAt( const ImRect &, bool, bool ) { return 0.0f; }
+	inline float DelayHeaderAt( const ImRect &rc, bool bWord, bool bDraw ) { return overlay::DelayHeader( rc, bWord, bDraw ); }
 	// Below the help text of the selected row: its height.
-	inline float DelaySavingAt( const std::string &, ImVec2, float, bool ) { return 0.0f; }
+	inline float DelaySavingAt( const std::string &sRow, ImVec2 v, float w, bool bDraw ) { return overlay::DelaySavingLine( sRow, v, w, bDraw ); }
 	// How far a page that was just opened has faded in, and how much lower it still stands (px).
 	float AreaFade( float *pflRise, float flDelay );
 	void DrawPicker( const Entry &e, float x, float *py, float w, bool bDead );
