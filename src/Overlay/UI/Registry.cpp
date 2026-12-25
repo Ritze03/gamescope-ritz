@@ -783,8 +783,9 @@ namespace gamescope::ui
 	}
 
 	Entry &Entry::InspectorSwitch( const char *pszLabel, std::function<bool()> fnGet,
-	                               std::function<void( bool )> fnSet )
+	                               std::function<void( bool )> fnSet, std::function<bool()> fnShown )
 	{
+		m_InspSwitchShown  = std::move( fnShown );
 		m_sInspSwitchLabel = pszLabel ? pszLabel : "";
 		m_InspSwitchGet    = std::move( fnGet );
 		m_InspSwitchSet    = std::move( fnSet );

@@ -47,7 +47,16 @@ row shows an orange **Restart to apply** left of its value; switching back hides
 of the value and the label zone gives up the width). `Why:` the user: today you have to read the help
 text to learn that it needs a restart. The help text still says "Applies on the next launch".
 
+## Current state
+
+The last card holds one short plain value per page ("generating", "pacing at 72", "~/.config/..."): what
+`Registry::Report()` rows return. The full line, with numbers and reasons, is that row's readout in the right
+column (`.Live()`). *Why:* long values pushed the labels away. **Recommended** says "as set" while both
+switches are as recommended; **Detail** has a few words (`ScanoutResult::sShort`) and the sentence on the right.
+
 ## Silence warning
+
+It is only shown while there is a warning or while it is on (2026-12-25).
 
 The **Silence warning** switch sits in the Inspector's CONFIGURE page of the Direct scanout row,
 under the "Hyprland render options" button (`Entry::InspectorSwitch()`, not a sheet row;

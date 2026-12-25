@@ -1467,8 +1467,7 @@ namespace gamescope
 		reg.Report( []( ui::Area &a )
 		{
 			a.Facts( "image.shaders_facts", "Shaders", []{
-				return std::string( IsBaseLayerSdr() ? "SDR base layer -- effects available"
-				                                     : "HDR base layer -- effects unavailable" );
+				return std::string( IsBaseLayerSdr() ? "SDR base layer" : "HDR, no effects" );
 			} )
 				.Brief( "What the effects work on" )
 				.Help( "Shows whether these effects are currently active. Read-only." )

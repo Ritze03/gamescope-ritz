@@ -224,7 +224,12 @@ namespace gamescope
 		reg.Report( []( ui::Area &a )
 		{
 			a.Facts( "system.clipboard_status", "Clipboard",
-				[]{ return ClipboardSyncStatus(); } )
+				[]{
+					const std::string s = ClipboardSyncStatus();
+					return std::string( !g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) ? "off"
+						: s == "none" ? "not possible here" : s.starts_with( "inert" ) ? "no desktop" : "in sync" );
+				} )
+				.Live( "now", []{ return ui::Fact{ "shared through", ClipboardSyncStatus() }; } )
 				.Brief( "Whether it works on this desktop" )
 				.Short( "How the clipboard is shared, or why it is not." )
 				.Help( "Which protocol clipboard sync with the host is actually using, or why it "

@@ -222,7 +222,7 @@ TEST_CASE( "diagnostics: an absent key takes the recommendation, a present one i
 
 TEST_CASE( "diagnostics: backend display names", "[diagnostics]" )
 {
-	REQUIRE( BackendDisplayName( "Wayland" ) == "Wayland (nested)" );
+	REQUIRE( BackendDisplayName( "Wayland" ) == "Wayland, nested" );
 	REQUIRE( BackendDisplayName( "SDLWindow" ) == "SDL" );
 	REQUIRE( BackendDisplayName( "Headless" ) == "Headless" );
 	REQUIRE( BackendDisplayName( "eDP-1" ) == "DRM" );

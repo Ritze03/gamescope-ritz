@@ -118,7 +118,7 @@ namespace gamescope::diagnostics
 	inline std::string BackendDisplayName( std::string_view sConnector )
 	{
 		if ( sConnector.empty() )         return "unknown";
-		if ( sConnector == "Wayland" )    return "Wayland (nested)";
+		if ( sConnector == "Wayland" )    return "Wayland, nested";
 		if ( sConnector == "SDLWindow" )  return "SDL";
 		if ( sConnector == "Headless" )   return "Headless";
 		if ( sConnector.find( '-' ) != std::string_view::npos )   // eDP-1, HDMI-A-1, DP-2
@@ -150,6 +150,7 @@ namespace gamescope::diagnostics
 		ScanoutState eState = ScanoutState::Pending;
 		int          nValue = -1;       // render:direct_scanout, when read
 		std::string  sHeadline;         // one line for the status row
+		std::string  sShort;            // the same in a few words, for a row
 		std::string  sReason;           // one sentence of why, may be empty
 	};
 
@@ -178,6 +179,7 @@ namespace gamescope::diagnostics
 		if ( !f.bBackendApplicable )
 		{
 			r.eState = ScanoutState::NotApplicable;
+			r.sShort = "only for a window on Wayland";
 			r.sHeadline = "Not applicable";
 			if ( f.sBackend == "SDLWindow" )
 				r.sReason = "The SDL backend presents through a window swapchain that the host "
@@ -191,7 +193,8 @@ namespace gamescope::diagnostics
 		if ( f.bMango && !f.bHyprland )
 		{
 			r.eState = ScanoutState::Mango;
-			r.sHeadline = "mango: cannot be checked";
+			r.sShort = "mango decides by itself";
+			r.sHeadline = "cannot be checked";
 			r.sReason = "mango has no setting or command that reports direct scanout; it is automatic "
 			            "unless env=WLR_SCENE_DISABLE_DIRECT_SCANOUT,1 is in its config.";
 			return r;
@@ -199,6 +202,7 @@ namespace gamescope::diagnostics
 		if ( !f.bHyprland )
 		{
 			r.eState = ScanoutState::NoHyprland;
+			r.sShort = "nothing to check";
 			r.sHeadline = "Hyprland not detected";
 			r.sReason = "Gamescope-Ritz was not started under Hyprland, so there is nothing to check.";
 			return r;
@@ -209,14 +213,17 @@ namespace gamescope::diagnostics
 		{
 			case RunOutcome::NotInstalled:
 				r.sHeadline = "Could not check";
+				r.sShort = "hyprctl not found";
 				r.sReason = "hyprctl was not found.";
 				return r;
 			case RunOutcome::TimedOut:
 				r.sHeadline = "Could not check";
+				r.sShort = "hyprctl did not answer";
 				r.sReason = "hyprctl did not answer within a second.";
 				return r;
 			case RunOutcome::Failed:
 				r.sHeadline = "Could not check";
+				r.sShort = "hyprctl failed";
 				r.sReason = "hyprctl failed (exit " + std::to_string( run.nExit ) + ").";
 				return r;
 			case RunOutcome::Ok:
@@ -227,6 +234,7 @@ namespace gamescope::diagnostics
 		if ( !oValue )
 		{
 			r.sHeadline = "Could not check";
+			r.sShort = "unknown to this Hyprland";
 			r.sReason = run.sOut.find( "no such option" ) != std::string::npos
 				? "This Hyprland has no render:direct_scanout option."
 				: "hyprctl printed something unexpected.";
@@ -237,6 +245,7 @@ namespace gamescope::diagnostics
 		if ( *oValue == 1 || *oValue == 2 )
 		{
 			r.eState = ScanoutState::On;
+			r.sShort = "nothing to fix";
 			r.sHeadline = *oValue == 2 ? "On (2, games only)" : "On (1)";
 		}
 		else if ( *oValue == 0 )
@@ -249,6 +258,7 @@ namespace gamescope::diagnostics
 		else
 		{
 			r.sHeadline = "Could not check";
+			r.sShort = "unexpected value";
 			r.sReason = "render:direct_scanout has the unexpected value " + std::to_string( *oValue ) + ".";
 		}
 		return r;
@@ -266,6 +276,7 @@ namespace gamescope::diagnostics
 			return r;
 		ScanoutResult b = r;   // nValue stays: the host's own setting is still worth showing
 		b.eState = ScanoutState::Blocked;
+		b.sShort = "switched off under Output";
 		b.sHeadline = "Blocked by Gamescope-Ritz";
 		b.sReason = "Block direct scanout is on (see Output): Gamescope-Ritz keeps a transparent "
 		            "layer on top so the host composites the window itself. Frame generation shows a lower rate.";

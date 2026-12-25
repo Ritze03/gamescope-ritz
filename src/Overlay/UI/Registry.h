@@ -709,8 +709,8 @@ namespace gamescope::ui
 		// scanout row's Inspector, not as a sheet row of its own (the user marked
 		// the spot on a screenshot).
 		Entry &InspectorSwitch( const char *pszLabel, std::function<bool()> fnGet,
-		                        std::function<void( bool )> fnSet );
-		bool  HasInspectorSwitch() const { return (bool)m_InspSwitchGet; }
+		                        std::function<void( bool )> fnSet, std::function<bool()> fnShown = {} );
+		bool  HasInspectorSwitch() const { return m_InspSwitchGet && ( !m_InspSwitchShown || m_InspSwitchShown() ); }
 		const std::string &InspectorSwitchLabel() const { return m_sInspSwitchLabel; }
 		bool  InspectorSwitchValue() const { return m_InspSwitchGet && m_InspSwitchGet(); }
 		void  SetInspectorSwitch( bool b ) const { if ( m_InspSwitchSet ) m_InspSwitchSet( b ); }
@@ -1004,6 +1004,7 @@ namespace gamescope::ui
 		std::function<void()> m_InspVerbFn;
 		std::function<bool()> m_InspVerbShown;
 		std::string m_sInspSwitchLabel;                          // InspectorSwitch()
+		std::function<bool()> m_InspSwitchShown;
 		std::function<bool()> m_InspSwitchGet;
 		std::function<void( bool )> m_InspSwitchSet;
 		bool        m_bReadoutPage        = false;   // ReadoutPage()

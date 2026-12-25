@@ -1092,8 +1092,14 @@ namespace gamescope
 			a.Facts( "framegen.status", "Frame generation", []
 			{
 				EnsureConfigLoaded();
-				return StatusLine( s_Settings.framegen, fghost::GetPacingStatus(), fghost::GetRenderStatus() );
+				const fghost::PacingStatus ps = fghost::GetPacingStatus();
+				return std::string( !s_Settings.framegen.enabled ? "off" : ps.valid && ps.activeN >= 2 ? "generating" : "real frames only" );
 			} )
+				.Live( "now", []
+				{
+					EnsureConfigLoaded();
+					return ui::Fact{ "", StatusLine( s_Settings.framegen, fghost::GetPacingStatus(), fghost::GetRenderStatus() ) };
+				} )
 				.Brief( "What it does right now" )
 				.Short( "What frame generation does right now, or why it shows only real frames." )
 				.Help( "What frame generation is doing right now, or why it is passing real frames "

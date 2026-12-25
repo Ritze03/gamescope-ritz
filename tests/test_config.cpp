@@ -13,6 +13,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <nlohmann/json.hpp>
+
 #include "FrameGen/HybridVariants.h"
 #include "Config/AppId.h"
 #include "Config/ConfigManager.h"

@@ -381,8 +381,8 @@ Captures were taken headless. Top to bottom, exactly the sketch:
    to edge, the one composite that spends the label column). One line per profile
    from `ListProfiles()`: general ones by name, game ones as a muted `[Game]` tag plus
    **the profile's own name** (`ListLabel()`); the muted right-aligned text is the
-   game's title (else its app id) and the parent -- `Counter-Strike 2 · inherits
-   Comp`, or the game alone -- with `launch option` first on the line a `--profile`
+   parent (`inherits Comp`), its game when it follows none, or `general` for a general
+   profile (2026-12-25) -- with `launch option` first on the line a `--profile`
    override selected (`ListSecondary()`). **The label rule** (2026-09-06, user
    feedback verbatim: *"It shows the process/game name. Not the actual profile
    name."*): wherever a profile is named -- list, badge, Status, toasts, modal titles

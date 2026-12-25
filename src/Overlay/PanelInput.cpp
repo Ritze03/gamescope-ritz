@@ -295,15 +295,18 @@ namespace gamescope
 		{
 			a.Facts( "input.backend_grab_support", "Keyboard grab",
 				[]{
+					// One or two words here, the reason in the readout.
 					if ( CurrentBackendIsSDL() )
-						return std::string( "live on this backend (SDL)" );
-					if ( CurrentBackendIsWayland() )
-						return std::string( "on this backend (Wayland): " ) + WaylandBackend_GetKeyboardGrabStatus();
-					// DRM / OpenVR / Headless: no host desktop to grab from --
-					// g_bGrabbed/the config field still apply at the next
-					// launch (mirrors -g/--grab there already), but there is
-					// nothing to toggle live.
-					return std::string( "not applicable on this backend (embedded, no host to grab from)" );
+						return std::string( "supported" );
+					if ( !CurrentBackendIsWayland() )
+						return std::string( "not needed" );
+					return std::string( std::string_view( WaylandBackend_GetKeyboardGrabStatus() ).starts_with( "unsupported" ) ? "not supported" : "supported" );
+				} )
+				.Live( "now", []{
+					// DRM / OpenVR / Headless have no host desktop to grab from; the stored
+					// setting still counts for the next start (like -g/--grab).
+					return ui::Fact{ "right now", CurrentBackendIsSDL() ? "live" : CurrentBackendIsWayland() ? WaylandBackend_GetKeyboardGrabStatus()
+						: "no desktop to hold shortcuts back from" };
 				} )
 				.Brief( "Whether this desktop allows it" )
 				.Short( "Whether the desktop's shortcuts are really held back right now." )
