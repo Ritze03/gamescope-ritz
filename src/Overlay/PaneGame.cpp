@@ -37,7 +37,14 @@ namespace gamescope::overlay
 		std::string Percent( float fl ) { return std::to_string( (int)std::lround( fl * 100.0f ) ) + " %"; }
 		// A number that glides by a factor: every step of a zoom then looks equally large.
 		float GlideTimes( const Pane &p, const char *pszName, float fl ) { return std::exp( p.Glide( pszName, std::log( std::max( fl, 1e-3f ) ) ) ); }
-		void Caption( const Pane &p, const std::string &s ) { p.Text( p.h < 220 ? 12.0f : 18.0f, p.h - ( p.h < 220 ? 10.0f : 16.0f ), s, { .s = p.h < 220 ? 12.5f : 13.5f, .c = T1(), .bBold = true } ); }
+		// One line at the bottom left; smaller if it would reach the "?".
+		void Caption( const Pane &p, const std::string &s )
+		{
+			const bool bLow = p.h < 220.0f;
+			const float x = bLow ? 12.0f : 18.0f, fs = bLow ? 12.5f : 13.5f, room = p.w - x - 34.0f;
+			const float wd = p.TextW( s, { .s = fs, .bBold = true } );
+			p.Text( x, p.h - ( bLow ? 10.0f : 16.0f ), s, { .s = wd > room ? fs * room / wd : fs, .c = T1(), .bBold = true } );
+		}
 
 		// ---- the Shaders effects ----------------------------------------------------
 		const char *NoEffect() { return config::LiveSettings().reshade.enabled ? "No effect is on" : "Shaders are off"; }
@@ -479,7 +486,7 @@ namespace gamescope::overlay
 		};
 		Bar( h * 0.30f, u, "Without zoom", 1.0f, White( 0.5f ) );
 		Bar( h * 0.62f, u * b, "While zoomed", b, Accent( 1.0f ) );
-		Caption( p, !c.mouse_scale ? "The same hand movement goes further on the screen" : c.mouse_scale_hidden_only ? "Matched while the game hides its cursor" : "The same hand movement, the same distance" );
+		Caption( p, !c.mouse_scale ? p.w < 400.0f ? "The same hand movement goes further" : "The same hand movement goes further on the screen" : c.mouse_scale_hidden_only ? "Matched while the game hides its cursor" : "The same hand movement, the same distance" );
 	}
 
 	// ---- frame generation: what is protected --------------------------------------------
