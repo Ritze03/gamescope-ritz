@@ -222,6 +222,9 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.motion_blur.enabled; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.motion_blur.enabled = b; PersistAndPush(); } ) )
+			.Short( "Mixes several moments into every picture, like a camera. Works without Frame "
+			        "generation too and adds no delay. Less clear in motion, so not for competitive "
+			        "play." )
 			.Help( "Blends several in-between frames into each shown frame, like a camera "
 			       "shutter. Works with or without Frame generation. It never waits for a "
 			       "future frame, so it adds no delay. Costs about 0.03 ms per sample at "
@@ -235,6 +238,9 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return ClampSamples( s_Settings.motion_blur.samples ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.motion_blur.samples = ClampSamples( n ); PersistAndPush(); } ) )
+			.Brief( "Moments mixed into every picture" )
+			.Short( "More moments blur more smoothly but cost time (about 0.1 ms each at 1440p). Too "
+			        "few show separate copies." )
 			.Help( "How many in-between frames are blended into each shown frame, 2 to 8. More "
 			       "samples blur more smoothly but cost more GPU time (about 0.03 ms each at "
 			       "1280x960, 0.1 ms at 1440p, per shown frame); too few show separate ghost "
@@ -248,6 +254,9 @@ namespace gamescope
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.motion_blur.amount; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.motion_blur.amount = n < 0 ? 0 : ( n > 100 ? 100 : n ); PersistAndPush(); } ) )
+			.Brief( "Shutter open time" )
+			.Short( "How long the shutter stays open. 50 % looks like film, 100 % blurs the whole "
+			        "way, 0 % shows no blur." )
 			.Help( "How long the shutter stays open, as a percentage of one frame interval "
 			       "(which frame is set by Measured against). 50% is a half-open, film-style "
 			       "shutter; 100% blends across the whole interval. 0% shows no blur." )
@@ -261,6 +270,9 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.motion_blur.relative, kRelativeKeys, 2, 0 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.motion_blur.relative = kRelativeKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
 			kRelativeOptions, std::size( kRelativeOptions ) )
+			.Brief( "What it is measured by" )
+			.Short( "Shown frame is subtle and gets shorter with Frame generation. Game frame is the "
+			        "film look: longer, heavier, and it needs more samples." )
 			.Help( "Shown frame measures the shutter against the time one displayed frame is on "
 			       "screen: subtle, and it stays short as Frame generation shows more frames. "
 			       "Game frame measures it against one of the game's own frames: the film look, "
@@ -275,6 +287,9 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.motion_blur.weights, kWeightKeys, 2, 1 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.motion_blur.weights = kWeightKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
 			kWeightOptions, std::size( kWeightOptions ) )
+			.Brief( "Middle moments count more, or not" )
+			.Short( "Even gives a hard-edged smear like a real camera. Gaussian is softer and a "
+			        "little shorter." )
 			.Help( "Even counts every sample the same: a hard-edged smear, like a real camera "
 			       "shutter. Gaussian counts the middle samples most: softer, and effectively "
 			       "a little shorter." )
@@ -289,6 +304,8 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.motion_blur.pause_when_cursor_visible; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.motion_blur.pause_when_cursor_visible = b; PersistAndPush(); } ) )
+			.Brief( "Keeps menus sharp" )
+			.Short( "No blur while the game shows a mouse cursor, so menus stay sharp." )
 			.Help( "Shows the game's frames without blur while its mouse cursor is visible, so "
 			       "menus and settings screens stay sharp. The blur resumes by itself when the "
 			       "cursor hides again." )
@@ -303,6 +320,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.motion_blur.same_as_framegen; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.motion_blur.same_as_framegen = b; PersistAndPush(); } ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "One choice for both" )
+			.Short( "Uses Frame generation's Motion version and Quality. Off: the two below. They "
+			        "then count for every shown frame, made ones too, at no extra cost." )
 			.Help( "On: the blur uses Frame generation's Motion version and Quality (shown greyed "
 			       "out below). Off: it uses the two below instead. Frame generation and Motion "
 			       "blur make the picture together with one motion estimate, so while Motion blur "
@@ -323,19 +344,23 @@ namespace gamescope
 				},
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.motion_blur.motion_version = kMotionKeys[ ClampIdx( n, 3 ) ]; PersistAndPush(); } ),
 			kMotionOptions, std::size( kMotionOptions ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "How they are made" )
+			.Short( "How the moments in between are made. Switching shows real frames for an instant." )
 			.Help( "V2 is a newer, experimental way of making the in-between frames the blur "
 			       "averages: it bends the picture along the motion and stretches it over gaps "
-			       "instead of falling back to the real frame spot by spot, and it is cheaper on "
-			       "the GPU. It works in every game format, HDR and 10-bit included; a GPU "
-			       "without the shader features it needs stays on V1 (the Status line says why). "
-			       "V3: most fluid; smears where it is unsure; costs about three times V1; its "
-			       "settings are Frame generation's V3 rows (shown with its Expert settings on). "
-			       "Learned is an experimental neural-network estimator (several times V1's GPU "
-			       "time, always at Quality's resolution; see Frame generation's Motion version "
-			       "help); its net, precision, zero-motion test and static guard are Frame generation's "
-			       "Learned rows (shown with Expert settings on), this area has none of its own. "
-			       "Switching shows real frames for an instant. Shown greyed out with Frame "
-			       "generation's value while \"Use Frame generation's settings\" is on." )
+			       "instead of falling back to the real frame spot by spot, and it is cheaper on the "
+			       "GPU. It works in every game format, HDR and 10-bit included; a GPU without the "
+			       "shader features it needs stays on V1 (the Status line says why). V3: fills areas "
+			       "that one of the two frames hides and never keeps patches of a real frame; smears "
+			       "where it is unsure; costs about three times V1; its settings are Frame "
+			       "generation's V3 rows (shown with its Expert settings on). Learned is an "
+			       "experimental neural-network estimator (several times V1's GPU time, always at "
+			       "Quality's resolution; see Frame generation's Motion version help); its net, "
+			       "precision, zero-motion test and static guard are Frame generation's Learned rows "
+			       "(shown with Expert settings on), this area has none of its own. Switching shows "
+			       "real frames for an instant. Shown greyed out with Frame generation's value while "
+			       "\"Use Frame generation's settings\" is on." )
 			.Default( 0 )
 			.Keywords( "motion blur motion version v1 v2 v3 learned neural network ml morph interpolation algorithm experimental" )
 			.DisabledUnless( OwnInterpUsable, "motion blur is off, or it uses Frame generation's settings" );
@@ -351,6 +376,9 @@ namespace gamescope
 				},
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.motion_blur.quality = kQualityKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
 			kQualityOptions, std::size( kQualityOptions ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Performance is cheaper" )
+			.Short( "Performance is cheaper and a little less clean." )
 			.Help( "Quality is the default look; Performance is cheaper on the GPU and a little "
 			       "less clean. See Frame generation's Quality help for the V1 and V2 figures. "
 			       "Shown greyed out with Frame generation's value while \"Use Frame generation's "
@@ -360,20 +388,24 @@ namespace gamescope
 			.Keywords( "motion blur quality performance cost gpu motion estimation v2 mode" )
 			.DisabledUnless( OwnInterpUsable, "motion blur is off, or it uses Frame generation's settings" );
 
-		a.Group( "Status" );
 		a.GroupColumn( 1 );
 
-		a.Facts( "motion_blur.status", "Status", []
+		reg.Report( []( ui::Area &a )
 		{
-			EnsureConfigLoaded();
-			return StatusLine( s_Settings.motion_blur, fghost::GetPacingStatus(), fghost::GetRenderStatus() );
-		} )
-			.Help( "What the blur is doing right now: the number of samples and the length of "
-			       "the shutter window in milliseconds, or why it is not applied (HDR or 10-bit "
-			       "content, a GPU too slow to keep up, waiting for frames). The Quality preset, "
-			       "Motion version and UI protection apply to the blur too, even with Frame "
-			       "generation itself off; when V2 is not possible for this game or GPU, the "
-			       "line ends with \" · V1:\" and the reason." )
-			.Keywords( "motion blur status samples window reason" );
+			a.Facts( "motion_blur.status", "Motion blur", []
+			{
+				EnsureConfigLoaded();
+				return StatusLine( s_Settings.motion_blur, fghost::GetPacingStatus(), fghost::GetRenderStatus() );
+			} )
+				.Brief( "What the blur does right now" )
+				.Short( "How many moments and how long the shutter is, or why there is no blur." )
+				.Help( "What the blur is doing right now: the number of samples and the length of "
+				       "the shutter window in milliseconds, or why it is not applied (HDR or 10-bit "
+				       "content, a GPU too slow to keep up, waiting for frames). The Quality preset, "
+				       "Motion version and UI protection apply to the blur too, even with Frame "
+				       "generation itself off; when V2 is not possible for this game or GPU, the "
+				       "line ends with \" · V1:\" and the reason." )
+				.Keywords( "motion blur status samples window reason" );
+		} );
 	}
 }

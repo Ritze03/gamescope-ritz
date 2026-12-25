@@ -2551,7 +2551,7 @@ namespace gamescope
 	void FpsDisplay_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.hud", "HUD", ui::Section::System );
-		a.Picture( ui::PictureKind::Hud );
+		a.Picture( ui::PictureKind::Hud, true );
 		a.MainSwitch( "hud.enabled" );
 		a.SeenInGame();
 
@@ -2624,7 +2624,6 @@ namespace gamescope
 			       "box with a frame time graph. Strip and Panel show everything you switch on "
 			       "under Modules; Number never does." )
 			.Default( 0 )
-			.Picture( ui::PictureKind::Hud )
 			.Keywords( "style look number strip panel compact detailed bar box graph hud overlay" )
 			.DisabledUnless( MonitorOn, kOffReason );
 
@@ -2673,6 +2672,8 @@ namespace gamescope
 					PersistSettings();
 				} ) )
 			.Key( "fps_display.anchor" )
+			.Short( "Which corner or edge of the screen the HUD sticks to. The two margins move it a "
+			        "bit away from there." )
 			.Help( "Where the HUD sits. Click a spot, or drag the block. The margins are its "
 			       "distance from the edges." )
 			.AnchorPicture(
@@ -2735,6 +2736,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.hide_above_enabled; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.hide_above_enabled = b; PersistSettings(); } ) )
 			.Key( "fps_display.hide_above_enabled" )
+			.Brief( "Gone while the game is fast enough" )
+			.Short( "Hides the HUD while the frame rate is high, and brings it back when it drops." )
 			.Help( "Hides the HUD while the frame rate is above the threshold." )
 			.Default( config::FpsDisplaySettings{}.hide_above_enabled )
 			.Keywords( "hide above threshold fps high framerate autohide" )
@@ -2749,6 +2752,7 @@ namespace gamescope
 			.Unit( "fps" )
 			.Default( config::FpsDisplaySettings{}.hide_above_fps )
 			.Key( "fps_display.hide_above_fps" )
+			.Brief( "From this frame rate on" )
 			.Help( "The frame rate the HUD disappears above." )
 			.Keywords( "hide above threshold fps limit autohide" )
 			.DisabledUnless( HideAboveOn, "Hide above X is off" );
@@ -2758,6 +2762,9 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.lag_detection_enabled; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.lag_detection_enabled = b; PersistSettings(); } ) )
 			.Key( "fps_display.lag_detection_enabled" )
+			.Brief( "The number flashes on a stutter" )
+			.Short( "The number changes colour for a moment when a frame takes far too long. Only "
+			        "with the text colour Fixed." )
 			.Help( "Reacts for a moment when a frame takes far longer than the ones around it. "
 			       "The number flips colour for a moment. Only in Fixed text mode -- an "
 			       "inverted number has no second colour to flip to." )
@@ -2777,7 +2784,9 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.fps_shown = fpsmath::FpsShownFromInt( n ); PersistSettings(); } ),
 			kFpsShownOptions, std::size( kFpsShownOptions ) )
 			.Key( "fps_display.fps_shown" )
-			.Picture( ui::PictureKind::Hud )
+			.Brief( "Game or screen" )
+			.Short( "Game: the game's own frames. Frame gen: what reaches the screen. Game + FG: both "
+			        "numbers." )
 			.Help( "Game: the game's own frame rate. Frame gen: what is actually sent to the "
 			       "display (the game's own rate unless Frame generation is generating). Game + FG: with "
 			       "the Frame generation switch on, two numbers, game > output while it is generating, "
@@ -2791,7 +2800,7 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.leading_zeros; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.fps_display.leading_zeros = b; PersistSettings(); } ) )
 			.Key( "fps_display.leading_zeros" )
-			.Picture( ui::PictureKind::Hud )
+			.Brief( "The width never changes" )
 			.Help( "Pads each FPS number with zeros to three digits, so 60 shows as 060." )
 			.Default( false )
 			.Keywords( "leading zero zeros pad padding digits width 060" )
@@ -2803,7 +2812,10 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.update_mode = fpsmath::UpdateModeFromInt( n ); PersistSettings(); } ),
 			kUpdateModeOptions, std::size( kUpdateModeOptions ) )
 			.Key( "fps_display.update_mode" )
-			.Picture( ui::PictureKind::Hud )
+			.Picture( ui::PictureKind::NumberTrace )
+			.Brief( "Calm, or every change" )
+			.Short( "Smoothing reads once a second and glides there. Immediate shows the last tenth "
+			        "of a second." )
 			.Help( "How often the number changes. Smoothing takes a reading once a second, "
 			       "glides to it and holds still until the next; Immediate shows the last "
 			       "tenth of a second, jitter and all." )
@@ -2823,8 +2835,9 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font = FontFromInt( n ); PersistSettings(); } ),
 			kFontOptions, std::size( kFontOptions ) )
 			.Key( "fps_display.font" )
-			.Picture( ui::PictureKind::Hud )
 			.Dropdown()   // the owner asked for a dropdown; see STYLING-GUIDE.md's .Dropdown() note
+			.Brief( "Or a pixel font" )
+			.Short( "This menu's font, or one of two sharp pixel fonts. Each keeps its own size." )
 			.Help( "Which typeface the HUD's text uses: the overlay's own font, or one of two "
 			       "sharp pixel fonts (3x5 and 5x7). Each font keeps its own size." )
 			.Default( 0 )
@@ -2836,8 +2849,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_size; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.font_size = f; PersistSettings(); } ) )
 			.Key( "fps_display.font_size" )
-			.Picture( ui::PictureKind::Hud )
 			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "current"; } )
+			.Brief( "Everything grows with it" )
 			.Help( "How tall the FPS number is. In Strip and Panel the rest scales with it." )
 			.Range( 10.0f, 96.0f )
 			.Step( 1.0f )
@@ -2851,8 +2864,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_scale_3x5; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font_scale_3x5 = std::clamp( n, 1, 4 ); PersistSettings(); } ) )
 			.Key( "fps_display.font_scale_3x5" )
-			.Picture( ui::PictureKind::Hud )
 			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "3x5"; } )
+			.Brief( "Whole steps, always sharp" )
 			.Help( "How big the 3x5 font is: a whole multiplier of its pixel grid. Each font keeps its own size." )
 			.Range( 1.0f, 4.0f )
 			.Step( 1.0f )
@@ -2866,8 +2879,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.font_scale_5x7; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.font_scale_5x7 = std::clamp( n, 1, 4 ); PersistSettings(); } ) )
 			.Key( "fps_display.font_scale_5x7" )
-			.Picture( ui::PictureKind::Hud )
 			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.fps_display.font == "5x7"; } )
+			.Brief( "Whole steps, always sharp" )
 			.Help( "How big the 5x7 font is: a whole multiplier of its pixel grid. Each font keeps its own size." )
 			.Range( 1.0f, 4.0f )
 			.Step( 1.0f )
@@ -2881,7 +2894,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.outline_strength; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.outline_strength = f; PersistSettings(); } ) )
 			.Key( "fps_display.outline_strength" )
-			.Picture( ui::PictureKind::Hud )
+			.Brief( "Readable on bright pictures" )
+			.Short( "A black outline around the number, for busy backgrounds." )
 			.Help( "How thick a black outline to draw around the number, in pixels, so it "
 			       "stands out against busy backgrounds. All the way down turns it off." )
 			.Range( 0.0f, 4.0f )
@@ -2897,13 +2911,13 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.background; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.background = f; PersistSettings(); } ) )
 			.Key( "fps_display.background" )
+			.Brief( "The dark plate behind it" )
 			.Help( "How solid the dark plate behind Strip and Panel is. All the way down there is "
 			       "no plate, just the text." )
 			.Range( 0.0f, 1.0f )
 			.Step( 0.05f )
 			.ZeroMeans( "Off" )
 			.Default( config::FpsDisplaySettings{}.background )
-			.Picture( ui::PictureKind::Hud )
 			.Keywords( "background backdrop plate box dark opacity transparency behind hud" )
 			.DisabledUnless( StyledOn, kNumberReason )
 			.AlsoDisabledUnless( FixedColorApplies, kInvertedColorReason );
@@ -2914,7 +2928,9 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.fps_display.color_mode = ColorModeFromInt( n ); PersistSettings(); } ),
 			kColorModeOptions, std::size( kColorModeOptions ) )
 			.Key( "fps_display.color_mode" )
-			.Picture( ui::PictureKind::Hud )
+			.Brief( "Inverted: opposite of the game" )
+			.Short( "Fixed uses the colour below. Inverted flips what is behind each digit: always "
+			        "readable, and easy on OLED screens." )
 			.Help( "Fixed uses one colour. Inverted uses the opposite of what the game shows "
 			       "behind the HUD, so it stays readable everywhere and does not burn in on an "
 			       "OLED screen; in Strip and Panel that applies to all text." )
@@ -2944,7 +2960,8 @@ namespace gamescope
 					PersistSettings();
 				} ) )
 			.Key( "fps_display.color_fps" )
-			.Picture( ui::PictureKind::Hud )
+			.Brief( "The frame rate number" )
+			.Short( "Follows the accent colour until you set your own." )
 			.Help( "Colour of the number in Fixed mode. Off follows your UI's own accent colour "
 			       "automatically; on locks it to the colour you pick below." )
 			.Keywords( "colour color number text tint accent fixed override value" )
@@ -2962,6 +2979,8 @@ namespace gamescope
 					} ) )
 				.Key( "fps_display.color_fps" )
 				.Default( false )
+				.Short( "Off: follows the accent colour. On: your own colour, picked below. It is kept "
+				        "while this is off." )
 				.Help( "Off matches your UI's own accent colour, so the number follows it "
 				       "automatically. On locks it to the colour above." );
 
@@ -2970,7 +2989,8 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.fps_display.text_opacity; },
 				[]( float f ) { EnsureConfigLoaded(); s_Settings.fps_display.text_opacity = f; PersistSettings(); } ) )
 			.Key( "fps_display.text_opacity" )
-			.Picture( ui::PictureKind::Hud )
+			.Brief( "How solid the text is" )
+			.Short( "How solid the number is. Inverted is always solid." )
 			.Help( "How solid the number itself is, in Fixed mode. Inverted mode always draws it "
 			       "fully opaque -- a partial alpha there would only dilute the invert." )
 			.Range( 0.0f, 1.0f )
@@ -3026,7 +3046,6 @@ namespace gamescope
 				.Key( sKey.c_str() )
 				.Help( row.pszHelp )
 				.Default( config::FpsDisplaySettings{}.modules.*row.pField )
-				.Picture( ui::PictureKind::Hud )
 				.Keywords( row.pszKeywords )
 				.DisabledUnless( StyledOn, kNumberReason );
 			if ( row.pField == &Modules::frametime_graph )

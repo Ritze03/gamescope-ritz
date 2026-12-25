@@ -201,7 +201,7 @@ namespace gamescope
 	void TrueSens_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.true_sens", "True Sens", ui::Section::System );
-		a.Picture( ui::PictureKind::TrueSens );
+		a.Picture( ui::PictureKind::TrueSens, true );
 		a.MainSwitch( "true_sens.enabled" );
 
 		a.Keywords( "true sens sensitivity mouse dpi 360 cm per 360 edpi calibrate calibration "
@@ -240,6 +240,8 @@ namespace gamescope
 		a.Switch( "true_sens.enabled", "True Sens",
 		          ui::AnyBind::Of<bool>( []{ return TrueSens_GetEnabled(); },
 		                                 []( bool b ) { TrueSens_SetEnabled( b ); } ) )
+			.Short( "A full turn takes the same hand movement as in your recording. Needs this game "
+			        "and Low or High recorded. Works while the cursor is hidden." )
 			.Help( "Gives this game your own mouse feel. While the cursor is hidden, mouse movement is "
 			       "scaled so a full turn takes the same hand distance as your recorded sensitivity. "
 			       "Needs a recorded game sensitivity and a recorded Low or High." )
@@ -252,6 +254,7 @@ namespace gamescope
 		          ui::AnyBind::Of<int>( []{ return TrueSens_GetUseHigh() ? 1 : 0; },
 		                                []( int n ) { TrueSens_SetUseHigh( n == 1 ); } ),
 		          kLowHigh, std::size( kLowHigh ) )
+			.Brief( "The feel this game gets" )
 			.Help( "Which of your two recorded sensitivities this game uses." )
 			.Default( 0 )
 			.DisabledUnless( kNotRecording, kRunningReason )
@@ -263,6 +266,9 @@ namespace gamescope
 		a.Text( "true_sens.ingame", "In-game sensitivity",
 		        ui::AnyBind::Of<std::string>( []{ return IngameText(); },
 		                                      []( std::string s ) { SetIngameText( s ); } ) )
+			.Brief( "The value in the game's own menu" )
+			.Short( "The game's own value. Enter it before you record. If you change it later, enter "
+			        "the new one, no new recording needed." )
 			.Help( "What the game's sensitivity is set to right now. Enter it before you record. If you "
 			       "change it in the game later, enter the new value here; no new recording is needed. "
 			       "Numbers with a dot or a comma both work." )
@@ -272,16 +278,28 @@ namespace gamescope
 			.Keywords( "in-game sensitivity value number calculator" );
 
 		a.Action( "true_sens.record_game", "Record game sensitivity", "Record", []{ Record( Target::Game ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Measures one full turn in this game" )
+			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
+			        "click again. The menu comes back with the result." )
 			.Help( kRecordHelp )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.Keywords( "record game sensitivity calibrate turn 360 counts" );
 
 		a.Facts( "true_sens.game_value", "Game sensitivity", []{ return TrueSens_GameText(); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Your hand movement here" )
+			.Short( "How far your hand moves for one full turn here, without True Sens. The menu "
+			        "closes, and comes back with the result." )
 			.Help( "The mouse movement one full turn takes in this game at its current in-game "
 			       "sensitivity, as you recorded it. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
 		a.Facts( "true_sens.calc", "Best in-game value", []{ return CalcLine(); } )
+			.Brief( "Set the game to this if you can" )
+			.Short( "1. Set this value in the game. If it cannot be set exactly, a little lower is "
+			        "better than higher. 2. Type that value into \"In-game sensitivity\" on this "
+			        "page. True Sens corrects what is left. No new recording needed." )
 			.Help( "Set the game to this value, or the nearest one it allows, and enter what you set above; "
 			       "True Sens then only corrects the rest. Or leave the game as it is and True Sens "
 			       "corrects all of it. Read-only." )
@@ -289,6 +307,8 @@ namespace gamescope
 			.Keywords( "calculator best set ingame value result" );
 
 		a.Facts( "true_sens.multiplier", "Multiplier", []{ return MultiplierLine(); } )
+			.Brief( "How much the mouse is scaled" )
+			.Short( "How much your mouse is scaled in this game." )
 			.Help( "How much this game's mouse movement is scaled right now. Off while True Sens is off "
 			       "for this game. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
@@ -301,6 +321,8 @@ namespace gamescope
 		           ui::AnyBind::Of<int>( []{ return TrueSens_GetDpi(); },
 		                                 []( int n ) { TrueSens_SetDpi( n ); } ) )
 			.Range( (float)truesens::kMinDpi, (float)truesens::kMaxDpi ).Step( 50.0f )
+			.Short( "What your mouse is set to. Low and High are kept as hand movement, so a new DPI "
+			        "needs no new recording." )
 			.Help( "The DPI set on your mouse. Your recorded Low and High are kept as a hand distance, so "
 			       "changing this later needs no new recording." )
 			.Default( truesens::kDefaultDpi )
@@ -308,19 +330,35 @@ namespace gamescope
 			.Keywords( "dpi mouse counts per inch cpi" );
 
 		a.Facts( "true_sens.low", "Low", []{ return TrueSens_LowText(); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Your slow aim" )
+			.Short( "Your slow aim: how far your hand moves for one full turn. The menu closes, and "
+			        "comes back with the result. Records this game too." )
 			.Help( "Your recorded Low sensitivity: the hand distance of one full turn. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
 		a.Action( "true_sens.record_low", "Record Low", "Record", []{ Record( Target::Low ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Measures the slow one" )
+			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
+			        "click again. Records this game too." )
 			.Help( ( std::string( "Records your Low sensitivity, and this game's value with it. " ) + kRecordHelp ).c_str() )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.Keywords( "record low true sensitivity calibrate turn 360" );
 
 		a.Facts( "true_sens.high", "High", []{ return TrueSens_HighText(); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Your fast aim" )
+			.Short( "Your fast aim: how far your hand moves for one full turn. The menu closes, and "
+			        "comes back with the result. Records this game too." )
 			.Help( "Your recorded High sensitivity: the hand distance of one full turn. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
 		a.Action( "true_sens.record_high", "Record High", "Record", []{ Record( Target::High ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Measures the fast one" )
+			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
+			        "click again. Records this game too." )
 			.Help( ( std::string( "Records your High sensitivity, and this game's value with it. " ) + kRecordHelp ).c_str() )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.Keywords( "record high true sensitivity calibrate turn 360" );
@@ -330,12 +368,16 @@ namespace gamescope
 		a.GroupColumn( 1 );
 
 		a.Action( "true_sens.stop", "Stop recording", "Stop", []{ TrueSens_StopRecording(); } )
+			.Brief( "Stores nothing" )
+			.Short( "Cancels the recording and stores nothing." )
 			.Help( "Cancels the recording that is waiting for its first click or running, and stores "
 			       "nothing. The recording ends and stores its result by itself with the second left click." )
 			.DisabledUnless( kRecording, "No recording is running." )
 			.Keywords( "stop recording cancel finish" );
 
 		a.Facts( "true_sens.recording", "Recording", []{ return RecordingLine(); } )
+			.Brief( "What is measured right now" )
+			.Short( "Which recording waits or runs, and how far the mouse has moved." )
 			.Help( "None, or which recording is waiting for its first click, or how far the mouse has "
 			       "moved sideways so far. Read-only." );
 

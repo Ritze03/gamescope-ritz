@@ -106,6 +106,7 @@ namespace gamescope
 		EnsureConfigLoaded();
 
 		ui::Area &a = reg.Add( "system.general", "System", ui::Section::System );
+		a.Picture( ui::PictureKind::Live, true );
 		a.Keywords( "system clipboard copy paste sync host keyboard caps lock capslock" );
 		a.Summary( []
 			{
@@ -132,6 +133,9 @@ namespace gamescope
 					g_bClipboardSyncEnabled.store( b, std::memory_order_relaxed );
 					config::EnqueueRoutedWrite( s_Settings );
 				} ) )
+			.Brief( "Copy between game and desktop" )
+			.Short( "Copy and paste between games and your desktop, both ways. Off: only between "
+			        "games." )
 			.Help( "Shares the clipboard between games running here and the rest of your desktop, "
 			       "both ways. Off stops text crossing in either direction; copying and pasting "
 			       "between games still works." )
@@ -151,18 +155,24 @@ namespace gamescope
 					config::EnqueueRoutedWrite( s_Settings );
 				} ),
 			kCapsLockOptions, std::size( kCapsLockOptions ) )
+			.Brief( "What the key does in games" )
+			.Short( "Sync with system follows your desktop's Caps Lock. Disable state toggle: games "
+			        "see the key, but capitals never turn on." )
 			.Help( "Sync with system: always matches your desktop's Caps Lock. Disable state toggle: "
 			       "games still see the key, so you can bind it, but it never turns on capital letters." )
 			.Dropdown()
 			.Default( 0 )
 			.Keywords( "caps lock capslock capital uppercase keyboard sync" );
 
-		a.Group( "Diagnostics" );
-
-		a.Facts( "system.clipboard_status", "Clipboard status",
-			[]{ return ClipboardSyncStatus(); } )
-			.Help( "Which protocol clipboard sync with the host is actually using, or why it "
-			       "isn't syncing at all. Read-only, nothing here can be changed." )
-			.Keywords( "clipboard protocol status ext_data_control zwlr wl_data_device sdl" );
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "system.clipboard_status", "Clipboard",
+				[]{ return ClipboardSyncStatus(); } )
+				.Brief( "Whether it works on this desktop" )
+				.Short( "How the clipboard is shared, or why it is not." )
+				.Help( "Which protocol clipboard sync with the host is actually using, or why it "
+				       "isn't syncing at all. Read-only, nothing here can be changed." )
+				.Keywords( "clipboard protocol status ext_data_control zwlr wl_data_device sdl" );
+		} );
 	}
 }

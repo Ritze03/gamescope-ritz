@@ -739,6 +739,23 @@ namespace gamescope::ui
 
 	bool Area::MainIsOff() const { return m_bMainGreys && State() == OnOff::Off; }
 
+	void Registry::Report( std::function<void( Area & )> fnRegister )
+	{
+		if ( m_pReportArea )
+			fnRegister( *m_pReportArea );
+		else
+			m_Reports.push_back( std::move( fnRegister ) );
+	}
+
+	void Registry::ReportsGoTo( Area &area, const char *pszGroup )
+	{
+		area.Group( pszGroup );
+		m_pReportArea = &area;
+		for ( const auto &fn : m_Reports )
+			fn( area );
+		m_Reports.clear();
+	}
+
 	const Entry *Registry::FindHiddenEntry( const std::string &sId ) const
 	{
 		for ( const auto &pArea : m_Areas )

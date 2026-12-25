@@ -111,6 +111,7 @@ namespace gamescope
 		keybinds::ApplyFromConfig( config::LoadGlobal().overlay );
 
 		ui::Area &a = reg.Add( "setup.keybinds", "Keybinds", ui::Section::Setup );
+		a.Picture( ui::PictureKind::Keyboard, true );
 		a.Keywords( "keybind keybinds hotkey hotkeys shortcut shortcuts key chord bind rebind "
 		            "shell launcher overlay open" );
 		// "global only", exactly as Appearance and Cursor say it: these rows
@@ -158,6 +159,9 @@ namespace gamescope
 		// exists to prevent.
 		a.Facts( "keybinds.reserved", "Always works",
 			[]{ return std::string( keybinds::ReservedChordText() ); } )
+			.Brief( "The way back, it cannot be changed" )
+			.Short( "Always opens the settings and cannot be changed: the way back if a key gets "
+			        "lost." )
 			.Help( "This chord opens the settings no matter what the rows above say, and cannot "
 			       "be rebound or taken by another action. It is the way back if you bind the "
 			       "settings to something you cannot press. From a terminal, "
@@ -167,6 +171,8 @@ namespace gamescope
 		a.Action( "keybinds.reset", "Reset every keybind", "Reset",
 			[]{ keybinds::ResetAll(); } )
 			.Confirm( "Reset all?" )
+			.Brief( "Back to the original keys" )
+			.Short( "Puts every key back to the original." )
 			.Help( "Puts every hotkey back on the chord this build ships with, and removes "
 			       "them from your saved settings." )
 			.Keywords( "reset default defaults restore" );

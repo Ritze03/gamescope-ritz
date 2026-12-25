@@ -788,9 +788,11 @@ namespace gamescope
 		a.Group( "Crosshair" );
 
 		a.Switch( "crosshair.enabled", "Show crosshair", CROSSHAIR_BIND( bool, enabled ) )
-			.Help( "Draws a crosshair over the middle of the game. It is drawn by gamescope, not "
-			       "the game, so it stays sharp even when frame generation is smearing the "
-			       "game's own crosshair, and it stays up after you close this menu." )
+			.Short( "A crosshair over the middle of the game, drawn by Gamescope-Ritz. It stays sharp "
+			        "with Frame generation." )
+			.Help( "Draws a crosshair over the middle of the game. It is drawn by Gamescope-Ritz, not "
+			       "the game, so it stays sharp even when frame generation is smearing the game's own "
+			       "crosshair, and it stays up after you close this menu." )
 			.Default( S{}.enabled )
 			.Keywords( "crosshair show enable reticle aim" );
 
@@ -801,6 +803,8 @@ namespace gamescope
 
 		a.Switch( "crosshair.outline", "Show outline", CROSSHAIR_BIND( bool, outline_enabled ) )
 			.Key( "crosshair.outline_enabled" )
+			.Brief( "A dark edge, easier to see" )
+			.Short( "A border around lines and dot, so you see them on bright and busy scenes." )
 			.Help( "A border drawn around the arms and the dot, just outside them, so the "
 			       "crosshair stays visible over bright or busy scenes." )
 			.Default( S{}.outline_enabled )
@@ -808,6 +812,7 @@ namespace gamescope
 			.DisabledUnless( On, kOffReason );
 
 		a.Slider( "crosshair.outline_width", "Width", CROSSHAIR_BIND( int, outline_width ) )
+			.Brief( "In pixels" )
 			.Help( "How thick the outline is, in pixels." )
 			.Range( 1.0f, 8.0f ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.outline_width )
@@ -843,6 +848,7 @@ namespace gamescope
 			.DisabledUnless( On, kOffReason );
 
 		a.Slider( "crosshair.line_length", "Length", CROSSHAIR_BIND( int, line_length ) )
+			.Brief( "In pixels" )
 			.Help( "How long each arm is, in pixels. 1 is a single pixel." )
 			.Range( 1.0f, 64.0f ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.line_length )
@@ -850,6 +856,7 @@ namespace gamescope
 			.DisabledUnless( LineOn, kLineOffReason );
 
 		a.Slider( "crosshair.line_width", "Width", CROSSHAIR_BIND( int, line_width ) )
+			.Brief( "In pixels" )
 			.Help( "How thick each arm is, in pixels. 1 gives an exactly one-pixel line with no "
 			       "soft edges." )
 			.Range( 1.0f, 16.0f ).Step( 1.0f ).Unit( "px" )
@@ -858,6 +865,7 @@ namespace gamescope
 			.DisabledUnless( LineOn, kLineOffReason );
 
 		a.Slider( "crosshair.line_gap", "Gap", CROSSHAIR_BIND( int, line_gap ) )
+			.Brief( "From the middle, in pixels" )
 			.Help( "How far each arm starts from the centre, in pixels. 0 joins the arms into a "
 			       "solid plus." )
 			.Range( 0.0f, 64.0f ).Step( 1.0f ).Unit( "px" )
@@ -889,6 +897,10 @@ namespace gamescope
 
 		a.Switch( "crosshair.hide", "Hide while holding right-click", CROSSHAIR_BIND( bool, hide_on_right_click ) )
 			.Key( "crosshair.hide_on_right_click" )
+			.Picture( ui::PictureKind::CrosshairHide )
+			.Brief( "While you aim" )
+			.Short( "Hides it while you hold the right mouse button, as for aiming. Clicks in this "
+			        "menu do not count." )
 			.Help( "Hides the crosshair while the right mouse button is held -- aiming down "
 			       "sights, in most games -- and brings it back the instant you let go. Only a "
 			       "right-click that reaches the game counts; clicks inside this menu never do." )
@@ -901,6 +913,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return HideModeToInt( s_Settings.crosshair.hide_mode ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.crosshair.hide_mode = HideModeFromInt( n ); PersistAndRepaint(); } ),
 			kHideModeOptions, std::size( kHideModeOptions ) )
+			.Picture( ui::PictureKind::CrosshairHide )
+			.Brief( "How it goes" )
+			.Short( "Fade out turns it see-through. Focus closes the gap first, then fades. Shrink "
+			        "closes the gap, then shrinks." )
 			.Help( "How the crosshair goes away. Fade out simply turns transparent. Focus closes "
 			       "the gap first, then fades. Shrink closes the gap first, then shrinks the arms "
 			       "and the dot to nothing." )
@@ -910,6 +926,10 @@ namespace gamescope
 
 		a.Slider( "crosshair.hide_time", "Time to hide", CROSSHAIR_BIND( int, hide_time_ms ) )
 			.Key( "crosshair.hide_time_ms" )
+			.Picture( ui::PictureKind::CrosshairHide )
+			.Brief( "How long that takes" )
+			.Short( "How long hiding takes. 0 hides at once. With Animate back, coming back takes as "
+			        "long." )
 			.Help( "How long the hide takes from the moment you press, in milliseconds. 0 hides "
 			       "at once. With Animate back on, coming back takes the same time." )
 			.Range( 0.0f, 2000.0f ).Step( 10.0f ).Unit( "ms" )
@@ -919,6 +939,9 @@ namespace gamescope
 			.DisabledUnless( HideOn, kHideOffReason );
 
 		a.Switch( "crosshair.hide_animate_back", "Animate back", CROSSHAIR_BIND( bool, hide_animate_back ) )
+			.Picture( ui::PictureKind::CrosshairHide )
+			.Brief( "Comes back the same way" )
+			.Short( "Plays the same thing backwards when you let go. Off: it is back at once." )
 			.Help( "When you let go, plays the hide animation backwards from wherever it was, at "
 			       "the same speed, instead of the crosshair popping straight back. Off brings it "
 			       "back instantly." )
@@ -932,6 +955,9 @@ namespace gamescope
 		// crosshair simply isn't drawn any frame the game's own cursor is
 		// visible, and comes back the instant it isn't.
 		a.Switch( "crosshair.hide_when_cursor_visible", "Hide when cursor visible", CROSSHAIR_BIND( bool, hide_when_cursor_visible ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Gone in menus" )
+			.Short( "Hides it while the game shows a mouse cursor, as in menus." )
 			.Help( "Hides the crosshair whenever the game shows a mouse cursor, such as in menus, "
 			       "and brings it back as soon as the game hides its cursor again." )
 			.Default( S{}.hide_when_cursor_visible )
@@ -951,6 +977,7 @@ namespace gamescope
 			.DisabledUnless( On, kOffReason );
 
 		a.Slider( "crosshair.dot_size", "Size", CROSSHAIR_BIND( int, dot_size ) )
+			.Brief( "Width and height" )
 			.Help( "The dot's width and height, in pixels. 1 is a single pixel." )
 			.Range( 1.0f, 16.0f ).Step( 1.0f ).Unit( "px" )
 			.Default( S{}.dot_size )
@@ -979,6 +1006,9 @@ namespace gamescope
 		a.Group( "Scaling" );
 
 		a.Switch( "crosshair.apply_scaling", "Apply scaling", CROSSHAIR_BIND( bool, apply_scaling ) )
+			.Brief( "Like in a stretched game" )
+			.Short( "Off: sizes are pixels of the screen, always square and sharp. On: it is "
+			        "stretched just like the game." )
 			.Help( "Off: sizes are screen pixels and the crosshair is always square, drawn "
 			       "pixel-sharp. On: sizes are game pixels and the crosshair is stretched exactly "
 			       "like the game is, with the same softly filtered edges -- a 4:3 game stretched "
@@ -1001,6 +1031,9 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); ScaleFromSet( s_Settings.crosshair, n ); PersistAndRepaint(); } ),
 			ScaleFromOptions(), kNumScalePresets + 2 )
 			.Dropdown()
+			.Brief( "The size the game had" )
+			.Short( "The resolution your sizes were made for. Pick the one you tuned it at, and it "
+			        "looks the same when the game changes size." )
 			.Help( "The resolution the sizes above are measured in. Game resolution follows whatever "
 			       "the game runs at. Pick a fixed one -- the resolution you tuned the crosshair at -- "
 			       "and it keeps looking exactly the same when the game's resolution changes." )
@@ -1033,6 +1066,7 @@ namespace gamescope
 			c.scale_height = crosshair::ClampScaleRefH( (int)g_uBaseLayerSourceHeight );
 			PersistAndRepaint();
 		} )
+			.Short( "Copies the game's current resolution into Scale from." )
 			.Help( "Copies the resolution the game runs at right now into Scale from, so you can "
 			       "tune the crosshair at it and then change the game's resolution." )
 			.Keywords( "scale from use current game resolution copy reference" )
