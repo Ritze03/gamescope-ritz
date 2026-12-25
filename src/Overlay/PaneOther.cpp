@@ -85,7 +85,7 @@ namespace gamescope::overlay
 		if ( !off && !au.capture )
 			p.Text( x1, lo ? 20.0f : 26.0f, "Needs Capture game audio", { .a = Align::Right } );
 		p.Text( x0, h - ( lo ? 9.0f : 15.0f ), "quiet in the game", { .s = 12.5f, .c = Col( Role::OnPane3 ) } );
-		p.Text( x1, h - ( lo ? 9.0f : 15.0f ), "loud", { .s = 12.5f, .c = Col( Role::OnPane3 ), .a = Align::Right } );
+		p.Text( x1 - 26.0f, h - ( lo ? 9.0f : 15.0f ), "loud", { .s = 12.5f, .c = Col( Role::OnPane3 ), .a = Align::Right } );
 
 		// The sound that plays now. The level is there anyway, reading it is two atomic loads.
 		static uint32_t s_uBlocks = 0;
@@ -232,6 +232,17 @@ namespace gamescope::overlay
 			p.Line( a.x, a.y, b.x, b.y, White( 0.45f ), 1.25f, 4.0f, 4.0f );
 		}
 		const bool bWider = std::hypot( t[ 0 ].x - s[ 0 ].x, t[ 0 ].y - s[ 0 ].y ) + std::hypot( t[ 1 ].x - s[ 1 ].x, t[ 1 ].y - s[ 1 ].y ) > 0.004f;
+		const auto Outside = [ & ]( ImVec2 v )
+		{
+			float flMin = 1.0f, flMax = -1.0f;   // which side of the screen's three edges it is on
+			for ( int i = 0; i < 3; i++ )
+			{
+				const ImVec2 a = scr[ i ], b = scr[ ( i + 1 ) % 3 ];
+				const float f = ( b.x - a.x ) * ( v.y - a.y ) - ( b.y - a.y ) * ( v.x - a.x );
+				flMin = std::min( flMin, f ), flMax = std::max( flMax, f );
+			}
+			return flMin < -0.0015f && flMax > 0.0015f;
+		};
 		static constexpr ImU32 kCol[] = { IM_COL32( 0xff, 0x6a, 0x5e, 255 ), IM_COL32( 0x6f, 0xdc, 0x7c, 255 ), IM_COL32( 0x6f, 0x9b, 0xff, 255 ) };
 		static constexpr const char *kName[] = { "Red", "Green", "Blue" };
 		for ( int i = 0; i < 3; i++ )
@@ -240,7 +251,7 @@ namespace gamescope::overlay
 			if ( bWider )
 				p.Line( a.x, a.y, v.x, v.y, White( 0.5f ), 1.0f );
 			p.Disc( v.x, v.y, 5.5f, kCol[ i ] );
-			p.Tip( v.x - 7.0f, v.y - 7.0f, 14.0f, 14.0f, kName[ i ], bWider ? "The strongest one normal content now reaches." : "As the game means it. Move the slider to reach further out." );
+			p.Tip( v.x - 7.0f, v.y - 7.0f, 14.0f, 14.0f, kName[ i ], Outside( t[ i ] ) ? "Stronger than your screen can show, it takes the nearest one it has." : bWider ? "The strongest one normal content now reaches." : "As the game means it. Move the slider to reach further out." );
 		}
 		const float lx = std::max( ox + 0.74f * z, w * 0.50f ), y = h * ( lo ? 0.28f : 0.33f );
 		const auto Legend = [ & ]( float ly, ImU32 c, const char *pszName, const std::string &sText )
