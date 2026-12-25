@@ -1,7 +1,6 @@
 // The "loaded" moment: gamescope-ritz is up and says how to open its settings
-// (2026-12-24, superdoc/features/notifications.md). SettingsOverlay.cpp owns WHEN
-// (once per launch, after the warm-up, only with overlay.startup_announce_enabled);
-// a painter owns HOW LONG and WHAT IT LOOKS LIKE. A theme replaces the painter.
+// (superdoc/features/notifications.md). SettingsOverlay.cpp owns WHEN (once per launch, after the
+// warm-up, only with overlay.startup_announce_enabled); a painter owns HOW LONG and WHAT IT LOOKS LIKE.
 #pragma once
 
 #include "imgui.h"
@@ -32,11 +31,32 @@ namespace gamescope
 		void ( *Paint )( ImDrawList *pDrawList, const LoadedEvent &ev ) = nullptr;
 		// Draws every (font, size) Paint() uses once, unseen, before the launch:
 		// a glyph that is baked later costs a hitch in the middle of the animation.
-		void ( *WarmGlyphs )( ImDrawList *pDrawList, float flWrapWidth, float flScale ) = nullptr;
+		void ( *WarmGlyphs )( ImDrawList *pDrawList, const LoadedEvent &ev ) = nullptr;
 	};
 
-	// THE ONE FUNCTION A THEME REPLACES. Today's toast is the default.
+	// The painter for the Animations setting of now: Full has a longer timeline than the other two.
 	const LoadedPainter &GetLoadedPainter();
+
+	// Tests and screenshots, `gamescopectl overlay_e2_loaded "<ms>|play|off"`: the animation stands
+	// still at a time (ms, -1 = it does not), or runs once more.
+	int  LoadedEvent_FrozenMs();
+	bool LoadedEvent_TakeReplay();
+
+	// True while the icon stands in the middle of the screen: the crosshair stays away.
+	bool LoadedEvent_CoversMiddle();
+	void LoadedEvent_Over();
+
+	// The program's icon from its shapes (icon.svg): q px wide, on a square with its corner at pos. The
+	// two strengths are for the frame and for the block in it.
+	void DrawProgramIcon( ImDrawList *pDrawList, ImVec2 pos, float q, float flFrame, float flBlock );
+
+	// 0 before a, 1 after b, at rest at both ends. Every movement of the animation is made of it, so
+	// nothing starts or stops hard and a dropped frame changes nothing.
+	inline float LoadedStep( float t, float a, float b )
+	{
+		const float x = std::clamp( ( t - a ) / ( b - a ), 0.0f, 1.0f );
+		return x * x * x * ( x * ( 6.0f * x - 15.0f ) + 10.0f );
+	}
 
 	// Fills the three progress values for `flSeconds`; false once it is over.
 	inline bool LoadedEventAt( float flSeconds, float flIn, float flHold, float flOut, LoadedEvent *pEv )

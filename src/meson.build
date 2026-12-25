@@ -517,6 +517,8 @@ src = [
   'Overlay/CursorShapes.cpp',
   'Overlay/LiveView.cpp',
   'Overlay/Pane.cpp',
+  'Overlay/PaneInput.cpp',
+  'Overlay/PaneOther.cpp',
   'Overlay/Pictures.cpp',
   'Overlay/PicturesDelay.cpp',
   'Overlay/PicturesGame.cpp',

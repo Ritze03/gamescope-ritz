@@ -190,6 +190,7 @@ namespace gamescope::Audio::Dynamics
 		const double dInvWindow = 1.0 / (double)nWindow;
 		float *pDelay = m_vDelay.data();
 
+		float flBlockPeak = 0.0f;
 		for ( uint32_t n = 0; n < uFrames; n++ )
 		{
 			// Detector: the loudest channel of this frame. Bad input becomes 0 here
@@ -204,6 +205,7 @@ namespace gamescope::Audio::Dynamics
 				ppChannels[c][n] = x;
 				flPeak = std::max( flPeak, std::fabs( x ) );
 			}
+			flBlockPeak = std::max( flBlockPeak, flPeak );
 
 			// ---- Compressor: soft-knee static curve, then attack/release on the
 			// reduction in dB ("smooth decoupled peak detector": the release-held
@@ -307,6 +309,10 @@ namespace gamescope::Audio::Dynamics
 			m_nDelayPos = ( m_nDelayPos + 1 ) % nLook;
 			m_uFrame++;
 		}
+
+		// Falls about 30 dB in half a second.
+		m_flInputPeak.store( std::max( flBlockPeak, m_flInputPeak.load( std::memory_order_relaxed ) * std::exp( -7.0f * (float)uFrames / (float)m_uSampleRate ) ), std::memory_order_relaxed );
+		m_uBlocks.store( m_uBlocks.load( std::memory_order_relaxed ) + 1, std::memory_order_relaxed ); // single writer
 
 		// Faded all the way out: stop (and stop costing anything); the next
 		// "on" starts clean.

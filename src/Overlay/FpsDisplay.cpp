@@ -66,6 +66,7 @@
 #include "Palette.h"
 #include "UI/Registry.h"
 #include "Crosshair.h"
+#include "LoadedEvent.h"
 #include "FgStats.h"
 #include "TrueSens.h"
 #include "FrameGen/FrameGenHost.h"
@@ -2141,7 +2142,7 @@ namespace gamescope
 		// list: if the readout is anchored dead centre it sits over the
 		// crosshair rather than under it.
 		bool bCrosshairAnimating = false;
-		if ( bCrosshair )
+		if ( bCrosshair && !LoadedEvent_CoversMiddle() )   // the icon stands there while the program says hello
 		{
 			CrosshairFrame frame = ResolveCrosshairFrame( pFrameInfo );
 			frame.bReserveInvertMarker = bCrosshairSharesInvert;

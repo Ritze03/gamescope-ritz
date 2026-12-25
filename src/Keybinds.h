@@ -206,6 +206,10 @@ namespace gamescope::keybinds
 	void CancelCapture();
 	bool CaptureActive( Action *peAction = nullptr );
 
+	// The keys and buttons of the capture in flight so far (keysyms as ProcessKey() gets them), for a
+	// picture of it; empty when none is pressed yet or no capture runs.
+	std::vector<xkb_keysym_t> CaptureHeld();
+
 	enum class CaptureStatus : uint8_t { Idle, Captured, Cancelled };
 	struct CaptureResult
 	{

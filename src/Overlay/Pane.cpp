@@ -15,6 +15,20 @@ namespace gamescope::overlay
 	using namespace gamescope::ui;
 	using ui::PictureKind;
 
+	// PaneInput.cpp, PaneOther.cpp
+	void View_Keyboard( Pane &p );
+	void View_Autoclicker( Pane &p );
+	void View_NullBinds( Pane &p );
+	void View_RecordSteps( Pane &p );
+	void View_TrueSens( Pane &p );
+	void View_AudioCurve( Pane &p );
+	void View_Envelope( Pane &p );
+	void View_HdrCurve( Pane &p );
+	void View_Gamut( Pane &p );
+	void View_Ramp( Pane &p );
+	void View_About( Pane &p );
+	void View_ColorPicker( Pane &p );
+
 	namespace
 	{
 		// ---- the pictures ---------------------------------------------------
@@ -58,15 +72,22 @@ namespace gamescope::overlay
 			{ PictureKind::FrameTiming,        View_Old<PictureKind::FrameTiming>,        true },
 			{ PictureKind::MotionBlur,         View_Old<PictureKind::MotionBlur>,         true },
 			{ PictureKind::Scaling,            View_Old<PictureKind::Scaling>,            true },
-			{ PictureKind::AudioCurve,         View_Old<PictureKind::AudioCurve>,         true },
-			{ PictureKind::HdrCurve,           View_Old<PictureKind::HdrCurve>,           true },
-			{ PictureKind::NullBinds,          View_Old<PictureKind::NullBinds>,          true },
-			{ PictureKind::Autoclicker,        View_Old<PictureKind::Autoclicker>,        true },
-			{ PictureKind::TrueSens,           View_Old<PictureKind::TrueSens>,           true },
+			{ PictureKind::AudioCurve,         View_AudioCurve,                           true },
+			{ PictureKind::HdrCurve,           View_HdrCurve,                             true },
+			{ PictureKind::NullBinds,          View_NullBinds,                            true },
+			{ PictureKind::Autoclicker,        View_Autoclicker,                          true },
+			{ PictureKind::TrueSens,           View_TrueSens,                             true },
 			{ PictureKind::ToastPlacement,     View_Old<PictureKind::ToastPlacement>,     true },
 			{ PictureKind::SplitPreview,       View_Live,                                 false, Yes },
 			{ PictureKind::Rate,               View_Old<PictureKind::FrameTiming>,        true },
 			{ PictureKind::Pace,               View_Old<PictureKind::FrameTiming>,        true },
+			{ PictureKind::Keyboard,           View_Keyboard,                                 true },
+			{ PictureKind::RecordSteps,        View_RecordSteps,                              true },
+			{ PictureKind::Envelope,           View_Envelope,                                 true },
+			{ PictureKind::Gamut,              View_Gamut,                                    true },
+			{ PictureKind::Ramp,               View_Ramp,                                     true },
+			{ PictureKind::About,              View_About,                                    true },
+			{ PictureKind::ColorPicker,        View_ColorPicker,                          false },
 		};
 		const View &ViewOf( PictureKind eKind )
 		{
