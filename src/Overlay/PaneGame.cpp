@@ -262,6 +262,10 @@ namespace gamescope::overlay
 		if ( bInvert )
 			panefx::End( kit::Dl() );
 
+		// Game and HUD are enlarged alike; by how much, on the screen's pixels.
+		if ( const float f = k * Scale(); !s_bDragging && std::fabs( f - 1.0f ) >= 0.05f )
+			p.Label( 10.0f, place.nVert == 2 ? 12.0f : h - 34.0f, Fmt( f < 1.0f ? "%.2f %s the size" : "%.1f %s enlarged", f, X ), { .bEven = true } );
+
 		// The margins, while they are what is being set.
 		if ( c.enabled && !s_bDragging && Has( p, "margin" ) )
 		{
