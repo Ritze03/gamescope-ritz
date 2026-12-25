@@ -250,7 +250,21 @@ namespace gamescope::ui
 
 		// =================================================================
 		//  Checkbox -- three states, dialogs only (see Controls.h)
-		// ==========================================================		//  ListBox -- see Controls.h
+		// =================================================================
+		CheckState CheckNext( CheckState e )
+		{
+			return e == CheckState::On ? CheckState::Off : CheckState::On;   // Off -> On, Mixed -> On
+		}
+
+		CheckState CheckAggregate( size_t nOn, size_t nTotal )
+		{
+			if ( nTotal == 0 || nOn == 0 )
+				return CheckState::Off;
+			return nOn >= nTotal ? CheckState::On : CheckState::Mixed;
+		}
+
+		// =================================================================
+		//  ListBox -- see Controls.h
 		// =================================================================
 		int ListBoxStep( int nSelected, int nCount, ListBoxNav eNav )
 		{
