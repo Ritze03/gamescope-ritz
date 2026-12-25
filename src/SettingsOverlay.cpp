@@ -221,6 +221,9 @@ namespace gamescope
 		"mouse-driven surface; this is the accessibility route to the same controls, and turning it "
 		"off leaves the commands (Esc, the palette, the Inspector shortcuts) working." );
 
+	static float s_flCurrentAlpha = 0.0f;   // the menu's fade, 0 to 1
+	float SettingsOverlay_Covers() { return ui::shell::Covers( s_flCurrentAlpha ); }
+
 	void SettingsOverlay_ToggleVisible()
 	{
 		cv_settings_overlay_visible.SetValue( !cv_settings_overlay_visible.Get() );
@@ -384,7 +387,6 @@ namespace gamescope
 	static bool s_bWasVisible = false;
 	static unsigned int s_uFadeAnchorTimeMs = 0;
 	static float s_flFadeAtAnchor = 0.0f;
-	static float s_flCurrentAlpha = 0.0f;
 
 	static uint64_t s_ulLastFrameTimeNanos = 0;
 

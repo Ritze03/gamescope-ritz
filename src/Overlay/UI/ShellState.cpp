@@ -318,7 +318,7 @@ namespace gamescope::ui::shell
 			out.push_back( p );
 		return out;
 	}
-	bool HasMore( const Entry &e ) { return !SideRows( e ).empty(); }
+	bool HasMore( const Entry &e ) { return !SideRows( e ).empty() || e.AlphaRow(); }
 
 	// ---- selection ---------------------------------------------------------------------------------------
 	const Area *SelectedArea()

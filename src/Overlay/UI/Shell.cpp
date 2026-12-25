@@ -393,6 +393,7 @@ namespace gamescope::ui::shell
 
 	// ---- asked for from outside --------------------------------------------------------------------------
 	void RequestPalette()  { s_bPaletteRequested.store( true, std::memory_order_release ); }
+	float Covers( float flMenuAlpha ) { return s_bLauncherOnly ? 0.0f : flMenuAlpha * ( 1.0f - peek::Amount() ); }
 	void RequestLauncher() { s_bLauncherRequested.store( true, std::memory_order_release ); }
 	void RequestArea( const char *pszAreaId ) { s_pszAreaRequested.store( pszAreaId, std::memory_order_release ); }
 	bool AreaActive( const char *pszAreaId ) { return pszAreaId && s_ulActiveAreaHash.load( std::memory_order_acquire ) == AreaHash( pszAreaId ); }

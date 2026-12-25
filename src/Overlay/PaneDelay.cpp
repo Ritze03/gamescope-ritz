@@ -574,7 +574,7 @@ namespace gamescope::overlay
 
 			const auto motions = d.Motions();
 			if ( motions.empty() )
-				g.Cut( 0.0f, y + 19.0f, "Frame generation and Motion blur are off and add nothing", w, { .s = 13.5f } );
+				g.Cut( 0.0f, y + 16.0f, "Frame generation and Motion blur are off and add nothing", w, { .s = 13.5f } );
 			else
 			{
 				float x = g.Text( 0.0f, y + 19.0f, "Motion", { .s = 13.5f } ) + 8.0f;
@@ -598,7 +598,7 @@ namespace gamescope::overlay
 					x += cw + 8.0f;
 				}
 			}
-			y += 28.0f;
+			y += motions.empty() ? 22.0f : 28.0f;
 
 			const dp::Entry &desk = d.b[ dp::Id::Host ];
 			if ( d.Known() && ( desk.eKind == dp::Kind::Outside || d.b.bHostMissing ) )

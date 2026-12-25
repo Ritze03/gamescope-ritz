@@ -87,12 +87,12 @@ namespace gamescope::ui::shell
 		};
 
 		// A line of text that can be clicked at its own width.
-		bool Link( const char *psz, float x, float cy, bool bRight = false )
+		bool Link( const char *psz, float x, float cy, bool bRight = false, TypeRole eRole = TypeRole::Meta )
 		{
-			const float w = W( TypeRole::Meta, psz );
+			const float w = W( eRole, psz );
 			const ImRect rc( bRight ? x - w : x, cy - u( 11.0f ), bRight ? x : x + w, cy + u( 11.0f ) );
 			const Hit h = Press( psz, kit::Inset( rc, -u( 4.0f ), 0.0f ) );
-			DrawText( ImRect( rc.Min.x, rc.Min.y, rc.Max.x + 2.0f, rc.Max.y ), TypeRole::Meta, kit::Mix( Col( Role::AccentText ), Col( Role::AccentHi ), kit::Hover( h.id, h.bHover ) ), psz );
+			DrawText( ImRect( rc.Min.x, rc.Min.y, rc.Max.x + 2.0f, rc.Max.y ), eRole, kit::Mix( Col( Role::AccentText ), Col( Role::AccentHi ), kit::Hover( h.id, h.bHover ) ), psz );
 			return h.bPressed;
 		}
 
@@ -109,9 +109,9 @@ namespace gamescope::ui::shell
 			const float d = bDead ? 0.6f : 1.0f;
 			kit::Radio( ImVec2( rc.Min.x + u( 16.0f ), rc.GetCenter().y ), 12.0f, bOn );
 			float x = rc.Min.x + u( 34.0f );
-			DrawText( ImRect( x, rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::ControlStrong, Dim( Col( Role::TextPrimary ), d ), o.pszLabel );
+			DrawText( ImRect( x, rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::OptionStrong, Dim( Col( Role::TextPrimary ), d ), o.pszLabel );
 			if ( flName > 0.0f && o.pszNote )
-				DrawText( ImRect( x + flName + u( 12.0f ), rc.Min.y, rc.Max.x - u( 8.0f ), rc.Max.y ), TypeRole::Control, Dim( Col( Role::TextBody ), d ), o.pszNote );
+				DrawText( ImRect( x + flName + u( 12.0f ), rc.Min.y, rc.Max.x - u( 8.0f ), rc.Max.y ), TypeRole::Option, Dim( Col( Role::TextBody ), d ), o.pszNote );
 			if ( h.bPressed && !bOn )
 				Commit( r, Value{ o.nValue } );
 		}
@@ -121,14 +121,15 @@ namespace gamescope::ui::shell
 		{
 			f.y += ur( 6.0f );
 			const float hC = ur( 32.0f ), gIn = ur( 3.0f );
-			const ImRect rc( f.x, f.y, f.x + f.w, f.y + 3.0f * hC + 2.0f * gIn );
+			const ImRect rc( f.x, f.y, f.x + f.w, f.y + 3.0f * hC + 4.0f * gIn );
 			Fill( rc, Col( Role::Field1 ), 9.0f );
 			const int nV = AsInt( e.Binding().Get() ), nH = AsInt( e.BindingB().Get() );
-			const float w = ( f.w - 2.0f * gIn ) / 3.0f;
+			const float w = ( f.w - 4.0f * gIn ) / 3.0f;
 			ImGui::PushID( "nine" );
 			for ( int i = 0; i < 9; i++ )
 			{
-				const ImRect c( std::round( f.x + gIn + (float)( i % 3 ) * w ), f.y + gIn + (float)( i / 3 ) * hC, std::round( f.x + gIn + (float)( i % 3 + 1 ) * w ), f.y + gIn + (float)( i / 3 + 1 ) * hC );
+				const float xc = f.x + gIn + (float)( i % 3 ) * ( w + gIn ), yc = f.y + gIn + (float)( i / 3 ) * ( hC + gIn );
+				const ImRect c( std::round( xc ), yc, std::round( xc + w ), yc + hC );
 				ImGui::PushID( i );
 				const Hit h = Press( "c", c );
 				ImGui::PopID();
@@ -285,21 +286,22 @@ Graph( rc, win );
 				const ImRect rc( f.x - ur( 8.0f ), f.y, f.x + f.w + ur( 8.0f ), f.y + hR );
 				const Hit hit = Press( r.Id().c_str(), rc );
 				Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( hit.id, hit.bHover ) ), 7.0f );
-				const TypeRole eVal = r.Is( CompositeKind::Color ) ? TypeRole::Code : TypeRole::Tag;
+				const bool bCode = r.Is( CompositeKind::Color );
+				const TypeRole eNow = bCode ? TypeRole::Code : TypeRole::ValueNow, eWas = bCode ? TypeRole::Code : TypeRole::ValueWas;
 				const std::string sNow = ValueText( r ), sWas = WasText( r ), sPage = bAll && v.side > 400.0f ? PageOf( r ) : std::string();
 				float x = f.x + f.w;
-				const float wN = ImMin( W( eVal, sNow.c_str() ), f.w * 0.36f ), wW = ImMin( W( eVal, sWas.c_str() ), f.w * 0.30f );
-				DrawText( ImRect( x - wN - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eVal, Col( Role::TextPrimary ), sNow.c_str(), TextAlign::Right );
+				const float wN = ImMin( W( eNow, sNow.c_str() ), f.w * 0.36f ), wW = ImMin( W( eWas, sWas.c_str() ), f.w * 0.30f );
+				DrawText( ImRect( x - wN - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eNow, Col( Role::TextPrimary ), sNow.c_str(), TextAlign::Right );
 				x -= wN + u( 13.0f );
 				if ( !sWas.empty() )
 					kit::ChevronRight( ImVec2( x, rc.GetCenter().y ), Col( Role::TextMeta ), 3.5f, 7.0f );
 				x -= u( 13.0f );
-				DrawText( ImRect( x - wW - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eVal, Col( Role::TextMeta ), sWas.c_str(), TextAlign::Right );
+				DrawText( ImRect( x - wW - 1.0f, rc.Min.y, x + 1.0f, rc.Max.y ), eWas, Col( Role::TextMeta ), sWas.c_str(), TextAlign::Right );
 				x -= wW + u( 10.0f );
-				const std::string sName = r.pP && r.pP->Owner() && r.pP->Owner()->Title() != r.Title() ? r.pP->Owner()->Title() + ": " + r.Title()
-				                        : r.Title() + ( r.pP ? ", amount" : "" );
-				DrawText( ImRect( f.x, rc.Min.y, x, rc.Max.y ), TypeRole::Control, Col( Role::TextPrimary ), sName.c_str() );
-				const float xP = f.x + W( TypeRole::Control, sName.c_str() ) + u( 9.0f );
+				const Entry *pOwner = r.pP ? r.pP->Owner() : nullptr;
+				const std::string sName = !pOwner ? r.Title() : pOwner->Title() == r.Title() ? r.Title() + ", amount" : pOwner->Title() + ": " + r.Title();
+				DrawText( ImRect( f.x, rc.Min.y, x, rc.Max.y ), TypeRole::Option, Col( Role::TextPrimary ), sName.c_str() );
+				const float xP = f.x + W( TypeRole::Option, sName.c_str() ) + u( 9.0f );
 				if ( !sPage.empty() && xP + u( 30.0f ) < x )
 					DrawText( ImRect( xP, rc.Min.y, x, rc.Max.y ), TypeRole::Meta, Col( Role::TextMeta ), sPage.c_str() );
 				if ( hit.bPressed )
@@ -331,6 +333,44 @@ Graph( rc, win );
 			return false;
 		}
 
+		// s in at most nLines lines, room for "More" behind the last one, best after a whole sentence.
+		std::string Clamp( const std::string &s, float w, int nLines, bool *pbCut )
+		{
+			const char *p = s.c_str(), *pEnd = p + s.size();
+			for ( int i = 0; i < nLines; i++ )
+			{
+				while ( *p == ' ' )
+					p++;
+				p = kit::WrapAt( TypeRole::Body, p, pEnd, i + 1 == nLines ? w - TypeSizePx( TypeRole::Body ) / kEmToFont * 3.6f : w );
+				if ( p == pEnd )
+					return s;
+			}
+			*pbCut = true;
+			std::string o( s.c_str(), p );
+			if ( const size_t n = o.rfind( ". " ); n != std::string::npos && (float)n > (float)o.size() * 0.45f )
+				o.resize( n + 1 );
+			while ( !o.empty() && std::string_view( ",;: " ).find( o.back() ) != std::string_view::npos )
+				o.pop_back();
+			return o;
+		}
+
+		// A value of the selected setting that is worth the big slider (Entry::BigSlider()).
+		void BigRow( const Ref &r, const ImRect &rc, float flTop, float flName, const At &at )
+		{
+			const std::string sWhy = r.Reason();
+			const float x0 = rc.Min.x + ur( 8.0f ), x1 = rc.Max.x - ur( 8.0f ), y = rc.Min.y + flTop, cy = y + flName * 0.5f;
+			const peek::Row keep( WhereId( r.Id(), at.eWhere ), rc.Min, rc.Max, ImVec2( u( 10.0f ), u( 5.0f ) ) );
+			if ( at.bFocus )
+				kit::Ring( rc, u( 8.0f ), Col( Role::AccentBase ), u( 1.5f ) );
+			const float xv = NumberAt( r, x1, cy, TypeRole::SideValue, at, !sWhy.empty() ) - u( 12.0f );
+			const float w = ImMin( W( TypeRole::SideLabel, r.Title().c_str() ), xv - x0 - u( 27.0f ) );
+			DrawText( ImRect( x0, y, x0 + w + 1.0f, y + flName ), TypeRole::SideLabel, Dim( Col( Role::TextPrimary ), sWhy.empty() ? 1.0f : 0.60f ), r.Title().c_str() );
+			MarkAt( *r.Row(), r, x0 + w + u( 5.0f ), cy, !sWhy.empty() );
+			SliderFor( r, ImRect( x0, y + flName, x1, y + flName + ur( 28.0f ) ), at, !sWhy.empty(), true );
+			if ( s_bInput && ImRect( x0, y, x0 + w, y + flName ).Contains( ImGui::GetIO().MousePos ) )
+				kit::Tip( r.Title().c_str(), sWhy.empty() ? r.Short().c_str() : sWhy.c_str(), 0.7f );
+		}
+
 		// ---- the selected setting -----------------------------------------------------------------------
 		void Details( const Entry &e, Flow &f )
 		{
@@ -343,7 +383,8 @@ Graph( rc, win );
 			const bool bDead = !sWhy.empty() || ( pLead && !bOn );
 			const std::vector<Option> &opts = e.Options();
 			const bool bChoice = e.GetKind() == Kind::Choice;
-			const bool bNotes = bChoice && std::any_of( opts.begin(), opts.end(), []( const Option &o ) { return o.pszNote && *o.pszNote; } );
+			const bool bTiles = e.GetRowStyle() == RowStyle::Tiles;   // their notes stand in the tiles
+			const bool bNotes = bChoice && !bTiles && std::any_of( opts.begin(), opts.end(), []( const Option &o ) { return o.pszNote && *o.pszNote; } );
 			At at;
 			at.eWhere = Where::Side;
 			at.bPlain = true;
@@ -360,9 +401,9 @@ Graph( rc, win );
 						Toggle( &e );
 					x1 = rcS.Min.x - u( 16.0f );
 				}
-				if ( val.IsNumber() && bOn )
+				if ( ( val.GetKind() == Kind::Slider || val.GetKind() == Kind::Stepper ) && bOn )
 					x1 = NumberAt( val, x1, cy, TypeRole::Hero, at, bDead ) - u( 16.0f );
-				else if ( bChoice && !bNotes && e.GetRowStyle() != RowStyle::HudTiles )
+				else if ( bChoice && !bNotes && !bTiles )
 				{
 					const std::string s = ValueText( &e );
 					const float w = ImMin( W( TypeRole::HeroWord, s.c_str() ), f.w * 0.55f );
@@ -407,12 +448,12 @@ Graph( rc, win );
 
 			float flRow = u( 6.0f );
 			for ( const Option &o : opts )
-				flRow += W( TypeRole::Control, o.pszLabel ) + u( 14.0f );
-			const bool bInRow = bChoice && !bNotes && flRow < f.w && !opts.empty() && opts.size() <= 6;
+				flRow += W( TypeRole::Segment, o.pszLabel ) + u( 14.0f );
+			const bool bInRow = bChoice && !bNotes && flRow < f.w && !opts.empty();
 			if ( bInRow && sWhy.empty() )
 			{
 				f.y += ur( 6.0f );
-				const ImRect rc( f.x, f.y, f.x + f.w, f.y + ur( 30.0f ) );
+				const ImRect rc( f.x, f.y, f.x + f.w, f.y + ur( 36.0f ) );
 				Segments( &e, rc, at, false, true );
 				f.y = rc.Max.y + ur( 12.0f );
 			}
@@ -421,27 +462,27 @@ Graph( rc, win );
 			if ( !e.HelpText().empty() )
 			{
 				const bool bShort = !e.ShortText().empty();
-				const std::string &sText = !s_bMore && bShort ? e.ShortText() : e.HelpText();
 				const float flLine = c ? 19.0f : 22.0f;
 				bool bCut = false;
+				const std::string sText = s_bMore ? e.HelpText() : !bShort ? Clamp( e.HelpText(), f.w, c ? 3 : 5, &bCut ) : c ? Clamp( e.ShortText(), f.w, 3, &bCut ) : e.ShortText();
 				ImVec2 vEnd( f.x, f.y );
 				if ( !c )
 					f.y += ur( 2.0f );
 				const float y0 = f.y;
-				f.Text( TypeRole::Body, flLine, Col( Role::TextBody ), sText, 0.0f, s_bMore ? 0 : c ? 3 : 5, &bCut, &vEnd );
+				f.Text( TypeRole::Body, flLine, Col( Role::TextBody ), sText, 0.0f, 0, nullptr, &vEnd );
 				const bool bLonger = bCut || ( bShort && e.HelpText().size() > e.ShortText().size() + 12 );
 				if ( bLonger || s_bMore )
 				{
 					const char *psz = s_bMore ? "Less" : "More";
 					// Behind the last word if there is room, else on a line of its own.
-					float x = vEnd.x + u( 6.0f ), cy = vEnd.y + u( flLine ) * 0.5f;
-					if ( bCut || x + W( TypeRole::Meta, psz ) > f.x + f.w || vEnd.y < y0 )
+					float x = vEnd.x + kit::TextWidth( TypeRole::Body, FontSizeOf( TypeRole::Body ), " " ), cy = vEnd.y + u( flLine ) * 0.5f;
+					if ( x + W( TypeRole::Body, psz ) > f.x + f.w || vEnd.y < y0 )
 					{
 						x = f.x;
 						cy = f.y + u( flLine ) * 0.5f;
 						f.y += ur( flLine );
 					}
-					if ( Link( psz, x, cy ) )
+					if ( Link( psz, x, cy, false, TypeRole::Body ) )
 						s_bMore = !s_bMore;
 				}
 				f.y += ur( c ? 8.0f : 12.0f );
@@ -454,19 +495,26 @@ Graph( rc, win );
 				float flName = 0.0f, flAll = 0.0f;
 				for ( const Option &o : opts )
 				{
-					flName = ImMax( flName, W( TypeRole::ControlStrong, o.pszLabel ) + u( 6.0f ) );
-					flAll = ImMax( flAll, o.pszNote ? W( TypeRole::Control, o.pszNote ) : 0.0f );
+					flName = ImMax( flName, W( TypeRole::OptionStrong, o.pszLabel ) + u( 6.0f ) );
+					flAll = ImMax( flAll, o.pszNote ? W( TypeRole::Option, o.pszNote ) : 0.0f );
 				}
 				const bool bFits = bNotes && flName + flAll + u( 44.0f ) <= f.w;
 				if ( bNotes && !bFits )
 					for ( const Option &o : opts )
 						if ( o.nValue == AsInt( e.Binding().Get() ) && o.pszNote && *o.pszNote )
 						{
-							DrawText( ImRect( f.x, f.y, f.x + f.w, f.y + u( c ? 19.0f : 22.0f ) ), TypeRole::AreaOpen, Col( Role::TextPrimary ), o.pszLabel );
-							f.y += ur( c ? 19.0f : 22.0f );
-							f.Text( TypeRole::Body, c ? 19.0f : 22.0f, Col( Role::TextBody ), o.pszNote, c ? 8.0f : 12.0f );
+							// The name and what it does in one paragraph.
+							const float flLine = ur( c ? 19.0f : 22.0f ), flSize = FontSizeOf( TypeRole::Body ), wB = kit::TextWidth( TypeRole::AreaOpen, flSize, o.pszLabel ) + kit::TextWidth( TypeRole::Body, flSize, " " );
+							const char *p = o.pszNote, *pEnd = p + strlen( p ), *pCut = kit::WrapAt( TypeRole::Body, p, pEnd, f.w - wB );
+							DrawText( ImRect( f.x, f.y, f.x + f.w, f.y + flLine ), TypeRole::AreaOpen, Col( Role::TextPrimary ), o.pszLabel );
+							DrawText( ImRect( f.x + wB, f.y, f.x + f.w + 2.0f, f.y + flLine ), TypeRole::Body, Col( Role::TextBody ), std::string( p, pCut ).c_str() );
+							f.y += flLine;
+							while ( pCut < pEnd && *pCut == ' ' )
+								pCut++;
+							f.Text( TypeRole::Body, c ? 19.0f : 22.0f, Col( Role::TextBody ), pCut );
+							f.y += ur( c ? 8.0f : 12.0f );
 						}
-				const bool bTwo = !bFits && flName + u( 40.0f ) < f.w * 0.5f && opts.size() > 3;
+				const bool bTwo = !bFits && flName + u( 40.0f ) < f.w * 0.5f;
 				const float hO = ur( c ? 27.0f : 32.0f ), xL = f.x - u( 10.0f ), wL = f.w + u( 20.0f );
 				for ( size_t i = 0; i < opts.size(); i++ )
 				{
@@ -501,11 +549,16 @@ Graph( rc, win );
 					if ( GroupOf( rows[ i ] ) != sG )
 						continue;
 					at.bFocus = s_bKeyNav && s_eFocusRegion == Region::Inspector && s_nInspectorFocus == (int)i;
-					const ImRect rc( f.x - ur( 8.0f ), f.y, f.x + f.w + ur( 8.0f ), f.y + hR );
+					const bool bBig = rows[ i ].pE && rows[ i ].pE->IsBigSlider();
+					const float hN = ur( c ? 28.0f : 32.0f ), hT = ur( c ? 6.0f : 8.0f ), hRow = bBig ? hT + hN + ur( 48.0f ) : hR;
+					const ImRect rc( f.x - ur( 8.0f ), f.y, f.x + f.w + ur( 8.0f ), f.y + hRow );
 					if ( at.bFocus )
 						s_Scroll.Reveal( rc.Min.y - f.top, rc.Max.y - f.top, u( 8.0f ) );
-					DrawRowLine( rows[ i ], rc, at );
-					f.y += hR;
+					if ( bBig )
+						BigRow( rows[ i ], ImRect( rc.Min.x, rc.Min.y, rc.Max.x, rc.Max.y ), hT, hN, at );
+					else
+						DrawRowLine( rows[ i ], rc, at );
+					f.y += hRow;
 				}
 			}
 			if ( !rows.empty() )
@@ -534,8 +587,8 @@ Graph( rc, win );
 
 			if ( val.GetKind() == Kind::Slider && !bDead && val.SeenInGame() )
 			{
-				kit::Mouse( ImVec2( f.x + u( 6.0f ), f.y + u( 10.0f ) ), Col( Role::TextBody ) );
-				DrawText( ImRect( f.x + u( 21.0f ), f.y, f.x + f.w, f.y + ur( 20.0f ) ), TypeRole::Meta, Col( Role::TextBody ), "Drag with the right button to see it in the game" );
+				kit::Mouse( ImVec2( f.x + u( 7.0f ), f.y + u( 10.0f ) ), Col( Role::TextBody ) );
+				DrawText( ImRect( f.x + u( 23.0f ), f.y, f.x + f.w, f.y + ur( 20.0f ) ), TypeRole::Meta, Col( Role::TextBody ), "Drag with the right button to see it in the game" );
 				f.y += ur( 32.0f );
 			}
 		}

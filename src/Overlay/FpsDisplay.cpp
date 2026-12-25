@@ -32,6 +32,7 @@
 // bracket and draw its widgets into that context.
 
 #include "FpsDisplay.h"
+#include "SettingsOverlay.h"
 #include "HudPixelFont.h"
 #include "HudLayout.h"
 #include "HudStyles.h"
@@ -2250,6 +2251,11 @@ namespace gamescope
 		// precondition SettingsOverlay.h documents at
 		// SettingsOverlay_AddLayer() -- not re-derived here since it's
 		// shared paint_all() behaviour, not specific to this feature.
+		// The open menu hides it (cut by the window's edge it only disturbs), and shows it again
+		// whenever it makes way for the game.
+		const float flLeft = 1.0f - SettingsOverlay_Covers();
+		if ( flLeft <= 0.0f )
+			return;
 		FrameInfo_t::Layer_t *layer = pFrameInfo->layers.push();
 		if ( !layer )
 		{
@@ -2265,16 +2271,13 @@ namespace gamescope
 		// The HUD layer sits BELOW the Shell (g_zposFpsDisplay <
 		// g_zposSettingsOverlay, steamcompmgr.hpp) since the 2026-09-03
 		// reorder -- the user wants the settings panel drawn over the HUD,
-		// not the other way round. It still has its own independent
-		// visibility flag from the settings overlay, so the live readout
-		// keeps rendering (just underneath the panel) whether or not the
-		// settings panel is open -- deliberate, see that file's own comment.
+		// not the other way round.
 		s_nPushedSlot = nShown;
 		layer->tex = s_pOverlayTextures[ nShown ];
 		layer->zpos = g_zposFpsDisplay;
 		layer->offset = { 0.0f, 0.0f };
 		layer->scale = { 1.0f, 1.0f };
-		layer->opacity = 1.0f; // no fade -- this HUD is either on or off, per its own `enabled` setting
+		layer->opacity = flLeft;
 		layer->filter = GamescopeUpscaleFilter::LINEAR;
 		layer->blackBorder = false;
 		layer->applyColorMgmt = false;

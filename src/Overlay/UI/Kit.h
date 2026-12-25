@@ -118,7 +118,7 @@ namespace gamescope::ui
 		// ... and to a whole draw list: everything drawn since nFirstVtx gets this much of its alpha.
 		// Rounds the upper corners of everything that was clipped to rc (a picture knows only rectangles).
 		void RoundTop( const ImRect &rc, float flRound );   // px
-		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha );
+		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha, float flGrey = 0.0f );   // flGrey 1: no colour left
 		void ApplyFades( ImDrawData *pData );
 	}
 }

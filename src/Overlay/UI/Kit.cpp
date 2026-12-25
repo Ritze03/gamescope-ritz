@@ -313,7 +313,8 @@ namespace gamescope::ui
 		}
 		void Mouse( ImVec2 c, ImU32 col )
 		{
-			const ImRect rc( c.x - Px( 6.25f ), c.y - Px( 8.25f ), c.x + Px( 6.25f ), c.y + Px( 8.25f ) );
+			// 14 x 18 with its line.
+			const ImRect rc( c.x - Px( 7.0f ), c.y - Px( 9.0f ), c.x + Px( 7.0f ), c.y + Px( 9.0f ) );
 			Dl()->AddRect( rc.Min, rc.Max, col, Px( 6.25f ), 0, Stroke() );
 			Dl()->PathLineTo( ImVec2( c.x + Px( 0.75f ), c.y - Px( 6.0f ) ) );
 			Dl()->PathArcTo( ImVec2( c.x + Px( 0.75f ), c.y - Px( 2.0f ) ), Px( 4.0f ), -IM_PI * 0.5f, 0.0f );
@@ -506,12 +507,20 @@ namespace gamescope::ui
 				s_Edges.push_back( { Dl(), rc, flTop, flBottom } );
 		}
 
-		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha )
+		void FadeVertices( ImDrawList *pDl, int nFirstVtx, float flAlpha, float flGrey )
 		{
-			if ( flAlpha >= 1.0f )
+			if ( flAlpha >= 1.0f && flGrey <= 0.0f )
 				return;
 			for ( int i = nFirstVtx; i < pDl->VtxBuffer.Size; i++ )
-				pDl->VtxBuffer.Data[ i ].col = Dim( pDl->VtxBuffer.Data[ i ].col, ImMax( 0.0f, flAlpha ) );
+			{
+				ImU32 &c = pDl->VtxBuffer.Data[ i ].col;
+				if ( flGrey > 0.0f )
+				{
+					const int g = (int)( (float)( c & 255 ) * 0.213f + (float)( c >> 8 & 255 ) * 0.715f + (float)( c >> 16 & 255 ) * 0.072f + 0.5f );
+					c = Mix( c, IM_COL32( g, g, g, c >> 24 ), flGrey );
+				}
+				c = Dim( c, ImMax( 0.0f, flAlpha ) );
+			}
 		}
 
 		void RoundTop( const ImRect &rc, float flRound ) { s_Edges.push_back( { Dl(), rc, 0.0f, 0.0f, flRound } ); }

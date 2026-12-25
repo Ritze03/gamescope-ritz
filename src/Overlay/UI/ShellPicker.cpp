@@ -61,26 +61,40 @@ namespace gamescope::ui::shell
 				Commit( &e, Value{ nRgb } );
 		}
 
+		// The knob stays inside the track: 4 px free at both ends, 8 px wide.
 		void Knob( const ImRect &rc, float f )
 		{
-			const float x = rc.Min.x + f * ( rc.GetWidth() - u( 8.0f ) ), cy = rc.GetCenter().y;
+			const float x = rc.Min.x + u( 4.0f ) + f * ( rc.GetWidth() - u( 16.0f ) ), cy = rc.GetCenter().y;
 			ImDrawList *pDl = kit::Dl();
 			pDl->AddRectFilled( ImVec2( x - u( 2.0f ), cy - u( 13.0f ) ), ImVec2( x + u( 10.0f ), cy + u( 13.0f ) ), Col( Role::Ink ), u( 6.0f ) );
 			pDl->AddRectFilled( ImVec2( x, cy - u( 11.0f ) ), ImVec2( x + u( 8.0f ), cy + u( 11.0f ) ), IM_COL32_WHITE, u( 4.0f ) );
 		}
 
-		// A bar of colours, round at its ends.
-		void Bar( const ImRect &rc, const std::vector<ImU32> &cols )
+		// Fills rc from colour a to b, left to right or top to bottom, with round corners.
+		void Ramp( const ImRect &rc, ImU32 a, ImU32 b, bool bDown, float flR, ImDrawFlags eCorners )
 		{
-			const float r = rc.GetHeight() * 0.5f, w = rc.GetWidth() - 2.0f * r;
 			ImDrawList *pDl = kit::Dl();
-			pDl->PathArcTo( ImVec2( rc.Min.x + r, rc.GetCenter().y ), r, IM_PI * 0.5f, IM_PI * 1.5f );
-			pDl->PathFillConvex( cols.front() );
-			pDl->PathArcTo( ImVec2( rc.Max.x - r, rc.GetCenter().y ), r, -IM_PI * 0.5f, IM_PI * 0.5f );
-			pDl->PathFillConvex( cols.back() );
-			const float n = (float)cols.size() - 1.0f;
-			for ( size_t i = 0; i + 1 < cols.size(); i++ )
-				pDl->AddRectFilledMultiColor( ImVec2( rc.Min.x + r + w * (float)i / n, rc.Min.y ), ImVec2( rc.Min.x + r + w * (float)( i + 1 ) / n, rc.Max.y ), cols[ i ], cols[ i + 1 ], cols[ i + 1 ], cols[ i ] );
+			const int n = pDl->VtxBuffer.Size;
+			pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32_WHITE, flR, eCorners );
+			for ( int i = n; i < pDl->VtxBuffer.Size; i++ )
+			{
+				ImDrawVert &v = pDl->VtxBuffer.Data[ i ];
+				const float t = bDown ? ( v.pos.y - rc.Min.y ) / rc.GetHeight() : ( v.pos.x - rc.Min.x ) / rc.GetWidth();
+				const float flEdge = (float)( v.col >> IM_COL32_A_SHIFT ) / 255.0f;   // the soft rim
+				v.col = Dim( kit::Mix( a, b, ImSaturate( t ) ), flEdge );
+			}
+		}
+
+		// Several colours in a row, only the outer corners round.
+		void Ramps( const ImRect &rc, const std::vector<ImU32> &cols, float flR, ImDrawFlags eFirst = ImDrawFlags_RoundCornersLeft, ImDrawFlags eLast = ImDrawFlags_RoundCornersRight )
+		{
+			const size_t n = cols.size() - 1;
+			for ( size_t i = 0; i < n; i++ )
+			{
+				const auto X = [ & ]( size_t k ) { return k == n ? rc.Max.x : std::round( ImLerp( rc.Min.x, rc.Max.x, (float)k / (float)n ) ); };
+				const ImDrawFlags e = ( i == 0 ? eFirst : 0 ) | ( i + 1 == n ? eLast : 0 );
+				Ramp( ImRect( X( i ), rc.Min.y, X( i + 1 ), rc.Max.y ), cols[ i ], cols[ i + 1 ], false, e ? flR : 0.0f, e ? e : ImDrawFlags_RoundCornersNone );
+			}
 		}
 		void Checks( const ImRect &rc )
 		{
@@ -99,10 +113,11 @@ namespace gamescope::ui::shell
 		{
 			const float w = std::round( ( rc.GetWidth() - 2.0f * ur( 8.0f ) ) * 0.52f ), cy = std::round( rc.GetCenter().y );
 			const ImRect rcB( rc.Max.x - ur( 8.0f ) - w, cy - ur( 7.0f ), rc.Max.x - ur( 8.0f ), cy + ur( 7.0f ) );
-			const Slide s = SliderAt( pszName, ImRect( rcB.Min.x, cy - ur( 14.0f ), rcB.Max.x, cy + ur( 14.0f ) ), fl, bDead, 4.0f );
+			const Slide s = SliderAt( pszName, ImRect( rcB.Min.x, cy - ur( 14.0f ), rcB.Max.x, cy + ur( 14.0f ) ), fl, bDead );
 			if ( bChecks )
 				Checks( rcB );
-			Bar( rcB, cols );
+			Ramps( rcB, cols, rcB.GetHeight() * 0.5f );
+			kit::Rim( rcB, rcB.GetHeight() * 0.5f, White( 0.14f ) );
 			Knob( rcB, s.fl );
 			DrawText( ImRect( rc.Min.x + ur( 8.0f ), rc.Min.y, rcB.Min.x - u( 60.0f ), rc.Max.y ), TypeRole::SideLabel, Col( Role::TextPrimary ), pszName );
 			DrawText( ImRect( rc.Min.x, rc.Min.y, rcB.Min.x - u( 12.0f ), rc.Max.y ), TypeRole::SideValue, Col( Role::TextPrimary ), sVal.c_str(), TextAlign::Right );
@@ -115,18 +130,15 @@ namespace gamescope::ui::shell
 		{
 			const float xg = std::round( rc.Max.x - rc.GetWidth() * kGrey ), ym = std::round( rc.GetCenter().y );
 			ImDrawList *pDl = kit::Dl();
-			ImGui::PushClipRect( rc.Min, rc.Max, true );
-			const std::vector<ImU32> cols = Rainbow();
-			for ( int i = 0; i < 6; i++ )
-			{
-				const float a = ImLerp( rc.Min.x, xg, (float)i / 6.0f ), b = ImLerp( rc.Min.x, xg, (float)( i + 1 ) / 6.0f );
-				const ImU32 ca = cols[ (size_t)i ], cb = cols[ (size_t)i + 1 ];
-				pDl->AddRectFilledMultiColor( ImVec2( a, rc.Min.y ), ImVec2( b, ym ), IM_COL32_BLACK, IM_COL32_BLACK, cb, ca );
-				pDl->AddRectFilledMultiColor( ImVec2( a, ym ), ImVec2( b, rc.Max.y ), ca, cb, IM_COL32_WHITE, IM_COL32_WHITE );
-			}
-			pDl->AddRectFilledMultiColor( ImVec2( xg, rc.Min.y ), rc.Max, IM_COL32_BLACK, IM_COL32_BLACK, IM_COL32_WHITE, IM_COL32_WHITE );
-			ImGui::PopClipRect();
-			kit::Rim( rc, u( 2.0f ), White( 0.12f ) );
+			// The hues, darker to the top and paler to the bottom over them: straight bands, unlike four
+			// colours in the corners of a piece, which fold along its diagonal.
+			const float r = u( 8.0f );
+			const ImRect rcH( rc.Min, ImVec2( xg, rc.Max.y ) );
+			Ramps( rcH, Rainbow(), r, ImDrawFlags_RoundCornersLeft, ImDrawFlags_RoundCornersNone );
+			Ramp( ImRect( rcH.Min, ImVec2( xg, ym ) ), IM_COL32_BLACK, IM_COL32_BLACK_TRANS, true, r, ImDrawFlags_RoundCornersTopLeft );
+			Ramp( ImRect( ImVec2( rcH.Min.x, ym ), rcH.Max ), White( 0.0f ), IM_COL32_WHITE, true, r, ImDrawFlags_RoundCornersBottomLeft );
+			Ramp( ImRect( ImVec2( xg, rc.Min.y ), rc.Max ), IM_COL32_BLACK, IM_COL32_WHITE, true, r, ImDrawFlags_RoundCornersRight );
+			kit::Rim( rc, r, White( 0.12f ) );
 
 			const Hit h = Press( "field", rc, !bDead );
 			static ImVec2 s_vWas, s_vOff;
@@ -217,7 +229,7 @@ namespace gamescope::ui::shell
 		float y = *py;
 		if ( const Entry *pKind = Reg().FindEntry( "overlay.color_picker" ) )
 		{
-			const float h = ur( c ? 28.0f : 30.0f );
+			const float h = ur( c ? 28.0f : 36.0f );
 			Segments( pKind, ImRect( x, y, x + w, y + h ), At{ .eWhere = Where::Side }, false, true );
 			y += h + ur( c ? 6.0f : 10.0f );
 		}
@@ -233,7 +245,7 @@ namespace gamescope::ui::shell
 			const bool bCopied = ImGui::GetTime() - s_flCopied < 1.2;
 			if ( bCopied )
 				kit::NoteMoving();
-			const float h = ur( 30.0f ), wB = ur( ImMax( ButtonWidth( "Copy" ), ButtonWidth( "Copied" ) ) );
+			const float h = ur( 30.0f ), wB = ur( ButtonWidth( bCopied ? "Copied" : "Copy" ) );
 			const std::string sCode = ColorCode( e );
 			const float wF = ImMax( ur( 104.0f ), W( TypeRole::Code, sCode.c_str() ) + ur( 24.0f ) );
 			const ImRect rcB( x + w - wB, y, x + w, y + h ), rcF( rcB.Min.x - ur( 8.0f ) - wF, y, rcB.Min.x - ur( 8.0f ), y + h );
@@ -343,13 +355,7 @@ namespace gamescope::ui::shell
 		}
 		if ( bDead )
 		{
-			// Paler and greyer as a whole.
-			for ( int i = nVtx; i < kit::Dl()->VtxBuffer.Size; i++ )
-			{
-				ImU32 &v = kit::Dl()->VtxBuffer[ i ].col;
-				const int g = (int)( ( v & 255 ) * 0.3f + ( v >> 8 & 255 ) * 0.59f + ( v >> 16 & 255 ) * 0.11f );
-				v = Dim( kit::Mix( v, IM_COL32( g, g, g, v >> 24 ), 0.75f ), 0.46f );
-			}
+			kit::FadeVertices( kit::Dl(), nVtx, 0.46f, 0.75f );   // paler and greyer as a whole
 			const ImVec2 m = ImGui::GetIO().MousePos;
 			if ( bOff && !bWhy && s_bInput && ImRect( x, y0, x + w, y ).Contains( m ) )
 				kit::Tip( "Not in use", "Turn on Custom colour to pick your own.", 0.4f );

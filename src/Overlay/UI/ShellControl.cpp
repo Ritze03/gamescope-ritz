@@ -231,7 +231,7 @@ namespace gamescope::ui::shell
 			const auto Lab = [ & ]( float flX, const char *psz, float flAlign )
 			{
 				DrawText( ImRect( flX - ( flAlign > 0.0f ? u( 200.0f ) * flAlign : 0.0f ), flTop, flX + u( 200.0f ) * ( 1.0f - flAlign ), flTop + u( 18.0f ) ),
-				          TypeRole::Meta, Col( Role::TextBody ), psz, flAlign == 0.0f ? TextAlign::Left : flAlign == 1.0f ? TextAlign::Right : TextAlign::Center );
+				          TypeRole::Brief, Col( Role::TextBody ), psz, flAlign == 0.0f ? TextAlign::Left : flAlign == 1.0f ? TextAlign::Right : TextAlign::Center );
 			};
 			const auto Val = [ & ]( float v ) { return std::holds_alternative<int>( r.Bind().Get() ) ? Value{ (int)std::lround( v ) } : Value{ v }; };
 			Lab( rc.Min.x, ValueTextOf( r, Val( r.Lo() ) ).c_str(), 0.0f );
@@ -382,10 +382,12 @@ namespace gamescope::ui::shell
 		const float flHalf = std::round( FontSizeOf( eRole ) * 0.5f );
 		const ImRect rc( x1 - w, cy - flHalf, x1, cy + flHalf );
 		const bool bType = r.IsNumber() && r.Bind().IsBound() && !bDead;
+		bool bOver = false;
 		if ( bType )
 		{
 			const ImRect rcHit( rc.Min.x - u( 4.0f ), rc.Min.y - u( 2.0f ), rc.Max.x + u( 4.0f ), rc.Max.y + u( 2.0f ) );
 			const Hit h = Press( "val", rcHit );
+			bOver = h.bHover;
 			Fill( rcHit, Dim( Col( Role::Field2 ), kit::Hover( h.id, h.bHover ) ), 5.0f );
 			if ( h.bHover )
 				kit::Tip( "Click to type a number", r.GetKind() == Kind::Stepper ? "" : "Hold Shift while dragging the slider for small steps", 0.7f );
@@ -395,7 +397,8 @@ namespace gamescope::ui::shell
 				s_sEditing = sWhere;
 			}
 		}
-		DrawText( ImRect( rc.Min.x - 1.0f, rc.Min.y, rc.Max.x, rc.Max.y ), eRole, Soft( Col( Role::TextPrimary ), bDead, kDeadText ), s.c_str(), TextAlign::Right );
+		// Beside another value (TypeRole::Control) it is as quiet as the words around it.
+		DrawText( ImRect( rc.Min.x - 1.0f, rc.Min.y, rc.Max.x, rc.Max.y ), eRole, Soft( Col( eRole == TypeRole::Control && !bOver ? Role::TextBody : Role::TextPrimary ), bDead, kDeadText ), s.c_str(), TextAlign::Right );
 		ImGui::PopID();
 		return rc.Min.x;
 	}
@@ -422,12 +425,13 @@ namespace gamescope::ui::shell
 	{
 		ImGui::PushID( pszId );
 		Fill( rc, Soft( Col( Role::Field1 ), bDead ), 9.0f );
+		const TypeRole eRole = bFill ? TypeRole::Segment : TypeRole::Control;
 		const float flIn = ur( 3.0f );
 		float flSum = 0.0f;
 		std::vector<float> ws;
 		for ( size_t i = 0; i < nOpts; i++ )
 		{
-			ws.push_back( std::ceil( W( TypeRole::Control, opts[ i ].pszLabel ) ) + u( bFill ? 12.0f : 22.0f ) );
+			ws.push_back( std::ceil( W( eRole, opts[ i ].pszLabel ) ) + u( bFill ? 12.0f : 22.0f ) );
 			flSum += ws.back();
 		}
 		const float flMore = nOpts == 0 ? 0.0f : ( rc.GetWidth() - 2.0f * flIn - flSum ) / (float)nOpts;
@@ -452,7 +456,7 @@ namespace gamescope::ui::shell
 			const Hit h = Press( "o", cells[ i ], !bDead );
 			const float hv = kit::Hover( h.id, h.bHover && !bOn );
 			Fill( cells[ i ], Dim( h.bHeld ? Col( Role::Field2 ) : Col( Role::Field1 ), hv ), 6.0f );
-			DrawText( cells[ i ], TypeRole::Control,
+			DrawText( cells[ i ], eRole,
 				Soft( bOn ? IM_COL32_WHITE : kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
 			ImGui::PopID();
 			if ( h.bPressed )
@@ -511,8 +515,10 @@ namespace gamescope::ui::shell
 		const Hit h = Press( pszId, rc, !bDead );
 		const float flR = u( rc.GetWidth() > u( 60.0f ) ? 8.0f : 5.0f );
 		const Entry *pA = e.AlphaRow();
+		const float a = pA ? AsFloat( pA->Binding().Get() ) : 1.0f;
 		ImDrawList *pDl = kit::Dl();
-		if ( pA )
+		const int nVtx = pDl->VtxBuffer.Size;
+		if ( a < 1.0f )
 		{
 			// A see-through colour lies on a checkerboard.
 			pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( 73, 78, 86, 255 ), flR );
@@ -529,10 +535,11 @@ namespace gamescope::ui::shell
 			ImGui::PopClipRect();
 		}
 		const int n = AsInt( e.Binding().Get() );
-		const float a = pA ? AsFloat( pA->Binding().Get() ) : 1.0f;
-		pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( ( n >> 16 ) & 255, ( n >> 8 ) & 255, n & 255, (int)std::lround( ImSaturate( a ) * 255.0f * ( bDead ? kDeadControl : 1.0f ) ) ), flR );
+		pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( ( n >> 16 ) & 255, ( n >> 8 ) & 255, n & 255, (int)std::lround( ImSaturate( a ) * 255.0f ) ), flR );
 		const float hv = kit::Hover( h.id, h.bHover );
 		kit::Ring( rc, flR, White( 0.22f + 0.40f * hv ), u( 1.0f + 0.5f * hv ) );
+		if ( bDead )
+			kit::FadeVertices( pDl, nVtx, kDeadControl, 1.0f );
 		if ( h.bPressed )
 			Picked( &e, At{} );
 	}
@@ -552,7 +559,7 @@ namespace gamescope::ui::shell
 		const std::string sParent = Reg().InheritedParent(), sDef = r.pP ? DefaultText( r ) : RowDefaultText( e );
 		if ( m == Mark::Parent )
 		{
-			kit::ArrowUp( rc.GetCenter(), Col( Role::TextMeta ) );
+			kit::ArrowUp( rc.GetCenter(), Soft( Col( Role::TextMeta ), bDead, kDeadText ) );
 			if ( h.bHover )
 				kit::Tip( ( "From the profile " + sParent ).c_str(), ( "This game follows it. The program's own default is " + sDef + "." ).c_str() );
 			return;
@@ -560,7 +567,10 @@ namespace gamescope::ui::shell
 		if ( bLocked )
 			return kit::ArrowBack( rc.GetCenter(), Col( Role::TextMeta ) );
 		Fill( rc, Dim( Col( Role::Field3 ), hv ), 6.0f );
-		kit::ArrowBack( rc.GetCenter(), Dim( bDead ? White( 0.8f ) : Col( Role::AccentBase ), 0.72f + 0.28f * hv ) );
+		const int nVtx = kit::Dl()->VtxBuffer.Size;
+		kit::ArrowBack( rc.GetCenter(), Dim( Col( Role::AccentBase ), 0.72f + 0.28f * hv ) );
+		if ( bDead )
+			kit::FadeVertices( kit::Dl(), nVtx, kDeadText, 1.0f );
 		if ( h.bHover )
 		{
 			bool bParent = false;
