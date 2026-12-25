@@ -201,10 +201,7 @@ namespace gamescope::overlay
 			{
 				const float w = W( s, t ), fs = Size( t );
 				if ( bDraw )
-				{
-					const ImVec2 v = P( x - w * t.al, y );
-					kit::Text( kit::Dl(), ImVec2( std::round( v.x ), std::round( v.y - fs * 1005.0f / 1300.0f ) ), Spec( t ), fs, A( t.c ? t.c : Col( Role::TextBody ) ), s.c_str() );
-				}
+					kit::Text( kit::Dl(), P( x - w * t.al, y ), Spec( t ), fs, A( t.c ? t.c : Col( Role::TextBody ) ), s.c_str() );
 				return w;
 			}
 			// Cut to maxw with "..".

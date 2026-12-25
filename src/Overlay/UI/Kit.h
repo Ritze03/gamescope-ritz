@@ -15,9 +15,9 @@ namespace gamescope::ui
 	enum class TextAlign : unsigned char { Left, Right, Center };
 
 	ImFont *FontOf( TypeRole eRole );
-	float   FontSizeOf( TypeRole eRole );   // what to pass to AddText: TypeSizePx() on the raster grid
+	float   FontSizeOf( TypeRole eRole );   // screen px, ImGui's font size
 
-	// One line of text. Roles with even digits (values) draw 0-9 on one pitch, so a changing number
+	// One line of text. Roles with even digits (values) draw digits of one width, so a changing number
 	// does not tremble; roles with tracking are set tighter. Measure and draw agree.
 	ImVec2 MeasureText( TypeRole eRole, const char *pszText, const char *pszEnd = nullptr );
 	// Vertically centred in rcClip; text that is too wide ends in "...".
@@ -38,11 +38,14 @@ namespace gamescope::ui
 
 		// ---- Text ---------------------------------------------------------
 		// flSize overrides the role's size (screen px, ImGui's font size), e.g. a name that shrinks to fit.
+		// pos: the left end of the baseline, which comes to stand on a whole pixel.
 		void  Text( ImDrawList *pDl, ImVec2 pos, TypeRole eRole, float flSize, ImU32 col, const char *pszText, const char *pszEnd = nullptr );
 		float TextWidth( TypeRole eRole, float flSize, const char *pszText, const char *pszEnd = nullptr );
 		// The same for a style that is no role (the pictures): weight, tracking and even digits of `t`.
 		void  Text( ImDrawList *pDl, ImVec2 pos, const TypeSpec &t, float flSize, ImU32 col, const char *pszText, const char *pszEnd = nullptr );
 		float TextWidth( const TypeSpec &t, float flSize, const char *pszText, const char *pszEnd = nullptr );
+		float Baseline( float cy, float flSize );   // of a line whose box is centred at cy
+		const char *WrapAt( TypeRole eRole, const char *p, const char *pszEnd, float flWidth );   // where the line that starts at p ends
 		// Wrapped prose with the design's line height (base units). Returns the height in screen px;
 		// col 0 only measures. nMaxLines > 0 cuts at a word and reports it.
 		float Prose( const ImVec2 &pos, float flWidth, TypeRole eRole, float flLineH, ImU32 col,

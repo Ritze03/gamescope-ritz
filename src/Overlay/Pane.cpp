@@ -48,7 +48,13 @@ namespace gamescope::overlay
 	namespace
 	{
 		// ---- the pictures ---------------------------------------------------
-		void View_Live( Pane &p ) { p.Game( p.Cover() ); }
+		void View_Live( Pane &p )
+		{
+			// The learned kind has nothing to look at but its price.
+			if ( p.sSel == "framegen.expert" && config::LiveSettings().framegen.motion_version == "learned" )
+				return View_Cost( p );
+			p.Game( p.Cover() );
+		}
 
 		struct View
 		{
@@ -203,9 +209,7 @@ namespace gamescope::overlay
 	{
 		const float flSize = FontPx( o );
 		const float flX = o.a == Align::Left ? x : x - TextW( s, o ) * ( o.a == Align::Center ? 0.5f : 1.0f );
-		ImVec2 v = Px( flX, y );
-		v.y -= flSize * 1005.0f / 1300.0f;   // the face's ascent
-		kit::Text( kit::Dl(), ImVec2( std::round( v.x ), std::round( v.y ) ), Spec( o ), flSize, A( o.c ? o.c : Col( Role::OnPane2 ) ), s.c_str() );
+		kit::Text( kit::Dl(), Px( flX, y ), Spec( o ), flSize, A( o.c ? o.c : Col( Role::OnPane2 ) ), s.c_str() );
 	}
 	float Pane::Label( float x, float y, const std::string &s, const Style &o_ ) const
 	{

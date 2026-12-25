@@ -434,6 +434,9 @@ font_headers = font_embed_gen.process([
   'Overlay/fonts/Geist-Regular.ttf',
   'Overlay/fonts/Geist-Medium.ttf',
   'Overlay/fonts/Geist-SemiBold-Name.otf',
+  # The faces' own digits of one width (their OpenType feature tnum), at U+E030.
+  'Overlay/fonts/Geist-Regular-Digits.ttf',
+  'Overlay/fonts/Geist-Medium-Digits.ttf',
   'Overlay/fonts/GeistMono-Regular.ttf',
   'Overlay/fonts/GeistMono-Medium.ttf',
   'Overlay/fonts/GeistMono-SemiBold.ttf',
@@ -516,6 +519,7 @@ src = [
   'Keybinds.cpp',
   'LaunchOptions.cpp',
   'Overlay/Fonts.cpp',
+  'Overlay/FontKern.cpp',
   'Overlay/CursorArt.cpp',
   'Overlay/CursorShapes.cpp',
   'Overlay/LiveView.cpp',

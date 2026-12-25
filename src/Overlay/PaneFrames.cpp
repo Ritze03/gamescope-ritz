@@ -266,11 +266,17 @@ namespace gamescope::overlay
 			p.Line( x0 + W - 0.75f, yb + 2.0f, x0 + W - 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			// What the pacing really holds back, live, where it is known; worked out otherwise.
 			const float G = 1000.0f / gIn;
-			const std::string s = "~" + Ms( bLive ? (float)hold.flShown : pictures::SteadyHold( G, G / r, !ll ) );
+			const float flHeld = bLive ? (float)hold.flShown : pictures::SteadyHold( G, G / r, !ll );
+			std::string s = "~" + Ms( flHeld );
 			p.Tip( x0, yb, W, rh, "Held back", std::string( "A frame in between needs the next real frame first. So you see everything this much later." )
 				+ ( bLive ? "" : " Worked out from the rate of the game." ) );
-			const Pane::Style num{ .s = lo ? 12.5f : 14.0f, .c = Col( Role::OnPane ), .a = Align::Center, .bBold = true, .bEven = true };
-			if ( W > p.TextW( s, num ) + 6.0f )
+			Pane::Style num{ .s = lo ? 12.5f : 14.0f, .c = Col( Role::OnPane ), .a = Align::Center, .bBold = true, .bEven = true };
+			// A narrow box (Low latency) takes the number a little smaller, then without its decimals.
+			if ( W <= p.TextW( s, num ) + 2.0f )
+				num.s = 12.5f;
+			if ( W <= p.TextW( s, num ) + 2.0f )
+				s = Fmt( "~%.0f ms", flHeld );
+			if ( W > p.TextW( s, num ) + 2.0f )
 			{
 				p.Text( x0 + W * 0.5f, yb + rh * 0.5f, s, num );
 				if ( W > p.TextW( "held back", { .s = 12.5f } ) + 6.0f )

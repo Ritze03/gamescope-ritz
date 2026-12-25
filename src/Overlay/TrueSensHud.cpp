@@ -292,7 +292,7 @@ namespace gamescope
 		const auto Line = [ & ]( float x, float flY, float h, const ui::TypeSpec &t, ImU32 col, const char *psz )
 		{
 			const float flPx = PxOf( t );
-			Text( pDrawList, ImVec2( x, std::round( flY + ( h * z - flPx ) * 0.5f ) ), t, flPx, col, psz );
+			Text( pDrawList, ImVec2( x, ui::kit::Baseline( flY + h * z * 0.5f, flPx ) ), t, flPx, col, psz );
 		};
 		const auto Centred = [ & ]( float x, float flY, float h, const ui::TypeSpec &t, ImU32 col, const char *psz )
 		{
