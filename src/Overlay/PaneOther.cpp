@@ -396,9 +396,6 @@ namespace gamescope::overlay
 	{
 		const std::string &sKind = config::LiveSettings().overlay.color_picker;
 		const float w = p.w, h = p.h, x = w * 0.09f, W = w - 2.0f * x;
-		if ( p.GameReady() )
-			p.Game( p.Cover() );
-		p.Rect( 0.0f, 0.0f, w, h, WithAlpha( Col( Role::PaneGround ), 0.42f ) );
 		const ImU32 hx = Accent( 1.0f );
 		const ImVec4 c = ImGui::ColorConvertU32ToFloat4( hx );
 		float H, s, v;

@@ -195,7 +195,7 @@ Pictures about input, sound and colour (`PaneInput.cpp`, `PaneOther.cpp`):
 | `HdrCurve`, `Gamut` | brightness in nits; the colour triangle of normal content beside the real one of the screen | the compositor's own colour arithmetic |
 | `Ramp` | from which error on Frame generation shows the real frame, every level thin, the chosen one bold | V3 and V4 have no levels: one line |
 | `About` | icon, name, version | |
-| `ColorPicker` | the picker's field or sliders over the live game | |
+| `ColorPicker` | the picker's field or sliders | |
 
 The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rectangle:
 

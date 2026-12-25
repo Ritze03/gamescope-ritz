@@ -87,7 +87,7 @@ namespace gamescope::overlay
 			{ PictureKind::Gamut,              View_Gamut,                                    true },
 			{ PictureKind::Ramp,               View_Ramp,                                     true },
 			{ PictureKind::About,              View_About,                                    true },
-			{ PictureKind::ColorPicker,        View_ColorPicker,                          false },
+			{ PictureKind::ColorPicker,        View_ColorPicker,                          true },
 		};
 		const View &ViewOf( PictureKind eKind )
 		{
