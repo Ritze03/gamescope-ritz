@@ -853,6 +853,7 @@ namespace gamescope::ui
 
 	bool Entry::IsAtDefault() const
 	{
+		SyncRange();
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			if ( !ValueEquals( m_Bind.Get(), m_Default ) )
 				return false;
@@ -885,6 +886,7 @@ namespace gamescope::ui
 		if ( IsLaunchLocked() )
 			return;
 		const ResetScope scope;
+		SyncRange();
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			m_Bind.Set( m_Default );
 		if ( !std::holds_alternative<std::monostate>( m_DefaultB ) && m_BindB.IsBound() )

@@ -233,12 +233,15 @@ is indexed by it; the GUI's *display* order (Off / Crosshair / Crosshair V2 / Wh
 the order of `kUiOptions`. Pinned: `tests/test_framegen_format.cpp` asserts the values.
 
 **Crosshair box size** (`framegen.ui_box_height`, a float **percent of the game's height**,
-default 2.5, 0.5-20, step 0.1; row text `2.5% · 24 px`, the pixel figure being the library's own
-`Interpolator::boxSize()` for the game's frame). The side is `clamp(round(H * pct), 8, min(W, H))`:
+default 2.5, 0.5-20). Since 2026-12-25 the row counts **pixels of the game** (8 to 20 % of the smaller
+of screen height and game height, step 1; `RangeFrom()`, `BoxPx()` / `SetBoxPx()` in
+`PanelFrameGen.cpp`), the pixel figure being the library's own `Interpolator::boxSize()`; the share is
+what is stored, so the box fits again after the game's resolution changed. It is a part of UI protection
+and shown only while a mode has a box. The side is `clamp(round(H * pct), 8, min(W, H))`:
 24 px at 960 rows, 27 at 1080, 36 at 1440, 54 at 2160 (the 20% top: 216 / 288 / 432 px). It applies to Crosshair, Crosshair V2 and the
 box part of Whole screen. `Why:` the range tops out at 20% (was 10%, doubled 2026-11-20 at the
-user's request; no reason given). The limit is `fghost::kUiBoxMaxTenths` (200, tenths of a percent; it must fit
-the 8 bits the library-config key gives the box, static_assert in `FrameGenHost.cpp`); the row's range and setter read it,
+user's request; no reason given). The limit is `fghost::kUiBoxMaxE5` (20000, in 1/100000 of the height; older builds that share the config
+read no more); the row's range and setter read it,
 `ConfigManager.cpp`'s load clamp keeps a literal 20 (the config layer does not include the host
 header). The Inspector's box preview needed no change: its crop is reduced by a whole factor to fit
 the 128 px picture (a 20% box at 2160 rows is a 864 px crop, factor 7). `Why` a percentage of the **height**, not of the area: the old default
@@ -248,7 +251,7 @@ pasted from the real frame, which is where V1's specks came from (20.9 artifact 
 against 4.44 at 27 px). A height fraction is also what a human can judge ("a bit bigger than the
 crosshair") and keeps the box square and independent of the aspect ratio. The smaller default also
 removes most of V1's specks on its own. `Why` a slider and not a fixed number: crosshairs differ
-(a dot, a thin cross, a big ring), and the preview below lets the user size it exactly. Per profile, like the other rows; the host takes it in **tenths of a percent** in its
+(a dot, a thin cross, a big ring), and the preview below lets the user size it exactly. Per profile, like the other rows; the host takes it in **1/100000 of the height** in its
 own atomic word (`g_uUiBox`; the main config word is full), and a change is a runtime `setSettings`,
 no wait. A game whose frame size changes needs nothing: the library recomputes the box from the
 fraction.
