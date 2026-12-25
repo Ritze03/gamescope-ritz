@@ -1654,7 +1654,13 @@ namespace gamescope::ui
 		{
 			if ( !m_fnState )
 				return InheritState::Plain;
-			return m_fnState( decl.ConfigKey().empty() ? decl.Id() : decl.ConfigKey() );
+			const InheritState e = m_fnState( decl.ConfigKey().empty() ? decl.Id() : decl.ConfigKey() );
+			// Two rows can share one stored key (the limiter's switch and its number), and a file can
+			// repeat its parent's value: a row that shows what the parent has is not changed.
+			if ( e == InheritState::Overridden && decl.Binding().IsBound() )
+				if ( const std::optional<Value> o = ParentValue( decl ); o && *o == decl.Binding().Get() )
+					return InheritState::Inherited;
+			return e;
 		}
 		template <typename TDecl>
 		static std::string KeyOf( const TDecl &decl )

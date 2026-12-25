@@ -219,7 +219,8 @@ namespace gamescope
 			const std::string &s = l.sText;
 			const size_t n = s.find_first_not_of( "0123456789" );
 			const bool bItem = ( n && n != std::string::npos && s[ n ] == '.' ) || s.starts_with( "- " ) || s.starts_with( "* " )
-				|| ( s.size() > 2 && s[ 0 ] == '(' && s[ 2 ] == ')' ) || s.starts_with( "Copyright" );
+				|| ( s.size() > 2 && s[ 0 ] == '(' && s[ 2 ] == ')' ) 
+				|| ( s.starts_with( "Copyright " ) && s.size() > 10 && ( s[ 10 ] == '(' || std::isdigit( (unsigned char)s[ 10 ] ) ) );
 			if ( bOpen && !bItem )
 				out.back().sText += " " + s;
 			else
