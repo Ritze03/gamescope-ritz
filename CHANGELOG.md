@@ -25,6 +25,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.
+- **HUD**: your own number colour comes back when you switch Custom colour off and on
+  again.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
@@ -38,6 +40,7 @@ All notable user-facing changes, newest first. Categories:
   Current state.
 - **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing, and
   fine tuning sits under Expert settings.
+- **HUD**: one Margin setting for both edges instead of two.
 
 ## 2026-12-24
 

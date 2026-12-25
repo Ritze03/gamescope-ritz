@@ -843,6 +843,13 @@ namespace gamescope::ui
 			m_AnchorMarginY = std::move( marginY );
 			return *this;
 		}
+		// One margin for both edges: a drag to a corner sets the smaller of the two distances.
+		Entry &AnchorPicture( std::function<AnchorScene()> scene, AnyBind margin )
+		{
+			m_bAnchorOneMargin = true;
+			return AnchorPicture( std::move( scene ), margin, margin );
+		}
+		bool AnchorOneMargin() const  { return m_bAnchorOneMargin; }
 		bool HasAnchorPicture() const { return (bool)m_AnchorScene; }
 		AnchorScene GetAnchorScene() const { return m_AnchorScene(); }
 		const AnyBind &AnchorMarginX() const { return m_AnchorMarginX; }
@@ -1062,6 +1069,7 @@ namespace gamescope::ui
 		AnyBind     m_Bind, m_BindB;
 		std::function<AnchorScene()> m_AnchorScene;   // AnchorPicture()
 		AnyBind     m_AnchorMarginX, m_AnchorMarginY;
+		bool        m_bAnchorOneMargin = false;
 		void SyncRange() const
 		{
 			if ( !m_RangeFn )

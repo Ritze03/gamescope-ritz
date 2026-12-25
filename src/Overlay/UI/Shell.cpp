@@ -3830,10 +3830,12 @@ namespace gamescope::ui::shell
 						if ( controls::AnchorPicture( bl.rcBody, "picture", ImVec2( scene.flScreenW, scene.flScreenH ),
 						                              ImVec2( scene.flW, scene.flH ), &nV, &nH, &nMx, &nMy ) )
 						{
+							if ( entry.AnchorOneMargin() )
+								nMx = nMy = nH == 1 ? nMy : nV == 1 ? nMx : std::min( nMx, nMy );
 							if ( nV != nV0 )   entry.Binding().Set( Value{ nV } );
 							if ( nH != nH0 )   entry.BindingB().Set( Value{ nH } );
 							if ( nMx != nMx0 ) entry.AnchorMarginX().Set( Value{ nMx } );
-							if ( nMy != nMy0 ) entry.AnchorMarginY().Set( Value{ nMy } );
+							if ( nMy != nMy0 && !entry.AnchorOneMargin() ) entry.AnchorMarginY().Set( Value{ nMy } );
 						}
 						break;
 					}
