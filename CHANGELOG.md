@@ -21,6 +21,11 @@ All notable user-facing changes, newest first. Categories:
   Low-latency output save right now, or would save, and why it is nothing if it is nothing.
 - **Clearer causes of delay**: waiting in line, starting early and waiting behind the game
   on the graphics card now have their own numbers.
+- **Added delay**: the General page and the top bar show it while you set things up, and
+  Compatibility names each cause with the setting that changes it.
+- **New pictures**: refresh, frame limiter with its budget, Frame generation, Mouse warp,
+  Motion blur and the HUD's number are shown with your running game and its real rate.
+- **Frame generation**: click a Motion version in the cost picture to use it.
 - **Shaders switch**: turns all effects off and on together, your own ReShade file
   included; your choice is kept.
 - **Frame generation**: Artifact safety and Static HUD protection can be switched off

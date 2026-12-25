@@ -207,20 +207,37 @@ void View_MyThing( Pane &p )                          // base units from the pan
   before this one (`Pictures.cpp`), until the kind has its own function. When the last user of a
   `Pictures*.cpp` painter is gone, delete the painter.
 
+The pictures about frames and time. `PaneTime.h` has what they share: `GameRate()` (the median of the
+last frames, "e.g." without one), `FreeRunning()` (frame times from when no limit held the game),
+`LimitFps()`, `RefreshHz()`, `FrameGenNow()`, and `SetRow()` for a click that changes a setting.
+
+| `PictureKind` | File | Shows | Real, and what is only an example |
+| --- | --- | --- | --- |
+| `FrameGen` | `PaneFrames.cpp` | what the game draws, what you see and when; the case of the selected row (cursor, refresh, GPU limit) | game picture, rate, live hold; a case that is not happening is worked out |
+| `Cost` | same | graphics card time per Motion version, a click picks one | the documented table (RX 7900 XTX, 1080p, 2x); this card's own time in the pointer's card |
+| `DebugViews` | same | the test views on the game | game picture; map, health bar and count are a stand-in HUD |
+| `MouseTurn` | same | how far Mouse warp turns the picture | game picture, the pacer's own Dynamic rule and the game's rate; the mouse way is an example |
+| `MotionBlur` | same | the moments that are mixed, with their weights | game picture mixed with itself, moved sideways as in a turn |
+| `FrameTiming` | `PaneTiming.cpp` | ready, waiting, drawing, head start, on the screen | the paint loop's rules at the measured refresh, rate, lead and drawing time; for Auto V-Sync a game faster than the screen |
+| `Rate` | same | the screen's refresh and the one the game is told | both real |
+| `Pace` | same | frames without and with the limit, frame budget | the game's own frame times; what it needs only once it ran without a limit, or is slower than it |
+| `NumberTrace` | same | the HUD's number against the real rate | the last three seconds, the number worked out by `fpsmath`; without a game an example that says so |
+| `Delay` | `PaneDelay.cpp` | total, bar, the last 240 pictures | `delayprofile::Explain()`, `Frames()` |
+
+`DelayView.h` draws the delay outside the pane ([delay-profiler.md](../features/delay-profiler.md)):
+`DelayCard()` for `CardPicture::DelayShort`, `DelayProfiler` and `FrameGenCost`, `DelayHeader()` for the
+top bar, `DelaySavingLine()` under the two low-latency switches. All return their size when `bDraw` is
+false.
+
 The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rectangle:
 
 | `PictureKind` | Shows | Data | Works from | Good at |
 | --- | --- | --- | --- | --- |
-| `Delay` | the latency monitor: measured total as a large number (without the desktop), bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
-| `DelayLine` | the same in one line: bar, total, estimate | same | 60 x 16 | a page's edge |
 | `LiveCompare` | the running game without and with the Shaders effects, divider to drag (double click: middle) | live picture, whole | 200 x 120 | 16:9 plus a caption line |
 | `SharpCompare` | the same in real pixels, middle of the game | live picture, crop (at most 640 x 400) | 200 x 120 | 640 x 420 |
 | `Crosshair` | the real crosshair enlarged by a whole factor, over the game or a dark and bright test ground | `Crosshair_Pixels()` | 160 x 100 | any |
 | `Zoom` | shape, size and factor to scale; the inner outline is what gets enlarged | settings, live picture | 200 x 120 | 16:9 plus a line |
 | `Cursor` | the pointer in real size and enlarged on dark and bright; below 130 high without the row of all shapes | `PointerShapes()` | 200 x 100 | 480 x 260 |
-| `FrameGen` | timeline: game frames, real and generated frames on screen, the hold | settings; rate and hold from the pacer while it generates | 240 x 110 | 480 x 200 and wider |
-| `FrameTiming` | game frames meeting refreshes with the limit, VRR, V-Sync or tearing; skipped frames hollow | settings, the game's median frame time | 240 x 100 | 480 x 180 and wider |
-| `MotionBlur` | the averaged moments and their weights | settings, the game's rate | 240 x 100 | 480 x 180 |
 | `Scaling` | the game's picture inside the output; dashed: its own size, or what Fill cuts off | `ComputeScalerRatios()`, live picture | 200 x 120 | 16:9 plus a line |
 | `AudioCurve` | loudness out for loudness in | settings (static, no live point) | 240 x 140 | 420 x 260 |
 | `HdrCurve` | how bright regular and HDR content is shown, in nits | colour management | 240 x 150 | 420 x 260 |
@@ -238,8 +255,8 @@ Rules they follow, for a new one too:
   colour roles are all a theme has to touch. The arithmetic is in `PictureMath.h`, with unit tests.
 - **Hatching means estimate**, solid means measured. Nothing measured and estimated is added up;
   `Explain()` decides what is what.
-- A picture computed from settings says **"Schematic"** in its caption, and an assumed rate says
-  "e.g.". `Why:` evenly spaced marks look like a recording and would be taken for one.
+- One of the older painters computed from settings says **"Schematic"** in its caption, and an assumed
+  rate says "e.g."; the pane's pictures say in the pointer's card what is an example. `Why:` evenly spaced marks look like a recording and would be taken for one.
 - Delay values freeze when the menu opens. `Pictures_PlayEnded()` notes the settings of that
   moment; what was changed since is marked, and the total says it is from before the change.
 - Something switched off is drawn dimmed with "Off." in front, not hidden.
@@ -248,7 +265,8 @@ Rules they follow, for a new one too:
 - Nothing is computed, copied or allocated for a picture that is not drawn.
 
 To look at them at any size: `gamescopectl overlay_e2_picture "<number>|all <w> <h>"` over the open
-menu (numbers are the enumerators in order, `off` clears).
+menu (numbers are the enumerators in order, `off` clears). A fourth word is the selected row
+(`"11 508 286 framegen.gpu_limit"`), and `"card <1..3> <w>"` draws a delay card.
 
 ## 9. The live game picture
 
