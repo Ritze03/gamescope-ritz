@@ -493,6 +493,7 @@ namespace gamescope
 		// Lit while an effect works, not while the switch alone is on.
 		a.OnState( []{ return Cfg().reshade.enabled && EffectsOn() > 0; } );
 		a.MainSwitch( "image.shaders.enabled" );
+		a.Columns( 2 );
 		a.MainGreysRows();
 		a.Tag( []{ const int n = Cfg().reshade.enabled ? EffectsOn() : 0; return n ? std::to_string( n ) + " on" : std::string(); } );
 		a.Card( "Preview", { "image.shaders.preview_split" } );

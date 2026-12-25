@@ -50,6 +50,7 @@ namespace gamescope::ui
 		f.w       = f.bInline && bFits ? f.rail + f.list + f.gut : w1;
 		f.view    = f.h - f.top - f.head - f.gut;
 		f.bTwo    = f.ColumnW() >= 380.0f;
+		f.pane    = std::min( f.pane, std::max( 0.0f, f.SideH() ) );
 		f.x       = std::round( ( flScreenW - f.w * flScale ) * 0.5f );
 		f.y       = std::round( flScreenH * mg );
 		return f;
