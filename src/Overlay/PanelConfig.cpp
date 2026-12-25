@@ -1913,9 +1913,6 @@ namespace gamescope
 		}
 	}
 
-	// The switch is gone (2026-12-25): a drag with the right button shows the game.
-	bool PanelConfig_PeekEnabled() { return true; }
-
 	const config::OverlaySettings &PanelConfig_Overlay()
 	{
 		EnsureGeneralSettingsLoaded();
