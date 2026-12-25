@@ -284,6 +284,9 @@ namespace gamescope::keybinds
 				return std::string( "That chord is reserved as the way back into the settings "
 					"if a binding goes wrong (" ) + ReservedChordText() + ").";
 			}
+			// A held action may sit on it (the autoclicker does); anything else would happen at every click.
+			if ( !kActions[ (size_t)eAction ].bHeld && FormatChord( chord ) == "LMB" )
+				return "The left mouse button alone is every click. Hold another key with it.";
 			for ( size_t i = 0; i < (size_t)Action::Count; i++ )
 			{
 				if ( (Action)i == eAction )
@@ -701,7 +704,7 @@ namespace gamescope::keybinds
 	void CancelCapture()
 	{
 		std::scoped_lock lock( g_Mutex );
-		if ( !g_bCapturing )
+		if ( !g_bCapturing && g_PendingResult.eStatus != CaptureStatus::Captured )
 			return;
 		g_bCapturing = false;
 		g_setPeak.clear();

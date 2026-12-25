@@ -200,7 +200,13 @@ namespace gamescope::ui
 		{
 			const bool bHeld = ImGui::IsAnyItemActive() && ( ImGui::IsMouseDown( ImGuiMouseButton_Left ) || ImGui::IsMouseDown( ImGuiMouseButton_Right ) );
 			SetPointerDragActive( bHeld );
-			if ( bHeld || !s_DeferredApply )
+			if ( !bHeld )
+				Flush();
+		}
+
+		void Flush()
+		{
+			if ( !s_DeferredApply )
 				return;
 			// Moved out first: it may put off the next one.
 			const std::function<void()> fn = std::move( s_DeferredApply );

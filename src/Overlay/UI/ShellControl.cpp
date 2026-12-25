@@ -100,9 +100,14 @@ namespace gamescope::ui::shell
 		Slide s;
 		s.fl = fl;
 		const ImGuiID id = Id( pszId );
-		if ( !ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap ) || bDead )
-			return s;
 		const ImGuiIO &io = ImGui::GetIO();
+		if ( !ImGui::ItemAdd( rc, id, nullptr, ImGuiItemFlags_AllowOverlap ) || bDead )
+		{
+			// It went grey or out of sight in the middle of a drag: the pointer is free again.
+			if ( ImGui::GetActiveID() == id && ( bDead || !io.MouseDown[ s_Drag.nButton ] ) )
+				ImGui::ClearActiveID();
+			return s;
+		}
 		const bool bOver = s_bInput && ImGui::ItemHoverable( rc, id, ImGuiItemFlags_AllowOverlap );
 		for ( int n = 0; bOver && n < 2; n++ )
 			if ( ImGui::IsMouseClicked( n ) && ImGui::GetActiveID() == 0 )
@@ -316,6 +321,8 @@ namespace gamescope::ui::shell
 		// What was typed for r, taken to the nearest value that is allowed.
 		void CommitTyped( const Ref &r, std::string s )
 		{
+			for ( size_t p; ( p = s.find( "\xE2\x88\x92" ) ) != std::string::npos; )
+				s.replace( p, 3, "-" );   // the minus this menu writes
 			std::string n;
 			for ( char c : s )
 				if ( std::isdigit( (unsigned char)c ) || c == '-' || c == '.' || c == ',' )
@@ -525,7 +532,8 @@ namespace gamescope::ui::shell
 			return;
 		const ImRect rc( std::round( x ), std::round( cy - u( 11.0f ) ), std::round( x ) + ur( 22.0f ), std::round( cy - u( 11.0f ) ) + ur( 20.0f ) );
 		ImGui::PushID( r.Id().c_str() );
-		const Hit h = Press( "mark", rc );
+		const bool bLocked = r.Row()->IsLaunchLocked();
+		const Hit h = Press( "mark", rc, !bLocked );
 		ImGui::PopID();
 		const float hv = kit::Hover( h.id, h.bHover );
 		const std::string sParent = Reg().InheritedParent(), sDef = r.pP ? DefaultText( r ) : RowDefaultText( e );
@@ -536,6 +544,8 @@ namespace gamescope::ui::shell
 				kit::Tip( ( "From the profile " + sParent ).c_str(), ( "This game follows it. The program's own default is " + sDef + "." ).c_str() );
 			return;
 		}
+		if ( bLocked )
+			return kit::ArrowBack( rc.GetCenter(), Col( Role::TextMeta ) );
 		Fill( rc, Dim( Col( Role::Field3 ), hv ), 6.0f );
 		kit::ArrowBack( rc.GetCenter(), Dim( bDead ? White( 0.8f ) : Col( Role::AccentBase ), 0.72f + 0.28f * hv ) );
 		if ( h.bHover )
@@ -596,6 +606,17 @@ namespace gamescope::ui::shell
 			nDir < 0 ? kit::Minus( rc.GetCenter(), colG ) : kit::Plus( rc.GetCenter(), colG );
 		}
 	}
+	// Recording new keys ends with the row it belongs to. A click anywhere else in the menu is a click on
+	// that, never the new key, even if the button was already let go and it counts as recorded.
+	void WatchRecording( bool bCovered )
+	{
+		const bool bDrawn = ImGui::GetFrameCount() - s_Recording.nFrame <= 2;
+		const bool bElsewhere = bDrawn && ImGui::IsMouseClicked( 0 )
+			&& std::none_of( s_Recording.rc.begin(), s_Recording.rc.end(), []( const ImRect &rc ) { return rc.Contains( ImGui::GetIO().MousePos ); } );
+		if ( bElsewhere || ( keybinds::CaptureActive() && ( bCovered || !bDrawn ) ) )
+			keybinds::CancelCapture();
+	}
+
 	void StopHold() { s_Hold.id = 0; }
 
 	// ---- dropdowns --------------------------------------------------------------------------------------
@@ -921,6 +942,17 @@ namespace gamescope::ui::shell
 			return x0;
 		}
 
+		// Where the binding stands whose new keys are being pressed (on the page, and once more in the
+		// right column), in the last frame it was drawn.
+		struct { std::vector<ImRect> rc; int nFrame = -9; } s_Recording;
+		void NoteRecording( const ImRect &rc )
+		{
+			if ( s_Recording.nFrame != ImGui::GetFrameCount() )
+				s_Recording.rc.clear();
+			s_Recording.nFrame = ImGui::GetFrameCount();
+			s_Recording.rc.push_back( rc );
+		}
+
 		// The keys of a binding, or "Press the new keys".
 		float KeysAt( const Entry &e, float x1, float cy, const At &at, bool bDead )
 		{
@@ -935,6 +967,7 @@ namespace gamescope::ui::shell
 				const float w = std::ceil( W( TypeRole::Control, psz ) ) + ur( 24.0f );
 				const ImRect rc( x1 - w, std::round( cy ) - ur( 15.0f ), x1, std::round( cy ) + ur( 15.0f ) );
 				bPressed = Press( "keys", rc ).bPressed;
+				NoteRecording( ImRect( ImMin( rc.Min.x, x1 - u( at.flRoom ) ), cy - u( 22.0f ), x1, cy + u( 22.0f ) ) );
 				Fill( rc, Black( 0.26f ), 8.0f );
 				kit::Ring( rc, u( 8.0f ), Col( Role::AccentBase ), u( 1.5f ) );
 				DrawText( rc, TypeRole::Control, Col( Role::AccentText ), psz, TextAlign::Center );
@@ -977,7 +1010,10 @@ namespace gamescope::ui::shell
 				if ( bCapture )
 					keybinds::CancelCapture();
 				else if ( const auto oAction = keybinds::ActionFromId( e.ChordAction() ) )
+				{
+					NoteRecording( ImRect( x0, cy - u( 22.0f ), x1, cy + u( 22.0f ) ) );
 					keybinds::BeginCapture( *oAction );
+				}
 			}
 			return x0;
 		}
@@ -1189,7 +1225,10 @@ namespace gamescope::ui::shell
 				if ( r.pE && r.pE->ChordStyle() )
 				{
 					if ( const auto oAction = keybinds::ActionFromId( r.pE->ChordAction() ) )
+					{
+						NoteRecording( ImRect() );
 						keybinds::BeginCapture( *oAction );
+					}
 					return true;
 				}
 				[[fallthrough]];

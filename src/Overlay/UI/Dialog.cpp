@@ -204,7 +204,7 @@ namespace gamescope::ui
 			const float w = ModalWidthPx( rcSlab.GetWidth(), s.spec.flWidthBase ), h = flTitle + ImMin( s.flBodyH, flMaxBody ) + flFoot;
 			const ImVec2 v( std::round( rcSlab.GetCenter().x - w * 0.5f ), std::round( rcSlab.GetCenter().y - h * 0.5f ) + flRise );
 			const ImRect rc( v, ImVec2( v.x + w, v.y + std::round( h ) ) );
-			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::PanePlate ), u( 24.0f ), u( 70.0f ), 0.5f );
+			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::PanePlate ), 24.0f, 70.0f, 0.5f );
 
 			const float flPad = ur( kPadX );
 			DrawText( ImRect( rc.Min.x + flPad, rc.Min.y + ur( c ? 14.0f : 20.0f ), rc.Max.x - flPad, rc.Min.y + ur( c ? 42.0f : 48.0f ) ), TypeRole::Dialog, Col( Role::TextPrimary ), s.spec.sTitle.c_str() );

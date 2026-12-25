@@ -212,6 +212,7 @@ namespace gamescope::ui::shell
 	void  Toggle( const Ref &r );
 	bool  Activate( const Ref &r, Where eWhere );               // Space, Enter
 	void  StopHold();
+	void  WatchRecording( bool bCovered );                       // once per frame, before anything is drawn
 
 	// Dropdowns (ShellControl.cpp): one list at a time, under its button.
 	void  OpenDrop( const Ref &r, Where eWhere );

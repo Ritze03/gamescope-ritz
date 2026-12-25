@@ -705,7 +705,7 @@ namespace gamescope::config
                     for ( const nlohmann::json &jKey : *it )
                         if ( jKey.is_string() )
                             s.overlay.chosen.push_back( jKey.get<std::string>() );
-                // "peek" (2026-12-24) is ignored: a drag with the right button does it now.
+                s.overlay.peek = JGetBool( *pOverlay, "peek", s.overlay.peek );
                 s.overlay.compact_mode = JGetString( *pOverlay, "compact_mode", s.overlay.compact_mode );
                 if ( s.overlay.compact_mode != "disabled" && s.overlay.compact_mode != "enabled" )
                     s.overlay.compact_mode = "auto";
@@ -1217,6 +1217,7 @@ namespace gamescope::config
             jOverlay[ "chosen" ] = o.chosen;
             jOverlay[ "animations" ] = o.animations;
             jOverlay[ "compact_mode" ] = o.compact_mode;
+            jOverlay[ "peek" ] = o.peek;
             jOverlay[ "rail_one_open" ] = o.rail_one_open;
             jOverlay[ "separator_lines" ] = o.separator_lines;
             jOverlay[ "color_picker" ] = o.color_picker;

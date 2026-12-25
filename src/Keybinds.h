@@ -203,7 +203,7 @@ namespace gamescope::keybinds
 	// That is the requirement "the chord being captured cannot itself trigger
 	// an action", satisfied structurally rather than by a list of exceptions.
 	void BeginCapture( Action eAction );
-	void CancelCapture();
+	void CancelCapture();   // also takes back what was just pressed and not looked at yet
 	bool CaptureActive( Action *peAction = nullptr );
 
 	// The keys and buttons of the capture in flight so far (keysyms as ProcessKey() gets them), for a

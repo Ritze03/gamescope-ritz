@@ -465,6 +465,23 @@ TEST_CASE( "a capture cancelled from the UI leaves the binding alone", "[keybind
 	CHECK_FALSE( CaptureActive() );
 	CHECK( TakeCaptureResult().eStatus == CaptureStatus::Cancelled );
 	CHECK( ChordTextFor( Action::Shell ) == "RShift" );
+
+	// Also when the keys were already let go and nobody has looked yet.
+	BeginCapture( Action::Shell );
+	Keyboard kb;
+	kb.Press( XKB_KEY_P );
+	kb.Release( XKB_KEY_P );
+	CancelCapture();
+	CHECK( TakeCaptureResult().eStatus == CaptureStatus::Cancelled );
+}
+
+TEST_CASE( "the left mouse button alone is only for what is held", "[keybinds]" )
+{
+	CHECK_FALSE( SetChord( Action::Shell, "LMB" ).empty() );
+	CHECK( SetChord( Action::Autoclicker, "LMB" ).empty() );
+	CHECK( SetChord( Action::Autoclicker, "" ).empty() );
+	CHECK( SetChord( Action::Mixer, "Ctrl+LMB" ).empty() );
+	CHECK( SetChord( Action::Mixer, "" ).empty() );
 }
 
 // ---------------------------------------------------------------------------

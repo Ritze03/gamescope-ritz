@@ -201,24 +201,26 @@ namespace gamescope::ui::shell
 				return;   // RunPaletteKeyboard() has the keys
 			if ( DropKeyboard() )
 				return;
-			if ( Down( ImGuiKey_Slash ) && ( io.KeyCtrl || io.KeyShift ) )
+			// Keys of the text that is being typed, not of the menu.
+			const bool bTyping = !s_sEditing.empty() || io.WantTextInput;
+			if ( !bTyping && Down( ImGuiKey_Slash ) && ( io.KeyCtrl || io.KeyShift ) )
 			{
 				s_bMore = SelectedEntry() && !s_bMore;
 				return;
 			}
-			if ( io.KeyCtrl && Down( ImGuiKey_I ) )
+			if ( !bTyping && io.KeyCtrl && Down( ImGuiKey_I ) )
 				return SetHost( (SideHost)( ( (int)Host() + 1 ) % 3 ) );
-			if ( io.KeyCtrl && Down( ImGuiKey_LeftArrow, true ) )
+			if ( !bTyping && io.KeyCtrl && Down( ImGuiKey_LeftArrow, true ) )
 				return StepArea( -1 );
-			if ( io.KeyCtrl && Down( ImGuiKey_RightArrow, true ) )
+			if ( !bTyping && io.KeyCtrl && Down( ImGuiKey_RightArrow, true ) )
 				return StepArea( 1 );
-			if ( io.KeyCtrl && Down( ImGuiKey_D ) )
+			if ( !bTyping && io.KeyCtrl && Down( ImGuiKey_D ) )
 			{
 				if ( const Entry *pE = SelectedEntry() )
 				{
-					pE->ResetToDefault();
+					ResetRow( pE );
 					for ( size_t i = 0; i < pE->ParamCount(); ++i )
-						pE->ParamAt( i ).ResetToDefault();
+						ResetRow( &pE->ParamAt( i ) );
 				}
 				return;
 			}
@@ -447,6 +449,7 @@ namespace gamescope::ui::shell
 			}
 		if ( s_bPaletteCloseRequested.exchange( false, std::memory_order_acq_rel ) )
 			s_bPaletteOpen = false;
+		WatchRecording( s_bPaletteOpen || IsModalOpen() );
 		s_bLauncherOnlyPublished.store( s_bLauncherOnly, std::memory_order_release );
 		s_bPaletteOpenPublished.store( s_bPaletteOpen, std::memory_order_release );
 

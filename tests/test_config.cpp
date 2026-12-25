@@ -575,6 +575,7 @@ TEST_CASE( "the new menu's overlay keys round-trip, unknown words load as the de
         std::ofstream( GlobalConfigPath() ) << R"({"overlay": {"peek": false, "compact_mode": "x", "color_picker": 7,
             "keyboard_shape": "qwerty", "cursor_outline_color": 1122867}})";
         const Settings l = LoadGlobal();
+        REQUIRE_FALSE( l.overlay.peek );   // nothing reads it, but an older build gets it back
         REQUIRE( l.overlay.compact_mode == "auto" );
         REQUIRE( l.overlay.color_picker == "hsva" );
         REQUIRE( l.overlay.keyboard_shape == "auto" );

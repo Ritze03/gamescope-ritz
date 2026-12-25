@@ -41,6 +41,7 @@
 
 #include "SettingsOverlay.h"
 #include "CursorPolicy.h"
+#include "Overlay/UI/Controls.h"
 #include "Overlay/UI/Kit.h"
 #include "Overlay/UI/Peek.h"
 #include "Overlay/LiveViewRecord.h"
@@ -166,7 +167,12 @@ namespace gamescope
 			// Done here rather than at each caller so gamescopectl and the
 			// console get it for free, not only the two hotkeys.
 			if ( !cv.Get() )
+			{
 				gamescope::ui::shell::NotifyOverlayHidden();
+				// Whatever closed it: a hotkey that was being recorded stays as it was, and says nothing.
+				gamescope::keybinds::CancelCapture();
+				gamescope::keybinds::TakeCaptureResult();
+			}
 
 			// Issue #100: opening or closing is itself a reason to draw --
 			// otherwise the layer's first (and, mid-fade, every) frame waits
@@ -1052,6 +1058,7 @@ namespace gamescope
 		{
 			ui::peek::Reset();
 			ui::kit::Forget();
+			ui::controls::Flush();
 		}
 		if ( !bDrawPanels && !bStartupAnnounceActive )
 			return;

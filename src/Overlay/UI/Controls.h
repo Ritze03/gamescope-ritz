@@ -96,6 +96,7 @@ namespace gamescope::ui
 		// Once per frame, before anything is drawn: is something being dragged, and if not, do what
 		// was put off.
 		void PublishDragStateAndFlush();
+		void Flush();   // the menu is gone: do it now
 
 		// ---- controls of the dialogs ----
 		bool Switch( const RowCtx &row, const char *pszId, bool *pbValue );

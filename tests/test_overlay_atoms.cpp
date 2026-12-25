@@ -33,11 +33,13 @@
 #include "Overlay/UI/ShellState.h"
 #include "Overlay/HudPreview.h"
 #include "Overlay/LiveView.h"
+#include "Keybinds.h"
 #include "Config/ConfigManager.h"
 #include "Overlay/UI/Tokens.h"
 
 #include <functional>
 #include <string>
+#include <unordered_set>
 #include <utility>
 
 // palette::g_LiveTheme used to be defined HERE, because its real definition
@@ -353,6 +355,7 @@ namespace
 	bool  s_bSwitch = false;
 	float s_flSlider = 0.0f;
 	int   s_nChoice = 0;
+	bool s_bLocked = false, s_bLaunch = false;
 	struct All { bool bSw = false, bDead = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
@@ -380,6 +383,12 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	b.Action( "a.go", "Action", "Go", []{ s_all.nGone++; } ).Help( "h" );
 	b.Switch( "a.dead", "Dead switch", Bind( &s_all.bDead ) ).Default( false ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
 	b.Stepper( "a.deadst", "Dead stepper", Bind( &s_all.nDead ) ).Range( 0.0f, 9.0f ).Step( 1.0f ).Default( 0.0f ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
+
+	Area &k = reg.Add( "t.keys", "Keys", Section::Display );
+	static std::string s_sKeys;
+	k.Text( "k.open", "Open", Bind( &s_sKeys ) ).Chord( "launcher" ).Help( "h" );
+	k.Switch( "k.locked", "Locked", Bind( &s_bLocked ) ).Default( false ).Help( "h" ).Key( "k.locked" )
+		.LockedByLaunchOption( []{ return s_bLaunch; }, "--it" );
 
 	// Pages for the left column, under the ids it knows.
 	for ( const char *psz : { "display.general", "display.resolution", "display.upscaling", "image.framegen", "image.motionblur", "system.hud", "system.crosshair", "system.zoom" } )
@@ -750,6 +759,91 @@ TEST_CASE( "controls: a dead one takes no click, no Space and no Enter", "[overl
 	REQUIRE_FALSE( shell::Activate( st, shell::Where::List ) );
 	REQUIRE_FALSE( s_all.bDead );
 	REQUIRE( shell::s_sEditing.empty() );
+}
+
+TEST_CASE( "controls: recording new keys ends with a click anywhere else, or with its row", "[overlay_atoms]" )
+{
+	namespace kb = gamescope::keybinds;
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	kb::ClearGestureState();
+	kb::TakeCaptureResult();
+	bool bRow = true, bCovered = false;
+	shell::At at;
+	at.flRoom = 380.0f;
+	Session t( [ & ] {
+		shell::WatchRecording( bCovered );
+		if ( bRow )
+			shell::Control( shell::FindRef( "k.open" ), 400.0f, 100.0f, at, false );
+	} );
+	const auto Mouse = []( bool b ) { std::unordered_set<xkb_keysym_t> held; if ( b ) held.insert( XKB_KEY_Pointer_Button1 ); kb::ProcessKey( XKB_KEY_Pointer_Button1, b, held ); };
+	const ImVec2 vKeys( 392.0f, 100.0f );
+	t.Click( vKeys );
+	REQUIRE( kb::CaptureActive() );
+
+	// Elsewhere, and so fast that the button is already recorded when the menu sees the click.
+	t.To( ImVec2( 900.0f, 50.0f ) );
+	Mouse( true );
+	Mouse( false );
+	t.Down();
+	t.Up();
+	REQUIRE( kb::TakeCaptureResult().eStatus == kb::CaptureStatus::Cancelled );
+
+	// On the row beside the keys it is meant.
+	t.Click( vKeys );
+	t.To( ImVec2( 60.0f, 100.0f ) );
+	Mouse( true );
+	t.Down();
+	Mouse( false );
+	t.Up();
+	REQUIRE( kb::TakeCaptureResult().sChord == "LMB" );
+
+	// The page changes, or a dialog or the search opens.
+	t.Click( vKeys );
+	bRow = false;
+	t.Frame( 4 );
+	REQUIRE_FALSE( kb::CaptureActive() );
+	bRow = true;
+	t.Click( vKeys );
+	REQUIRE( kb::CaptureActive() );
+	bCovered = true;
+	t.Frame();
+	REQUIRE_FALSE( kb::CaptureActive() );
+	kb::TakeCaptureResult();
+}
+
+TEST_CASE( "controls: what a launch option holds is not reset", "[overlay_atoms]" )
+{
+	Headless::Get();
+	int nDropped = 0;
+	shell::Reg().Inheritance( []{ return std::string( "Parent" ); }, []( const std::string & ) { return InheritState::Overridden; },
+		[ & ]( const std::string & ) { nDropped++; return true; } );
+	const shell::Ref r = shell::FindRef( "k.locked" );
+	s_bLocked = true;
+	s_bLaunch = true;
+	const ScopedScale scale( 1.0f );
+	Session t( [ & ] { shell::MarkAt( *r.pE, r, 100.0f, 100.0f, true ); } );
+	t.Click( ImVec2( 111.0f, 100.0f ) );
+	shell::ResetRow( r );
+	REQUIRE( ( nDropped == 0 && s_bLocked ) );
+	s_bLaunch = false;
+	t.Click( ImVec2( 111.0f, 100.0f ) );
+	REQUIRE( nDropped == 1 );
+	shell::Reg().Inheritance( nullptr, nullptr, nullptr );
+}
+
+TEST_CASE( "controls: a slider that goes grey while it is dragged lets go of the pointer", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	bool bDead = false;
+	Session t( [ & ] { shell::SliderAt( "s", ImRect( 100, 100, 300, 128 ), 0.5f, bDead ); } );
+	t.To( ImVec2( 200.0f, 114.0f ) );
+	t.Down();
+	REQUIRE( ImGui::GetActiveID() != 0 );
+	bDead = true;
+	t.Frame();
+	REQUIRE( ImGui::GetActiveID() == 0 );
+	t.Up();
 }
 
 TEST_CASE( "controls: a stepper goes one step per click and more while it is held", "[overlay_atoms]" )

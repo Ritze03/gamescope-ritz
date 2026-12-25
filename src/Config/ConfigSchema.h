@@ -1306,6 +1306,7 @@ namespace gamescope::config
         // (Config/ThemeDefaults.h): such a value stands even if it equals the
         // compiled default.
         std::vector<std::string> chosen;
+        bool peek = true;                        // not used; kept as it is for builds that still read it
         std::string animations = "full";         // "full" / "reduced" / "off": ui::MotionDuration() (Overlay/UI/Tokens.h)
         // ---- the menu of 2026-12-25; all absent in older files, which read as these ----
         std::string compact_mode = "auto";       // "auto" / "disabled" / "enabled": the short explanations under the names
