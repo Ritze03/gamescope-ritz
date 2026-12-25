@@ -263,8 +263,8 @@ the game's picture through a filter or by its difference to what is below it (th
 are made on a thread of their own, until then `Begin()` is false and the plain picture is drawn. `Why` no
 FSR or NIS in the live picture itself: it is taken before the scaling, so `Pixels` runs the filter on an example.
 NIS there is a stand-in: edge-directed enlarging with a strong clamped sharpening, not the NIS code.
-`Blend` mixes a see-through crosshair with the game in linear light, as the composite does it; the menu's own
-mixing is darker. `Unsharp` is stronger than the zoom's own filter: `Why:` the lens is a few times smaller
+`Blend` mixes a see-through crosshair with the game as the composite does it, measured in the game at opacity
+0.5: in linear light, the opacity counted twice for its colour, so it gets darker, not only fainter. `Unsharp` is stronger than the zoom's own filter: `Why:` the lens is a few times smaller
 here and the same amount would not be seen; both raise the finest contrast about twofold at most.
 
 Rules they follow, for a new one too:
