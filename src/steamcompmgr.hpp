@@ -55,21 +55,16 @@ static const uint32_t g_zposFpsDisplay = 6;
 // (e.g. a config profile applied from inside the settings panel) must stay
 // visible whether or not the settings panel itself is open, same
 // independent-lifetime reasoning as g_zposFpsDisplay above (see
-// Overlay/Notifications.h). Like the HUD, drawn BELOW the settings overlay
-// since 2026-09-03 -- see g_zposSettingsOverlay's comment.
-static const uint32_t g_zposNotifications = 7;
-// Settings overlay (M1): drawn topmost of all, above the cursor, the FPS
-// HUD and the toasts -- matches how the Steam overlay/settings panels of
-// other compositors sit above pointer decoration once open.
-// Why: originally this sat *below* the FPS HUD and toasts (an inverted
-// z-order that a stale comment in paint_all() claimed was the opposite of
-// what the code actually did). The user asked for the HUD and toasts to
-// sit beneath the settings overlay/Shell instead, so this constant moved
-// to the top of the group on 2026-09-03 and paint_all() was reordered to
-// match -- keep the push order in steamcompmgr.cpp's paint_all() and these
+// Overlay/Notifications.h). ABOVE the settings overlay: the approved design
+// (2026-12-25) draws a message over the open menu, and most messages answer
+// something that was just done in it. (2026-09-03 to 2026-12-25 it was below.)
+static const uint32_t g_zposNotifications = 8;
+// Settings overlay (M1): above the cursor and the FPS HUD.
+// Why: the user asked for the HUD to sit beneath the settings overlay/Shell
+// (2026-09-03) -- keep the push order in steamcompmgr.cpp's paint_all() and these
 // values in agreement; the composite shader blends strictly in push order
 // and does not sort by zpos (cs_composite_blit.comp / BlendLayer()).
-static const uint32_t g_zposSettingsOverlay = 8;
+static const uint32_t g_zposSettingsOverlay = 7;
 
 extern bool g_bHDRItmEnable;
 extern bool g_bForceHDRSupportDebug;
