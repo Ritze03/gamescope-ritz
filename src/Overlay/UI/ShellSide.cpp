@@ -549,6 +549,12 @@ Graph( rc, win );
 					if ( GroupOf( rows[ i ] ) != sG )
 						continue;
 					at.bFocus = s_bKeyNav && s_eFocusRegion == Region::Inspector && s_nInspectorFocus == (int)i;
+					if ( rows[ i ].GetKind() == Kind::Note )   // "Tip" and its sentence, nothing to set
+					{
+						f.y += ur( 6.0f );
+						f.y += LeadProse( ImVec2( f.x, f.y ), f.w, rows[ i ].Title(), rows[ i ].pE->SummaryText(), c ? 19.0f : 20.0f, true );
+						continue;
+					}
 					const bool bBig = rows[ i ].pE && rows[ i ].pE->IsBigSlider();
 					const float hN = ur( c ? 28.0f : 32.0f ), hT = ur( c ? 6.0f : 8.0f ), hRow = bBig ? hT + hN + ur( 48.0f ) : hR;
 					const ImRect rc( f.x - ur( 8.0f ), f.y, f.x + f.w + ur( 8.0f ), f.y + hRow );
@@ -647,6 +653,8 @@ Graph( rc, win );
 			Fill( rc, Col( Role::Card ), 12.0f );
 
 		const Entry *pE = SelectedEntry();
+		if ( pE && pE->GetKind() == Kind::Composite && pE->GetCompositeKind() == CompositeKind::List )
+			pE = nullptr;   // a chosen profile: what it changes stays, there is nothing else to say
 		// While a slider's row stays alone over the game its picture need not be made.
 		PictureKind ePic = pE ? pE->PictureOf() : area.PictureOf();
 		if ( ePic == PictureKind::Nothing )

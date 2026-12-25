@@ -235,7 +235,7 @@ namespace gamescope
 			.Keywords( "source subsystem filter gamescope game stream" );
 
 		static constexpr ui::Option kSeverities[] = {
-			{ 0, "error" }, { 1, "warn" }, { 2, "info" }, { 3, "debug" },
+			{ 0, "error", nullptr, 3 }, { 1, "warn", nullptr, 2 }, { 2, "info", nullptr, 0 }, { 3, "debug", nullptr, 1 },
 		};
 		a.Bank( "log.severity", "Severity",
 			ui::AnyBind::Of<int>(

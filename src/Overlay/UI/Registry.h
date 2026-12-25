@@ -214,6 +214,7 @@ namespace gamescope::ui
 		int         nValue = 0;
 		const char *pszLabel = nullptr;
 		const char *pszNote = nullptr;   // optional: one short line that explains this option
+		int         nSeverity = -1;      // a Bank's chip gets the coloured dot of ContentLine::nSeverity
 	};
 
 	// What a Composite(Graph) draws: a window of samples, newest last, plus
@@ -555,6 +556,7 @@ namespace gamescope::ui
 		// True while this Action is what the user does next: its button is filled with the accent.
 		Entry &NextStepWhen( std::function<bool()> fn ) { m_NextStep = std::move( fn ); return *this; }
 		bool   IsNextStep() const { return m_NextStep && m_NextStep(); }
+		bool   HasNextStep() const { return (bool)m_NextStep; }
 
 		// Says in one line why changing this row has no effect right now although it can be
 		// changed ("" = it has one).
@@ -956,6 +958,8 @@ namespace gamescope::ui
 		// the stored std::functions themselves, only to ask them for their
 		// current answer, so a renderer cannot rebind anything it draws.
 		std::string Verb() const         { return m_VerbText ? m_VerbText() : m_sVerb; }
+		// The verb without VerbText(): what the button says in the right column.
+		const std::string &PlainVerb() const { return m_sVerb; }
 		void Invoke() const              { if ( m_Action ) m_Action(); }
 		std::string SummaryText() const  { return m_Summary ? m_Summary() : std::string(); }
 		double Scalar() const            { return m_Scalar ? m_Scalar() : 0.0; }

@@ -941,13 +941,14 @@ namespace gamescope::ui::shell
 			const float flGap = ur( 5.0f ), hh = ur( 13.0f );
 			float w = 0.0f;
 			for ( const Option &o : opts )
-				w += std::ceil( W( TypeRole::Chip, o.pszLabel ) ) + ur( 20.0f ) + flGap;
+				w += std::ceil( W( TypeRole::Chip, o.pszLabel ) ) + ur( o.nSeverity >= 0 ? 31.0f : 20.0f ) + flGap;
 			float x = x1 - w + flGap;
 			const float x0 = x;
 			ImGui::PushID( r.Id().c_str() );
 			for ( size_t i = 0; i < opts.size(); i++ )
 			{
-				const ImRect rc( x, std::round( cy ) - hh, x + std::ceil( W( TypeRole::Chip, opts[ i ].pszLabel ) ) + ur( 20.0f ), std::round( cy ) + hh );
+				const bool bDot = opts[ i ].nSeverity >= 0;
+				const ImRect rc( x, std::round( cy ) - hh, x + std::ceil( W( TypeRole::Chip, opts[ i ].pszLabel ) ) + ur( bDot ? 31.0f : 20.0f ), std::round( cy ) + hh );
 				const uint32_t nBit = 1u << (uint32_t)opts[ i ].nValue;
 				const bool bOn = nMask & nBit;
 				ImGui::PushID( (int)i );
@@ -955,7 +956,9 @@ namespace gamescope::ui::shell
 				ImGui::PopID();
 				const float hv = kit::Hover( h.id, h.bHover ), t = kit::Glide( h.id ^ 3u, bOn ? 1.0f : 0.0f, tok::kDurState, Motion::Fade );
 				Fill( rc, Soft( kit::Mix( kit::Mix( Col( Role::Field1 ), Col( Role::Field2 ), hv ), kit::Mix( Col( Role::Selection ), Col( Role::SelectionHover ), hv ), t ), bDead ), 7.0f );
-				DrawText( rc, TypeRole::Chip, Soft( kit::Mix( Col( Role::TextMeta ), Col( Role::TextPrimary ), t ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
+				if ( bDot )
+					kit::Dl()->AddCircleFilled( ImVec2( rc.Min.x + ur( 12.5f ), std::round( cy ) ), u( 2.5f ), Dim( SeverityCol( opts[ i ].nSeverity ), 0.35f + 0.65f * t ) );
+				DrawText( ImRect( rc.Min.x + ( bDot ? ur( 11.0f ) : 0.0f ), rc.Min.y, rc.Max.x, rc.Max.y ), TypeRole::Chip, Soft( kit::Mix( Col( Role::TextMeta ), Col( Role::TextPrimary ), t ), bDead ), opts[ i ].pszLabel, TextAlign::Center );
 				if ( at.bFocus && (int)i == s_nBankChip )
 					kit::Ring( rc, u( 7.0f ), Col( Role::AccentBase ), u( 1.5f ) );
 				if ( h.bPressed )
@@ -1010,12 +1013,15 @@ namespace gamescope::ui::shell
 				const Hit h = Press( "keys", ImRect( x0, cy - hh, x1, cy + hh ), !bDead );
 				bPressed = h.bPressed;
 				float x = x0;
+				const int nVtx = kit::Dl()->VtxBuffer.Size;
 				for ( const std::string &p : parts )
 				{
 					const float ww = ur( kit::KeycapWidth( p.c_str() ) / Scale() );
 					kit::Keycap( ImRect( x, std::round( cy ) - hh, x + ww, std::round( cy ) + hh ), p.c_str(), h.bHover );
 					x += ww + flGap;
 				}
+				if ( bDead )
+					kit::FadeVertices( kit::Dl(), nVtx, kDeadControl, 1.0f );
 				if ( h.bHover )
 					kit::Tip( "Click, then press the new keys", "Esc keeps the old ones", 0.7f );
 			}
@@ -1134,14 +1140,15 @@ namespace gamescope::ui::shell
 			case Kind::Action:
 			{
 				const bool bArmed = s_sArmedAction == r.Id();
-				std::string sVerb = bArmed ? pE->ConfirmPrompt() : pE->Verb();
+				const bool bSide = at.eWhere == Where::Side;
+				std::string sVerb = bArmed ? pE->ConfirmPrompt() : bSide ? pE->PlainVerb() : pE->Verb();
 				if ( sVerb.empty() )
 					sVerb = "Apply";
 				const char *psz = sVerb.c_str();
 				const float w = ur( ButtonWidth( psz ) );
 				ImGui::PushID( r.Id().c_str() );
 				const ImRect rc( x1 - w, std::round( cy ) - ur( 15.0f ), x1, std::round( cy ) + ur( 15.0f ) );
-				if ( ButtonAt( "verb", rc, psz, pE->NeedsConfirm() ? Look::Red : pE->IsNextStep() ? Look::Main : Look::Plain, bDead ) )
+				if ( ButtonAt( "verb", rc, psz, pE->NeedsConfirm() ? Look::Red : pE->IsNextStep() || ( bSide && pE->HasNextStep() ) ? Look::Main : Look::Plain, bDead ) )
 				{
 					Picked( r, at );
 					Activate( r, at.eWhere );
@@ -1198,6 +1205,9 @@ namespace gamescope::ui::shell
 				break;
 			case Kind::Facts:
 			case Kind::Meter:
+				// The button that makes this value stands behind it.
+				if ( const Entry *pP = pE && !at.bPlain && !at.bSmall ? pE->RowPart() : nullptr; pP && pP->GetKind() == Kind::Action )
+					x1 = Control( pP, x1, cy, at, !pP->DisabledReason().empty() ) - flGap;
 				x = FactAt( ValueText( r ), x1, cy, u( ImMax( 80.0f, cw - flLabel - 24.0f ) ), bDead, pE && pE->Warns() );
 				break;
 			case Kind::Note:
@@ -1210,7 +1220,7 @@ namespace gamescope::ui::shell
 			if ( pE->GetKind() != Kind::Switch )
 				if ( const Parameter *pP = pE->RowParam() )
 					x = PairAt( pP, "", x - flGap, cy, at, bDead );
-			if ( const Entry *pP = pE->RowPart() )
+			if ( const Entry *pP = pE->RowPart(); pP && pP->GetKind() != Kind::Action )
 				x = PairAt( pP, pP->RowSuffix(), x - flGap, cy, at, bDead );
 		}
 		return x;

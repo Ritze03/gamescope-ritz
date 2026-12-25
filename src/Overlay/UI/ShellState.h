@@ -257,4 +257,7 @@ namespace gamescope::ui::shell
 
 	// A line of a row's list in the side column or under a row: label, mark, control.
 	void DrawRowLine( const Ref &r, const ImRect &rc, const At &at );
+	// "Lead text", the lead stronger, wrapped as one paragraph; its height.
+	float LeadProse( ImVec2 pos, float w, const std::string &sLead, const std::string &sText, float flLineH, bool bDraw );
+	ImU32 SeverityCol( int n );
 }
