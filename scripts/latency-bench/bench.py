@@ -45,6 +45,11 @@ CONFIGS = {
 MODS = {
     'tear': (['--immediate-flips'], {}),   # Allow tearing (a no-op in upstream nested on Wayland)
     'vrr': (['--adaptive-sync'], {}),
+    'nowake': ([], {'gamescope': {'low_latency_wakeup': False}}),
+    'noout': ([], {'gamescope': {'low_latency_output': False}}),
+    'hud': ([], HUD),
+    'limit40': ([], {'gamescope': {'fps_limit': 40}}),
+    'limit70': ([], {'gamescope': {'fps_limit': 70}}),
 }
 # What the host does (host.c). "hint" tears for surfaces that ask to.
 HOSTS = {'hint': [], 'tear': ['--force-tear'], 'notear': ['--no-tear'], 'vrr': ['--vrr'],
@@ -384,6 +389,14 @@ def gs_log(outdir):
         m = re.findall(rx, text)
         if m:
             r[key] = [round(statistics.mean(float(x[i]) for x in m), 2) for i in range(len(m[0]))]
+    # The delay profiler's own numbers (medians over the intervals after the first): what it says a
+    # switch saves can be held against the difference of two runs.
+    m = re.findall(r'status: delay now ([-\d.]+) line ([-\d.]+) wait ([-\d.]+) draw ([-\d.]+) head ([-\d.]+) ms \| without ([-\d.]+)'
+                   r' \| desktop ([-\d.]+) \| lead ([-\d.]+) \| wake-up (?:on|off) ([-+\d.]+) \((.*?)\) \| output (?:on|off) ([-\d.]+)\+? \((.*?)\)'
+                   r' \| late ([-\d]+)% vsync ([-\d]+)%', text)[1:]
+    if m:
+        names = ('now', 'line', 'wait', 'draw', 'head', 'without', 'desktop', 'lead', 'wake', 'wake_why', 'output', 'output_why', 'late', 'vsync')
+        r['delay'] = {k: m[-1][i] if k.endswith('why') else statistics.median(float(x[i]) for x in m) for i, k in enumerate(names)}
     m = re.search(r'status: .*?\| (fg (?!off).*?)$', text, re.M)
     if m:
         r['fg_status'] = m.group(1)[:200]

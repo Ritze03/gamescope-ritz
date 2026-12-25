@@ -97,6 +97,7 @@ struct commit_t final : public gamescope::RcObject, public gamescope::IWaitable,
 	bool bReadyAtCommit = false;      // its acquire point was already signalled when it was received
 	bool bRecommit = false;           // the same buffer AND release point as a commit still queued (no new buffer)
 	uint64_t ulReadyPass = 0;         // `status:` counter: main-loop pass that imported it already signalled, else 0
+	bool bReadyInTick = false;        // ... and that pass was woken by the refresh timer (delay profiler)
 
 	std::mutex m_WaitableCommitStateMutex;
 	int m_nCommitFence = -1;
