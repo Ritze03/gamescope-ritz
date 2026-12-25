@@ -229,21 +229,47 @@ menu (numbers are the enumerators in order, `off` clears).
 
 ## 9. The live game picture
 
-`src/Overlay/LiveView.h`, behaviour in [live-picture.md](../features/live-picture.md).
+`src/Overlay/LiveView.h`, behaviour and cost in [live-picture.md](../features/live-picture.md). It runs at the
+game's rate, is as sharp as it is drawn, and works for HDR games. Call it in every frame the picture is shown;
+when the calls stop, so does the copying.
+
+**One call draws it** and fades it in when it first arrives:
 
 ```cpp
-overlay::LiveView_DrawCompare( rc, 0.5f );      // left without, right with the Shaders effects
-const auto &p = overlay::LiveView_Get( overlay::LiveSource::Crop, 0.5f, 0.5f );   // 1:1 middle
-if ( p.bReady )
-	pDl->AddImageRounded( p.texAfter, a, b, ImVec2( 0, 0 ), p.uvMax, IM_COL32_WHITE, Px( 10.0f ) );
-else
-	Label( rc, TypeRole::Meta, Col( Role::TextMeta ), p.pszReason );
+const auto d = overlay::LiveView_Draw( pDl, rc, { .flRounding = Px( 12.0f ), .nRounding = ImDrawFlags_RoundCornersTop } );
+if ( !d.bDrawn )
+	PaintGround( rc );                                          // starting, or nothing (d.pPicture->pszReason)
+else if ( d.eStatus == overlay::LiveStatus::Still )
+	Caption( "A still from when the menu opened." );
 ```
 
-`LiveView_DrawCompare( rc, fl, LiveSource::Crop )` is the same in real pixels. Both return where the
-picture landed, for a divider of your own; `PictureKind::LiveCompare` has one already.
+| `LiveDraw` field | Does |
+|---|---|
+| `bCover` | true (default): fill `rc`, cut what is over; false: the whole game, centred, `d.rc` is where |
+| `flZoom`, `vCenter` | output pixels per game pixel around a point (0..1 of the game): the enlarged views. Hard squares, on whole game pixels; `bSmooth` for soft ones. `1.0f` = real pixels |
+| `flSplit` | left of it without the Shaders effects; `d.pPicture->bEffects` says whether they differ |
+| `flRounding`, `nRounding`, `col` | corners, tint and opacity |
+| `pszId` | a name for each enlarged view if one window has several (4 at most) |
 
-Call it in every frame the picture is shown; when the calls stop, so does the copying.
+`d.ToScreen( gamePixel )` places a drawing on the picture (crosshair, box, pixel grid: every `d.flZoom` pixels
+from `d.rc.Min` on), `d.rcGame` are the game pixels seen.
+
+**Successive frames**, for Frame generation and Motion blur:
+
+```cpp
+for ( const auto &f : overlay::LiveView_Frames( overlay::LiveFrames::Shown, 6, ImVec2( w, h ) ) )
+	pDl->AddImage( f.tex, a, b, ImVec2( 0, 0 ), f.uvMax, f.bMade ? kMadeTint : IM_COL32_WHITE );   // f.ulNs: when
+```
+
+`LiveFrames::Game` is what the game drew, `Shown` what the screen got. Oldest first, fewer while it fills.
+`flEveryMs` spaces them, `bHold` stops filling and keeps what is there.
+
+**For a painter of its own:** `LiveView_GetWhole( sizeDrawn )` and `LiveView_GetRegion( name, center, gamePixels )`
+return a `LivePicture` with the two textures; `p.Uv( gamePixel )` finds a point in them. Test `p.Has()` and
+`p.eStatus`, not only `bReady` (which is `Live`).
+
+The older calls stay: `LiveView_Get( LiveSource )` and `LiveView_DrawCompare( rc, fl )`, which returns where the
+picture landed, for a divider of your own; `PictureKind::LiveCompare` has one already.
 
 ## 10. The "loaded" moment
 

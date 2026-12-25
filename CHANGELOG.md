@@ -22,6 +22,8 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation**: Artifact safety and Static HUD protection can be switched off
   and on without losing their level.
 - **Frame generation**: the Crosshair box size is set in pixels of the game.
+- **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
+  games are shown too.
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.

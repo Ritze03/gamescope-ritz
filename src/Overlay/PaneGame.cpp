@@ -40,9 +40,12 @@ namespace gamescope::overlay
 		void Caption( const Pane &p, const std::string &s ) { p.Text( p.h < 220 ? 12.0f : 18.0f, p.h - ( p.h < 220 ? 10.0f : 16.0f ), s, { .s = p.h < 220 ? 12.5f : 13.5f, .c = T1(), .bBold = true } ); }
 
 		// ---- the Shaders effects ----------------------------------------------------
+		const char *NoEffect() { return config::LiveSettings().reshade.enabled ? "No effect is on" : "Shaders are off"; }
 		std::vector<std::string> EffectsOn()
 		{
 			const auto &r = config::LiveSettings().reshade;
+			if ( !r.enabled )
+				return {};
 			const std::pair<bool, const char *> all[] = {
 				{ r.saturation.enabled, "Saturation" }, { r.vibrancy.enabled, "Vibrancy" }, { r.color_boost.enabled, "Color Boost" },
 				{ r.pre_sharpen.enabled, "Pre-Sharpen" }, { r.sharpener.enabled, "Sharpener" }, { r.bloom.enabled, "Bloom" },
@@ -71,7 +74,7 @@ namespace gamescope::overlay
 		if ( on.empty() )
 		{
 			if ( p.Game( cam ) )
-				p.Label( w * 0.5f, 10.0f, "No effect is on", { .a = A::Center } );
+				p.Label( w * 0.5f, 10.0f, NoEffect(), { .a = A::Center } );
 			return;
 		}
 		const float flAt = w * p.Seg( 0.0f, 1.0f );
@@ -83,6 +86,11 @@ namespace gamescope::overlay
 		if ( d )
 			kit::SetGlide( ImGui::GetID( "split" ), s_flSplit );
 		const float x = flAt * p.Glide( "split", s_flSplit );
+		if ( !p.GameLive() )
+		{
+			p.Game( cam );      // the last picture there was, in one piece
+			return;
+		}
 		if ( !p.Game( cam, false, 0.0f, x ) )
 			return;
 		p.Game( cam, true, x );
@@ -131,7 +139,7 @@ namespace gamescope::overlay
 			p.Label( p.w - 10.0f, 10.0f, "With effects", { .a = A::Right } );
 		}
 		else
-			p.Label( 10.0f, 10.0f, EffectsOn().empty() ? "No effect is on" : "The whole game with effects" );
+			p.Label( 10.0f, 10.0f, EffectsOn().empty() ? NoEffect() : "The whole game with effects" );
 	}
 
 	// ---- the HUD ---------------------------------------------------------------------

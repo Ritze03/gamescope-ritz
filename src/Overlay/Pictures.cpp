@@ -6,7 +6,6 @@
 #include <string_view>
 #include <vector>
 
-#include "EffectPreview.h"
 #include "Pane.h"
 #include "PicturesKit.h"
 #include "convar.h"
@@ -32,15 +31,6 @@ namespace gamescope::overlay
 			case PictureKind::Nothing:
 			case PictureKind::Count:
 				break;
-			case PictureKind::AdaptiveBrightness:
-			{
-				// 240 logical px, so the picture is 135 tall and the whole block 153: it
-				// sits ABOVE the params and pushes them down; 320 left three of eight
-				// visible at 1280x720, 240 leaves four and is still legible enough to
-				// judge tone on (shader-effects.md).
-				const float flW = std::min( flWidth, Px( 240.0f ) );
-				return ImVec2( flW, controls::ComparePreviewHeight( flW ) );
-			}
 			case PictureKind::Delay:       return Shape( flWidth, 0.95f, 250.0f, 420.0f );
 			case PictureKind::DelayLine:   return ImVec2( flWidth, pic::LineH( TypeRole::Value ) );
 			case PictureKind::AudioCurve:
@@ -64,7 +54,6 @@ namespace gamescope::overlay
 		{
 			case PictureKind::Nothing:
 			case PictureKind::Count:              break;
-			case PictureKind::AdaptiveBrightness: AbPreview_Draw( rc ); break;
 			case PictureKind::Delay:              pic::DrawDelay( rc ); break;
 			case PictureKind::DelayLine:          pic::DrawDelayLine( rc ); break;
 			case PictureKind::FrameGen:           pic::DrawFrameGen( rc ); break;

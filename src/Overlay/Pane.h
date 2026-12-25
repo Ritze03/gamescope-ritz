@@ -107,6 +107,7 @@ namespace gamescope::overlay
 		// The camera with which the whole game picture stands exactly there.
 		Cam  In( float x, float y, float rw, float rh ) const;
 		bool GameReady( std::string *psWhy = nullptr ) const;
+		bool GameLive() const;                       // false: its last picture, the game gives none now
 		ImVec2 GameSize() const;                     // game pixels
 		ImVec2 AtPixel( const Cam &c, float x, float y ) const;   // game pixel -> pane
 
