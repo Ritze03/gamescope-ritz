@@ -13,7 +13,7 @@ using Catch::Matchers::WithinAbs;
 using namespace gamescope;
 
 // ---- theme defaults ------------------------------------------------------
-TEST_CASE( "theme defaults: without a chosen value the theme's stands", "[theme_api]" )
+TEST_CASE( "theme defaults: an untouched value is the theme's, a changed one is kept", "[theme_api]" )
 {
 	config::OverlaySettings o;
 	for ( const config::ThemeFloat &t : config::kThemeFloats )
@@ -23,6 +23,9 @@ TEST_CASE( "theme defaults: without a chosen value the theme's stands", "[theme_
 		REQUIRE( config::ThemeValue( o, t.pField ) == 0.5f );
 	}
 	REQUIRE( config::ThemeCursorShape( o ) == config::kThemeCursorShape );
+	const config::OverlaySettings fresh;
+	REQUIRE( config::ThemeValue( fresh, &config::OverlaySettings::outside_margin ) == 5.0f );
+	REQUIRE( config::ThemeValue( fresh, &config::OverlaySettings::window_opacity ) == 0.94f );
 }
 
 TEST_CASE( "theme defaults: chosen is remembered, reset forgets", "[theme_api]" )

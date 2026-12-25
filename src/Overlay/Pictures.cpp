@@ -69,6 +69,7 @@ namespace gamescope::overlay
 			case PictureKind::MotionBlur:
 			case PictureKind::TrueSens:    return Shape( flWidth, 0.40f, 120.0f, 210.0f );
 			case PictureKind::Autoclicker: return Shape( flWidth, 0.26f, 76.0f, 130.0f );
+			default: break;   // declared by a page, no painter yet: the page shows the game
 		}
 		return ImVec2( 0.0f, 0.0f );
 	}
@@ -101,6 +102,7 @@ namespace gamescope::overlay
 			case PictureKind::Autoclicker:        pic::DrawAutoclicker( rc ); break;
 			case PictureKind::TrueSens:           pic::DrawTrueSens( rc ); break;
 			case PictureKind::ToastPlacement:     pic::DrawToastPlacement( rc ); break;
+			default: break;
 		}
 	}
 

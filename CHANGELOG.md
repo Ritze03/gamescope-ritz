@@ -9,7 +9,17 @@ All notable user-facing changes, newest first. Categories:
 
 ## 2026-12-25
 
+### Added
+- **Search**: it also finds settings that are hidden right now and opens the one that
+  decides about them.
+
+### Removed
+- **See the game while adjusting**: the switch is gone; the game shows through while you
+  adjust something you can see in it.
+
 ### Info
+- **Window size**: the settings window now starts with a smaller margin; a margin you
+  chose yourself stays.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 
 ## 2026-12-24

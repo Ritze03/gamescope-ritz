@@ -76,8 +76,7 @@ Code: `src/Overlay/PanelConfig.cpp` (`BuildAppearanceArea`, registered from
 | `overlay.accent_hue` (Theme) | `accent_hue` | 218 | Hue-only accent picker, 0-360 deg; every accent token is regenerated from it. |
 | `overlay.display_scale` (Theme) | `ui_scale` | 1.0 | Whole-overlay size on top of the automatic scale, 0.5-2.0x, applied on release. |
 | `overlay.animations` (Theme) | `animations` | full | Full / Reduced (short fades only) / Off, over every animation of the overlay and the toasts. |
-| `overlay.peek` (Theme) | `peek` | on | See the game while adjusting: [peek.md](peek.md). |
-| `overlay.outside_margin` (Theme) | `outside_margin` | 7.5 | Space between the Shell window and the screen edge, per side, in % of the surface, 0-25 (step 0.5), applied on release. Slab fraction = 1 - 2 x margin / 100. |
+| `overlay.outside_margin` (Theme) | `outside_margin` | 5 (stored default 7.5, [THEME-API.md](../ui/THEME-API.md) section 2) | Space between the Shell window and the screen edge, per side, in % of the surface, 0-25 (step 0.5), applied on release. Slab fraction = 1 - 2 x margin / 100. |
 | `overlay.background_blur` (Backdrop) | `background_blur` | 1.0 | Blur of the game behind the open overlay. |
 | `overlay.background_darkening` (Backdrop) | `background_darkening` | 0.8 | Dimming of the game behind the overlay. |
 | `overlay.window_opacity` (Transparency) | `window_opacity` | 0.95 | See-through-ness of the Shell slab and Inspector, 0.3-1. Text is never dimmed. |

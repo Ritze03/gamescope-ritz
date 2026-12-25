@@ -141,6 +141,8 @@ namespace gamescope::config
                 s.gamescope.hdr_enabled = JGetBool( *pGamescope, "hdr_enabled", s.gamescope.hdr_enabled );
                 s.gamescope.tearing_enabled = JGetBool( *pGamescope, "tearing_enabled", s.gamescope.tearing_enabled );
                 s.gamescope.fps_limit = JGetInt( *pGamescope, "fps_limit", s.gamescope.fps_limit );
+                s.gamescope.fps_limit_kept = s.gamescope.fps_limit > 0 ? s.gamescope.fps_limit
+                    : std::clamp( JGetInt( *pGamescope, "fps_limit_kept", s.gamescope.fps_limit_kept ), 1, 1000 );
                 s.gamescope.force_grab_cursor = JGetBool( *pGamescope, "force_grab_cursor", s.gamescope.force_grab_cursor );
                 s.gamescope.low_latency_wakeup = JGetBool( *pGamescope, "low_latency_wakeup", s.gamescope.low_latency_wakeup );
                 s.gamescope.auto_vsync = JGetBool( *pGamescope, "auto_vsync", s.gamescope.auto_vsync );
@@ -190,11 +192,14 @@ namespace gamescope::config
                 // that still carries any of them loads unchanged and loses
                 // them the next time anything writes that file.
                 s.fps_display.color_fps = JGetOptInt( *pFps, "color_fps" );
+                s.fps_display.color_fps_own = s.fps_display.color_fps ? s.fps_display.color_fps : JGetOptInt( *pFps, "color_fps_own" );
                 // Placement (scope reduction 2026-09-03): 9-point anchor +
                 // pixel margins, see ConfigSchema.h's own comment.
                 s.fps_display.anchor = JGetString( *pFps, "anchor", s.fps_display.anchor );
                 s.fps_display.margin_x = JGetInt( *pFps, "margin_x", s.fps_display.margin_x );
                 s.fps_display.margin_y = JGetInt( *pFps, "margin_y", s.fps_display.margin_y );
+                if ( const auto o = JGetOptInt( *pFps, "margin" ) )
+                    s.fps_display.margin = std::clamp( *o, 0, 128 );
                 // Phase 2 (2026-09-03): update mode, hide-above-X, text
                 // colour mode, outline strength, lag detection -- see
                 // ConfigSchema.h.
@@ -384,6 +389,12 @@ namespace gamescope::config
                 const std::string sHud = JGetString( *pFrameGen, "hud_protection", f.hud_protection );
                 if ( sHud == "off" || sHud == "normal" || sHud == "strong" )
                     f.hud_protection = sHud;
+                const std::string sSafetyLevel = f.safety != "off" ? f.safety : JGetString( *pFrameGen, "safety_level", f.safety_level );
+                if ( sSafetyLevel == "very_low" || sSafetyLevel == "low" || sSafetyLevel == "default" || sSafetyLevel == "high" )
+                    f.safety_level = sSafetyLevel;
+                const std::string sHudLevel = f.hud_protection != "off" ? f.hud_protection : JGetString( *pFrameGen, "hud_protection_level", f.hud_protection_level );
+                if ( sHudLevel == "normal" || sHudLevel == "strong" )
+                    f.hud_protection_level = sHudLevel;
                 const std::string sUi = JGetString( *pFrameGen, "ui_protection", f.ui_protection );
                 if ( sUi == "off" || sUi == "crosshair" || sUi == "crosshair_v2" || sUi == "whole_screen" || sUi == "whole_screen_v2" )
                     f.ui_protection = sUi;
@@ -513,6 +524,7 @@ namespace gamescope::config
                 // preview_split. Additive; an old config has none and
                 // resolves to the compiled-in default (off).
                 s.reshade.preview_split = JGetBool( *pReshade, "preview_split", s.reshade.preview_split );
+                s.reshade.enabled = JGetBool( *pReshade, "enabled", s.reshade.enabled );
 
                 // Renamed from "vibrancy" 2026-09-08 (ConfigSchema.h's
                 // kCurrentSchemaVersion 3->4 comment). Any raw JSON reaching
@@ -693,7 +705,19 @@ namespace gamescope::config
                     for ( const nlohmann::json &jKey : *it )
                         if ( jKey.is_string() )
                             s.overlay.chosen.push_back( jKey.get<std::string>() );
-                s.overlay.peek = JGetBool( *pOverlay, "peek", s.overlay.peek );
+                // "peek" (2026-12-24) is ignored: a drag with the right button does it now.
+                s.overlay.compact_mode = JGetString( *pOverlay, "compact_mode", s.overlay.compact_mode );
+                if ( s.overlay.compact_mode != "disabled" && s.overlay.compact_mode != "enabled" )
+                    s.overlay.compact_mode = "auto";
+                s.overlay.rail_one_open = JGetBool( *pOverlay, "rail_one_open", s.overlay.rail_one_open );
+                s.overlay.separator_lines = JGetBool( *pOverlay, "separator_lines", s.overlay.separator_lines );
+                s.overlay.color_picker = JGetString( *pOverlay, "color_picker", s.overlay.color_picker );
+                if ( s.overlay.color_picker != "simple" && s.overlay.color_picker != "rgba" )
+                    s.overlay.color_picker = "hsva";
+                s.overlay.keyboard_shape = JGetString( *pOverlay, "keyboard_shape", s.overlay.keyboard_shape );
+                if ( s.overlay.keyboard_shape != "ansi" && s.overlay.keyboard_shape != "iso" )
+                    s.overlay.keyboard_shape = "auto";
+                s.overlay.cursor_enabled = JGetBool( *pOverlay, "cursor_enabled", s.overlay.cursor_enabled );
                 s.overlay.animations = JGetString( *pOverlay, "animations", s.overlay.animations );
                 if ( s.overlay.animations != "reduced" && s.overlay.animations != "off" )
                     s.overlay.animations = "full";
@@ -781,6 +805,8 @@ namespace gamescope::config
                 s.overlay.cursor_scale = JGetFloat( *pOverlay, "cursor_scale", s.overlay.cursor_scale );
                 s.overlay.cursor_outline_width = JGetFloat( *pOverlay, "cursor_outline_width", s.overlay.cursor_outline_width );
                 s.overlay.cursor_outline_color = JGetOptInt( *pOverlay, "cursor_outline_color" );
+                s.overlay.cursor_outline_color_own = s.overlay.cursor_outline_color
+                    ? s.overlay.cursor_outline_color : JGetOptInt( *pOverlay, "cursor_outline_color_own" );
                 s.overlay.cursor_inlay_color = JGetInt( *pOverlay, "cursor_inlay_color", s.overlay.cursor_inlay_color );
                 s.overlay.cursor_everywhere = JGetBool( *pOverlay, "cursor_everywhere", s.overlay.cursor_everywhere );
                 s.overlay.cursor_override_game = JGetBool( *pOverlay, "cursor_override_game", s.overlay.cursor_override_game );
@@ -840,6 +866,7 @@ namespace gamescope::config
             jGamescope[ "hdr_enabled" ] = s.gamescope.hdr_enabled;
             jGamescope[ "tearing_enabled" ] = s.gamescope.tearing_enabled;
             jGamescope[ "fps_limit" ] = s.gamescope.fps_limit;
+            jGamescope[ "fps_limit_kept" ] = s.gamescope.fps_limit > 0 ? s.gamescope.fps_limit : s.gamescope.fps_limit_kept;
             jGamescope[ "force_grab_cursor" ] = s.gamescope.force_grab_cursor;
             jGamescope[ "low_latency_wakeup" ] = s.gamescope.low_latency_wakeup;
             jGamescope[ "auto_vsync" ] = s.gamescope.auto_vsync;
@@ -878,6 +905,10 @@ namespace gamescope::config
             jFps[ "anchor" ] = s.fps_display.anchor;
             jFps[ "margin_x" ] = s.fps_display.margin_x;
             jFps[ "margin_y" ] = s.fps_display.margin_y;
+            if ( s.fps_display.margin )
+                jFps[ "margin" ] = *s.fps_display.margin;
+            if ( const auto &o = s.fps_display.color_fps ? s.fps_display.color_fps : s.fps_display.color_fps_own )
+                jFps[ "color_fps_own" ] = *o;
             jFps[ "update_mode" ] = s.fps_display.update_mode;
             jFps[ "hide_above_enabled" ] = s.fps_display.hide_above_enabled;
             jFps[ "hide_above_fps" ] = s.fps_display.hide_above_fps;
@@ -977,9 +1008,11 @@ namespace gamescope::config
             jFrameGen[ "quality" ] = fg.quality;
             jFrameGen[ "safety" ] = fg.safety;
             jFrameGen[ "hud_protection" ] = fg.hud_protection;
+            jFrameGen[ "safety_level" ] = fg.safety != "off" ? fg.safety : fg.safety_level;
+            jFrameGen[ "hud_protection_level" ] = fg.hud_protection != "off" ? fg.hud_protection : fg.hud_protection_level;
             jFrameGen[ "ui_protection" ] = fg.ui_protection;
-            // Rounded to the slider's 0.1 step through a double, so 2.7f is stored as 2.7, not 2.7000000476...
-            jFrameGen[ "ui_box_height" ] = std::round( double( fg.ui_box_height ) * 10.0 ) / 10.0;
+            // Fine enough for every whole pixel of a game's height, and 2.7f is stored as 2.7.
+            jFrameGen[ "ui_box_height" ] = std::round( double( fg.ui_box_height ) * 10000.0 ) / 10000.0;
             jFrameGen[ "motion_version" ] = fg.motion_version;
             jFrameGen[ "learned_half" ] = fg.learned_half;
             jFrameGen[ "learned_zero_test" ] = fg.learned_zero_test;
@@ -1108,6 +1141,7 @@ namespace gamescope::config
 
             nlohmann::json jReshade = nlohmann::json::object();
             jReshade[ "preview_split" ] = s.reshade.preview_split;
+            jReshade[ "enabled" ] = s.reshade.enabled;
             jReshade[ "saturation" ] = std::move( jSaturation );
             jReshade[ "vibrancy" ] = std::move( jVibrancy );
             jReshade[ "color_boost" ] = std::move( jColorBoost );
@@ -1181,8 +1215,15 @@ namespace gamescope::config
             if ( o.toast_scale )
                 jOverlay[ "toast_scale" ] = *o.toast_scale;
             jOverlay[ "chosen" ] = o.chosen;
-            jOverlay[ "peek" ] = o.peek;
             jOverlay[ "animations" ] = o.animations;
+            jOverlay[ "compact_mode" ] = o.compact_mode;
+            jOverlay[ "rail_one_open" ] = o.rail_one_open;
+            jOverlay[ "separator_lines" ] = o.separator_lines;
+            jOverlay[ "color_picker" ] = o.color_picker;
+            jOverlay[ "keyboard_shape" ] = o.keyboard_shape;
+            jOverlay[ "cursor_enabled" ] = o.cursor_enabled;
+            if ( const auto &c = o.cursor_outline_color ? o.cursor_outline_color : o.cursor_outline_color_own )
+                jOverlay[ "cursor_outline_color_own" ] = *c;
             // No opacity_windows_focused/unfocused or opacity_dock: removed
             // with the surfaces they targeted (see ConfigSchema.h). This
             // serializer emits the struct's fields, so an old file's
@@ -3352,7 +3393,20 @@ namespace gamescope::config
         if ( !oJson )
             return false;
         nlohmann::json j = std::move( *oJson );
-        if ( !RemoveDottedKey( j, svDottedKey ) )
+        // Keys that hold one setting together go together, or the one left behind would
+        // bring the value back.
+        static constexpr std::string_view kTogether[][ 3 ] = {
+            { "gamescope.fps_limit", "gamescope.fps_limit_kept", "" },
+            { "framegen.safety", "framegen.safety_level", "" },
+            { "framegen.hud_protection", "framegen.hud_protection_level", "" },
+            { "fps_display.margin", "fps_display.margin_x", "fps_display.margin_y" },
+        };
+        bool bRemoved = RemoveDottedKey( j, svDottedKey );
+        for ( const auto &group : kTogether )
+            if ( std::find( std::begin( group ), std::end( group ), svDottedKey ) != std::end( group ) )
+                for ( std::string_view sv : group )
+                    bRemoved |= !sv.empty() && RemoveDottedKey( j, sv );
+        if ( !bRemoved )
             return false;
         j[ "schema_version" ] = kCurrentSchemaVersion;
         MetaToJson( j, s_SessionMeta );

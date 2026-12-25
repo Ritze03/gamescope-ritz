@@ -1676,21 +1676,6 @@ namespace gamescope
 				.Default( (int)ui::Animations::Full )
 				.Keywords( "animation motion reduce fade slide speed accessibility" );
 
-			a.Switch( "overlay.peek", "See the game while adjusting",
-				ui::AnyBind::Of<bool>(
-					[]{ return PanelConfig_PeekEnabled(); },
-					[]( bool b )
-					{
-						EnsureGeneralSettingsLoaded();
-						s_GeneralSettings.overlay.peek = b;
-						QueueGeneralSave();
-					} ) )
-				.Help( "While you drag a slider or a colour whose effect is visible in the game, the menu, "
-				       "its blur and its darkening fade away and only that row stays. Holding an arrow "
-				       "key on such a row does the same. Hold V to look at the game at any time." )
-				.Default( true )
-				.Keywords( "peek see through game while adjusting drag slider hide menu preview v key transparent" );
-
 			// Outside margin (the user, 2026-11-25): the Shell slab's gap to the
 			// surface edge. Sits with UI scale because both size the window.
 			// It resizes the window this very row sits in, so it applies on
@@ -1905,11 +1890,8 @@ namespace gamescope
 		}
 	}
 
-	bool PanelConfig_PeekEnabled()
-	{
-		EnsureGeneralSettingsLoaded();
-		return s_GeneralSettings.overlay.peek;
-	}
+	// The switch is gone (2026-12-25): a drag with the right button shows the game.
+	bool PanelConfig_PeekEnabled() { return true; }
 
 	void PanelConfig_SettleScales()
 	{

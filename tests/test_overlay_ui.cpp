@@ -4478,3 +4478,83 @@ TEST_CASE( "registry: Left / Right walk an Anchor's nine positions and stop at b
 	REQUIRE( ui::AdjustValue( adj, -1, false ) );
 	REQUIRE( nV * 3 + nH == 7 );
 }
+
+// ---- the page of 2026-12-25: cards, parts, rows the search leads to -------------
+TEST_CASE( "cards: declared ones first, everything else by its group, nothing twice or lost", "[overlay_ui][cards]" )
+{
+	using namespace gamescope::ui;
+	Registry reg;
+	static bool s_bOn = true, s_bSub = true;
+	const auto On = AnyBind::Of<bool>( []{ return s_bOn; }, []( bool b ){ s_bOn = b; } );
+	const auto Sub = AnyBind::Of<bool>( []{ return s_bSub; }, []( bool b ){ s_bSub = b; } );
+	Area &a = reg.Add( "t.page", "Page", Section::Display );
+	a.MainSwitch( "t.main" ).MainGreysRows();
+	a.Switch( "t.main", "Show page", On ).Help( "Main." );
+	a.Switch( "t.one", "One", Sub ).Help( "First sentence. Second." ).Brief( "Few words" );
+	a.Switch( "t.part", "Part", Sub ).Help( "A part." ).PartOf( "t.one" ).OnRow( " box" );
+	a.Switch( "t.alpha", "Alpha", Sub ).Help( "Opacity." );
+	a.Switch( "t.two", "Two", Sub ).Help( "First sentence. Second." );
+	a.Group( "Late" );
+	a.Switch( "t.three", "Three", Sub ).Help( "Three." );
+	a.Card( "Page", { "t.two", "t.gone" } );
+	a.Card( "Second", { "t.one" }, 1 ).Caption( "cap" ).Head( "t.alpha" ).Folds();
+	a.Card( "Never", {} );
+
+	auto cards = a.Cards();
+	REQUIRE( cards.size() == 3 );
+	REQUIRE( cards[ 0 ].sName.empty() );                    // it only repeated the page's name
+	REQUIRE( cards[ 0 ].Only()->Id() == "t.two" );
+	REQUIRE( ( cards[ 1 ].pHead && cards[ 1 ].pHead->Id() == "t.alpha" ) );
+	REQUIRE( ( cards[ 1 ].rows.size() == 1 && cards[ 1 ].Only() == nullptr ) );
+	REQUIRE( ( cards[ 1 ].pDecl->CanFold() && !cards[ 1 ].pDecl->StartsOpen() ) );
+	REQUIRE( ( cards[ 2 ].sName == "Late" && cards[ 2 ].rows.size() == 1 ) );
+	REQUIRE( a.UnknownCardId() == "t.gone" );
+
+	const Entry *pOne = reg.FindEntry( "t.one" );
+	REQUIRE( pOne->BriefText() == "Few words" );
+	REQUIRE( reg.FindEntry( "t.two" )->BriefText() == "First sentence" );
+	REQUIRE( ( pOne->Parts().size() == 1 && pOne->RowPart()->Id() == "t.part" ) );
+	REQUIRE( reg.RowOf( *reg.FindEntry( "t.part" ) ) == pOne );
+	s_bSub = false;                                          // a switch that is off shows no amount
+	REQUIRE( pOne->RowPart() == nullptr );
+	s_bSub = true;
+
+	REQUIRE_FALSE( pOne->DisabledReason().size() );
+	s_bOn = false;
+	REQUIRE( pOne->DisabledReason() == "Works once Show page is on" );
+	REQUIRE_FALSE( reg.FindEntry( "t.main" )->DisabledReason().size() );
+	s_bOn = true;
+}
+
+TEST_CASE( "a colour keeps its opacity to itself", "[overlay_ui][cards]" )
+{
+	using namespace gamescope::ui;
+	Registry reg;
+	static bool s_b = true;
+	const auto B = AnyBind::Of<bool>( []{ return s_b; }, []( bool b ){ s_b = b; } );
+	Area &a = reg.Add( "t.c", "C", Section::Display );
+	a.Switch( "t.colour", "Colour", B ).Help( "H." ).Alpha( "t.op" );
+	a.Switch( "t.op", "Opacity", B ).Help( "H." ).PartOf( "t.colour" );
+	REQUIRE( reg.FindEntry( "t.colour" )->Parts().empty() );
+	REQUIRE( reg.FindEntry( "t.colour" )->AlphaRow()->Id() == "t.op" );
+}
+
+TEST_CASE( "the search finds a hidden row and opens the one that decides about it", "[overlay_ui][palette]" )
+{
+	using namespace gamescope::ui;
+	Registry reg;
+	static bool s_b = false;
+	const auto B = AnyBind::Of<bool>( []{ return s_b; }, []( bool b ){ s_b = b; } );
+	Area &a = reg.Add( "t.s", "S", Section::Display );
+	a.Switch( "t.gate", "Gate", B ).Help( "H." );
+	a.Switch( "t.zebra", "Zebra", B ).Help( "H." ).ShownWhen( []{ return s_b; } ).LeadsTo( "t.gate" );
+	a.Switch( "t.zebra_lost", "Zebra lost", B ).Help( "H." ).ShownWhen( []{ return false; } );
+	auto items = Build( reg, "zebra" );
+	REQUIRE( items.size() == 1 );
+	REQUIRE( ( items[ 0 ].sId == "t.gate" && items[ 0 ].sHiddenId == "t.zebra" ) );
+	s_b = true;
+	a.SnapshotShown();
+	items = Build( reg, "zebra" );
+	REQUIRE( ( items.size() == 1 && items[ 0 ].sId == "t.zebra" && items[ 0 ].sHiddenId.empty() ) );
+	s_b = false;
+}

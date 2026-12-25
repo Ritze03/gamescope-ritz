@@ -6,7 +6,7 @@ blur and the darkening fade away and only the row being changed stays, on a smal
 a blurred background also **replaces FSR/NIS** (`vulkan_composite()` runs one of FSR, NIS, blur or
 plain), so sharpness could not be judged with the menu open at all.
 
-Setting: `overlay.peek`, Appearance > *See the game while adjusting*, default on, global.
+There is no setting. `overlay.peek` (one day old) is ignored and no longer written.
 
 ## When
 

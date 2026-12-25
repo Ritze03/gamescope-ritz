@@ -30,7 +30,7 @@ namespace gamescope::config
 		float flTheme;                         // <- a theme edits this column
 	};
 
-	// On this branch the column holds the compiled defaults: nothing changes.
+	// The last column is what this build shows; the compiled default stays 0.95 and 7.5.
 	inline constexpr ThemeFloat kThemeFloats[] = {
 		{ "window_opacity",        &OverlaySettings::window_opacity,        0.94f  },
 		{ "outside_margin",        &OverlaySettings::outside_margin,        5.0f   },

@@ -506,8 +506,19 @@ namespace gamescope::ui
 	// disabled parent by drawing the whole block dim, which is the inherit
 	// half, and a param that IS the cause stays live because nothing here
 	// asks the parent.
+	namespace
+	{
+		std::string MainOffReason( const Area &area )
+		{
+			const Entry *pMain = area.MainEntry();
+			return "Works once " + ( pMain ? pMain->Title() : area.Title() ) + " is on";
+		}
+	}
+
 	std::string Parameter::DisabledReason() const
 	{
+		if ( m_pOwner && m_pOwner->m_pArea && m_pOwner->m_pArea->MainIsOff() && !IsReadOnly( m_eKind ) )
+			return MainOffReason( *m_pOwner->m_pArea );
 		if ( !m_Enabled || m_Enabled() )
 			return {};
 		return m_sReason;
@@ -560,6 +571,189 @@ namespace gamescope::ui
 		}
 		return *this;
 	}
+	// ---- texts, parts, cards (2026-12-25) ---------------------------------------
+	std::string Entry::BriefText() const
+	{
+		if ( !m_sBrief.empty() )
+			return m_sBrief;
+		// The first sentence of the help. The caller leaves it out if it does not fit.
+		size_t n = m_sHelp.size();
+		for ( size_t i = 0; i + 1 < m_sHelp.size(); i++ )
+			if ( ( m_sHelp[ i ] == '.' || m_sHelp[ i ] == '!' || m_sHelp[ i ] == '?' ) && m_sHelp[ i + 1 ] == ' ' )
+			{
+				n = i + ( m_sHelp[ i ] == '.' ? 0 : 1 );
+				break;
+			}
+		std::string s = m_sHelp.substr( 0, n );
+		if ( !s.empty() && s.back() == '.' )
+			s.pop_back();
+		return s;
+	}
+
+	Entry &Entry::PartOf( const char *pszParentId )
+	{
+		m_sPartOf = pszParentId ? pszParentId : "";
+		return *this;
+	}
+
+	std::vector<const Entry *> Entry::Parts() const
+	{
+		std::vector<const Entry *> out;
+		if ( m_pArea )
+			for ( size_t i = 0; i < m_pArea->EntryCount(); i++ )
+			{
+				const Entry &e = m_pArea->EntryAt( i );
+				if ( e.m_sPartOf == m_sId && e.m_sId != m_sAlpha )
+					out.push_back( &e );
+			}
+		return out;
+	}
+
+	const Entry *Entry::AlphaRow() const
+	{
+		if ( m_pArea && !m_sAlpha.empty() )
+			for ( size_t i = 0; i < m_pArea->EntryCount(); i++ )
+				if ( m_pArea->EntryAt( i ).m_sId == m_sAlpha )
+					return &m_pArea->EntryAt( i );
+		return nullptr;
+	}
+
+	namespace
+	{
+		// A switch that is off says nothing about its amount.
+		bool SwitchedOff( const Entry &e )
+		{
+			const Value v = e.GetKind() == Kind::Switch ? e.Binding().Get() : Value{};
+			const bool *p = std::get_if<bool>( &v );
+			return p && !*p;
+		}
+	}
+
+	const Entry *Entry::RowPart() const
+	{
+		if ( !SwitchedOff( *this ) )
+			for ( const Entry *p : Parts() )
+				if ( p->IsOnRow() )
+					return p;
+		return nullptr;
+	}
+
+	const Parameter *Entry::RowParam() const
+	{
+		if ( !SwitchedOff( *this ) )
+			for ( const auto &p : m_Params )
+				if ( p->IsOnRow() )
+					return p.get();
+		return nullptr;
+	}
+
+	CardDecl &Area::Card( const char *pszName, std::initializer_list<const char *> ids, int nColumn )
+	{
+		CardDecl &c = m_Cards.emplace_back();
+		c.m_sName = pszName ? pszName : "";
+		c.m_Ids.assign( ids.begin(), ids.end() );
+		c.m_nColumn = nColumn;
+		return c;
+	}
+
+	const Entry *CardView::Only() const
+	{
+		if ( rows.size() + ( pHead ? 1u : 0u ) != 1 )
+			return nullptr;
+		return pHead ? pHead : rows.front();
+	}
+
+	std::vector<CardView> Area::Cards() const
+	{
+		std::vector<const Entry *> left;
+		for ( size_t i = 0; i < EntryCount(); i++ )
+			if ( const Entry &e = EntryAt( i ); !e.IsPart() && e.Id() != m_sMainSwitch )
+				left.push_back( &e );
+		const auto Take = [ & ]( const std::string &sId ) -> const Entry *
+		{
+			for ( size_t i = 0; i < left.size(); i++ )
+				if ( left[ i ]->Id() == sId )
+				{
+					const Entry *p = left[ i ];
+					left.erase( left.begin() + (ptrdiff_t)i );
+					return p;
+				}
+			return nullptr;
+		};
+
+		std::vector<CardView> out;
+		for ( const CardDecl &c : m_Cards )
+		{
+			CardView v;
+			v.sName   = c.Name();
+			v.nColumn = c.Column();
+			v.pDecl   = &c;
+			v.pHead   = c.HeadId().empty() ? nullptr : Take( c.HeadId() );
+			for ( const std::string &sId : c.Ids() )
+				if ( const Entry *p = Take( sId ) )
+					v.rows.push_back( p );
+			if ( v.pHead || !v.rows.empty() || c.Picture() != CardPicture::Nothing )
+				out.push_back( std::move( v ) );
+		}
+
+		// What is left goes by its registry group, each group one card.
+		const size_t nDeclared = out.size();
+		std::vector<size_t> groupOf;
+		for ( const Entry *p : left )
+		{
+			const size_t g = p->m_nGroup;
+			size_t i = std::find( groupOf.begin(), groupOf.end(), g ) - groupOf.begin();
+			if ( i == groupOf.size() )
+			{
+				groupOf.push_back( g );
+				CardView v;
+				v.sName   = g < m_Groups.size() ? m_Groups[ g ].sName : "";
+				v.nColumn = std::max( 0, GroupPin( g ) );
+				out.push_back( std::move( v ) );
+			}
+			out[ nDeclared + i ].rows.push_back( p );
+		}
+		// A heading that only repeats the page's name says nothing.
+		if ( !out.empty() && out.front().sName == m_sTitle )
+			out.front().sName.clear();
+		return out;
+	}
+
+	std::string Area::UnknownCardId() const
+	{
+		const auto Has = [ & ]( const std::string &sId )
+		{
+			return sId.empty() || std::any_of( m_Entries.begin(), m_Entries.end(),
+				[ & ]( const auto &p ) { return p->Id() == sId; } );
+		};
+		for ( const CardDecl &c : m_Cards )
+		{
+			if ( !Has( c.HeadId() ) )
+				return c.HeadId();
+			for ( const std::string &sId : c.Ids() )
+				if ( !Has( sId ) )
+					return sId;
+		}
+		return {};
+	}
+
+	bool Area::MainIsOff() const { return m_bMainGreys && State() == OnOff::Off; }
+
+	const Entry *Registry::FindHiddenEntry( const std::string &sId ) const
+	{
+		for ( const auto &pArea : m_Areas )
+			for ( const auto &p : pArea->m_Entries )
+				if ( p->Id() == sId )
+					return p.get();
+		return nullptr;
+	}
+
+	const Entry *Registry::RowOf( const Entry &e ) const
+	{
+		const Entry *p = e.IsPart() ? FindEntry( e.PartOfId() ) : &e;
+		return p ? p : &e;
+	}
+
 	Entry &Entry::Key( const char *psz )             { m_sKey = psz ? psz : ""; return *this; }
 	Entry &Entry::Items( std::function<std::vector<ListItem>()> fn ) { m_Items = std::move( fn ); return *this; }
 	Entry &Entry::ListAction( const char *pszLabel, std::function<void()> fn, bool bDanger,
@@ -795,6 +989,8 @@ namespace gamescope::ui
 		// useful to show while the real blocker is the launch flag.
 		if ( IsLaunchLocked() )
 			return m_sLaunchLockReason;
+		if ( m_pArea && !ReadOnly() && m_pArea->MainIsOff() && m_pArea->MainEntry() != this )
+			return MainOffReason( *m_pArea );
 		if ( m_Enabled && !m_Enabled() )
 			return m_sReason;
 		if ( m_AlsoEnabled && !m_AlsoEnabled() )
@@ -992,6 +1188,7 @@ namespace gamescope::ui
 		m_bAnyShownWhen = false;
 		m_bShownValid   = false;
 		m_Groups.clear();
+		m_Cards.clear();
 
 		m_Build( *this );
 		m_ulGeneration = ulGen;
@@ -1525,6 +1722,18 @@ namespace gamescope::ui
 		{
 			const Entry &e = area.EntryAt( i );
 			RequireHelp( e.Id(), e.HelpText(), "entry" );
+			if ( e.IsPart() )
+			{
+				const auto it = std::find_if( area.m_Entries.begin(), area.m_Entries.end(),
+					[ & ]( const auto &p ) { return p->Id() == e.PartOfId(); } );
+				if ( it == area.m_Entries.end() || ( *it )->IsPart() )
+				{
+					++nFound;
+					ReportViolation( Law::OneLevel, e.Id(),
+						"'" + e.Id() + "' is part of '" + e.PartOfId() + "', which must be a row of "
+						"the same area and not a part itself." );
+				}
+			}
 
 			for ( size_t j = 0; j < e.ParamCount(); ++j )
 			{
