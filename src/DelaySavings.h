@@ -39,6 +39,7 @@ namespace delaysave
 		OverlayUp,      // 0: an overlay window is up, which is never torn
 		GameVsync,      // 0: the game asks for V-Sync
 		HostWaits,      // 0: the host waits for its refresh
+		HostSilent,     // the host's reports do not say whether it waits for a refresh
 		HostUnknown,    // no number: whether the host tears is only known with the switch on
 		// both
 		Vrr,            // 0: VRR shows every frame as it comes
@@ -66,6 +67,7 @@ namespace delaysave
 			case Why::OverlayUp:    return "an overlay is open over the game";
 			case Why::GameVsync:    return "the game waits for the screen itself";
 			case Why::HostWaits:    return "your screen only shows pictures at its refresh";
+			case Why::HostSilent:   return "your desktop does not report when pictures show";
 			case Why::HostUnknown:  return "unknown until switched on";
 			case Why::Vrr:          return "Adaptive sync shows every picture as it comes";
 			case Why::FrameGen:     return "Frame generation sets the timing itself";
@@ -104,6 +106,15 @@ namespace delaysave
 		uint64_t ulLead = 0, ulOtherLead = 0;    // Tick: the lead in use, and with wake-up the other way
 	};
 
+	// How the host says it showed a picture (the kind flags of `presented`). A real screen always
+	// reports its hardware: with the VSYNC flag it waited for a refresh, without it the picture
+	// went out at once. No hardware flag at all, as from a headless host, says nothing.
+	enum class Shown : uint8_t { Unknown, AtOnce, OnRefresh };
+	constexpr Shown ShownAs( bool bVsyncFlag, bool bHardwareFlag, bool bFixedRefresh )
+	{
+		return bVsyncFlag && bFixedRefresh ? Shown::OnRefresh : bVsyncFlag || bHardwareFlag ? Shown::AtOnce : Shown::Unknown;
+	}
+
 	constexpr double Ms( uint64_t ulNs ) { return double( ulNs ) / 1e6; }
 	constexpr uint64_t Since( uint64_t ulFrom, uint64_t ulTo ) { return ulFrom && ulTo > ulFrom ? ulTo - ulFrom : 0; }
 	constexpr double kShown = 0.05;   // less than this is shown as 0.0 ms: call it nothing
@@ -124,8 +135,10 @@ namespace delaysave
 				s.eWake = Why::Vrr;
 			else if ( f.eCause == Cause::Extra )
 				s.eWake = f.bFrameGen ? Why::FrameGen : Why::Blur;
-			else if ( f.eCause == Cause::Arrival || f.bTorn )
+			else if ( f.bTorn )
 				s.eWake = Why::AtOnce;
+			else if ( f.eCause == Cause::Arrival )
+				s.eWake = Why::OnArrival;
 			else
 			{
 				// Upstream's lead minus the measured one, whichever is in use. The saving is not in the
@@ -187,7 +200,7 @@ namespace delaysave
 			if ( f.bReady && !f.bReadySamePass && ( f.bReadyInTick || f.eCause == Cause::Arrival ) )
 				Take( s, Ms( Since( f.ulReceived, ulStart ) ), Why::SamePass, false );
 			if ( f.bLimitQueues )
-				Take( s, flInLine, Why::Limit, false );
+				Take( s, flInLine, Why::Limit, true );   // the frames behind it wait in the game, unseen
 			s.flOutput = std::min( s.flOutput, Ms( Since( ulReady, ulStart ) ) );   // it cannot save more than was waited
 		}
 	}
@@ -256,18 +269,19 @@ namespace delaysave
 		double flMissed = 0;     // whole refreshes the picture came too late for: ours
 		bool bLate = false;
 	};
-	// ulTarget: the refresh the paint aimed at, 0 = none (arrival, VRR, extra timer). bVsync: the
-	// host reports that it waited for a refresh; without that there is no target to miss.
-	constexpr HostSplit SplitHost( uint64_t ulCommit, uint64_t ulPresented, uint64_t ulTarget, uint64_t ulRefresh, bool bVsync )
+	// ulTarget: the refresh the paint aimed at, 0 = none (arrival, VRR, extra timer). Shown at
+	// once: there was no target to miss. Unknown: the head start counts, so it is not the
+	// desktop's, but whether a refresh was missed is not known.
+	constexpr HostSplit SplitHost( uint64_t ulCommit, uint64_t ulPresented, uint64_t ulTarget, uint64_t ulRefresh, Shown eShown )
 	{
 		HostSplit h;
-		if ( !bVsync || !ulTarget || !ulRefresh )
+		if ( eShown == Shown::AtOnce || !ulTarget || !ulRefresh )
 		{
 			h.flDesktop = Ms( Since( ulCommit, ulPresented ) );
 			return h;
 		}
 		const uint64_t ulAfter = Since( std::max( ulTarget, ulCommit ), ulPresented );
-		if ( ulPresented > ulTarget && ulPresented - ulTarget > ulRefresh / 2 )
+		if ( eShown == Shown::OnRefresh && ulPresented > ulTarget && ulPresented - ulTarget > ulRefresh / 2 )
 		{
 			h.bLate = true;
 			const uint64_t ulWhole = ( ulPresented - ulTarget + ulRefresh / 2 ) / ulRefresh * ulRefresh;
