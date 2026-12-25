@@ -100,10 +100,10 @@ indented under it.
 
 ### Settings overlay (UI framework)
 
-- [Peek](features/peek.md) — the menu fades away while a value visible in the game is changed; V.
+- [Peek](features/peek.md) — seeing the game while changing a value: right button on a slider, or V.
 - [Live game picture](features/live-picture.md) — the running game as a texture in the menu.
-- [Overlay shell](features/overlay-shell.md) — the Shell: slab, rail groups, sheet,
-  Inspector, rows and controls under `src/Overlay/UI/`, and how to register an area.
+- [Overlay shell](features/overlay-shell.md) — the settings menu: rail, page, right column,
+  keyboard, files under `src/Overlay/UI/`, and how to register a page or a setting.
 - [Command palette and Launcher](features/command-palette.md) — the ranked search over
   every setting, drawn over the Shell or alone as the Launcher.
 - [Launch-option lock](features/launch-option-lock.md) — rows pinned by a `gamescope`
@@ -200,8 +200,8 @@ indented under it.
 
 ## ui/ — styling rules
 
-- [Theme API](ui/THEME-API.md) — what a redesign of the Shell builds on: automatic scale, theme
-  defaults, peek, animations, pointer shapes, delay data, pictures, live game picture, loaded moment.
+- [Theme API](ui/THEME-API.md) — the parts a page or picture is made of: automatic scale, theme
+  defaults, peek, animations, pointer shapes, delay data, pictures, live game picture, cards.
 - [Styling guide](ui/STYLING-GUIDE.md) — the rules and snippets for settings-overlay
   controls. **Authoritative** (with the code tokens in `src/Overlay/UI/Tokens.cpp` and
   `Colors.cpp`) over `planning/ui-design-guide.md`, which is partly behind the code.

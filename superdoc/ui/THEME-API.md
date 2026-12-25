@@ -1,12 +1,11 @@
-# Theme API: what a redesign of the Shell builds on
+# Theme API: the parts of the menu behind its look
 
-The functions several designs of the settings overlay need, built once and theme-neutral
-(2026-12-24, branch `dev-ui-base`). Each is visible in today's look. A design replaces the
-painter or the table named here and keeps the rest. How to register a setting is unchanged
+Scale, defaults, motion, delay data, pictures and what a page can declare. Built theme-neutral
+(2026-12-24) for several designs; the menu of 2026-12-25 uses all of it. How to register a setting is unchanged
 ([overlay-shell.md](../features/overlay-shell.md)): one declaration, found by the search by
 itself; every marker below is optional.
 
-## Rules for every design branch
+## Rules for every branch
 
 - **One config file, many builds.** The user opens the same `global.json` with several
   branches and with dev. No branch may change the meaning of a key or write a value an older
@@ -65,26 +64,24 @@ use `SetThemeValue()` / `ResetThemeValue()` (`ui::IsResetting()` tells which).
 `src/Overlay/UI/Peek.h`, behaviour in [peek.md](../features/peek.md). A design needs three things:
 
 ```cpp
-const peek::Row row( entry.Id(), peek::Host::Sheet, rc.Min, rc.Max, peek::CanDrag( entry ) );
-... draw the row ...                       // everything drawn in row's lifetime stays
+const peek::Row row( sKey, rc.Min, rc.Max, vPad );   // everything drawn in its lifetime can stay
+peek::Hold();                              // the right button drags a slider of that row
+peek::Look();                              // nothing stays: V, or a pressed picture
 const float fl = peek::Amount();           // 0 menu .. 1 only the game and the row
-const bool bMine = peek::RowKey() == peek::Row::Key( entry.Id(), peek::Host::Sheet );
 a.SeenInGame();   entry.SeenInGame( false );   // registry markers: area, row
 ```
 
-Create the `Row` after the row's own full-width button, or a press on the label counts as a drag.
-Everything not inside a `Row` or `Keep` fades without knowing about it. The plate is
-`DrawPlate()` in `Peek.cpp`. Value changes by key are reported with `peek::KeyStep()`.
+Everything not inside a `Row` or `Keep` fades without knowing about it.
 
 ## 4. Animations
 
 `src/Overlay/UI/Tokens.h`. Appearance > Animations: Full, Reduced, Off. Every duration goes through
-`MotionDuration( seconds, Motion::Move | Motion::Fade )`: Reduced keeps fades (at most 0.12 s) and
-drops movement, Off drops both. `Approach()` does it by itself.
+`MotionDuration( seconds, Motion::Move | Motion::Fade )`: Reduced keeps fades (at most 0.09 s) and
+drops movement, Off drops both. `kit::Glide()` does it by itself.
 
 ```cpp
-s_flOpen = Approach( s_flOpen, bOpen ? 1.0f : 0.0f, io.DeltaTime, 0.18f );                // moves
-s_flTint = Approach( s_flTint, bHover ? 1.0f : 0.0f, io.DeltaTime, 0.10f, Motion::Fade ); // fades
+const float flOpen = kit::Glide( id, bOpen ? 1.0f : 0.0f, tok::kDurGlide );                 // moves
+const float flTint = kit::Glide( id2, bHover ? 1.0f : 0.0f, tok::kDurState, Motion::Fade ); // fades
 const float flT = MotionDuration( 0.35f, Motion::Move );   // 0 at Reduced and Off
 if ( GetAnimations() == Animations::Full )
 	DrawShimmer();                                         // decoration that never ends
@@ -207,7 +204,8 @@ void View_MyThing( Pane &p )                          // base units from the pan
 - `p.sSel` is the selected row. A picture reads the settings each frame and never keeps a copy.
 - `p.Now()` only for what moves by itself: it asks for the next frame and stands still unless
   Animations is Full.
-- A kind without a line shows the game.
+- A kind without a line shows the game. `Area::AtRest( kind )` is what the page shows while nothing is
+  selected, if that differs from its rows' picture.
 
 Pictures about input, sound and colour (`PaneInput.cpp`, `PaneOther.cpp`):
 
@@ -237,7 +235,6 @@ last frames, "e.g." without one), `FreeRunning()` (frame times from when no limi
 | `Rate` | same | the screen's refresh and the one the game is told | both real |
 | `Pace` | same | frames without and with the limit, frame budget | the game's own frame times; what it needs only once it ran without a limit, or is slower than it |
 | `NumberTrace` | same | the HUD's number against the real rate | the last three seconds, the number worked out by `fpsmath`; without a game an example that says so |
-| `Delay` | `PaneDelay.cpp` | total, bar, the last 240 pictures | `delayprofile::Explain()`, `Frames()` |
 
 `DelayView.h` draws the delay outside the pane ([delay-profiler.md](../features/delay-profiler.md)):
 `DelayCard()` for `CardPicture::DelayShort`, `DelayProfiler` and `FrameGenCost`, `DelayHeader()` for the
@@ -308,8 +305,8 @@ else if ( d.eStatus == overlay::LiveStatus::Still )
 | `flRounding`, `nRounding`, `col` | corners, tint and opacity |
 | `pszId` | a name for each enlarged view if one window has several (4 at most) |
 
-`d.ToScreen( gamePixel )` places a drawing on the picture (crosshair, box, pixel grid: every `d.flZoom` pixels
-from `d.rc.Min` on), `d.rcGame` are the game pixels seen.
+`d.rcGame` are the game pixels seen, one of them every `d.flZoom` pixels from `d.rc.Min` on: enough to place a
+crosshair, a box or a pixel grid.
 
 **Successive frames**, for Frame generation and Motion blur:
 
@@ -324,9 +321,6 @@ for ( const auto &f : overlay::LiveView_Frames( overlay::LiveFrames::Shown, 6, I
 **For a painter of its own:** `LiveView_GetWhole( sizeDrawn )` and `LiveView_GetRegion( name, center, gamePixels )`
 return a `LivePicture` with the two textures; `p.Uv( gamePixel )` finds a point in them. Test `p.Has()` and
 `p.eStatus`, not only `bReady` (which is `Live`).
-
-The older calls stay: `LiveView_Get( LiveSource )` and `LiveView_DrawCompare( rc, fl )`, which returns where the
-picture landed, for a divider of your own; `PictureKind::LiveCompare` has one already.
 
 ## 10. The "loaded" moment
 
@@ -378,5 +372,3 @@ for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter
   drawn.
 - **`Style( RowStyle )`**: a row that wants more than a line (tiles, a wide bar, a small screen, the
   delay profiler). A painter that does not know a style draws the plain row.
-- New `PictureKind`s without a painter have size 0 (`Pictures.cpp`'s `default`), which means "show
-  the game".

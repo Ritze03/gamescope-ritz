@@ -472,20 +472,17 @@ Captures were taken headless. Top to bottom, exactly the sketch:
 **Everywhere else.** While the session profile is a game profile with a parent:
 
 - Every row of every area that resolves to a config key is *inherited* or
-  *overridden* (`OverriddenKeys()`); an **overridden** row carries a small accent dot
-  after its label, an inherited one nothing -- the parent's values are the baseline
-  and what a glance should pick out is where this game deviates. The Inspector's
-  CONFIGURE page says `inherited from Comp`, or `overridden` with a **Reset to
-  inherited** chip that drops the row's key *and* its parameters' (`ResetKeyToInherited()`,
+  *overridden* (`OverriddenKeys()`); an **overridden** row carries a small accent arrow
+  after its label (a press follows the parent again), an inherited one a quiet arrow up if its
+  value is not the program's default. The right column says "Comes from the profile Comp", or
+  "Set for this game" with **Reset to inherited**, which drops the row's key *and* its parameters' (`ResetKeyToInherited()`,
   the same scope as `reset`). The key a row resolves to is its `Entry::Key()` /
   `Parameter::Key()` (`"fps_display.enabled"`), else its registry id when that is
   already a real key (`crosshair.line_length`); a row that resolves to nothing
   (`audio.*`, `cursor.*`, the Log's filter) shows nothing
   (`Registry::KeyStateFor()`, `config::IsSettingsKey()`). The Profiles area installs the answers through
   `Registry::Inheritance()`, so the registry itself stays free of the config layer.
-- The **badge** in every area's sheet header is the session profile as the list labels
-  it (`[Game] Rust`, or `Casual (launch)` under `--profile`) -- `Registry::DefaultBadge()`,
-  which an area's own `Badge()` still overrides: Appearance keeps `global only`.
+- The profile being edited stands in the menu's top bar.
 
 Keyboard reach: the list's Up/Down/Enter apply while hovered (Controls.h), Left/Right on
 the selected band step the selection; the four verbs and the Reset chip are pointer (and

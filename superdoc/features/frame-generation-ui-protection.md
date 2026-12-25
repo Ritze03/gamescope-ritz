@@ -243,8 +243,7 @@ box part of Whole screen. `Why:` the range tops out at 20% (was 10%, doubled 202
 user's request; no reason given). The limit is `fghost::kUiBoxMaxE5` (20000, in 1/100000 of the height; older builds that share the config
 read no more); the row's range and setter read it,
 `ConfigManager.cpp`'s load clamp keeps a literal 20 (the config layer does not include the host
-header). The Inspector's box preview needed no change: its crop is reduced by a whole factor to fit
-the 128 px picture (a 20% box at 2160 rows is a 864 px crop, factor 7). `Why` a percentage of the **height**, not of the area: the old default
+header). `Why` a percentage of the **height**, not of the area: the old default
 was 3% of the frame's *area*, which is 192 px on the user's 1280x960 CS2 (249 px at 1080p, 332 at
 1440p) -- far more than a crosshair, and everything in the box beyond it is background that gets
 pasted from the real frame, which is where V1's specks came from (20.9 artifact pixels per frame

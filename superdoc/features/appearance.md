@@ -12,9 +12,8 @@ Code: `src/Overlay/PanelConfig.cpp` (`BuildAppearanceArea`, registered from
 ## How it works
 
 - **Always global.** Every row edits `OverlaySettings` (`ConfigSchema.h`), which exists only
-  in `global.json` (see [config-system.md](config-system.md)). The area badge is fixed to
-  "global only" instead of the session profile name, and there are no inherited/overridden
-  markers. *Why:* UI scale and accent colour belong to the person, not to a game setup.
+  in `global.json` (see [config-system.md](config-system.md)). There are no
+  inherited/overridden markers. *Why:* UI scale and accent colour belong to the person, not to a game setup.
 - **Its own cached settings.** The area keeps `s_GeneralSettings`, filled by
   `config::LoadGlobal()` (not `ResolvedSettings()`, which a profile-routed panel would use),
   refreshed on `ConfigGeneration()`. Writes go through `QueueGeneralSave()`, which first calls
@@ -45,16 +44,10 @@ Code: `src/Overlay/PanelConfig.cpp` (`BuildAppearanceArea`, registered from
   on the atlas' *baked* scale, hence the `/ fonts::BuiltScale()` in `PushLiveTheme`). The
   re-bake itself is performed by `fonts::PumpRequestedRebuild()` at the start of the next
   frame, never mid-frame.
-- **Outside margin applies on release, like UI scale.** `OverlaySettings::outside_margin` is
-  copied into `palette::g_LiveTheme.flOutsideMargin` by `PushLiveTheme()` and at startup
-  (`Palette.cpp`); `Shell.cpp` passes `SlabFractionForMargin()` of it to `Slab::For()`. Its setter
-  stores at once but, while `ui::IsPointerDragActive()`, defers `QueueGeneralSave()` (live push and
-  write) with `DeferToRelease()`. `Why:` the slab is centred, so resizing it mid-drag moves the
-  row under the pointer, the same problem as UI scale. At the default the fraction is exactly
-  `shelltok::kSurfFrac` (0.85), so the default look is unchanged. Modals and dropdowns clamped to
-  the slab follow it; the Launcher keeps its own size. `Why:` the owner asked for "a slider for
-  the outside margin of the GUI (with the current one being the default). Only a single slider
-  that accepts %."
+- **Outside margin applies on release, like UI scale** (`DeferToRelease()`): the window is centred, so
+  resizing it in the middle of a drag moves the row away from under the pointer. `Frame::For()` turns it
+  into the window; the Launcher keeps its own size. `Why:` the owner asked for "a slider for the
+  outside margin of the GUI [...] Only a single slider that accepts %."
 - **Window transparency default 0.95 (2026-11-25).** `Why:` the owner: "Also make Window
   transparency 0.95 the default." Stored values are not migrated: `global.json` always writes
   `window_opacity` once anything saves it, so an existing setup keeps its value and only a new
@@ -85,20 +78,13 @@ acts on the next frame. An unknown word in the file reads as the default.
 | `overlay.accent_hue` (Theme) | `accent_hue` | 218 | Hue-only accent picker, 0-360 deg; every accent token is regenerated from it. |
 | `overlay.display_scale` (Theme) | `ui_scale` | 1.0 | Whole-overlay size on top of the automatic scale, 0.5-2.0x, applied on release. |
 | `overlay.animations` (Theme) | `animations` | full | Full / Reduced (short fades only) / Off, over every animation of the overlay and the toasts. |
-| `overlay.outside_margin` (Theme) | `outside_margin` | 5 (stored default 7.5, [THEME-API.md](../ui/THEME-API.md) section 2) | Space between the Shell window and the screen edge, per side, in % of the surface, 0-25 (step 0.5), applied on release. Slab fraction = 1 - 2 x margin / 100. |
+| `overlay.outside_margin` (Theme) | `outside_margin` | 5 (stored default 7.5, [THEME-API.md](../ui/THEME-API.md) section 2) | Space between the Shell window and the screen edge, per side, in % of the surface, 0-25 (step 0.5), applied on release. |
 | `overlay.background_blur` (Backdrop) | `background_blur` | 1.0 | Blur of the game behind the open overlay. |
 | `overlay.background_darkening` (Backdrop) | `background_darkening` | 0.8 | Dimming of the game behind the overlay. |
-| `overlay.window_opacity` (Transparency) | `window_opacity` | 0.95 | See-through-ness of the Shell slab and Inspector, 0.3-1. Text is never dimmed. |
+| `overlay.window_opacity` (Transparency) | `window_opacity` | 0.95 | See-through-ness of the window, 0.3-1 (theme default 0.94). Text is never dimmed. |
 | `overlay.opacity_notifications` (Transparency) | `opacity_notifications` | 0.9 | Toast opacity, 0.3-1. |
 | `overlay.startup_announce` (Startup) | `startup_announce_enabled` | on | The launch toast; takes effect next start. |
 | `overlay.notification_scale` (Notifications) | `toast_scale` | 1.0 | Toast size on top of the automatic scale, 0.5-2.0x. |
-
-A *Diagnostics* group adds three read-only facts: *Routing* (always "global.json"),
-*Font atlas* (`fonts::BuiltScale()`), and *Config location* (`config::ConfigRoot()`).
-*Why three rows, not one:* a single facts row bundling three topics read as unrelated facts
-under one label; the split also keeps the row count high enough for the second column, since the column
-count follows row count alone (`Layout.cpp`'s solver); merging them once dropped the area to
-one column.
 
 ## Related links
 

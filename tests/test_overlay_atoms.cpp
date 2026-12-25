@@ -254,7 +254,6 @@ namespace
 
 namespace
 {
-	std::string g_sFakeClipboard;
 }
 
 TEST_CASE( "registry: a list's second-strip verbs are counted and tagged", "[overlay_atoms]" )

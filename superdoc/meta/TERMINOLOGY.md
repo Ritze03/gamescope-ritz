@@ -39,14 +39,21 @@ appending. This file stays in context for the whole session.
 - **Low-latency output** — the Display > General switch `display.low_latency_output` (2026-12-22, default On) over this fork's changes that show new game frames sooner. See `superdoc/features/display-general.md`.
 - **Auto V-Sync** — the Display > General switch `display.auto_vsync` (2026-11-22, default Off, nested Wayland): limits the game, and frame generation's output, to the refresh while the host cannot show more (tearing off, or a host that does not tear). See `superdoc/features/display-general.md`.
 - **mangoapp** — gamescope's integration point for the MangoHud-style performance overlay (`src/mangoapp.cpp`).
-- **Command palette** — the searchable, ranked index over every registered Entry and Parameter (`src/Overlay/UI/CommandPalette.{h,cpp}`, drawn from `Shell.cpp`). Search with an empty query is browsing; there is no second "list everything" path.
+- **Command palette** — the menu's **search** (`Ctrl+F`): a ranked index over every registered Entry and Parameter (`src/Overlay/UI/CommandPalette.{h,cpp}`, drawn by `ShellSearch.cpp`). See `superdoc/features/command-palette.md`.
 - **Launcher** — the command palette drawn **alone over the game**, no shell behind it (`LCtrl+RShift` while the overlay is closed; a toggle). The user's *"Launcher Style UI"*. See `superdoc/features/command-palette.md`.
 - **Launcher-UI** — the user's own name for the **Launcher** (see that entry above); use interchangeably with it.
-- **Shell** — the settings overlay proper: slab, rail, sheet and inspector (`src/Overlay/UI/Shell.cpp`); the user's "full/clickable overlay". The launcher is not part of it. See `superdoc/features/overlay-shell.md`.
+- **Shell** — the settings menu proper: one window with top bar, rail, page and right column (`src/Overlay/UI/Shell*.cpp`); the launcher is not part of it. Older pages call the window slab, the page sheet and the right column Inspector. See `superdoc/features/overlay-shell.md`.
+- **Page** — one entry of the rail with its cards: an `Area` in the registry. See `superdoc/features/overlay-shell.md`.
+- **Card** — a group of rows with one ground on a page; declared with `Area::Card()`, else one per registry group. See `superdoc/ui/THEME-API.md`.
+- **Right column** — what the menu says about the selected row: the **Picture**, value, help, parameters, default. `Ctrl+I` switches it. See `superdoc/features/overlay-shell.md`.
+- **Picture** — the 16:9 view on top of the **Right column**, one per page or row (`PictureKind`, `src/Overlay/Pane*.cpp`): a drawing, or the running game (**Live picture**). See `superdoc/ui/THEME-API.md`.
+- **Live picture** — the running game as a texture inside the menu (`src/Overlay/LiveView.{h,cpp}`). See `superdoc/features/live-picture.md`.
+- **Peek** — the menu clears away to show the game: right button on a slider, V held, or a press on a picture that is the game. See `superdoc/features/peek.md`.
+- **Mark** — the small arrow behind a name whose value is not the default (or is set for this game); a press takes it back. See `superdoc/features/overlay-shell.md`.
 - **Click-UI** — the user's own name for the **Shell** (see that entry above); use interchangeably with it.
-- **Multiselector** — the user's name for a Choice shown as segmented buttons, not a dropdown. See `superdoc/ui/STYLING-GUIDE.md`.
-- **Compatibility** — the Shell's `system.diagnostics` area (OTHER, first; "Diagnostics" until 2026-11-08, id unchanged): machine-wide switches, detected environment and checks such as Hyprland direct scanout. Not the **Log**. See `superdoc/features/diagnostics.md`.
-- **Rail group** — one of the **Shell**'s eight accordion headings in its rail (DISPLAY, MOTION, OVERLAY, INPUT, AUDIO, MISC, SETTINGS, OTHER; `RailGroup`/`RailOrder()` in `src/Overlay/UI/Registry.{h,cpp}`). See `superdoc/features/overlay-shell.md`.
+- **Multiselector** — the user's name for a Choice shown as segments beside each other, not a dropdown. See `superdoc/ui/STYLING-GUIDE.md`.
+- **Compatibility** — the menu's `system.diagnostics` page (Other, first; "Diagnostics" until 2026-11-08, id unchanged): machine-wide switches, detected environment and checks such as Hyprland direct scanout. Not the **Log**. See `superdoc/features/diagnostics.md`.
+- **Rail group** — one of the eight folding headings of the menu's rail (Display, Motion, Overlay, Input, Audio, Misc, Settings, Other; `RailGroup`/`RailOrder()` in `src/Overlay/UI/Registry.{h,cpp}`). See `superdoc/features/overlay-shell.md`.
 - **HUD** — the on-screen readout over the game (`FpsDisplay.cpp`'s `DrawReadout()`), the FPS number or a **HUD style**; area `system.hud`. Not the **Shell**, not the **Launcher**. See `superdoc/features/fps-display.md`.
 - **HUD style** — `fps_display.style` (2026-12-24): Number (default, the plain FPS number), Strip (one line) or Panel (box with a graph); the last two show the **HUD**'s Modules. See `superdoc/features/hud-styles.md`.
 - **Sharpener** — the Shaders effect `image.shaders.sharpener` (2026-12-24): this fork's own anti-aliasing, sharpening and texture detail in one; exclusive with Pre-Sharpen (RCAS). See `superdoc/features/shader-effects-sharpener.md`.

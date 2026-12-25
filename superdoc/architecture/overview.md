@@ -97,15 +97,15 @@ steamcompmgr loop described below.
 
 ### This fork's additions
 
-- **Settings overlay (Shell, rail, Inspector)** — `src/SettingsOverlay.cpp`
+- **Settings menu (the Shell)** — `src/SettingsOverlay.cpp`
   (`SettingsOverlay_AddLayer`, the ImGui layer pushed onto the frame) hosts
-  `src/Overlay/UI/` (`Shell.cpp`, `Registry.{h,cpp}`, `Row.cpp`, `Controls.cpp`, `Band.cpp`,
-  `Lane.cpp`, `Tokens.cpp`, `Colors.cpp`, `Icons.cpp`, `Layout.cpp`, `Peek.cpp`; for a redesign
-  [THEME-API](../ui/THEME-API.md)) and one `Panel*.cpp`
+  `src/Overlay/UI/` (`Registry.{h,cpp}` what there is, `Frame.cpp` where it stands, `Shell*.cpp` the
+  menu, `Dialog.cpp`, `Kit.cpp`, `Tokens.cpp`, `Colors.cpp`, `Peek.cpp`), the pictures
+  (`src/Overlay/Pane*.cpp`, [THEME-API](../ui/THEME-API.md)) and one `Panel*.cpp`
   per area under `src/Overlay/`. See [overlay-shell](../features/overlay-shell.md) and
   [../ui/STYLING-GUIDE.md](../ui/STYLING-GUIDE.md).
 - **Command palette and Launcher** — `src/Overlay/UI/CommandPalette.{h,cpp}` (ranked
-  search over every Entry and Parameter), drawn by `Shell.cpp` either over the Shell or
+  search over every Entry and Parameter), drawn by `ShellSearch.cpp` either over the Shell or
   alone as the Launcher. See [command-palette](../features/command-palette.md).
 - **Config and profiles** — `src/Config/` (`ConfigManager.{h,cpp}`, `ConfigSchema.h`,
   `AppId.{h,cpp}`, `NestedDefault.h`): JSON settings files, schema migrations, profile
@@ -345,10 +345,10 @@ in `src/Backends/OpenVRBackend.cpp` now takes focus on the visible edge) and
 
 **Settings overlay and config**
 
-- **Shell, rail, rows, Inspector; add a new settings area** —
+- **The menu, its rail, rows and right column; add a page** —
   [overlay-shell](../features/overlay-shell.md): `src/Overlay/UI/Registry.{h,cpp}`
   (`RailOrder`, `RailGroupForId`, `PanelXxx_RegisterArea` pattern in `Panel*.cpp`),
-  `Shell.cpp`; visual rules in [../ui/STYLING-GUIDE.md](../ui/STYLING-GUIDE.md).
+  `Shell*.cpp`; visual rules in [../ui/STYLING-GUIDE.md](../ui/STYLING-GUIDE.md).
 - **Command palette / Launcher search or ranking** —
   [command-palette](../features/command-palette.md): `src/Overlay/UI/CommandPalette.cpp`
   (`Score`, `Build`), `Shell::RequestPalette` / `RequestLauncher` (`Shell.h`).

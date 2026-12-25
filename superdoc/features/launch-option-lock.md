@@ -211,68 +211,18 @@ from the row's own control and from `SetById()`.
 
 Fixed at two levels:
 
-- **`Entry::ResetToDefault()` itself now early-returns when
-  `IsLaunchLocked()`** — the one choke point every reset call site already
-  goes through (the row's own "reset" link, CONFIGURE's "reset", and any
-  future caller), so nothing can bypass it the way the tag-legibility bug
-  showed a UI-only fix would have left open.
-- **Every UI call site also hides the affordance** rather than leaving a
-  dead button behind: `Shell.cpp`'s VALUES-header "reset" link (`entry.
-  HasDefault() && !entry.IsAtDefault() && !entry.IsLaunchLocked()`),
-  CONFIGURE's own "reset" under the selected-row help (`pSel->HasDefault()
-  && !pSel->IsAtDefault() && !pSel->IsLaunchLocked()`), and the "Reset to
-  inherited" verb — a **separate** mechanism again (`Reg().
-  ResetKeyToInherited( sKey )`, by string key, not through `Entry::
-  ResetToDefault()` at all) — which now draws the plain word "overridden"
-  with no verb when `entry.IsLaunchLocked()`, instead of the verb strip.
+- **`Entry::ResetToDefault()` returns at once when `IsLaunchLocked()`.**
+- **`ResetRow()` (`UI/ShellState.cpp`) checks it too**, because in a game profile it drops the stored key
+  (`ResetKeyToInherited()`), which does not go through the entry. The mark is grey and cannot be pressed,
+  the right column shows no link, Ctrl+D does nothing. The new menu of 2026-12-25 lost this check for a
+  day; `test_overlay_atoms.cpp` holds it now.
 
 ## The tag
 
-`DrawLaunchLockTag()` (`Shell.cpp`), modelled on the existing
-inherited/overridden dot (`DrawInheritMark()`): drawn right after a row's
-measured label, clamped to the label lane's own right edge. Unlike the dot
-it is a short **badge** with text ("LAUNCH OPTION") rather than a plain
-mark, because the point is to be *read* on sight, not merely noticed.
-Amber, this kit's own "needs attention, not broken" hue (`Role::Warn`/
-`Role::WarnText`), deliberately not `Role::Danger` (the row isn't in an
-error state, it's just not editable here).
-
-**Colour, corrected 2026-09-29 (live QC):** the first cut filled the badge
-solid `Role::Warn` (`#F3821D`) and drew `Role::WarnText` (`#F7A85C`) text on
-top — measured **1.34:1**, well under WCAG's 4.5:1 floor, confirmed hard to
-read in the live capture. Fixed to a `Role::Surface`-opaque (near-black)
-fill with a `Role::Warn` outline, `Role::WarnText` text on top of the dark
-fill — the same fill+outline pill shape the rail accordion's own header
-already uses (`Shell.cpp`'s `DrawRail()`, `Outline( rcPill, Col( Role::
-AccentBase ), ... )`), and the same WarnText-on-dark-surface pairing the
-Inspector's own `DisabledReason()` line already uses elsewhere in this same
-function's family. Measured **~10.1:1**. A dark-text-on-amber-fill
-alternative (`Role::Surface`'s near-black RGB *on* `Role::Warn`, i.e. the
-inverse) was also measured — **~7.6:1**, also comfortably over the floor —
-but rejected: it is a text/fill pairing that appears nowhere else in the
-kit (every other status role always draws its own `*Text` variant on the
-dark surface, never inverted onto its own fill), where the chosen fix reuses
-an existing, already-established pairing and an already-established pill
-shape.
-
-Every launch-locked row is, by construction, also a *disabled* row, so by
-the time the tag draws it is already inside that row's
-`ui::ScopedDim(bDisabled)` at 0.55 alpha. A tag whose whole job is
-explaining *why* the row is dim would defeat itself by fading into the same
-grey — so it draws at **full opacity**, via a new `ui::ScopedUndim`
-(`Colors.h`/`.cpp`): forces the shared dim factor back to 1.0 for the tag's
-own draw and restores whatever it was afterward. This is the one deliberate
-exception to "disabled means 0.55" anywhere in the kit.
-
-If a row happens to be both profile-overridden and launch-locked (a game
-profile stores its own value for a key a launch flag also pins), the tag's
-x-offset adds the inherit dot's own footprint first so the two marks don't
-draw on top of each other.
-
-The Inspector's Configure page shows the same reason text (`DisabledReason()`
-already flows there, in `Role::WarnText`) — no separate wiring needed, since
-the lock reuses the registry's one existing "why is this row disabled"
-mechanism (see next section).
+A small label "Launch option" in the row's place for the control's status (`UI/ShellList.cpp`), in the
+warning colour and never dimmed. `Why` a word and not a mark: it is there to be read. `Why` not dimmed:
+it explains why the row is. The right column shows the reason sentence as for every row that cannot be
+used.
 
 ## Registry: a second, independent disabled slot
 

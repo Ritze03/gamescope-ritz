@@ -39,7 +39,7 @@ settings screen capture them could take away the user's way out of a wedged
 session.
 
 Also **not** bound here: everything the shell does with a key *while it is
-open* (Esc, `Ctrl+K` for the palette, Tab region cycling, `Ctrl+D` reset).
+open* (Esc, `Ctrl+F` for the search, Tab region cycling, `Ctrl+D` reset).
 Those are ImGui-level, handled in `Overlay/UI/Shell.cpp` downstream of the
 hotkey layer, and are keys inside an application rather than keys the
 compositor takes from the game. Making them configurable is a separate,
@@ -364,7 +364,7 @@ landed in `global.json`, and the reverse through `keybinds.autoclicker`.
 
 `Why a presentation flag and not a new Kind:` the row stays an ordinary string
 row everywhere that matters — the palette, `overlay_e2_set`/`get`, the
-Inspector, reset-to-default and persistence all keep reading it unchanged. Only
+right column, reset-to-default and persistence all keep reading it unchanged. Only
 the row painter's choice of atom changes. A new Kind would have meant a new
 branch in every one of those.
 

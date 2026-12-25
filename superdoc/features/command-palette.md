@@ -13,11 +13,11 @@ opens it in [keybinds.md](keybinds.md).
 | File | Role |
 | --- | --- |
 | `src/Overlay/UI/CommandPalette.{h,cpp}` | The pure half: `Build()`, `Score()`, `PaletteItem`, the score bands, UTF-8 query editing helpers, `WorstCharsToReach()`. ImGui-free. |
-| `src/Overlay/UI/Shell.cpp` | The drawn half: `OpenPalette()`, `DrawPalette()`, `PaletteConsumeInput()`, `RunPaletteKeyboard()`, `PaletteJump()`, `PaletteItemAdjustable()`, and the launcher branch of `Draw()`. |
-| `src/Overlay/UI/Layout.{h,cpp}` | `SolvePalettePanel()` and the `shelltok::kPalette*` metrics. |
+| `src/Overlay/UI/ShellSearch.cpp` | The drawn half: `DrawPaletteWindow()`, the rows with their controls. |
+| `src/Overlay/UI/Shell.cpp` | `OpenPalette()`, `Items()` (settings and pages), `RunPaletteKeyboard()`, the launcher branch of `Draw()`. `PaletteJump()` is in `ShellState.cpp`. |
 | `src/Overlay/UI/Shell.h` | The thread-safe request API: `RequestPalette()`, `RequestLauncher()`, `RequestClosePalette()`, `RequestLauncherClosePreservingQuery()`, `LauncherOnlyActive()`, `PaletteActive()`, `NotifyOverlayHidden()`. |
 | `src/wlserver.cpp` | `wlserver_check_ritz_keybinds()`, `case Action::Launcher`: what the hotkey does. |
-| `tests/test_overlay_ui.cpp` | Scoring, ranking, the discoverability test, `SolvePalettePanel()`. |
+| `tests/test_overlay_ui.cpp` | Scoring, ranking, the discoverability test. |
 
 `src/Overlay/Palette.{h,cpp}` is **not** this: it is the colour-token palette (`gamescope::palette`).
 
@@ -63,7 +63,7 @@ opens it in [keybinds.md](keybinds.md).
 
 ## The query field is hand-rolled
 
-The query is not `ImGui::InputText`; `PaletteConsumeInput()` reads `io.InputQueueCharacters`
+The query is not `ImGui::InputText`; `RunPaletteKeyboard()` reads `io.InputQueueCharacters`
 directly into `s_sPaletteQuery` (`AppendUtf8()`, `PopUtf8()` for Backspace, `PopWord()` for Ctrl+Backspace). `Why:`
 - `InputText` owns Left/Right with no way to decline them, and the palette needs them to **adjust
   the highlighted entry's value in place**;
@@ -80,31 +80,23 @@ arrow key after typing could silently adjust the wrong row.
 ## What the keys do (`RunPaletteKeyboard`)
 
 - **Up/Down** move the highlight. **Left/Right** adjust the highlighted entry **in place**
-  (Shift = fine step) through `AdjustValue( Adjustable::Of(...) )`, the same function the sheet's
-  arrow keys use, so a value cannot step differently in the two hosts.
-- **Enter** is `PaletteJump()`: select the row in the shell (`SetSelectedArea()` + `Select()`).
-  A Param opens the Inspector in Configure; if the Inspector is Hidden the host is promoted to
-  Drawer (Reachability Law). In the **Launcher**, Enter also **promotes it to the full shell** at
-  that row (`s_bLauncherOnly = false`; the layer stays up). `Why:` this answers "what happens when a
-  result cannot be adjusted in place" (a composite, a text field, a bank: their controls do not fit
-  a 38 px result row and the Launcher does not grow one). It costs the Launcher's purity, which is
-  the right trade: the user's complaint was that the *keybind* dragged the shell in unasked, and an
-  Enter on a row they chose is not that. Showing a result you cannot act on would turn a dead row
-  into a puzzle.
+  (Shift = fine step) through `AdjustValue( Adjustable::Of(...) )`, the same function the page's
+  arrow keys use. A row's own control can be used with the pointer too.
+- **Enter** is `PaletteJump()`: open the page, select the row, scroll it into view; for a parameter or a
+  part, its row with the parameter in the right column (or under the row when that column is off). In
+  the **Launcher**, Enter flips a switch in place and otherwise opens the whole menu at that row.
+  `Why:` a result that cannot be changed in place must not be a dead end, and a switch needs no page.
 - **Esc** closes the palette only. Over a shell the shell stays; in the Launcher Esc **gives the game
   back** (the launcher branch notices `!s_bPaletteOpen` and calls `CloseShell()`), and so does a
-  click on the slab outside the panel. The footer legend is per highlighted row, never generic: *left/right
-  adjust in place* appears only for a row `PaletteItemAdjustable()` says can be adjusted (otherwise
-  *Enter open in the full overlay*), and Esc reads "back to the game" in the Launcher, "dismiss" over
-  a shell. `Why:` a fixed legend promising an adjust over a row that cannot adjust is an
-  instruction that does nothing, the same defect class as a control that renders and does nothing.
-- **Ctrl+K** opens the palette from inside the shell (checked first, so it also works while the
+  click outside of it. The line at the bottom says what the keys do for the highlighted row.
+- **Ctrl+F** opens the search from inside the menu (checked first, so it also works while the
   palette is open; reopening clears the query, as every palette in every editor does).
 - A click-guard: the pointer position is `-FLT_MAX` until the first motion event and counts as
   "outside the panel" for any rect test, so without a check the first click of a session dismissed
   the Launcher wherever it was aimed (found in the acceptance run).
-- At most 60 rows are built for drawing (the answer to a long list is a better query, and it bounds
-  per-frame cost); 9 are visible (`shelltok::kPaletteRowCap`).
+- At most 40 rows are listed: the answer to a long list is a better query. Pages are found by their
+  name as well (`Items()`), and a row that is hidden now through the one that decides about it
+  (`Entry::LeadsTo()`).
 
 ## The Launcher binding
 
@@ -167,7 +159,7 @@ border (the "frame rule", see [../ui/STYLING-GUIDE.md](../ui/STYLING-GUIDE.md)).
 
 - **D22 (2026-08)**: the palette's binding moved **out of the shell's own keyboard map and into
   wlserver's hotkey table**, as a modifier chord, because the palette had to be reachable with the
-  shell closed. Ctrl+K inside an open shell stayed. That chord was **Left Ctrl + Right Ctrl**.
+  shell closed. Ctrl+K inside an open shell stayed (Ctrl+F since 2026-12-25). That chord was **Left Ctrl + Right Ctrl**.
 - **D25 / D31 (2026-08-24)**: the Launcher became its own mode (alone over the game, Esc goes back)
   instead of the binding opening the whole shell with the palette on top; D31 fixed two Launcher
   defects (the moving panel and the Esc flash, both above). It is direction B's contribution kept as
