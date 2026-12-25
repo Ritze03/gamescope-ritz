@@ -1,9 +1,7 @@
 #version 460
 
 // cs_fg_crop.comp -- a small copy of a part of the game's frame, as 8-bit sRGB, for the
-// menu: the "what is under the UI protection box" picture (src/FrameGen/FrameGenHost.cpp's
-// box preview, src/Overlay/UiBoxPreview.cpp) and the live game picture
-// (src/Overlay/LiveView.cpp, superdoc/features/live-picture.md).
+// menu's live game picture (src/Overlay/LiveView.cpp, superdoc/features/live-picture.md).
 //
 // Slot 0 is the game's frame bound the way every layer-0 pass binds it: raw
 // UNORM view (values as the game encoded them), unnormalised linear sampler.
@@ -20,8 +18,7 @@
 //
 // u_transfer, what the values are:
 //   0 encoded for an SDR screen already (8-bit, 10-bit): only clamped.
-//   1 linear light: sRGB-encoded, anything over 1.0 clips (the box preview's "can you
-//     see the crosshair" picture).
+//   1 linear light: sRGB-encoded, anything over 1.0 clips.
 //   2 HDR10, PQ with BT.2020 primaries; 3 scRGB. Both become SDR: u_sdrWhite nits is
 //     white, below 3/4 of it nothing changes, above it the highlights are rolled off
 //     together, so colours keep their hue.
@@ -36,7 +33,7 @@ layout(
   local_size_y = 8,
   local_size_z = 1) in;
 
-// == rendervulkan.cpp's UiCropPushData_t, field for field.
+// == rendervulkan.cpp's LiveCopyPushData_t, field for field.
 layout(binding = 0, scalar)
 uniform crop_t {
     vec2  u_origin;      // the part's top-left corner, source texels

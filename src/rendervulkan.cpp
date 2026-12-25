@@ -1364,9 +1364,9 @@ void CVulkanDevice::compileAllPipelines(std::stop_token st)
 	if ( m_bSupportsStorageImageExtendedFormats )
 		SHADER(FG_COPY_RGB10, 1, 1, 1);
 	SHADER(FG_COPY_F16, 1, 1, 1);
-	// The Inspector's UI-protection box preview crop: switched on by looking at a
-	// settings row mid-game, so precompiled for the same reason.
-	SHADER(FG_CROP, 1, 2, 1);   // the second: a video-format game in the menu's live picture
+	// The menu's live picture: switched on by opening the menu mid-game, so precompiled
+	// for the same reason. The second is for a video-format game.
+	SHADER(FG_CROP, 1, 2, 1);
 	// Frame generation's stale real-frame probe: runs once per new game frame while generating.
 	SHADER(FG_STALE_PROBE, 1, 1, 1);
 #undef SHADER
@@ -4753,87 +4753,14 @@ static void effects_preview_flush( uint64_t ulSequence )
 	s_ulAbPreviewGeneration.store( s_AbPreviewFrame.ulGeneration, std::memory_order_release );
 }
 
-// ---- The Inspector's UI-protection box preview (see rendervulkan.hpp) ----
-struct UiCropPushData_t
+struct LiveCopyPushData_t
 {
 	float flOrigin[ 2 ] = {};
 	float flStep[ 2 ] = { 1.0f, 1.0f };
 	uint32_t uWidth = 0, uHeight = 0;
 	uint32_t uTransfer = 0;       // cs_fg_crop.comp's u_transfer
 	float flSdrWhite = 203.0f;    // nits, the usual reference white of an HDR picture
-
-	UiCropPushData_t() = default;
-	UiCropPushData_t( const UiCropRequest_t &r )
-		: flOrigin{ float( r.uOriginX ), float( r.uOriginY ) }, flStep{ float( r.uFactor ), float( r.uFactor ) }
-		, uWidth( r.uWidth ), uHeight( r.uHeight ), uTransfer( r.bLinearToSrgb ? 1u : 0u )
-	{
-	}
 };
-
-static bool update_ui_crop_images()
-{
-	if ( g_output.uiCrop == nullptr )
-	{
-		CVulkanTexture::createFlags flags;
-		flags.bStorage     = true;
-		flags.bSampled     = true;
-		flags.bTransferSrc = true;
-		g_output.uiCrop = new CVulkanTexture();
-		if ( !g_output.uiCrop->BInit( kUiCropMax, kUiCropMax, 1u, DRM_FORMAT_ABGR8888, flags, nullptr ) )
-		{
-			g_output.uiCrop = nullptr;
-			return false;
-		}
-	}
-	if ( g_output.uiCropStaging == nullptr )
-	{
-		CVulkanTexture::createFlags staging;
-		staging.bMappable    = true;
-		staging.bTransferDst = true;
-		g_output.uiCropStaging = new CVulkanTexture();
-		if ( !g_output.uiCropStaging->BInit( kUiCropMax, kUiCropMax, 1u, DRM_FORMAT_ABGR8888, staging, nullptr ) )
-		{
-			g_output.uiCropStaging = nullptr;
-			return false;
-		}
-	}
-	return true;
-}
-
-bool vulkan_ui_crop_record( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTexture> &pLayer0, const UiCropRequest_t &req )
-{
-	if ( !pCmd || !pLayer0 || req.uWidth == 0 || req.uHeight == 0 || req.uWidth > kUiCropMax || req.uHeight > kUiCropMax )
-		return false;
-	if ( !update_ui_crop_images() )
-		return false;
-
-	pCmd->uploadConstants<UiCropPushData_t>( req );
-	pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_FG_CROP ) );
-	pCmd->bindTexture( 0, pLayer0 );
-	pCmd->setTextureSrgb( 0, true );             // raw UNORM view: the game's encoded values
-	pCmd->setSamplerUnnormalized( 0, true );
-	pCmd->setSamplerNearest( 0, false );
-	pCmd->bindTarget( g_output.uiCrop );
-	pCmd->dispatch( div_roundup( req.uWidth, 8u ), div_roundup( req.uHeight, 8u ) );
-	pCmd->bindTexture( 0, nullptr );
-	pCmd->copyImage( g_output.uiCrop, g_output.uiCropStaging );
-	return true;
-}
-
-bool vulkan_ui_crop_read( uint8_t *pRgba, uint32_t uWidth, uint32_t uHeight )
-{
-	if ( !pRgba || !g_output.uiCropStaging || uWidth > kUiCropMax || uHeight > kUiCropMax )
-		return false;
-	const uint8_t *pPix = g_output.uiCropStaging->mappedData();
-	if ( !pPix )
-		return false;
-	const uint32_t uPitch = g_output.uiCropStaging->rowPitch();
-	// ABGR8888 == VK_FORMAT_R8G8B8A8_UNORM: R, G, B, A in memory. The pitch is the
-	// staging image's own (linear tiling pads rows), so per row, never one memcpy.
-	for ( uint32_t y = 0; y < uHeight; y++ )
-		memcpy( pRgba + size_t( y ) * uWidth * 4, pPix + size_t( y ) * uPitch, size_t( uWidth ) * 4 );
-	return true;
-}
 
 // ---- the running game as a picture (see rendervulkan.hpp) ----
 bool vulkan_live_copy( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTexture> &pSrc, GamescopeAppTextureColorspace eColorspace,
@@ -4842,7 +4769,7 @@ bool vulkan_live_copy( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTextur
 	if ( !pCmd || !pSrc || !pDst || !copy.uW || !copy.uH || copy.uW > pDst->width() || copy.uH > pDst->height() )
 		return false;
 
-	UiCropPushData_t push;
+	LiveCopyPushData_t push;
 	push.flOrigin[ 0 ] = copy.flX;
 	push.flOrigin[ 1 ] = copy.flY;
 	push.flStep[ 0 ] = copy.flStepX;
@@ -4857,7 +4784,7 @@ bool vulkan_live_copy( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTextur
 		push.uTransfer = 3;
 
 	const bool bYcbcr = pSrc->isYcbcr();
-	pCmd->uploadConstants<UiCropPushData_t>( push );
+	pCmd->uploadConstants<LiveCopyPushData_t>( push );
 	pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_FG_CROP, 1, bYcbcr ? 1u : 0u ) );
 	pCmd->bindTexture( 0, pSrc );
 	pCmd->setTextureSrgb( 0, true );   // the raw view: encoded values, as the effects pass reads them

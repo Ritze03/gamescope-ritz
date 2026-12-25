@@ -297,8 +297,7 @@ so he can see if the whole crosshair fits in, and then the user can configure it
 precise."*
 
 Since 2026-12-25 the picture is `View_UiBox` (`src/Overlay/PaneGame.cpp`) on the live game picture
-([live-picture.md](live-picture.md)); the capture made for it before (`fghost::BoxPreviewWanted()`,
-`GetBoxPreview()`, `BoxPreviewRecord()` in `FrameGenHost.cpp`) has no caller left. The box is as large as
+([live-picture.md](live-picture.md)); the capture that was made only for it is gone. The box is as large as
 `fghost::UiBoxPixels()` says, the view follows it, and one game pixel is a square you can count.
 
 The Registry got one new generic hook for this: `Entry::ValueText( fn )`, a value-text override for a

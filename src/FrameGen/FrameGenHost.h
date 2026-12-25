@@ -448,47 +448,6 @@ namespace fghost
 		RecordFailed, // a record call returned false for this frame
 	};
 
-	// ------------------------------------------------------------------
-	//  The UI-protection box preview (the Inspector's picture)
-	// ------------------------------------------------------------------
-	//
-	// "What is under the box": a crop of the game's centre -- the box plus
-	// context -- as the user would see it, so the box size can be judged against
-	// the actual crosshair (the user: "show an image of the area that's underneath
-	// the current UI, so he can see if the whole crosshair fits in"). The renderer
-	// records the crop (cs_fg_crop.comp) into the command buffer it already
-	// submits for a new real frame, at most ~10 times a second, and ONLY while the
-	// overlay keeps asking (BoxPreviewWanted() each frame the picture is on
-	// screen; it lapses by itself 400 ms after the last call). The pixels are read
-	// back on a later composite once that command buffer has retired -- never a
-	// wait. It needs the renderer to be running (Frame generation, Motion blur or
-	// the Lag spike buffer on); otherwise there are simply no frames.
-	constexpr uint32_t kBoxPreviewMax = 128;   // == rendervulkan.hpp's kUiCropMax
-
-	struct BoxPreview
-	{
-		uint64_t ulGeneration = 0;      // 0 = never captured; bumped per capture
-		uint64_t ulCapturedNs = 0;      // get_time_in_nanos() when the capture was published
-		uint32_t uGameW = 0, uGameH = 0;   // the game's frame the crop is from
-		uint32_t uBoxW = 0, uBoxH = 0;     // the box, game pixels
-		uint32_t uW = 0, uH = 0;           // the picture, pixels (<= kBoxPreviewMax)
-		uint32_t uFactor = 1;              // game pixels per picture pixel (1 = exact)
-		// The box inside the picture, in picture pixels (fractional when uFactor > 1).
-		float flBoxX = 0.0f, flBoxY = 0.0f, flBoxW = 0.0f, flBoxH = 0.0f;
-		// The protected "work rectangle" (the box grown by the mode's margin: 2 px for
-		// V1, 1 px for V2, none otherwise; clamped to the frame): game pixels, and its
-		// place in the picture in picture pixels.
-		uint32_t uWorkW = 0, uWorkH = 0;
-		float flWorkX = 0.0f, flWorkY = 0.0f, flWorkW = 0.0f, flWorkH = 0.0f;
-		bool bUiOn = true;                 // UI protection was on for this capture
-		// uW x uH, tightly packed, RGBA, 8-bit sRGB, top row first.
-		uint8_t rgba[ kBoxPreviewMax * kBoxPreviewMax * 4 ] = {};
-	};
-
-	// The overlay calls this every frame the picture is on screen. Cheap, any thread.
-	void BoxPreviewWanted();
-	// Copies the newest capture out when it is newer than ulHaveGeneration.
-	bool GetBoxPreview( BoxPreview *pOut, uint64_t ulHaveGeneration );
 	// The game's frame size as the renderer last saw it (false = it has not seen one).
 	bool GameFrameSize( uint32_t *puWidth, uint32_t *puHeight );
 	// The box's side in game pixels for a frame of w x h and a size in 1/100000

@@ -1830,6 +1830,23 @@ namespace gamescope
 		// its DeltaTime are untouched -- this only tightens the timing of
 		// transitions that would otherwise be trickle-delayed within the
 		// *same* drain.
+		//
+		// The micro frame draws the menu, it only never reaches the texture: a
+		// press that no widget sees is lost (HoveredId stays 0, and by the next
+		// frame the button is held, not newly pressed). There is no size before
+		// the first real frame, and nothing to draw while the menu is hidden.
+		const auto MicroFrame = [ & ]( uint64_t ulTimestampNanos )
+		{
+			const float flDeltaTime = s_ulLastFrameTimeNanos == 0
+				? ( 1.0f / 60.0f )
+				: float( int64_t( ulTimestampNanos - s_ulLastFrameTimeNanos ) ) / 1e9f;
+			s_ulLastFrameTimeNanos = std::max( s_ulLastFrameTimeNanos, ulTimestampNanos );
+			io.DeltaTime = std::clamp( flDeltaTime, 1.0f / 1000.0f, 1.0f );
+			ImGui::NewFrame();
+			if ( s_flCurrentAlpha > 0.0f && io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f )
+				gamescope::ui::shell::Draw();
+			ImGui::EndFrame();
+		};
 		for ( size_t i = 0; i < events.size(); i++ )
 		{
 			const QueuedInputEvent &ev = events[i];
@@ -1899,60 +1916,18 @@ namespace gamescope
 							ClampCursorToTexture();
 							io.AddMousePosEvent( (float)s_flCursorX, (float)s_flCursorY );
 							bCursorMoved = false;
+							// A row with a control on it takes a press only once it has been
+							// pointed at for a frame (ImGui's AllowOverlap): a quick move and
+							// click that arrive together would do nothing.
+							if ( ev.bPressed )
+								MicroFrame( ev.ulTimestampNanos );
 						}
 
 						io.AddMouseButtonEvent( nButton, ev.bPressed );
 
 						const bool bLastEventInBatch = ( i + 1 == events.size() );
 						if ( !bLastEventInBatch )
-						{
-							float flMicroDeltaTime = s_ulLastFrameTimeNanos == 0
-								? ( 1.0f / 60.0f )
-								: float( ev.ulTimestampNanos - s_ulLastFrameTimeNanos ) / 1e9f;
-							flMicroDeltaTime = std::clamp( flMicroDeltaTime, 1.0f / 1000.0f, 1.0f );
-							s_ulLastFrameTimeNanos = ev.ulTimestampNanos;
-
-							io.DeltaTime = flMicroDeltaTime;
-							ImGui::NewFrame();
-							// D22: the micro frame MUST submit the UI, not just
-							// open and close a frame.
-							//
-							// It used to be a bare NewFrame()/EndFrame() pair,
-							// and that silently ATE the press. A NewFrame()
-							// applies the queued transition to ImGuiIO, but a
-							// frame in which no widget is submitted has no
-							// widget to notice it: HoveredId stays 0, nothing
-							// takes ActiveId, and by the next real frame the
-							// button reads as held-but-not-newly-clicked, which
-							// no ButtonBehavior() acts on. So every batch that
-							// carried a press AND anything after it -- a press
-							// plus its own release, which is what a click that
-							// arrives inside one frame period is -- lost the
-							// click entirely, while still looking like input
-							// was being delivered.
-							//
-							// Submitting the same UI here makes the micro frame
-							// a real frame in every respect except that it is
-							// never rendered to the texture (EndFrame, not
-							// Render), so the press lands on a widget exactly
-							// as it would have one frame later. It costs one
-							// extra UI build, and only on the rare drain that
-							// batches more than one button event.
-							//
-							// Guarded on DisplaySize because the drain runs
-							// before this frame's size is set (see
-							// SettingsOverlay_AddLayer): on the very first
-							// drain there is no size yet, and a UI laid out
-							// against a zero-sized display would be nonsense.
-							// s_flCurrentAlpha is already up to date here --
-							// UpdateFadeAlpha() runs before this function.
-							if ( s_flCurrentAlpha > 0.0f &&
-							     io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f )
-							{
-								gamescope::ui::shell::Draw();
-							}
-							ImGui::EndFrame();
-						}
+							MicroFrame( ev.ulTimestampNanos );
 					}
 					break;
 				}

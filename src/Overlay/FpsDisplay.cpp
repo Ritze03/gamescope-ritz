@@ -2765,9 +2765,9 @@ namespace gamescope
 					PersistSettings();
 				} ) )
 			.Key( "fps_display.anchor" )
-			.Short( "Which corner or edge of the screen the HUD sticks to. The two margins move it a "
+			.Short( "Which corner or edge of the screen the HUD sticks to. The margin moves it a "
 			        "bit away from there." )
-			.Help( "Where the HUD sits. Click a spot, or drag the block. The margins are its "
+			.Help( "Where the HUD sits. Click a spot, or drag the block. The margin is its "
 			       "distance from the edges." )
 			.AnchorPicture( []{ return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, s_vLastBoxSize.x, s_vLastBoxSize.y }; }, MarginBind() )
 			.Default( 0, 2 )
