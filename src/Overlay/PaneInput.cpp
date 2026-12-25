@@ -186,6 +186,9 @@ namespace gamescope::overlay
 		if ( bRecording )
 		{
 			aHeld = keybinds::CaptureHeld();
+			// As it will be saved: Ctrl first, keys that are no modifier last.
+			std::ranges::stable_sort( aHeld, {}, []( xkb_keysym_t u ) {
+				return u == XKB_KEY_Control_L || u == XKB_KEY_Control_R ? 0 : u == XKB_KEY_Alt_L || u == XKB_KEY_Alt_R ? 1 : u >= XKB_KEY_Shift_L && u <= XKB_KEY_Hyper_R ? 2 : 3; } );
 			keybinds::Chord c;
 			for ( xkb_keysym_t uSym : aHeld )
 				c.terms.push_back( { uSym } );
