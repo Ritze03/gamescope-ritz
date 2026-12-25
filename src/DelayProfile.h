@@ -79,7 +79,7 @@ namespace delayprofile
 				for ( int b = 0; b < 2; b++ )
 				{
 					const uint32_t *pMax = std::max_element( m_aun[ b ], std::end( m_aun[ b ] ) );
-					m_ae[ b ] = *pMax ? Why( pMax - m_aun[ b ] ) : Why::None;
+					m_ae[ b ] = *pMax ? Why( pMax - m_aun[ b ] ) : Why::NoData;
 				}
 				m_ulAt = ulNow;
 				Drop();
@@ -90,11 +90,11 @@ namespace delayprofile
 			m_n = 0;
 			std::fill( &m_aun[ 0 ][ 0 ], &m_aun[ 0 ][ 0 ] + 2 * (size_t)Why::Count, 0u );
 		}
-		Why Get( bool bSaves ) const { return m_ae[ bSaves ] != Why::None ? m_ae[ bSaves ] : m_ae[ !bSaves ]; }
+		Why Get( bool bSaves ) const { return m_ae[ bSaves ] != Why::NoData ? m_ae[ bSaves ] : m_ae[ !bSaves ]; }
 
 	private:
 		uint32_t m_aun[ 2 ][ (size_t)Why::Count ] = {};
-		Why m_ae[ 2 ] = { Why::None, Why::None };
+		Why m_ae[ 2 ] = { Why::NoData, Why::NoData };
 		uint32_t m_n = 0;
 		uint64_t m_ulStart = 0, m_ulAt = 0;
 	};
@@ -136,7 +136,7 @@ namespace delayprofile
 		// The switches during play, and what each saves (on) or would save (off). Wake-up signed.
 		bool bWakeOn = true, bOutputOn = true, bOutputAtLeast = false;
 		double flWakeSaves = 0, flOutputSaves = 0;
-		delaysave::Why eWake = delaysave::Why::None, eOutput = delaysave::Why::None;
+		delaysave::Why eWake = delaysave::Why::NoData, eOutput = delaysave::Why::NoData;
 	};
 
 	// ---- one line per module -------------------------------------------------
@@ -203,7 +203,7 @@ namespace delayprofile
 		double flMs = 0;                        // never negative
 		int nTenths = 0;
 		bool bAtLeast = false;                  // a lower bound
-		delaysave::Why eWhy = delaysave::Why::None;
+		delaysave::Why eWhy = delaysave::Why::NoData;
 		char szWhy[ 96 ] = "";
 	};
 
@@ -337,7 +337,7 @@ namespace delayprofile
 			for ( Entry &e : b.aEntries )
 				e.pszNote = "-";
 			for ( Saving &x : b.aSavings )
-				snprintf( x.szWhy, sizeof( x.szWhy ), "%s", delaysave::Text( delaysave::Why::None ) );
+				snprintf( x.szWhy, sizeof( x.szWhy ), "%s", delaysave::Text( delaysave::Why::NoData ) );
 			return b;
 		}
 

@@ -1043,6 +1043,7 @@ static PaintCause_t s_ePaintCause = PaintCause_t::Other;
 // The delay profiler (DelayProfile.h, superdoc/features/delay-profiler.md): what the main loop
 // knew when it decided the paint in progress. Only read by the profiler, never by a paint.
 static delaysave::FrameFacts s_DelayFacts;
+static delaysave::ArrivalMean s_DelayArrivals;   // the focused game's frames since the last sample
 // A sample that needs to know when the loop wakes next (delaysave::FrameFacts::ulNextPass).
 static delayprofile::Paint s_DelayPending;
 static bool s_bDelayPending = false;
@@ -3020,7 +3021,7 @@ gamescope::ConVar<bool> cv_paint_mura_plane{ "paint_mura_plane", true };
 // The rest of a delay profiler sample, after Present() (superdoc/features/delay-profiler.md).
 static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameInfo )
 {
-	p.ulReady = g_ulCurrentBasePlanePresentNs;
+	p.ulReady = s_DelayArrivals.Take( g_ulCurrentBasePlanePresentNs );
 	p.ulEnd = get_time_in_nanos();
 	p.bComposited = GetVBlankTimer().WasCompositing();
 	p.bOnArrival = s_ePaintCause == PaintCause_t::Other;
@@ -9343,6 +9344,7 @@ bool handle_done_commit( steamcompmgr_win_t *w, xwayland_ctx_t *ctx, uint64_t co
 							s_Status.ulArrivalsRecommit++;
 						else
 							s_Status.ulArrivalsNew++;
+						s_DelayArrivals.Add( pArrived->present_time );
 						if ( s_FrameGen.bActive )
 							FrameGen_OnArrival( w, pArrived );
 						// ritz_mouse_log: the same focused-window condition, with frame generation on or off.

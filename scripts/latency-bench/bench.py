@@ -358,7 +358,7 @@ def analyse(outdir):
     for key in ('total', 'input', 'game', 'display', 'gamescope', 'host', 'first'):
         v = [x[key] / 1e6 for x in rows]
         if v:
-            r[key] = {'med': pct(v, 50), 'p95': pct(v, 95), 'p99': pct(v, 99)}
+            r[key] = {'med': pct(v, 50), 'mean': statistics.mean(v), 'p95': pct(v, 95), 'p99': pct(v, 99)}
     return r
 
 def gs_log(outdir):

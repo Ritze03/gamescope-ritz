@@ -22,7 +22,7 @@ namespace delaysave
 	// Why a switch saves something, or nothing. One text each (Text()).
 	enum class Why : uint8_t
 	{
-		None,           // nothing played yet
+		NoData,         // nothing played yet
 		// wake-up
 		LateStart,      // saves: it starts drawing later
 		DrawLong,       // 0: both leads are as long as the drawing needs
@@ -112,7 +112,7 @@ namespace delaysave
 	{
 		// ms, positive = the switch being ON is the faster position. Wake-up keeps its sign.
 		double flWake = 0, flOutput = 0;
-		Why eWake = Why::None, eOutput = Why::None;
+		Why eWake = Why::NoData, eOutput = Why::NoData;
 		bool bAtLeast = false;     // the output number is a lower bound
 	};
 
@@ -136,7 +136,7 @@ namespace delaysave
 			}
 		}
 
-		// Why painting on arrival does not come into it, or None if it does.
+		// Why painting on arrival does not come into it, or NoData if it does.
 		constexpr Why NoArrival( const FrameFacts &f )
 		{
 			if ( f.bVrr )             return Why::Vrr;
@@ -149,7 +149,7 @@ namespace delaysave
 			if ( !f.bAsyncGame )      return Why::GameVsync;
 			if ( f.eTears == Tears::Unknown ) return Why::HostUnknown;
 			if ( f.eTears == Tears::No )      return Why::HostWaits;
-			return Why::None;
+			return Why::NoData;
 		}
 
 		constexpr void Take( Saved &s, double flMs, Why e, bool bAtLeast )
@@ -166,10 +166,10 @@ namespace delaysave
 			const Why eNo = NoArrival( f );
 			// On, a host that has not proven to tear yet gets its frames on the tick, like one that does not.
 			s.eOutput = f.bLimitFreed ? Why::Limit : eNo == Why::HostUnknown ? Why::HostWaits
-				: eNo == Why::None ? Why::OnArrival : eNo;
+				: eNo == Why::NoData ? Why::OnArrival : eNo;
 			// Painted on arrival only because of the switch: otherwise it waits for the timer. "At
 			// least": with the switch off the tearing hint goes as well.
-			if ( f.eCause == Cause::Arrival && eNo == Why::None )
+			if ( f.eCause == Cause::Arrival && eNo == Why::NoData )
 				Take( s, Ms( Since( ulStart, f.ulNextWake ) ), Why::OnArrival, true );
 			// Taken in the pass that imported it: otherwise the next pass that paints takes it.
 			if ( f.bReadySamePass && f.eCause == Cause::Tick )
@@ -181,8 +181,8 @@ namespace delaysave
 		constexpr void OutputOff( const FrameFacts &f, uint64_t ulReady, uint64_t ulStart, double flInLine, Saved &s )
 		{
 			const Why eNo = NoArrival( f );
-			s.eOutput = eNo == Why::None ? Why::OnArrival : eNo;
-			if ( f.eCause == Cause::Tick && eNo == Why::None )
+			s.eOutput = eNo == Why::NoData ? Why::OnArrival : eNo;
+			if ( f.eCause == Cause::Tick && eNo == Why::NoData )
 				Take( s, Ms( Since( ulReady, ulStart ) ), Why::OnArrival, false );
 			if ( f.bReady && !f.bReadySamePass && ( f.bReadyInTick || f.eCause == Cause::Arrival ) )
 				Take( s, Ms( Since( f.ulReceived, ulStart ) ), Why::SamePass, false );
@@ -191,6 +191,31 @@ namespace delaysave
 			s.flOutput = std::min( s.flOutput, Ms( Since( ulReady, ulStart ) ) );   // it cannot save more than was waited
 		}
 	}
+
+	// When the frames a paint stands for finished, on average. A game faster than the refresh
+	// finishes several per paint and only the newest is shown: its wait alone would be half a
+	// *game* frame, although what the player did waited half a refresh.
+	struct ArrivalMean
+	{
+		uint64_t ulFirst = 0, ulLast = 0, ulSum = 0, ulCount = 0;   // ulSum: after ulFirst
+
+		constexpr void Add( uint64_t ul )
+		{
+			// Nothing was painted for a while (or the clock stepped back): only from here on.
+			if ( !ulCount || ul < ulLast || ul - ulFirst > 1'000'000'000ull )
+				*this = { .ulFirst = ul };
+			ulLast = ul;
+			ulSum += ul - ulFirst;
+			ulCount++;
+		}
+		// For a paint that shows the frame ulNewest; starts over.
+		constexpr uint64_t Take( uint64_t ulNewest )
+		{
+			const uint64_t ul = ulCount && ulLast == ulNewest ? ulFirst + ulSum / ulCount : ulNewest;
+			*this = {};
+			return ul;
+		}
+	};
 
 	// Of the wait before the paint, the whole refreshes a frame that is released one per tick
 	// stood in line behind older ones (V-Sync, FPS limit); the rest is waiting for one refresh.

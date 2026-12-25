@@ -9,7 +9,15 @@ All notable user-facing changes, newest first. Categories:
 
 ## 2026-12-25
 
+### Added
+- **Delay profiler shows savings**: it now says how much delay Low-latency wake-up and
+  Low-latency output save right now, or would save, and why it is nothing if it is nothing.
+- **Clearer causes of delay**: waiting in line, starting early and waiting behind the game
+  on the graphics card now have their own numbers.
+
 ### Info
+- **Added delay reads lower**: the time your desktop needs is no longer counted, because it
+  is also there without Gamescope-Ritz.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 
 ## 2026-12-24

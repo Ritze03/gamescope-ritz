@@ -113,22 +113,45 @@ the new key `cursor_shape`; `cursor_style` keeps what dev understands.
 ## 6. Delay data and frame times
 
 `src/DelayProfile.h`, rules in [delay-profiler.md](../features/delay-profiler.md).
-`Explain( Snapshot )` gives one `Entry` per module with its `Kind`; **only `Measured` entries may be
-added** (they are the total), `PartOf` lies inside `eParent`, `Estimate` comes on top,
-`SharedPass` has no number.
+`Explain( Snapshot, Switches )` gives one `Entry` per module with its `Kind`; **only `Measured` entries
+may be added** (they are the total), `PartOf` lies inside `eParent`, `Estimate` comes on top, `Outside`
+(the desktop) stands beside every sum, `SharedPass` has no number.
 
 ```cpp
-const auto b = delayprofile::Explain( delayprofile::Global().Read() );
-for ( const auto &e : b.aEntries )
-	if ( e.eKind == delayprofile::Kind::Measured )
-		DrawPart( e.pszLabel, e.flMs / b.flTotal );       // the three parts of the bar
-float afl[ delayprofile::kFrames ];  size_t n = delayprofile::Global().Frames( afl );   // last 240
-float aft[ frametimes::kFrames ];    size_t m = frametimes::Global().Read( aft );       // frame times
+namespace dp = delayprofile;
+const dp::Snapshot s = dp::Global().Read();
+const dp::Switches now{ vblank_measured_lead, cv_ritz_low_latency_output };   // as set now
+const dp::Breakdown b = dp::Explain( s, now );                 // b.flTotal < 0: "play a moment first"
+for ( dp::Id id : dp::kCauses )                                // in the order in time
+	if ( const dp::Entry &e = b[ id ]; e.nTenths > 0 )         // a cause of 0 is left out
+		Part( e.nTenths / float( b.nWithout ), e.nTenths, e.pszShort );   // solid
+for ( const dp::Saving &x : b.aSavings )                       // wake-up, output
+	if ( x.bOn && x.nTenths > 0 )
+		Gone( x.nTenths / float( b.nWithout ), x.nTenths );    // outlined: nTotal + nSaved = nWithout
+dp::Detail aFacts[ dp::kDetails ];
+dp::Details( b, s, dp::Global().Highest(), aFacts );           // the closed "Details", ready to print
+const auto hold = dp::HoldNow();                               // DelayLive.h: frame generation, live
+float afl[ dp::kFrames ];          size_t n = dp::Global().Frames( afl );            // last 240
+float aft[ frametimes::kFrames ];  size_t m = frametimes::Global().Read( aft );      // frame times
 ```
 
-`pszNote` is the text for an entry without a number, `pszArea` the area to jump to,
-`bHostMissing` says "+ desktop". Before the first play everything is `NoData`. The delay values are
-from the last second of play (they freeze while the menu is open). `src/FrameTimes.h` is live, runs
+- **Print `nTenths`** (tenths of a ms: `%d.%d`), not `flMs`: the causes add up to `nTotal` exactly, and
+  `nTotal + nSaved = nWithout`, in every switch position. Separately rounded numbers would not.
+- An `Entry` also has a word for inside a bar (`pszShort`), one line of what happens there (`szText`,
+  changes with the state), the row or area that changes it (`pszGo`, `pszGoLabel`) and a tooltip
+  (`pszTip`). `pszNote` is the text for an entry without a number, `pszArea` its own area.
+- A `Saving` says what to print in `eNumber`: `Saves` ("~1.4 ms", or "would save" if `!bOn`;
+  `bAtLeast`: a lower bound), `Nothing` ("0 ms"), `WordsOnly` and `Unknown` (no number). `szWhy` always has
+  the reason. With "Unknown" while off it reads "unknown until switched on".
+- `b.bWorkedOut`: a switch was changed since play, so every number carries "~". Other changes since play
+  are the painter's to mark (`Pictures_PlayEnded()`).
+- `b[ Id::Host ]`: "Then your desktop, ~x ms". `NotMeasured`: "not reported" (`bHostMissing`); `Off`: no
+  desktop (DRM), leave the line out.
+- `hold.eState`: `Live` ("live"), `LastPlay` ("last play", only the menu paused it), `Off` (no number).
+  `flShown` is the text, `flMs` for a bar that glides.
+
+Before the first play everything is `NoData`. The delay values are from the last second of play (they
+freeze while the menu is open; `HoldNow()` does not). `src/FrameTimes.h` is live, runs
 without the HUD, costs two atomic stores per game frame, and `Count()` says whether anything is new.
 
 ## 7. Areas: on or off
@@ -169,7 +192,7 @@ nothing selected.
 
 | `PictureKind` | Shows | Data | Works from | Good at |
 | --- | --- | --- | --- | --- |
-| `Delay` | the latency monitor: measured total as a large number, bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
+| `Delay` | the latency monitor: measured total as a large number (without the desktop), bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
 | `DelayLine` | the same in one line: bar, total, estimate | same | 60 x 16 | a page's edge |
 | `LiveCompare` | the running game without and with the Shaders effects, divider to drag (double click: middle) | live picture, whole | 200 x 120 | 16:9 plus a caption line |
 | `SharpCompare` | the same in real pixels, middle of the game | live picture, crop (at most 640 x 400) | 200 x 120 | 640 x 420 |

@@ -277,6 +277,20 @@ TEST_CASE( "delay savings: a commit until shown, split", "[delay_savings]" )
 		}
 }
 
+TEST_CASE( "delay savings: a game faster than the refresh counts all its frames", "[delay_savings]" )
+{
+	ArrivalMean m;
+	for ( int i = 0; i < 4; i++ )
+		m.Add( kT0 + i * kMs );
+	CHECK( m.Take( kT0 + 3 * kMs ) == kT0 + 1500'000 );
+	CHECK( m.Take( kT0 + 9 * kMs ) == kT0 + 9 * kMs );   // nothing counted: the frame itself
+	m.Add( kT0 );
+	CHECK( m.Take( kT0 - 1 ) == kT0 - 1 );               // another window's frame
+	m.Add( kT0 );
+	m.Add( kT0 + 2 * kS );                               // a pause without paints
+	CHECK( m.Take( kT0 + 2 * kS ) == kT0 + 2 * kS );
+}
+
 // ---- the lead difference against a replay --------------------------------------
 TEST_CASE( "delay savings: the lead difference is what replaying the ticks gives", "[delay_savings]" )
 {
