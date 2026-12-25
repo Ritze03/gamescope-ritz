@@ -250,7 +250,7 @@ namespace gamescope::ui::shell
 			using namespace gamescope::hudlayout;
 
 			ImGuiStorage *pSt = ImGui::GetStateStorage();
-			const ImGuiID idX = ImGui::GetID( "gx" ), idY = ImGui::GetID( "gy" );
+			const ImGuiID idX = ImGui::GetID( "gx" ), idY = ImGui::GetID( "gy" ), idMX = ImGui::GetID( "mx" ), idMY = ImGui::GetID( "my" );
 			const ImVec2 mouse( ( ImGui::GetIO().MousePos.x - rcP.Min.x ) / k, ( ImGui::GetIO().MousePos.y - rcP.Min.y ) / k );
 			const auto At_ = [ & ]{ return ImVec2( PlaceAxis( nH, flSW, sz.x, ImMax( 3.0f / k, (float)nMX ) ), PlaceAxis( nV, flSH, sz.y, ImMax( 3.0f / k, (float)nMY ) ) ); };
 			ImVec2 at = At_();
@@ -266,6 +266,8 @@ namespace gamescope::ui::shell
 			{
 				s_bKeyNav = false;
 				Select( &e );
+				pSt->SetInt( idMX, nMX );
+				pSt->SetInt( idMY, nMY );
 				pSt->SetFloat( idX, bOverThing ? ImClamp( mouse.x - at.x, 0.0f, sz.x ) : -1.0f );
 				pSt->SetFloat( idY, ImClamp( mouse.y - at.y, 0.0f, sz.y ) );
 				if ( !bOverThing )
@@ -279,7 +281,8 @@ namespace gamescope::ui::shell
 			if ( bDrag && ImGui::IsMouseDragging( 0, u( 2.0f ) ) )
 			{
 				SetPointerDragActive( true );
-				const int nKeepX = nMX, nKeepY = nMY;
+				// In the middle a margin means nothing: it stays what it was before the drag, not on its way.
+				const int nKeepX = pSt->GetInt( idMX, nMX ), nKeepY = pSt->GetInt( idMY, nMY );
 				DragAxis( ImClamp( mouse.x - pSt->GetFloat( idX ), 0.0f, flSW - sz.x ), sz.x, flSW, nH, nMX );
 				DragAxis( ImClamp( mouse.y - pSt->GetFloat( idY ), 0.0f, flSH - sz.y ), sz.y, flSH, nV, nMY );
 				if ( nH == 1 ) nMX = nKeepX;
