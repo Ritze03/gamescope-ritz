@@ -12,10 +12,11 @@ namespace gamescope
 	void PanelSteamOverlay_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "setup.steam_overlay", "Steam Overlay", ui::Section::Setup );
+		a.Picture( ui::PictureKind::Live, true );
 		a.MainSwitch( "overlay.steam_overlay_control" );
 
 		a.Keywords( "steam overlay dummy window shift tab lag notifications control enable" );
-		a.Summary( []{ return std::string( SteamOverlay_Control() ? "Own window" : "Inside the game" ); } );
+		a.Summary( []{ return std::string( SteamOverlay_Control() ? "A window of its own carries the Steam overlay" : "The Steam overlay stays inside the game" ); } );
 
 		// Limitation note, always visible so it is read BEFORE control is turned on. The
 		// user asked for the GUI text to say what does not work but NOT why. The why (owner's
@@ -41,10 +42,13 @@ namespace gamescope
 			.Key( "overlay.steam_overlay_control" )
 			.StatusWhen( []{ return SteamOverlay_Control() != SteamOverlay_ControlAtLaunch()
 			                         ? std::string( "Restart to apply" ) : std::string(); } )
-			.Help( "On: gamescope-ritz shows Steam's overlay in its own window above the game, "
+			.Brief( "Shows it in a window of its own" )
+			.Short( "Shows Steam's overlay in a window of its own above the game. Shops and links "
+			        "that open in the overlay do not work then. Counts from the next start." )
+			.Help( "On: Gamescope-Ritz shows Steam's overlay in its own window above the game, "
 			       "instead of Steam loading it into the game. Off keeps the usual behaviour, with "
-			       "the overlay inside the game. Applies on the next launch. In-game shops and links that "
-			       "open in the Steam overlay do not work while it is on." )
+			       "the overlay inside the game. Applies on the next launch. In-game shops and links "
+			       "that open in the Steam overlay do not work while it is on." )
 			.Default( false )
 			.Keywords( "steam overlay control dummy window inside game lag restart shop store links in-game" );
 
@@ -54,6 +58,7 @@ namespace gamescope
 				[]( bool b ) { SteamOverlay_SetEnabled( b ); } ) )
 			.Key( "overlay.steam_overlay_enabled" )
 			.ShownWhen( []{ return SteamOverlay_Control(); } )
+			.Brief( "Off and on while the game runs" )
 			.Help( "Turns the Steam overlay off and on while the game keeps running." )
 			.Default( true )
 			.Keywords( "steam overlay enable disable on off shift tab" );

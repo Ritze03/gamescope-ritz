@@ -17,6 +17,10 @@ The user's own words, verbatim (the request this area was built from):
 >   - Autoclicker
 >   - Null binds
 
+The page's one card is **Input grab** (called "Quick toggles" until 2026-12-25). When the host has no
+keyboard-shortcuts-inhibit protocol, Force grab keyboard says on its own row that the desktop does not let a
+window keep its shortcuts (`WaylandBackend_KeyboardGrabUnsupported()`).
+
 ## Force grab cursor
 
 Unchanged in every way except its location. Config field `gamescope.force_grab_cursor`

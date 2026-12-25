@@ -506,8 +506,19 @@ namespace gamescope::ui
 	// disabled parent by drawing the whole block dim, which is the inherit
 	// half, and a param that IS the cause stays live because nothing here
 	// asks the parent.
+	namespace
+	{
+		std::string MainOffReason( const Area &area )
+		{
+			const Entry *pMain = area.MainEntry();
+			return "Works once " + ( pMain ? pMain->Title() : area.Title() ) + " is on";
+		}
+	}
+
 	std::string Parameter::DisabledReason() const
 	{
+		if ( m_pOwner && !IsReadOnly( m_eKind ) && m_pOwner->MainGreys() )
+			return MainOffReason( *m_pOwner->m_pArea );
 		if ( !m_Enabled || m_Enabled() )
 			return {};
 		return m_sReason;
@@ -560,6 +571,218 @@ namespace gamescope::ui
 		}
 		return *this;
 	}
+	// ---- texts, parts, cards (2026-12-25) ---------------------------------------
+	std::string Entry::BriefText() const
+	{
+		if ( !m_sBrief.empty() )
+			return m_sBrief;
+		// The first sentence of the help. The caller leaves it out if it does not fit.
+		size_t n = m_sHelp.size();
+		for ( size_t i = 0; i + 1 < m_sHelp.size(); i++ )
+			if ( ( m_sHelp[ i ] == '.' || m_sHelp[ i ] == '!' || m_sHelp[ i ] == '?' ) && m_sHelp[ i + 1 ] == ' ' )
+			{
+				n = i + ( m_sHelp[ i ] == '.' ? 0 : 1 );
+				break;
+			}
+		std::string s = m_sHelp.substr( 0, n );
+		if ( !s.empty() && s.back() == '.' )
+			s.pop_back();
+		return s;
+	}
+
+	Entry &Entry::PartOf( const char *pszParentId )
+	{
+		m_sPartOf = pszParentId ? pszParentId : "";
+		return *this;
+	}
+
+	std::vector<const Entry *> Entry::Parts() const
+	{
+		std::vector<const Entry *> out;
+		if ( m_pArea )
+			for ( size_t i = 0; i < m_pArea->EntryCount(); i++ )
+			{
+				const Entry &e = m_pArea->EntryAt( i );
+				if ( e.m_sPartOf == m_sId && e.m_sId != m_sAlpha )
+					out.push_back( &e );
+			}
+		return out;
+	}
+
+	const Entry *Entry::AlphaRow() const
+	{
+		if ( m_pArea && !m_sAlpha.empty() )
+			for ( size_t i = 0; i < m_pArea->EntryCount(); i++ )
+				if ( m_pArea->EntryAt( i ).m_sId == m_sAlpha )
+					return &m_pArea->EntryAt( i );
+		return nullptr;
+	}
+
+	namespace
+	{
+		// A switch that is off says nothing about its amount.
+		bool SwitchedOff( const Entry &e )
+		{
+			const Value v = e.GetKind() == Kind::Switch ? e.Binding().Get() : Value{};
+			const bool *p = std::get_if<bool>( &v );
+			return p && !*p;
+		}
+	}
+
+	const Entry *Entry::RowPart() const
+	{
+		if ( !SwitchedOff( *this ) )
+			for ( const Entry *p : Parts() )
+				if ( p->IsOnRow() )
+					return p;
+		return nullptr;
+	}
+
+	const Parameter *Entry::RowParam() const
+	{
+		if ( !SwitchedOff( *this ) )
+			for ( const auto &p : m_Params )
+				if ( p->IsOnRow() )
+					return p.get();
+		return nullptr;
+	}
+
+	CardDecl &Area::Card( const char *pszName, std::initializer_list<const char *> ids, int nColumn )
+	{
+		CardDecl &c = m_Cards.emplace_back();
+		c.m_sName = pszName ? pszName : "";
+		c.m_Ids.assign( ids.begin(), ids.end() );
+		c.m_nColumn = nColumn;
+		return c;
+	}
+
+	const Entry *CardView::Only() const
+	{
+		if ( rows.size() + ( pHead ? 1u : 0u ) != 1 )
+			return nullptr;
+		return pHead ? pHead : rows.front();
+	}
+
+	std::vector<CardView> Area::Cards() const
+	{
+		std::vector<const Entry *> left;
+		for ( size_t i = 0; i < EntryCount(); i++ )
+			if ( const Entry &e = EntryAt( i ); !e.IsPart() && e.Id() != m_sMainSwitch )
+				left.push_back( &e );
+		const auto Take = [ & ]( const std::string &sId ) -> const Entry *
+		{
+			for ( size_t i = 0; i < left.size(); i++ )
+				if ( left[ i ]->Id() == sId )
+				{
+					const Entry *p = left[ i ];
+					left.erase( left.begin() + (ptrdiff_t)i );
+					return p;
+				}
+			return nullptr;
+		};
+
+		std::vector<CardView> out;
+		for ( const CardDecl &c : m_Cards )
+		{
+			CardView v;
+			v.sName   = c.Name();
+			v.nColumn = c.Column();
+			v.pDecl   = &c;
+			v.pHead   = c.HeadId().empty() ? nullptr : Take( c.HeadId() );
+			for ( const std::string &sId : c.Ids() )
+				if ( const Entry *p = Take( sId ) )
+					v.rows.push_back( p );
+			if ( v.pHead || !v.rows.empty() || c.Picture() != CardPicture::Nothing )
+				out.push_back( std::move( v ) );
+		}
+
+		// What is left goes by its registry group, each group one card.
+		const size_t nDeclared = out.size();
+		std::vector<size_t> groupOf;
+		for ( const Entry *p : left )
+		{
+			const size_t g = p->m_nGroup;
+			size_t i = std::find( groupOf.begin(), groupOf.end(), g ) - groupOf.begin();
+			if ( i == groupOf.size() )
+			{
+				groupOf.push_back( g );
+				CardView v;
+				v.sName   = g < m_Groups.size() ? m_Groups[ g ].sName : "";
+				v.nColumn = std::max( 0, GroupPin( g ) );
+				out.push_back( std::move( v ) );
+			}
+			out[ nDeclared + i ].rows.push_back( p );
+		}
+		// A heading that only repeats the page's name says nothing.
+		if ( !out.empty() && out.front().sName == m_sTitle )
+			out.front().sName.clear();
+		return out;
+	}
+
+	std::string Area::UnknownCardId() const
+	{
+		const auto Has = [ & ]( const std::string &sId )
+		{
+			return sId.empty() || std::any_of( m_Entries.begin(), m_Entries.end(),
+				[ & ]( const auto &p ) { return p->Id() == sId; } );
+		};
+		for ( const CardDecl &c : m_Cards )
+		{
+			if ( !Has( c.HeadId() ) )
+				return c.HeadId();
+			for ( const std::string &sId : c.Ids() )
+				if ( !Has( sId ) )
+					return sId;
+		}
+		return {};
+	}
+
+	bool Area::MainIsOff() const { return m_bMainGreys && MainEntry() && !MainOn(); }
+
+	Area &Area::AlsoUsedBy( std::function<bool()> fnUsed, const char *pszHelp, std::initializer_list<const char *> ids )
+	{
+		for ( const auto &p : m_Entries )
+			for ( const char *pszId : ids )
+				if ( p->m_sId == pszId )
+				{
+					p->m_UsedElsewhere = fnUsed;
+					p->m_sHelp += std::string( " " ) + pszHelp;
+				}
+		return *this;
+	}
+
+	void Registry::Report( std::function<void( Area & )> fnRegister )
+	{
+		if ( m_pReportArea )
+			fnRegister( *m_pReportArea );
+		else
+			m_Reports.push_back( std::move( fnRegister ) );
+	}
+
+	void Registry::ReportsGoTo( Area &area, const char *pszGroup )
+	{
+		area.Group( pszGroup );
+		m_pReportArea = &area;
+		for ( const auto &fn : m_Reports )
+			fn( area );
+		m_Reports.clear();
+	}
+
+	const Entry *Registry::FindHiddenEntry( const std::string &sId ) const
+	{
+		for ( const auto &pArea : m_Areas )
+			for ( const auto &p : pArea->m_Entries )
+				if ( p->Id() == sId )
+					return p.get();
+		return nullptr;
+	}
+
+	const Entry *Registry::RowOf( const Entry &e ) const
+	{
+		const Entry *p = e.IsPart() ? FindEntry( e.PartOfId() ) : &e;
+		return p ? p : &e;
+	}
+
 	Entry &Entry::Key( const char *psz )             { m_sKey = psz ? psz : ""; return *this; }
 	Entry &Entry::Items( std::function<std::vector<ListItem>()> fn ) { m_Items = std::move( fn ); return *this; }
 	Entry &Entry::ListAction( const char *pszLabel, std::function<void()> fn, bool bDanger,
@@ -642,6 +865,7 @@ namespace gamescope::ui
 
 	bool Entry::IsAtDefault() const
 	{
+		SyncRange();
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			if ( !ValueEquals( m_Bind.Get(), m_Default ) )
 				return false;
@@ -674,6 +898,7 @@ namespace gamescope::ui
 		if ( IsLaunchLocked() )
 			return;
 		const ResetScope scope;
+		SyncRange();
 		if ( !std::holds_alternative<std::monostate>( m_Default ) && m_Bind.IsBound() )
 			m_Bind.Set( m_Default );
 		if ( !std::holds_alternative<std::monostate>( m_DefaultB ) && m_BindB.IsBound() )
@@ -786,6 +1011,12 @@ namespace gamescope::ui
 		return IsReadOnly( m_eKind );
 	}
 
+	bool Entry::MainGreys() const
+	{
+		return m_pArea && m_pArea->MainIsOff() && m_pArea->MainEntry() != this
+		    && !( m_UsedElsewhere && m_UsedElsewhere() );
+	}
+
 	std::string Entry::DisabledReason() const
 	{
 		// The launch-option lock wins when both apply: it names an actual
@@ -795,6 +1026,8 @@ namespace gamescope::ui
 		// useful to show while the real blocker is the launch flag.
 		if ( IsLaunchLocked() )
 			return m_sLaunchLockReason;
+		if ( !ReadOnly() && MainGreys() )
+			return MainOffReason( *m_pArea );
 		if ( m_Enabled && !m_Enabled() )
 			return m_sReason;
 		if ( m_AlsoEnabled && !m_AlsoEnabled() )
@@ -899,15 +1132,19 @@ namespace gamescope::ui
 		return nullptr;
 	}
 
+	bool Area::MainOn() const
+	{
+		const Entry *pMain = MainEntry();
+		const Value v = pMain ? pMain->Binding().Get() : Value{};
+		const bool *p = std::get_if<bool>( &v );
+		return p && *p;
+	}
+
 	Area::OnOff Area::State() const
 	{
-		if ( const Entry *pMain = MainEntry() )
-		{
-			const Value v = pMain->Binding().Get();
-			if ( const bool *p = std::get_if<bool>( &v ) )
-				return *p ? OnOff::On : OnOff::Off;
-		}
-		return !m_OnState ? OnOff::NoState : m_OnState() ? OnOff::On : OnOff::Off;
+		if ( m_OnState || MainEntry() )
+			return ( m_OnState ? m_OnState() : MainOn() ) ? OnOff::On : OnOff::Off;
+		return OnOff::NoState;
 	}
 
 	bool Area::ToggleMain() const
@@ -915,7 +1152,7 @@ namespace gamescope::ui
 		const Entry *pMain = MainEntry();
 		if ( !pMain || pMain->IsLaunchLocked() || !pMain->DisabledReason().empty() )
 			return false;
-		pMain->Binding().Set( Value{ State() != OnOff::On } );
+		pMain->Binding().Set( Value{ !MainOn() } );
 		return true;
 	}
 
@@ -992,6 +1229,7 @@ namespace gamescope::ui
 		m_bAnyShownWhen = false;
 		m_bShownValid   = false;
 		m_Groups.clear();
+		m_Cards.clear();
 
 		m_Build( *this );
 		m_ulGeneration = ulGen;
@@ -1027,35 +1265,6 @@ namespace gamescope::ui
 	// The wanted count, collapsed to the columns that have a shown row: each
 	// distinct pinned column with a shown group counts once, and every shown
 	// unpinned group may fill one more. Capped at the request, floor 1.
-	int Area::WantedColumns() const
-	{
-		if ( m_nWantedColumns <= 0 )
-			return 0;
-		const int nWant = std::min( m_nWantedColumns, 8 );
-		bool bPinned[ 8 ] = {};
-		int  nPinned = 0, nFree = 0;
-		size_t nLastFree = (size_t)-1;
-		for ( size_t i = 0, n = EntryCount(); i < n; ++i )
-		{
-			const Entry *p = &EntryAt( i );
-			// A full-width Note sits above the columns, in no group's column.
-			if ( p->IsFullWidthNote() )
-				continue;
-			const int nPin = GroupPin( p->m_nGroup );
-			if ( nPin >= 0 )
-			{
-				const int c = std::min( nPin, nWant - 1 );
-				if ( !bPinned[ c ] ) { bPinned[ c ] = true; ++nPinned; }
-			}
-			else if ( p->m_nGroup != nLastFree )
-			{
-				nLastFree = p->m_nGroup;
-				++nFree;
-			}
-		}
-		return std::max( 1, std::min( nWant, nPinned + nFree ) );
-	}
-
 	const Entry &Area::NoEntry() { return SinkEntry(); }
 
 	void Area::SnapshotShown() const
@@ -1229,14 +1438,14 @@ namespace gamescope::ui
 	{
 		switch ( eGroup )
 		{
-			case RailGroup::Display:  return "DISPLAY";
-			case RailGroup::Motion:   return "MOTION";
-			case RailGroup::Overlay:  return "OVERLAY";
-			case RailGroup::Input:    return "INPUT";
-			case RailGroup::Audio:    return "AUDIO";
-			case RailGroup::Misc:     return "MISC";
-			case RailGroup::Settings: return "SETTINGS";
-			case RailGroup::Other:    return "OTHER";
+			case RailGroup::Display:  return "Display";
+			case RailGroup::Motion:   return "Motion";
+			case RailGroup::Overlay:  return "Overlay";
+			case RailGroup::Input:    return "Input";
+			case RailGroup::Audio:    return "Audio";
+			case RailGroup::Misc:     return "Misc";
+			case RailGroup::Settings: return "Settings";
+			case RailGroup::Other:    return "Other";
 			// RailGroupForId() never returns this -- it is the accordion's
 			// own "every group closed" value (see that section below) --
 			// but the switch stays exhaustive rather than falling through.
@@ -1317,119 +1526,6 @@ namespace gamescope::ui
 			if ( sAreaId == kRailOrder[ i ].pszAreaId )
 				return kRailOrder[ i ].eGroup;
 		return RailGroup::Other;   // an area not yet placed in the table
-	}
-
-	// =========================================================================
-	//  The rail accordion -- see the declarations' own comment in Registry.h
-	// =========================================================================
-	std::vector<const Area *> VisibleRailAreas( const std::vector<const Area *> &railAreas,
-	                                             RailGroup eOpen )
-	{
-		std::vector<const Area *> out;
-		for ( const Area *pArea : railAreas )
-			if ( pArea && RailGroupFor( *pArea ) == eOpen )
-				out.push_back( pArea );
-		return out;
-	}
-
-	float RailContentHeightPx( const std::vector<const Area *> &railAreas, RailGroup eOpen )
-	{
-		using namespace railmetrics;
-
-		float     y              = kPad;
-		RailGroup eLastGroup     = RailGroup::Nothing;
-		bool      bFirst         = true;
-		// I5 (2026-09-27, spacing): whether the group we just FINISHED
-		// walking was the open one -- if so its own row block still owes
-		// the trailing half-gap (kHeaderGapOpen) before the NEXT header,
-		// mirrored exactly against DrawRail()'s own Walk() in Shell.cpp
-		// (see that function's own comment on why the gap moved here
-		// instead of staying entirely above the first row).
-		bool      bPrevShowedRows  = false;
-		int       nRowsInPrevGroup = 0;
-
-		for ( const Area *pArea : railAreas )
-		{
-			if ( !pArea )
-				continue;
-			const RailGroup eGroup = RailGroupFor( *pArea );
-
-			// A header is drawn on every group change -- ALWAYS, regardless
-			// of which group (if any) is open, exactly the way DrawRail()'s
-			// own Walk() decides where to call fnSection().
-			if ( bFirst || eGroup != eLastGroup )
-			{
-				if ( !bFirst && bPrevShowedRows )
-				{
-					// The group just finished: its own row block (rest
-					// height, every row fully open) plus the trailing
-					// half-gap before THIS new header.
-					y += (float)nRowsInPrevGroup * kItemH;
-					y += kHeaderGapOpen;
-				}
-				eLastGroup       = eGroup;
-				bFirst           = false;
-				nRowsInPrevGroup = 0;
-
-				// I5: the OPEN group's own header gets the halved gap above
-				// its first row (kHeaderGapOpen); a closed header keeps the
-				// full kHeaderGap to its neighbour, I3's own fix untouched.
-				const bool bThisShowsRows = ( eGroup == eOpen );
-				y += kHeaderH + ( bThisShowsRows ? kHeaderGapOpen : kHeaderGap );
-				bPrevShowedRows = bThisShowsRows;
-			}
-
-			// Only the OPEN group's rows take height -- a collapsed group's
-			// areas are not drawn and take no height (D2/D6).
-			if ( eGroup == eOpen )
-				++nRowsInPrevGroup;
-		}
-
-		// The table ends mid-group: if the LAST group was the open one, its
-		// row block still counts (but earns no trailing gap -- there is no
-		// next header to space it from).
-		if ( bPrevShowedRows )
-			y += (float)nRowsInPrevGroup * kItemH;
-
-		return y + kPad;
-	}
-
-	// =========================================================================
-	//  The rail accordion's two independent heights -- see the declarations'
-	//  own comment in Registry.h (I7, 2026-09-27) for the bug this fixes.
-	// =========================================================================
-	void StepRailAccordionAnim( RailAccordionAnim &s, RailGroup eNewOpen, float flNewOpenTargetH,
-	                             float flDurationSeconds, float flDeltaTime )
-	{
-		if ( eNewOpen != s.eOpenGroup )
-		{
-			// The group that WAS commanded open takes the closing slot,
-			// starting from whatever height it had already reached -- a
-			// group clicked shut before it finished opening reverses
-			// smoothly instead of jumping to full height first. See the
-			// struct's own "KNOWN TRADEOFF" comment for what happens when
-			// the closing slot is already occupied by an earlier switch.
-			if ( s.eOpenGroup != RailGroup::Nothing )
-			{
-				s.eClosingGroup = s.eOpenGroup;
-				s.flClosingH    = s.flOpenH;
-			}
-			s.eOpenGroup = eNewOpen;
-			s.flOpenH    = 0.0f;   // the newly opening group always grows from 0
-		}
-
-		const float flOpenTarget = ( s.eOpenGroup != RailGroup::Nothing ) ? flNewOpenTargetH : 0.0f;
-		s.flOpenH = Approach( s.flOpenH, flOpenTarget, flDurationSeconds, flDeltaTime );
-
-		if ( s.eClosingGroup != RailGroup::Nothing )
-		{
-			s.flClosingH = Approach( s.flClosingH, 0.0f, flDurationSeconds, flDeltaTime );
-			if ( s.flClosingH <= 0.0f )
-			{
-				s.flClosingH    = 0.0f;
-				s.eClosingGroup = RailGroup::Nothing;
-			}
-		}
 	}
 
 	bool Registry::ClaimId( const std::string &sId )
@@ -1525,6 +1621,18 @@ namespace gamescope::ui
 		{
 			const Entry &e = area.EntryAt( i );
 			RequireHelp( e.Id(), e.HelpText(), "entry" );
+			if ( e.IsPart() )
+			{
+				const auto it = std::find_if( area.m_Entries.begin(), area.m_Entries.end(),
+					[ & ]( const auto &p ) { return p->Id() == e.PartOfId(); } );
+				if ( it == area.m_Entries.end() || ( *it )->IsPart() )
+				{
+					++nFound;
+					ReportViolation( Law::OneLevel, e.Id(),
+						"'" + e.Id() + "' is part of '" + e.PartOfId() + "', which must be a row of "
+						"the same area and not a part itself." );
+				}
+			}
 
 			for ( size_t j = 0; j < e.ParamCount(); ++j )
 			{
@@ -1801,5 +1909,57 @@ namespace gamescope::ui
 			static Parameter s_Sink;
 			return s_Sink;
 		}
+	}
+
+	std::vector<std::string> DescribePages( const Registry &reg )
+	{
+		std::vector<std::string> out;
+		const auto Cells = [ & ]( std::initializer_list<std::string> cells )
+		{
+			std::string s;
+			for ( std::string c : cells )
+			{
+				std::replace_if( c.begin(), c.end(), []( char ch ) { return ch == '\t' || ch == '\n'; }, ' ' );
+				s += ( s.empty() ? "" : "\t" ) + ( c.empty() ? std::string( "-" ) : c );
+			}
+			out.push_back( std::move( s ) );
+		};
+		const auto Notes = []( const std::vector<Option> &opts )
+		{
+			std::string s;
+			for ( const Option &o : opts )
+				s += ( s.empty() ? "" : "|" ) + std::string( o.pszLabel ? o.pszLabel : "" )
+				   + ( o.pszNote ? std::string( "=" ) + o.pszNote : "" );
+			return s;
+		};
+		const auto Row = [ & ]( const Entry &e, const char *pszShown )
+		{
+			Cells( { "#row", e.Id(), pszShown, e.Title(), e.PartOfId(), std::to_string( (int)e.GetKind() ),
+			         std::to_string( (int)e.PictureOf() ), std::to_string( (int)e.GetRowStyle() ), e.LeadsToId(),
+			         e.DisabledReason(), Notes( e.Options() ), e.BriefText(), e.ShortText(), e.HelpText() } );
+			for ( size_t i = 0; i < e.ParamCount(); i++ )
+			{
+				const Parameter &p = e.ParamAt( i );
+				Cells( { "#row", p.Id(), pszShown, p.Title(), e.Id(), std::to_string( (int)p.GetKind() ), "0", "0", "",
+				         p.DisabledReason(), Notes( p.Options() ), p.DeclaredBrief(), p.ShortText(), p.HelpText() } );
+			}
+		};
+		for ( size_t a = 0; a < reg.AreaCount(); a++ )
+		{
+			const Area &area = reg.AreaAt( a );
+			Cells( { "#area", area.Id(), area.Title(), area.SummaryText(), area.TagText(), area.UnknownCardId() } );
+			for ( const CardView &c : area.Cards() )
+			{
+				std::string sIds;
+				for ( const Entry *p : c.rows )
+					sIds += ( sIds.empty() ? "" : " " ) + p->Id();
+				Cells( { "#card", area.Id(), c.sName, c.pDecl ? c.pDecl->CaptionText() : "", std::to_string( c.nColumn ),
+				         c.pHead ? c.pHead->Id() : "", sIds } );
+			}
+			for ( size_t i = 0; i < area.EntryCount(); i++ )
+				Row( area.EntryAt( i ), "shown" );
+			area.ForEachHidden( [ & ]( const Entry &e ) { Row( e, "hidden" ); } );
+		}
+		return out;
 	}
 }

@@ -75,19 +75,26 @@ number, drawn well, not a second profiler.
 
 ## The settings, top to bottom
 
-`system.hud` is a two-column area (`Columns(2)`, every group pinned with `GroupColumn`),
-laid out as the user's workbench mock-up (2026-11-08); `FpsDisplay_RegisterArea()`:
+`system.hud` (`FpsDisplay_RegisterArea()`), cards since 2026-12-25 (the approved menu design); the main
+switch **Show HUD** (`enabled`) stands beside the page's name and greys every row while off
+(`Area::MainGreysRows()`):
 
-| Column | Group | Rows |
+| Column | Card | Rows |
 | --- | --- | --- |
-| 0 | HUD | Show HUD (`enabled`; master switch, not gated by itself, SPEC §3.13), Style (`style`: Number / Strip / Panel) |
-| 0 | Placement | Placement (`anchor`, a picture of the screen), Horizontal margin (`hud.margin_x`), Vertical margin (`hud.margin_y`); sliders 0-128 px step 4 |
-| 0 | Visibility | Hide above X (`hide_above_enabled`), Threshold (`hud.hide_above_fps`, 30-300 fps step 5, enabled only while Hide above X is on), Lag spike detection (`lag_detection_enabled`, default on) |
-| 0 | Readout | FPS shown (`fps_shown`: Game / Frame gen / Game + FG), Leading zeros (`leading_zeros`, default Off), Update mode (`update_mode`: Smoothing / Immediate) |
-| 1 | Appearance | Font (`font`: Current / 3x5 / 5x7, a dropdown; see [hud-pixel-font.md](hud-pixel-font.md)), Font size (shown for Current only: `font_size`, 10-96 px; for 3x5 and 5x7 it is their own 1-4x multiplier, `font_scale_3x5` default 4 and `font_scale_5x7` default 3), Outline size (0-4 px, 0 = off), Background (`background`, Strip and Panel), Text colour (`color_mode`: Fixed / Inverted), Number colour (`color_fps`, Fixed only; its "Custom colour" stays a Param), Text opacity (Fixed only) |
-| 1 | Modules | what Strip and Panel show, see [hud-styles.md](hud-styles.md#modules) |
+| 0 | Style | Style (`style`: Number / Strip / Panel) as three tiles |
+| 0 | Placement | Placement (`anchor`, a picture of the screen), **Margin** (`hud.margin`, key `margin`, 0-128 px step 4): one distance to both edges, inactive in the middle of the screen |
+| 0 | Visibility | Hide above X (`hide_above_enabled`) with its Threshold (`hud.hide_above_fps`, 30-300 fps step 5) as part and on the row, Lag spike detection (`lag_detection_enabled`, default on) |
+| 1 | Modules | FPS shown (`fps_shown`: Game / Frame gen / Game + FG; parts: Leading zeros, Update mode) and the eleven modules in a grid, see [hud-styles.md](hud-styles.md#modules) |
+| 1 | Appearance | Font (`font`, see [hud-pixel-font.md](hud-pixel-font.md)) with the size of the chosen font on its row (`font_size` 10-96 px, or the 1-4x of the pixel fonts), Text colour (`color_mode`; part: Text opacity), Number colour (`color_fps`, Fixed only), Outline size (0-4 px, 0 = off), Background (Strip and Panel) |
 
-**Leading zeros** (`hud.leading_zeros`, 2026-12-01; registered right after FPS shown): when On, every
+**Margin** (2026-12-25): one key, `fps_display.margin`. Missing: `margin_x`, or `margin_y` at Top and Bottom
+(`config::FpsMargin()`). Setting it writes the two old keys too, so a build that knows only those places the
+HUD about the same. `Why one:` the user's wish.
+
+**Custom colour**: while Number colour follows the accent the user's own colour is kept in
+`color_fps_own` and comes back with the switch.
+
+**Leading zeros** (`hud.leading_zeros`, 2026-12-01; a part of FPS shown): when On, every
 number is printed with `fpsmath::FormatFps` as `%03d`: 7 is `007`, 60 is `060`, 1000 stays `1000`; in a
 "game > output" line each number is padded on its own (`060>120`). It changes the text only, so it
 works the same in all three fonts. The box was already sized from a zero-padded reference of at
@@ -97,16 +104,6 @@ switch Off. (Mixed `>`/`-` widths in Current can still leave a small offset, as 
 byte-for-byte the old text.
 `Why:` the user asked on 2026-12-01 for a switch that keeps the number always three characters
 wide; off by default at the user's request.
-
-Every row is gated `DisabledUnless(MonitorOn, "the HUD is off")` except the
-master switch itself (plus the Fixed-only and Threshold rules above).
-
-Why: the user likes the workbench layout (related rows grouped, Appearance alone
-in the second column). The margins and the threshold used to be `.Param()`s of
-Placement / Hide above X; they are sheet rows now so they read as settings, not
-fine print. Their ids changed from `hud.anchor.margin_x` / `hud.anchor.margin_y` /
-`hud.hide_above.fps` to `hud.margin_x` / `hud.margin_y` / `hud.hide_above_fps`;
-the config keys are unchanged, so no saved value moves.
 
 ### Number colour and Text opacity (2026-09-07)
 

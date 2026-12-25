@@ -49,8 +49,8 @@ chosen and reads as the theme's default. `Why:` every save writes every value, s
 **Do not change the defaults in `ConfigSchema.h`**; edit the table:
 
 ```cpp
-	{ "window_opacity",  &OverlaySettings::window_opacity,  0.80f },   // was 0.95f
-	{ "outside_margin",  &OverlaySettings::outside_margin,  3.0f  },
+	{ "window_opacity",  &OverlaySettings::window_opacity,  0.94f },   // compiled: 0.95f
+	{ "outside_margin",  &OverlaySettings::outside_margin,  5.0f  },   // compiled: 7.5f
 ...
 inline constexpr const char *kThemeCursorShape = "my_arrow";
 // reading, anywhere:
@@ -58,9 +58,7 @@ const float f = config::ThemeValue( o, &config::OverlaySettings::window_opacity 
 ```
 
 A further field: add a line to the table, read it through `ThemeValue()`, and let its row's setter
-use `SetThemeValue()` / `ResetThemeValue()` (`ui::IsResetting()` tells which). The first unit
-test in `tests/test_theme_api.cpp` states that the table equals the compiled defaults; a theme
-drops that line.
+use `SetThemeValue()` / `ResetThemeValue()` (`ui::IsResetting()` tells which).
 
 ## 3. Peek (the menu gets out of the way)
 
@@ -157,7 +155,9 @@ without the HUD, costs two atomic stores per game frame, and `Count()` says whet
 ## 7. Areas: on or off
 
 `Area::MainSwitch( id )` names the switch row that turns the area on; `Area::OnState( fn )` is for an
-area without one. `State()` is `NoState`, `Off` or `On`.
+area without one. `State()` is `NoState`, `Off` or `On`; with both, `State()` is the lamp
+(`OnState`: something works) and `MainOn()` the switch, as on Shaders, which is on and unlit while
+no effect is.
 
 ```cpp
 if ( area.State() != Area::OnOff::NoState )
@@ -167,50 +167,101 @@ if ( bLampClicked && !area.ToggleMain() && area.MainEntry() )
 ```
 
 Main switch: Frame generation, Motion blur, HUD, Crosshair, Zoom, Null binds, Autoclicker, True Sens,
-HDR, Steam Overlay. State only: Frame limiter (a limit is set), Shaders (an effect is on), Audio
+HDR, Steam Overlay, Frame limiter, Cursor, Shaders. State only: Audio
 effects (a preset is on).
+
+`Area::MainGreysRows()`: while the main switch is off every other row that can be set is greyed
+with "Works once <title of the main switch> is on"; no row needs its own condition for it.
+`Area::AlsoUsedBy( fn, help, { ids } )`: these rows stay usable while `fn` says something else uses
+them (Frame generation's rows while Motion blur is on); `help` is added to their help text.
+`Area::Tag( fn )` is a short word for the navigation ("72 fps", "2 on", "" = none).
 
 ## 8. Pictures
 
-A row or area declares **which** picture belongs to it; `src/Overlay/Pictures.cpp` alone draws it,
-into any rectangle. No draw callbacks from panel files (the [styling guide](STYLING-GUIDE.md)'s
-rule). A new picture is an enumerator in `UI/Registry.h` and a case in both functions:
+A row or an area declares **which** picture belongs to it (`.Picture( ui::PictureKind::Thing )`);
+`src/Overlay/Pane.{h,cpp}` draws it on top of the right column. The pane has one size per window
+(480 x 270 base units at 1920x1080, always 16:9), so a picture is drawn for that one shape.
+**One function per kind, one line in the table `kViews`.** To add or replace one:
 
 ```cpp
-enum class PictureKind : uint8_t { ..., MyThing };                    // Registry.h
-case PictureKind::MyThing: return ImVec2( flWidth, Px( 96.0f ) );     // Pictures_Size()
-case PictureKind::MyThing: pic::DrawMyThing( rc ); break;             // Pictures_Draw()
-a.Choice( "my.row", ... ).Picture( ui::PictureKind::MyThing );        // one row
-a.Picture( ui::PictureKind::MyThing, true );    // the area; true = also every row without its own
-const ImVec2 sz = overlay::Pictures_Size( entry.PictureOf(), flWidth );   // a design's painter
-overlay::Pictures_Draw( ui::PictureKind::Delay, rcCard );             // or anywhere, any size
+// src/Overlay/PaneMyThing.cpp (add it to src/meson.build), declared above kViews in Pane.cpp
+void View_MyThing( Pane &p )                          // base units from the pane's top left
+{
+	const float x = p.Glide( "x", Value() * p.w );    // follows a setting in 0.24 s
+	p.Rect( 0, 0, x, p.h * p.Seg( 0, .6f ), Col( Role::AccentBase ), 3 );   // appears
+	p.Label( 10, 10, "What it shows" );
+	p.Tip( 0, 0, x, p.h, "The blue part", "What it means." );   // named under the pointer, "?"
+	if ( const auto d = p.Grab( "edge", x - 8, 0, 16, p.h, Value() ) )
+		SetValue( d.v + d.dx / p.w );
+}
+{ PictureKind::MyThing, View_MyThing, /*bPlain*/ true },   // the line in kViews
 ```
 
-The declared size does not depend on whether there is data yet. Today's Shell draws a row's
-picture above its VALUES and an area's (`Area::PictureOf()`) in the Overview, the Inspector with
-nothing selected.
+- `bPlain`: a drawing on its own dark ground. Otherwise it stands on the running game:
+  `p.Game( p.Cover() )`, `Whole()`, `Fit()`, or `Pixels()` for whole game pixels; it returns false,
+  and has said why, when there is no picture.
+- The fourth column `fnGame` says the picture **is** the game (so pressing it shows the game without
+  the menu). `Why:` on a drawing that press would make no sense, so only the game itself has it.
+- `p.sSel` is the selected row. A picture reads the settings each frame and never keeps a copy.
+- `p.Now()` only for what moves by itself: it asks for the next frame and stands still unless
+  Animations is Full.
+- A kind without a line shows the game. `View_Old<Kind>` is the stand-in: the picture of the menu
+  before this one (`Pictures.cpp`), until the kind has its own function. When the last user of a
+  `Pictures*.cpp` painter is gone, delete the painter.
+
+The pictures about frames and time. `PaneTime.h` has what they share: `GameRate()` (the median of the
+last frames, "e.g." without one), `FreeRunning()` (frame times from when no limit held the game),
+`LimitFps()`, `RefreshHz()`, `FrameGenNow()`, and `SetRow()` for a click that changes a setting.
+
+| `PictureKind` | File | Shows | Real, and what is only an example |
+| --- | --- | --- | --- |
+| `FrameGen` | `PaneFrames.cpp` | what the game draws, what you see and when; the case of the selected row (cursor, refresh, GPU limit) | game picture, rate, live hold; a case that is not happening is worked out |
+| `Cost` | same | graphics card time per Motion version, a click picks one | the documented table (RX 7900 XTX, 1080p, 2x); this card's own time in the pointer's card |
+| `DebugViews` | same | the test views on the game | game picture; map, health bar and count are a stand-in HUD |
+| `MouseTurn` | same | how far Mouse warp turns the picture | game picture, the pacer's own Dynamic rule and the game's rate; the mouse way is an example |
+| `MotionBlur` | same | the moments that are mixed, with their weights | game picture mixed with itself, moved sideways as in a turn |
+| `FrameTiming` | `PaneTiming.cpp` | ready, waiting, drawing, head start, on the screen | the paint loop's rules at the measured refresh, rate, lead and drawing time; for Auto V-Sync a game faster than the screen |
+| `Rate` | same | the screen's refresh and the one the game is told | both real |
+| `Pace` | same | frames without and with the limit, frame budget | the game's own frame times; what it needs only once it ran without a limit, or is slower than it |
+| `NumberTrace` | same | the HUD's number against the real rate | the last three seconds, the number worked out by `fpsmath`; without a game an example that says so |
+| `Delay` | `PaneDelay.cpp` | total, bar, the last 240 pictures | `delayprofile::Explain()`, `Frames()` |
+
+`DelayView.h` draws the delay outside the pane ([delay-profiler.md](../features/delay-profiler.md)):
+`DelayCard()` for `CardPicture::DelayShort`, `DelayProfiler` and `FrameGenCost`, `DelayHeader()` for the
+top bar, `DelaySavingLine()` under the two low-latency switches. All return their size when `bDraw` is
+false.
+
+The pictures with the game or this menu in them (`src/Overlay/PaneGame.cpp`, `PaneMenu.cpp`):
+
+| `PictureKind` | Shows | From |
+| --- | --- | --- |
+| `LiveCompare`, `SharpCompare`, `AdaptiveBrightness` | the game before and after the Shaders effects, line to drag, right click: middle; a "sharp" row shows whole game pixels | live picture |
+| `SplitPreview` | the whole game as "Preview (split screen)" shows it | live picture |
+| `Hud` | the HUD in its corner in real size (the plain number enlarged), drag it anywhere, margins while they are set | `HudPreview.h` |
+| `Crosshair`, `CrosshairHide` | the real crosshair pixels over game pixels, one whole factor; five moments of hiding | `Crosshair_Pixels()` |
+| `Zoom`, `Aim` | the lens in its shape, size and factor; how far the aim moves | `Zoom.h`'s sizes, live picture |
+| `UiBox` | the UI protection box in game pixels, or stand-ins for a HUD (Whole screen, Static HUD protection) | `fghost::UiBoxPixels()` |
+| `Pixels` | a small example game enlarged with the chosen filter | `PaneFx.h` |
+| `Scaling` | the game inside the screen; dashed: its own size | `ComputeScalerRatios()` |
+| `Cursor` | every shape in the chosen colours, a click takes one, real size below | `CursorArt.h` |
+| `Menu` | this menu in small with its real measures | the Shell's constants, `RailOrder()` |
+| `Window`, `ToastPlacement` | margin, blur, darkening, opacity; where a message goes, a click places it | theme values, `MessageOutline()` |
+
+`p.GamePart( p.In( x, y, w, h ), ... )` puts the game into any rectangle of the picture. `PaneFx.h` draws
+the game's picture through a filter or by its difference to what is below it (the Inverted HUD); its pipelines
+are made on a thread of their own, until then `Begin()` is false and the plain picture is drawn. `Why` no
+FSR or NIS in the live picture itself: it is taken before the scaling, so `Pixels` runs the filter on an example.
+NIS there is a stand-in: edge-directed enlarging with a strong clamped sharpening, not the NIS code.
+
+The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rectangle:
 
 | `PictureKind` | Shows | Data | Works from | Good at |
 | --- | --- | --- | --- | --- |
-| `Delay` | the latency monitor: measured total as a large number (without the desktop), bar of the measured parts, estimates hatched with "~", one line per module, the last 240 frames | `delayprofile::Explain()`, `Frames()` | 240 x 200 | 420 x 420, or 900 x 300 (modules and history side by side) |
-| `DelayLine` | the same in one line: bar, total, estimate | same | 60 x 16 | a page's edge |
-| `LiveCompare` | the running game without and with the Shaders effects, divider to drag (double click: middle) | live picture, whole | 200 x 120 | 16:9 plus a caption line |
-| `SharpCompare` | the same in real pixels, middle of the game | live picture, crop (at most 640 x 400) | 200 x 120 | 640 x 420 |
-| `Crosshair` | the real crosshair enlarged by a whole factor, over the game or a dark and bright test ground | `Crosshair_Pixels()` | 160 x 100 | any |
-| `Zoom` | shape, size and factor to scale; the inner outline is what gets enlarged | settings, live picture | 200 x 120 | 16:9 plus a line |
-| `Cursor` | the pointer in real size and enlarged on dark and bright; below 130 high without the row of all shapes | `PointerShapes()` | 200 x 100 | 480 x 260 |
-| `FrameGen` | timeline: game frames, real and generated frames on screen, the hold | settings; rate and hold from the pacer while it generates | 240 x 110 | 480 x 200 and wider |
-| `FrameTiming` | game frames meeting refreshes with the limit, VRR, V-Sync or tearing; skipped frames hollow | settings, the game's median frame time | 240 x 100 | 480 x 180 and wider |
-| `MotionBlur` | the averaged moments and their weights | settings, the game's rate | 240 x 100 | 480 x 180 |
-| `Scaling` | the game's picture inside the output; dashed: its own size, or what Fill cuts off | `ComputeScalerRatios()`, live picture | 200 x 120 | 16:9 plus a line |
 | `AudioCurve` | loudness out for loudness in | settings (static, no live point) | 240 x 140 | 420 x 260 |
 | `HdrCurve` | how bright regular and HDR content is shown, in nits | colour management | 240 x 150 | 420 x 260 |
 | `NullBinds` | hand and game while two opposite keys are held; hatched: the random part | settings | 240 x 110 | 420 x 200 |
 | `Autoclicker` | the click train | settings | 160 x 60 | 420 x 110 |
 | `TrueSens` | mouse way for one turn: Low, High, this game without and with the multiplier | True Sens values | 240 x 110 | 420 x 160 |
-| `ToastPlacement` | where notifications appear, to scale | settings, live picture | 160 x 100 | 16:9 plus a line |
-| `Hud` | the HUD as configured ([hud-styles.md](../features/hud-styles.md)); a placement row draws itself on `AnchorPicture()` instead | HUD settings | 200 x 90 | row width |
-| `AdaptiveBrightness`, `UiBox` | the brightness strip, the UI-protection box | own | 240 x 153 | row width |
 
 Rules they follow, for a new one too:
 
@@ -219,8 +270,8 @@ Rules they follow, for a new one too:
   colour roles are all a theme has to touch. The arithmetic is in `PictureMath.h`, with unit tests.
 - **Hatching means estimate**, solid means measured. Nothing measured and estimated is added up;
   `Explain()` decides what is what.
-- A picture computed from settings says **"Schematic"** in its caption, and an assumed rate says
-  "e.g.". `Why:` evenly spaced marks look like a recording and would be taken for one.
+- One of the older painters computed from settings says **"Schematic"** in its caption, and an assumed
+  rate says "e.g."; the pane's pictures say in the pointer's card what is an example. `Why:` evenly spaced marks look like a recording and would be taken for one.
 - Delay values freeze when the menu opens. `Pictures_PlayEnded()` notes the settings of that
   moment; what was changed since is marked, and the total says it is from before the change.
 - Something switched off is drawn dimmed with "Off." in front, not hidden.
@@ -229,25 +280,52 @@ Rules they follow, for a new one too:
 - Nothing is computed, copied or allocated for a picture that is not drawn.
 
 To look at them at any size: `gamescopectl overlay_e2_picture "<number>|all <w> <h>"` over the open
-menu (numbers are the enumerators in order, `off` clears).
+menu (numbers are the enumerators in order, `off` clears). A fourth word is the selected row
+(`"11 508 286 framegen.gpu_limit"`), and `"card <1..3> <w>"` draws a delay card.
 
 ## 9. The live game picture
 
-`src/Overlay/LiveView.h`, behaviour in [live-picture.md](../features/live-picture.md).
+`src/Overlay/LiveView.h`, behaviour and cost in [live-picture.md](../features/live-picture.md). It runs at the
+game's rate, is as sharp as it is drawn, and works for HDR games. Call it in every frame the picture is shown;
+when the calls stop, so does the copying.
+
+**One call draws it** and fades it in when it first arrives:
 
 ```cpp
-overlay::LiveView_DrawCompare( rc, 0.5f );      // left without, right with the Shaders effects
-const auto &p = overlay::LiveView_Get( overlay::LiveSource::Crop, 0.5f, 0.5f );   // 1:1 middle
-if ( p.bReady )
-	pDl->AddImageRounded( p.texAfter, a, b, ImVec2( 0, 0 ), p.uvMax, IM_COL32_WHITE, Px( 10.0f ) );
-else
-	Label( rc, TypeRole::Meta, Col( Role::TextMeta ), p.pszReason );
+const auto d = overlay::LiveView_Draw( pDl, rc, { .flRounding = Px( 12.0f ), .nRounding = ImDrawFlags_RoundCornersTop } );
+if ( !d.bDrawn )
+	PaintGround( rc );                                          // starting, or nothing (d.pPicture->pszReason)
+else if ( d.eStatus == overlay::LiveStatus::Still )
+	Caption( "A still from when the menu opened." );
 ```
 
-`LiveView_DrawCompare( rc, fl, LiveSource::Crop )` is the same in real pixels. Both return where the
-picture landed, for a divider of your own; `PictureKind::LiveCompare` has one already.
+| `LiveDraw` field | Does |
+|---|---|
+| `bCover` | true (default): fill `rc`, cut what is over; false: the whole game, centred, `d.rc` is where |
+| `flZoom`, `vCenter` | output pixels per game pixel around a point (0..1 of the game): the enlarged views. Hard squares, on whole game pixels; `bSmooth` for soft ones. `1.0f` = real pixels |
+| `flSplit` | left of it without the Shaders effects; `d.pPicture->bEffects` says whether they differ |
+| `flRounding`, `nRounding`, `col` | corners, tint and opacity |
+| `pszId` | a name for each enlarged view if one window has several (4 at most) |
 
-Call it in every frame the picture is shown; when the calls stop, so does the copying.
+`d.ToScreen( gamePixel )` places a drawing on the picture (crosshair, box, pixel grid: every `d.flZoom` pixels
+from `d.rc.Min` on), `d.rcGame` are the game pixels seen.
+
+**Successive frames**, for Frame generation and Motion blur:
+
+```cpp
+for ( const auto &f : overlay::LiveView_Frames( overlay::LiveFrames::Shown, 6, ImVec2( w, h ) ) )
+	pDl->AddImage( f.tex, a, b, ImVec2( 0, 0 ), f.uvMax, f.bMade ? kMadeTint : IM_COL32_WHITE );   // f.ulNs: when
+```
+
+`LiveFrames::Game` is what the game drew, `Shown` what the screen got. Oldest first, fewer while it fills.
+`flEveryMs` spaces them, `bHold` stops filling and keeps what is there.
+
+**For a painter of its own:** `LiveView_GetWhole( sizeDrawn )` and `LiveView_GetRegion( name, center, gamePixels )`
+return a `LivePicture` with the two textures; `p.Uv( gamePixel )` finds a point in them. Test `p.Has()` and
+`p.eStatus`, not only `bReady` (which is `Live`).
+
+The older calls stay: `LiveView_Get( LiveSource )` and `LiveView_DrawCompare( rc, fl )`, which returns where the
+picture landed, for a divider of your own; `PictureKind::LiveCompare` has one already.
 
 ## 10. The "loaded" moment
 
@@ -270,3 +348,44 @@ const LoadedPainter &GetLoadedPainter() { static const LoadedPainter p{ 0.5f, 2.
 
 Nothing to do: read-only rows (`Facts`, `Meter`, readout pages) are found like settings, ranked
 below every setting the text matches, and choosing one jumps to it ([command-palette.md](../features/command-palette.md)).
+A hidden row is found too when `Entry::LeadsTo( id )` (or `PartOf()`) names the row that decides
+about it: the item's `sId` is that row, `PaletteItem::sHiddenId` the one searched for. A hidden
+row without either is not found.
+
+## 12. The page: cards, parts, short texts (2026-12-25)
+
+All optional. A setting registered with one declaration and nothing else gets a card named after
+its registry group, its first help sentence under its name, and its place in the search.
+
+```cpp
+a.Choice( "image.filter", "Filter", bind, kOpts, n )      // Option{ value, label, "one line about it" }
+    .Help( "The whole explanation." )                    // behind "More" when Short() is set
+    .Short( "The same in plain, few words." )
+    .Brief( "Few words under the name" );
+a.Slider( "framegen.ui_box_height", "Box size", bind )
+    .PartOf( "framegen.ui_protection" )                  // not on the page: under that row, right column
+    .OnRow( " box" );                                    // and as text beside that row's control
+a.Card( "Smoothing", { "framegen.mode", "framegen.multiplier" }, 0 )
+    .Caption( "one short line" ).Head( "a.switch" ).Folds( /*bStartsOpen*/ false ).Wide()
+    .Draws( CardPicture::FrameGenCost ).Grid( "hud.module_" );
+for ( const ui::CardView &c : a.Cards() ) ...             // what a page painter walks
+```
+
+- **`Area::Cards()`** is the page as it stands: declared cards, then one card per registry group
+  for every row none of them names. The main switch and parts are left out, empty cards are not
+  returned, a first card that only repeats the page's name has no name. Nothing can be lost by
+  forgetting a row in a card. A test checks that declared ids exist (`UnknownCardId()`).
+- **`PartOf( id )`** keeps the row's own id. `Why:` a Param's id is built from its parent's, so
+  moving a setting under another row that way would rename it for the search, `ui_snapshot` and the
+  docs. The parent lists them with `Parts()`; `RowPart()` / `RowParam()` is the one to show on the
+  parent's row now. A part has no parts.
+- **`Alpha( id )`** on a colour: that row is the colour picker's last slider and is in no list.
+- **`NoEffectWhen( fn )`**: one line why a row that can be changed does nothing right now.
+- **`VerbText( fn )`** and **`NextStepWhen( fn )`** on an Action: the button's text when it changes with the
+  state ("Record" / "Record again"), and whether it is what the user does next (filled with the accent).
+- **`Fact::sNote`**: the sentence below a `Live()` line, for `RowStyle::Ways`. A fact without a label is not
+  drawn.
+- **`Style( RowStyle )`**: a row that wants more than a line (tiles, a wide bar, a small screen, the
+  delay profiler). A painter that does not know a style draws the plain row.
+- New `PictureKind`s without a painter have size 0 (`Pictures.cpp`'s `default`), which means "show
+  the game".

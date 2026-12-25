@@ -308,11 +308,9 @@ namespace gamescope
 		a.Summary( []
 		{
 			EnsureConfigLoaded();
-			return s_Settings.null_binds.enabled ? std::string( "on" ) : std::string( "off" );
+			return std::string( s_Settings.null_binds.enabled ? "The key pressed last wins" : "Opposite keys cancel each other as usual" );
 		} );
-
-		auto On = []{ EnsureConfigLoaded(); return s_Settings.null_binds.enabled; };
-		constexpr const char *kOffReason = "null binds are off";
+		a.MainGreysRows();
 
 		using S = config::NullBindsSettings;
 		#define NULL_BINDS_BIND( type, field ) \
@@ -323,6 +321,9 @@ namespace gamescope
 		a.Group( "Null binds" );
 
 		a.Switch( "null_binds.enabled", "Enable null binds", NULL_BINDS_BIND( bool, enabled ) )
+			.Short( "The new key lets go of the old one, so left and right are never held together. "
+			        "Some games kick players for it (CS2 on VAC servers): keep it off in their "
+			        "profile." )
 			.Help( "Makes sure only one of each pair of movement keys is ever held at once: "
 			       "pressing the new one instantly lets go of the old one, so you never hold "
 			       "both left+right (or forward+back) strafe keys together. Some games' "
@@ -333,33 +334,35 @@ namespace gamescope
 			.Keywords( "null binds enable snap tap socd" );
 
 		a.Switch( "null_binds.pair_ad", "A / D", NULL_BINDS_BIND( bool, pair_ad ) )
+			.Brief( "The key pressed last wins" )
 			.Help( "Apply null binds to the A and D keys." )
 			.Default( S{}.pair_ad )
-			.Keywords( "null binds a d strafe left right" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "null binds a d strafe left right" );
 
 		a.Switch( "null_binds.pair_ws", "W / S", NULL_BINDS_BIND( bool, pair_ws ) )
+			.Brief( "The key pressed last wins" )
 			.Help( "Apply null binds to the W and S keys." )
 			.Default( S{}.pair_ws )
-			.Keywords( "null binds w s forward back" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "null binds w s forward back" );
 
 		a.Slider( "null_binds.delay_ms", "Delay", NULL_BINDS_BIND( int, delay_ms ) )
+			.Brief( "The wait between the two keys" )
+			.Short( "The wait after the old key is let go. 0 switches at once." )
 			.Help( "How long to wait, after letting go of the old key, before pressing the new "
 			       "one. 0 switches instantly." )
 			.Range( (float)nullbinds::kMinDelayMs, (float)nullbinds::kMaxDelayMs ).Step( 1.0f ).Unit( "ms" )
 			.Default( S{}.delay_ms )
-			.Keywords( "null binds delay debounce timing" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "null binds delay debounce timing" );
 
 		a.Slider( "null_binds.jitter_ms", "Randomize +/-", NULL_BINDS_BIND( int, jitter_ms ) )
+			.Brief( "Varies the delay a little" )
+			.Short( "Changes the delay by up to this much, so no two are the same." )
 			.Help( "Adds a small random amount, plus or minus this much, to the delay above so "
 			       "every switch takes a slightly different amount of time -- a touch more "
 			       "natural than a perfectly fixed delay." )
 			.Range( (float)nullbinds::kMinJitterMs, (float)nullbinds::kMaxJitterMs ).Step( 1.0f ).Unit( "ms" )
 			.Default( S{}.jitter_ms )
-			.Keywords( "null binds jitter random variance" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "null binds jitter random variance" );
 
 		#undef NULL_BINDS_BIND
 	}

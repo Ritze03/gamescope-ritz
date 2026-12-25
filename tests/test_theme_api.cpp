@@ -13,17 +13,19 @@ using Catch::Matchers::WithinAbs;
 using namespace gamescope;
 
 // ---- theme defaults ------------------------------------------------------
-TEST_CASE( "theme defaults: on this branch every value reads as stored", "[theme_api]" )
+TEST_CASE( "theme defaults: an untouched value is the theme's, a changed one is kept", "[theme_api]" )
 {
 	config::OverlaySettings o;
 	for ( const config::ThemeFloat &t : config::kThemeFloats )
 	{
-		REQUIRE( t.flTheme == o.*t.pField );   // a theme branch changes this line with its table
-		REQUIRE( config::ThemeValue( o, t.pField ) == o.*t.pField );
+		REQUIRE( config::ThemeValue( o, t.pField ) == t.flTheme );
 		o.*t.pField = 0.5f;
 		REQUIRE( config::ThemeValue( o, t.pField ) == 0.5f );
 	}
 	REQUIRE( config::ThemeCursorShape( o ) == config::kThemeCursorShape );
+	const config::OverlaySettings fresh;
+	REQUIRE( config::ThemeValue( fresh, &config::OverlaySettings::outside_margin ) == 5.0f );
+	REQUIRE( config::ThemeValue( fresh, &config::OverlaySettings::window_opacity ) == 0.94f );
 }
 
 TEST_CASE( "theme defaults: chosen is remembered, reset forgets", "[theme_api]" )
@@ -85,6 +87,7 @@ TEST_CASE( "cursor shapes: the table is usable", "[theme_api]" )
 	}
 	REQUIRE( overlay::PointerShapeIndex( "sparkly" ) == 0 );
 	REQUIRE_FALSE( overlay::CursorIsConvex( overlay::PointerShapeById( "pointy" ).outline ) );
+	REQUIRE( overlay::CursorIsConvex( overlay::PointerShapeById( "soft" ).outline ) );
 }
 
 TEST_CASE( "cursor shapes: concave outline, detail and fixed hotspot rasterise", "[theme_api]" )
@@ -177,58 +180,27 @@ TEST_CASE( "area: main switch, on state, seen in game", "[theme_api]" )
 
 // ---- peek ----------------------------------------------------------------
 #include "Overlay/UI/PeekState.h"
-TEST_CASE( "peek: a click does not, a drag and a hold do, and the row stays while fading back", "[theme_api]" )
+TEST_CASE( "peek: the row of a held slider stays until the menu is back", "[theme_api]" )
 {
 	ui::peek::State s;
-	double t = 0;
-	const auto Step = [ & ]( double dt ) { t += dt; s.Step( t, (float)dt, 0.12f, 0.18f ); };
-	s.Press( "a", t );
-	Step( 0.05 );
-	REQUIRE_FALSE( s.Active() );
-	REQUIRE( s.Animating() );            // a still pointer must not stall the hold
-	Step( 0.05 );                        // released
-	REQUIRE_FALSE( s.Active() );
-	REQUIRE( s.Amount() == 0.0f );
-	s.Press( "a", t );
-	s.Dragging( true );
-	Step( 0.2 );
-	REQUIRE( ( s.Active() && s.Amount() == 1.0f && s.Row() == "a" ) );
-	Step( 0.09 );                        // released: half way back
-	REQUIRE_FALSE( s.Active() );
-	REQUIRE( ( s.Amount() > 0.0f && s.Amount() < 1.0f && s.Row() == "a" ) );
-	Step( 0.2 );
+	const auto Step = [ & ]( float dt ) { s.Step( dt, 0.2f, 0.2f ); };
+	Step( 0.1f );
+	REQUIRE( ( !s.Active() && s.Amount() == 0.0f && !s.Animating() ) );
+	s.Hold( "a" ); Step( 0.1f );
+	REQUIRE( ( s.Active() && s.Animating() && s.Amount() == 0.5f && s.Row() == "a" ) );
+	s.Hold( "a" ); Step( 0.1f );
+	REQUIRE( ( s.Amount() == 1.0f && !s.Animating() ) );
+	Step( 0.1f );                        // released: half way back
+	REQUIRE( ( !s.Active() && s.Animating() && s.Row() == "a" ) );
+	Step( 0.1f );
 	REQUIRE( ( s.Amount() == 0.0f && s.Row().empty() && !s.Animating() ) );
-	s.Press( "b", t );
-	s.Dragging( false ); Step( 0.1 );
-	s.Dragging( false ); Step( 0.1 );    // held still long enough
-	REQUIRE( s.Active() );
 }
 
-TEST_CASE( "peek: keys from the second repeat on, and the look key", "[theme_api]" )
+TEST_CASE( "peek: looking at the game keeps no row, and without animations it is there at once", "[theme_api]" )
 {
 	ui::peek::State s;
-	double t = 100;
-	const auto Step = [ & ]( double dt ) { t += dt; s.Step( t, (float)dt, 0.0f, 0.0f ); };   // animations off
-	s.KeyStep( "a", t ); Step( 0.25 );
-	s.KeyStep( "a", t ); Step( 0.05 );
-	REQUIRE_FALSE( s.Active() );
-	s.KeyStep( "a", t ); Step( 0.05 );
-	REQUIRE( ( s.Active() && s.Amount() == 1.0f ) );
-	Step( 0.3 );
-	REQUIRE( ( s.Active() && s.Animating() ) );
-	Step( 0.4 );
+	s.Look(); s.Step( 0.01f, 0.0f, 0.0f );
+	REQUIRE( ( s.Active() && s.Amount() == 1.0f && s.Row().empty() ) );
+	s.Step( 0.01f, 0.0f, 0.0f );
 	REQUIRE( ( !s.Active() && s.Amount() == 0.0f ) );
-	s.KeyStep( "a", t ); Step( 0.1 );
-	s.KeyStep( "b", t ); Step( 0.1 );    // another row starts over
-	s.KeyStep( "b", t ); Step( 0.1 );
-	REQUIRE_FALSE( s.Active() );
-	s.KeyStep( "b", t, false ); Step( 0.1 );   // held at the end of the range: still one run
-	REQUIRE( s.Active() );
-	Step( 0.8 );
-	s.KeyStep( "b", t, false ); s.KeyStep( "b", t, false ); s.KeyStep( "b", t, false ); Step( 0.1 );
-	REQUIRE_FALSE( s.Active() );               // nothing ever moved: no run
-	s.Look( "c" ); Step( 0.01 );
-	REQUIRE( ( s.Active() && s.Row() == "c" ) );
-	Step( 0.01 );
-	REQUIRE_FALSE( s.Active() );
 }

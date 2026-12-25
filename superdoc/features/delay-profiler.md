@@ -177,13 +177,23 @@ own values come from it. The game's frame times are a separate ring, `src/FrameT
 `commit_t::Signal()` with or without the HUD, also while the menu is open. Both:
 [THEME-API.md](../ui/THEME-API.md).
 
-## The latency monitor picture
+## How the menu shows it
 
-`ui::PictureKind::Delay` (`src/Overlay/PicturesDelay.cpp`, 2026-12-24) shows the same numbers as
-one picture, in the Compatibility area's Overview: total, bar, modules, history; `DelayLine` is its
-one-line version. It draws what `Explain()` says and nothing else: solid is measured, hatched with
-"~" is an estimate and stands beside the total, a module in the shared pass has no number.
-A setting changed while the menu is open is not in the frozen values yet: the module is marked
-"changed, play to measure" and the total says it is from before the change (`Profiler::Overlay()`
-returns true on the first menu paint after play, when the settings are noted). `Why:` turning a
-module off and still seeing its time reads as "it does nothing".
+`src/Overlay/PaneDelay.cpp` (`DelayView.h`) draws every place from one `Explain()` per frame, so the
+numbers agree everywhere:
+
+- **Display > General, "Added delay"** (`CardPicture::DelayShort`): total, bar, what comes on top
+  (Frame generation live, Motion blur), the desktop in a line of its own, and a button to the page below.
+- **Compatibility, "Delay profiler"** (`CardPicture::DelayProfiler`): the same with every cause as a row
+  (what happens there, the setting that changes it), the two low-latency switches with what they save
+  and why, and Details. Pointing at a cause dims the others.
+- **The top bar** (`DelayHeader()`): the total and its measured parts. Estimates are not in it.
+- **Under the two low-latency switches** (`DelaySavingLine()`): what the switch saves right now.
+- **The picture** `PictureKind::Delay`: total, bar and the last 240 pictures of play.
+
+Solid is measured, outlined is saved or worked out, and "~" stands before every number that is not
+measured. Turning one of the two switches in the menu gives a worked-out number (`Breakdown::bWorkedOut`).
+Any other setting the delay depends on cannot be worked out: the numbers get a "~" and the text says they
+are from before the change. The settings of the last play are noted by `Pictures_PlayEnded()`
+(`Profiler::Overlay()` returns true on the first menu paint after play). `Why:` turning something off and
+still seeing its time reads as "it does nothing".

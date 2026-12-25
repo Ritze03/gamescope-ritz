@@ -144,6 +144,22 @@ namespace gamescope::ui
 			if ( !area.Available() )
 				continue;
 
+			// Hidden rows that a shown one decides about (Entry::LeadsTo()): found by
+			// their own name, they open that row. Their Params are not offered.
+			area.ForEachHidden( [ & ]( const Entry &e )
+			{
+				if ( e.GetKind() == Kind::Note || e.ExcludedFromPalette() )
+					return;
+				const Entry *pTo = reg.FindEntry( e.LeadsToId() );
+				if ( !pTo )
+					return;
+				const Hay h = HayForEntry( e );
+				const int nScore = Score( h.sTitle, h.sId, h.sBlob, sQ );
+				if ( nScore != kScoreNoMatch && !sQ.empty() )
+					out.push_back( PaletteItem{ pTo->Id(), pTo->Id(), pTo->Title() + " \xC2\xBB " + e.Title(),
+					                            false, nScore, e.ReadOnly(), e.Id() } );
+			} );
+
 			for ( size_t i = 0; i < area.EntryCount(); i++ )
 			{
 				const Entry &e = area.EntryAt( i );

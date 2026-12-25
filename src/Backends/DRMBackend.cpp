@@ -34,6 +34,7 @@
 #include "drm_include.h"
 #include "edid.h"
 #include "FrameGen/FrameGenHost.h"
+namespace gamescope::overlay { bool LiveView_Wanted(); }   // Overlay/LiveViewRecord.h
 #include "gamescope_shared.h"
 #include "gpuvis_trace_utils.h"
 #include "log.hpp"
@@ -564,7 +565,6 @@ struct DRMPresentCtx
 extern gamescope::ConVar<bool> cv_composite_force;
 extern bool g_bColorSliderInUse;
 extern bool fadingOut;
-extern std::string g_reshade_effect;
 
 #ifndef DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP
 #define DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP 0x15
@@ -3685,10 +3685,12 @@ namespace gamescope
 			bNeedsFullComposite |= !cv_drm_cursor_plane && bDrewCursor;
 			bNeedsFullComposite |= g_bColorSliderInUse;
 			bNeedsFullComposite |= pFrameInfo->bFadingOut;
-			bNeedsFullComposite |= !g_reshade_effect.empty();
+			bNeedsFullComposite |= vulkan_user_effect_active();
 			// The bundled effects (Shaders area) run as a compute pre-pass inside
 			// vulkan_composite(), so direct scanout would skip them silently.
 			bNeedsFullComposite |= vulkan_native_effects_active();
+			// So is the running game's picture in the menu copied there.
+			bNeedsFullComposite |= gamescope::overlay::LiveView_Wanted();
 			// Frame generation substitutes layer 0 inside vulkan_composite() too. RenderWanted(), not Enabled(): after it is switched off one more full composite must run to release what it holds.
 			bNeedsFullComposite |= bFrameGenActive;
 

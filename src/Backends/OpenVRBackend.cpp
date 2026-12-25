@@ -19,6 +19,7 @@
 #include "refresh_rate.h"
 #include "edid.h"
 #include "FrameGen/FrameGenHost.h"
+namespace gamescope::overlay { bool LiveView_Wanted(); }   // Overlay/LiveViewRecord.h
 #include "Ratio.h"
 #include "LibInputHandler.h"
 
@@ -47,7 +48,7 @@ extern std::string *g_pVROverlayKey;
 extern gamescope::ConVar<bool> cv_composite_force;
 extern bool g_bColorSliderInUse;
 extern bool fadingOut;
-extern std::string g_reshade_effect;
+bool vulkan_user_effect_active(); // rendervulkan.hpp
 bool vulkan_native_effects_active(); // rendervulkan.hpp
 
 extern gamescope::ConVar<bool> cv_hdr_enabled;
@@ -1620,10 +1621,12 @@ namespace gamescope
         bNeedsFullComposite |= bNeedsCompositeFromFilter;
         bNeedsFullComposite |= g_bColorSliderInUse;
         bNeedsFullComposite |= pFrameInfo->bFadingOut;
-        bNeedsFullComposite |= !g_reshade_effect.empty();
+        bNeedsFullComposite |= vulkan_user_effect_active();
         // The bundled effects (Shaders area) run as a compute pre-pass inside
         // vulkan_composite(), so direct scanout would skip them silently.
         bNeedsFullComposite |= vulkan_native_effects_active();
+        // So is the running game's picture in the menu copied there.
+        bNeedsFullComposite |= gamescope::overlay::LiveView_Wanted();
         // Frame generation substitutes layer 0 inside vulkan_composite() too. RenderWanted(), not Enabled(): after it is switched off one more full composite must run to release what it holds.
         bNeedsFullComposite |= fghost::RenderWanted();
         bNeedsFullComposite |= !m_pBackend->UsesModifiers();

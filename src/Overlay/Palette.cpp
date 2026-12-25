@@ -5,6 +5,7 @@
 
 #include "Fonts.h"
 #include "UI/AutoScale.h"
+#include "UI/Colors.h"
 #include "UI/Tokens.h"
 #include "Config/ConfigManager.h"
 #include "Config/ThemeDefaults.h"
@@ -136,16 +137,16 @@ namespace gamescope::palette
 
 		AccentToken s_AccentTable[] =
 		{
-			{ &kAccent,        0.74f, 0.12f },
-			{ &kAccentEdge,    0.80f, 0.12f },
-			{ &kAccentGradHi,  0.78f, 0.12f },
-			{ &kAccentValue,   0.84f, 0.10f },
-			{ &kAccentText,    0.82f, 0.10f },
-			{ &kAccentSegText, 0.90f, 0.07f },
-			{ &kAccentKnob,    0.86f, 0.08f },
-			{ &kAccentIcon,    0.88f, 0.07f },
-			{ &kAccentHandle,  0.90f, 0.05f },
-			{ &kAccentLinkDim, 0.80f, 0.10f },
+			{ &kAccent,        0.80f, 1.00f },   // chroma: share of ui::AccentChroma()
+			{ &kAccentEdge,    0.84f, 1.00f },
+			{ &kAccentGradHi,  0.80f, 1.00f },
+			{ &kAccentValue,   0.84f, 0.91f },
+			{ &kAccentText,    0.82f, 0.91f },
+			{ &kAccentSegText, 0.90f, 0.64f },
+			{ &kAccentKnob,    0.86f, 0.73f },
+			{ &kAccentIcon,    0.88f, 0.64f },
+			{ &kAccentHandle,  0.90f, 0.45f },
+			{ &kAccentLinkDim, 0.80f, 0.91f },
 		};
 
 		// Accent()'s cached base bytes -- kept in sync with kAccent (same
@@ -161,7 +162,7 @@ namespace gamescope::palette
 	{
 		const float flHue = g_LiveTheme.flAccentHue;
 		for ( AccentToken &token : s_AccentTable )
-			*token.pOut = OklchToImU32( token.flL, token.flC, flHue );
+			*token.pOut = OklchToImU32( token.flL, token.flC * ui::AccentChroma( flHue ), flHue );
 
 		s_nAccentBaseR = (ImU8)( ( kAccent >> IM_COL32_R_SHIFT ) & 0xFF );
 		s_nAccentBaseG = (ImU8)( ( kAccent >> IM_COL32_G_SHIFT ) & 0xFF );

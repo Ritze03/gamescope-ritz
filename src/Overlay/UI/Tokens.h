@@ -56,149 +56,100 @@ namespace gamescope::ui
 
 	namespace tok
 	{
-		// ---- The one control height (SPEC §3.0) ---------------------------
-		// "Every control's HIT BOX is exactly --H tall. A control with a box
-		// border fills it; a control whose graphic is deliberately shorter --
-		// switch, slider, meter -- is centred in it."
-		inline constexpr float kControlH = 28.0f;
-
-		// The one sheet row height. RowTall is gone; composites are n x this
-		// (SPEC §4.2 clause 1), and Inspector rows are this too (SPEC §5.3).
+		// Layout sizes stand where they are used, in base units, as in the design's own sheet. Here
+		// are only the ones that bodies outside the menu share (the profile dialogs, the pictures).
+		inline constexpr float kControlH = 30.0f;
 		inline constexpr float kRowH = 44.0f;
 
-		// ---- Switch (SPEC §3.1) -------------------------------------------
-		// B's 30x15/11 geometry uplifted ~25% and snapped to the 4-unit grid.
-		// Only the track's two dimensions are stated; knob and travel are
-		// derived, because SPEC.md derives them ("swH - 4", "swW - swK - 4")
-		// and a restated derived value is a desync waiting to happen.
-		inline constexpr float kSwitchW     = 40.0f;
-		inline constexpr float kSwitchH     = 20.0f;
-		inline constexpr float kSwitchInset = 2.0f;                                    // 1px border + 1px gap, per side
-		inline constexpr float kSwitchKnob  = kSwitchH - 2.0f * kSwitchInset;          // 16
-		inline constexpr float kSwitchTrvl  = kSwitchW - kSwitchKnob - 2.0f * kSwitchInset; // 20
-
-		// ---- Slider / hue / meter (SPEC §3.0, §3.4, §3.8) ------------------
-		inline constexpr float kTrack       = 8.0f;   // track thickness
-		inline constexpr float kTrackRound  = kTrack * 0.5f;
-		inline constexpr float kHandleW     = 8.0f;
-		inline constexpr float kHandleH     = 20.0f;
-		inline constexpr float kHandleRound = 1.0f;
-		inline constexpr float kHandleHalo  = 2.0f;   // B's "0 0 0 2px accent@18%"
-		inline constexpr float kMeterSegs   = 20.0f;  // SPEC §3.8: 20 segments
-		inline constexpr float kMeterGap    = 1.5f;
-
-		// ---- Stepper (SPEC §3.5) ------------------------------------------
-		// Borderless "- +" glyphs; the number lives in the value column.
-		inline constexpr float kStepperGlyphW = 18.0f;
-		inline constexpr float kStepperGap    = 8.0f;
-		inline constexpr float kStepperW      = kStepperGlyphW * 2.0f + kStepperGap;   // 44
-
-		// ---- Row grammar columns (SPEC §2.1) ------------------------------
-		inline constexpr float kAffordanceW = 28.0f;  // the affordance column
-		inline constexpr float kRowPadLeft  = 12.0f;  // the row's own left padding
-		inline constexpr float kLaneFrac    = 0.46f;  // Lw = 0.46 x W ...
-		inline constexpr float kLaneMin     = 200.0f; // ... clamped to [200, 420] base
-		inline constexpr float kLaneMax     = 420.0f; //     (see Lane.h for the arithmetic)
-		inline constexpr float kValueMaxFrac= 0.60f;  // CSS `.val{max-width:60%}` (SPEC §2.3)
-
-		// ---- Spacing scale (SPEC §2.5) ------------------------------------
-		// "chosen by the helper, never typed by a caller".
 		inline constexpr float kXS  = 4.0f;
 		inline constexpr float kS   = 8.0f;
 		inline constexpr float kM   = 12.0f;
 		inline constexpr float kL   = 16.0f;
 		inline constexpr float kXL  = 24.0f;
 		inline constexpr float kXXL = 32.0f;
-
-		// Gaps that are their own meaning rather than a step on the scale.
-		inline constexpr float kGapAtom  = 9.0f;  // between control atoms (B's .ctl gap)
-		inline constexpr float kGapSeg   = 3.0f;  // inside a segmented group / chip bank
-		inline constexpr float kGapLabel = 10.0f; // label <-> value inside the label zone
-
-		// ---- Region padding (index.html --pad / --ipad / --icon) ----------
-		inline constexpr float kSheetPad     = kXL;   // 24
-		inline constexpr float kInspectorPad = kL;    // 16
-		inline constexpr float kIconBox      = 24.0f;
-
-		// ---- Group band rhythm (SPEC §2.5) --------------------------------
-		inline constexpr float kGroupSpaceAbove = kL;  // 16
-		inline constexpr float kGroupSpaceBelow = kS;  // 8
-
-		// ---- Control-specific padding (index.html .seg/.bank/.verb) -------
-		inline constexpr float kSegPadX  = 9.0f;
-		inline constexpr float kBankPadX = 8.0f;
-		inline constexpr float kVerbPadX = 9.0f;
-		inline constexpr float kSelfPadX = 6.0f;  // dropdown / text field inner padding
-
-		// ---- Drawn glyphs (D18) -------------------------------------------
-		// The shell DRAWS its icons instead of typing them. Fonts.cpp bakes
-		// Basic Latin + Latin-1, and the bundled Geist faces do not contain
-		// U+25B8 or U+2315 at all -- so the mockup's triangle and magnifier
-		// could not be baked even with a wider range. See Controls.h's
-		// `glyph` namespace for the full argument.
-		//
-		// Sizes are the glyph's BOX, base units; the shapes below are
-		// authored on a unit square and multiplied by it.
-		inline constexpr float kGlyphChevron = 9.0f;   // dropdown caret, spine
-		inline constexpr float kGlyphSearch  = 13.0f;  // the palette's prompt
-
-		// ---- Composite bands (SPEC §4.2) ----------------------------------
-		inline constexpr int   kBandMinLines = 2;
-		// 3 for every composite in SPEC §4.4's table; 6 is the List band's
-		// (Band.cpp: 5 lines of list rows plus one for its verb strip),
-		// the one composite the sketch has leading a sheet rather than
-		// sitting in a row.
-		inline constexpr int   kBandMaxLines = 6;
-		inline constexpr int   kListBandLines = 6;
-		inline constexpr float kAnchorCell   = kControlH;  // the 3x3 grid sits on the control module
 	}
 
-	// ---- Type roles (SPEC §7.6) ------------------------------------------
-	// Six roles, down from E's seven and today's ten. The helper picks the
-	// family per role so "a caller cannot put a number in Sans".
-	//
-	// The sizes below are the LIVE ones (post-D23/D27), not the spec's
-	// originals -- see the long note over kTable in Tokens.cpp for both
-	// raises and why each role moved by the amount it did. Tokens.cpp is the
-	// single source; these comments are a reading aid and must be corrected
-	// alongside it if the table moves again.
+	// ---- Type roles --------------------------------------------------------
+	// Sizes are the design's own CSS pixels; TypeSizePx() turns them into the
+	// size ImGui wants. Two sizes per role: the window picks the second one
+	// (compact) when it is small, see SetCompact(). Tokens.cpp holds the table.
 	enum class Family : unsigned char { Sans, Mono };
 
 	enum class TypeRole : unsigned char
 	{
-		Title,    // Mono 600 14.5 UPPER -- slab title, region titles
-		Section,  // Mono 500 13.5 UPPER -- group bands, rail sections, mode strip
-		Label,    // Sans 400 16 -- row labels, list primaries
-		Body,     // Sans 400 16 -- Inspector prose only
-		Value,    // Mono 500 16.5 -- every numeric or state readout
-		Meta,     // Mono 400 13 -- units, marks, line numbers, chips, AND the
-		          // whole Log / Changelog content body (Shell.cpp's
-		          // DrawContentBody draws every line in this role)
+		Label,      // row labels
+		Value,      // values in a row, even digits
+		SideLabel,  // the same two under the picture, half a step smaller
+		SideValue,
+		Fact,       // a read-only value in a row
+		Tag,        // "72 fps" in the rail, "2 on" beside a caption
+		Brief,      // the one line under a label
+		Body,       // help
+		Meta,       // last line, labels on pictures, slider ends
+		Code,       // Mono: colour codes, config keys, log lines
+		Key,        // Mono: keycaps
+		Control,    // options, dropdowns
+		ControlStrong, // buttons
+		Chip,
+		Group,      // caption of a card, rail groups
+		RailGroup,
+		Area,       // rail areas
+		AreaOpen,
+		Sentence,   // the line under the area's name
+		Bar,        // top bar
+		BarStrong,
+		Name,       // "Gamescope-Ritz" beside the icon
+		Display,    // the area's name
+		Setting,    // the name under the picture
+		Hero,       // the value beside it
+		HeroWord,   // the same when it is a word
+		Dialog,     // dialog titles
+		Query,      // search input
+		Number,     // the delay on Compatibility
+		NumberSmall,// the delay on General
+		Title,      // short heads (dialog panes, small captions): Group's look, smaller
+		Section,
 		Count,
 	};
 
 	struct TypeSpec
 	{
 		Family eFamily;
-		int    nWeight;      // 400 / 500 / 600
-		float  flSizeBase;   // base units
-		bool   bUpper;
+		int    nWeight;      // 400 / 500 / 600 (600: the program's name only)
+		float  flSize;       // CSS px in a regular window
+		float  flCompact;    // ... and in a compact one
 		float  flTracking;   // letter-spacing, em
+		bool   bEvenDigits = false;   // 0-9 on one pitch, so a changing number does not tremble
 	};
 
-	// The table itself. Pure -- no font atlas is consulted.
+	// The whole table, one row per role. Tokens.cpp.
 	const TypeSpec &Type( TypeRole eRole );
 
-	// The role's size in physical pixels at the current display_scale.
-	inline float TypeSizePx( TypeRole eRole ) { return Px( Type( eRole ).flSizeBase ); }
+	// A small window (Layout.h's Frame decides) takes the second size column.
+	// Set once per frame next to SetScale().
+	void SetCompact( bool bCompact );
+	bool Compact();
+	inline float Pick( float flRegular, float flCompact ) { return Compact() ? flCompact : flRegular; }
+
+	// ImGui's font size is ascent plus descent, which is 1.3 em in Geist.
+	inline constexpr float kEmToFont = 1.3f;
+	inline float TypeSizePx( TypeRole eRole )
+	{
+		const TypeSpec &t = Type( eRole );
+		return Px( ( Compact() ? t.flCompact : t.flSize ) * kEmToFont );
+	}
 
 	// ---- Motion (SPEC §8.4) ----------------------------------------------
 	// Three durations, one easing, lerped against io.DeltaTime.
 	namespace tok
 	{
-		inline constexpr float kDurState   = 0.090f; // hover, knob travel, segment fill, focus ring
-		inline constexpr float kDurRegion  = 0.160f; // host change, rail collapse, inline expansion
-		inline constexpr float kDurSurface = 0.240f; // overlay open / close
+		inline constexpr float kDurState   = 0.090f; // hover
+		inline constexpr float kDurKnob    = 0.150f; // a switch
+		inline constexpr float kDurGlide   = 0.180f; // the rail's highlight, the field behind an option, what folds
+		inline constexpr float kDurPopIn   = 0.180f; // dropdowns, dialogs, search
+		inline constexpr float kDurPopOut  = 0.130f;
+		inline constexpr float kDurRegion  = 0.160f; // closing the menu, a picture appearing
+		inline constexpr float kDurSurface = 0.240f; // opening the menu, a value gliding
 	}
 
 	// SPEC §8.4's single easing: 1 - (1 - t)^3.

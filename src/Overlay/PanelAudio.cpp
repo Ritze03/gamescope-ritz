@@ -479,6 +479,8 @@ namespace gamescope
 		void EmitGameVolumeRow( ui::Area &a, const std::string &sTitle, ui::AnyBind volume, ui::AnyBind mute, const char *pszHelp )
 		{
 			a.Slider( "audio.stream.volume", sTitle.c_str(), std::move( volume ) )
+				.Brief( "Only the game, not the desktop" )
+				.Short( "Only the game. Above 100 % it is really louder and can distort." )
 				.Help( pszHelp )
 				.Range( 0.0f, 150.0f )
 				// The binding is an int percent, so the range is 151 discrete
@@ -577,6 +579,7 @@ namespace gamescope
 		}
 
 		bool CaptureOn() { return s_bCaptureActive; }
+		bool PresetOn() { return DynamicsPresetIndex() != 0; }
 
 		// The Diagnostics line: what the stage is doing right now.
 		std::string DynamicsStatusLine()
@@ -606,12 +609,6 @@ namespace gamescope
 		// whichever area is open, so the snapshot is fresh here too.
 		void BuildEffectsArea( ui::Area &a )
 		{
-			a.Group( "Status" );
-			a.Facts( "audio.effects.status", "Status", []{ return DynamicsStatusLine(); } )
-				.Help( "What the effects are doing right now. Effects act on the captured game audio, "
-				       "so Capture game audio (in Mixer) has to be on; with it off the rows below are "
-				       "dimmed and nothing is processed. Read-only." )
-				.Keywords( "effects status dynamics compressor limiter capture" );
 
 			// ---- Dynamics ---------------------------------------------
 			// The compressor/limiter on the captured audio (Audio/Dynamics.h). It
@@ -622,6 +619,10 @@ namespace gamescope
 			a.Choice( "audio.dynamics.preset", "Preset",
 				ui::AnyBind::Of<int>( []{ return DynamicsPresetIndex(); }, []( int n ) { SetDynamicsPreset( n ); } ),
 				kDynamicsPresetOptions, std::size( kDynamicsPresetOptions ) )
+				.Brief( "Evens out loud and quiet" )
+				.Short( "Even out lifts footsteps next to gunfire. Night keeps everything quiet. Limiter "
+				        "only stops the loudest peaks. Changing a value below makes it Custom. Adds up to "
+				        "1.5 ms of delay." )
 				.Help( "Evens out the game's sound. Even out brings quiet footsteps up next to loud "
 				       "gunfire without pumping. Night squeezes the range hard so nothing is loud "
 				       "enough to wake anyone. Limiter only leaves the sound alone and just stops "
@@ -636,50 +637,75 @@ namespace gamescope
 			a.Group( "Dynamics: Advanced" );
 
 			a.Slider( "audio.dynamics.threshold_db", "Threshold", DynamicsBind( &config::AudioDynamicsSettings::threshold_db ) )
+				.Brief( "Louder sounds are turned down" )
+				.Short( "From this loudness on sounds are turned down. Lower catches more." )
 				.Help( "How loud a sound has to be before it gets turned down. Sounds quieter than this "
 				       "are left as they are (apart from Make-up gain). Lower catches more of the sound." )
 				.Range( -80.0f, 0.0f ).Step( 1.0f ).Unit( " dB" ).Default( -24.0f )
 				.Keywords( "dynamics threshold compressor level db" )
-				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
+			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
 
 			a.Slider( "audio.dynamics.ratio", "Ratio", DynamicsBind( &config::AudioDynamicsSettings::ratio ) )
+				.Brief( "How hard they are turned down" )
+				.Short( "How hard they are turned down. 3 makes 3 dB out of 9 dB too much, 20 is close to "
+				        "a wall, 1 is off." )
 				.Help( "How hard sounds above the Threshold are turned down. At 1 the compressor is off "
 				       "(Threshold, Attack and Release then do nothing) and only the limiter, the "
 				       "Ceiling, acts, as in Limiter only; 3 turns a 9 dB overshoot into 3 dB; 20 is "
 				       "close to a wall." )
 				.Range( 1.0f, 20.0f ).Step( 0.5f ).Unit( ":1" ).Default( 3.0f )
 				.Keywords( "dynamics ratio compressor squeeze" )
-				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
+			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
 
 			a.Slider( "audio.dynamics.attack_ms", "Attack", DynamicsBind( &config::AudioDynamicsSettings::attack_ms ) )
+				.Picture( ui::PictureKind::Envelope )
+				.Brief( "How fast it reacts to a loud sound" )
+				.Short( "Short catches sharp shots but can sound choppy. Long lets the first bang "
+				        "through." )
 				.Help( "How fast the sound is turned down once it gets loud. Short catches sharp shots "
 				       "but can sound choppy; long lets the first bang through." )
 				.Range( 1.0f, 100.0f ).Step( 1.0f ).Unit( " ms" ).Default( 10.0f )
 				.Keywords( "dynamics attack compressor speed" )
-				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
+			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
 
 			a.Slider( "audio.dynamics.release_ms", "Release", DynamicsBind( &config::AudioDynamicsSettings::release_ms ) )
+				.Picture( ui::PictureKind::Envelope )
+				.Brief( "How fast the sound comes back" )
+				.Short( "Short follows the game but can pump. Long is smoother, but quiet sounds stay low "
+				        "after a shot." )
 				.Help( "How fast the sound comes back up after a loud moment. Short follows the game "
 				       "closely but can pump; long is smoother but quiet sounds after a shot stay low "
 				       "for longer." )
 				.Range( 10.0f, 1000.0f ).Step( 10.0f ).Unit( " ms" ).Default( 150.0f )
 				.Keywords( "dynamics release compressor recovery pumping" )
-				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
+			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
 
 			a.Slider( "audio.dynamics.makeup_db", "Make-up gain", DynamicsBind( &config::AudioDynamicsSettings::makeup_db ) )
+				.Brief( "Makes quiet sounds louder again" )
+				.Short( "Lifts everything afterwards, so quiet sounds get louder. The Ceiling still "
+				        "holds." )
 				.Help( "Turns everything up after the loud parts were turned down, so quiet sounds "
 				       "come out louder. The limiter still keeps the result under the Ceiling." )
 				.Range( -24.0f, 24.0f ).Step( 1.0f ).Unit( " dB" ).Default( 6.0f )
 				.Keywords( "dynamics makeup gain boost louder" )
-				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
+			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
 
 			a.Slider( "audio.dynamics.ceiling_db", "Ceiling", DynamicsBind( &config::AudioDynamicsSettings::ceiling_db ) )
+				.Brief( "The loudest the sound may get" )
+				.Short( "The loudest the sound may get. Peaks are pulled down instead of cut off. -1 dB "
+				        "is safe." )
 				.Help( "The loudest level the sound is allowed to reach. Peaks above it are pulled down "
 				       "a hair ahead of time instead of being clipped, which sounds like distortion. "
 				       "-1 dB is a safe default." )
 				.Range( -24.0f, 0.0f ).Step( 0.5f ).Unit( " dB" ).Default( -1.0f )
 				.Keywords( "dynamics ceiling limiter clip peak max level" )
-				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
+			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
 		}
 
 		// ---- the builder -----------------------------------------------
@@ -709,13 +735,16 @@ namespace gamescope
 						Audio::Capture::SetWanted( b );
 						QueueSave();
 					} ) )
+				.Brief( "Needed for volume and effects" )
+				.Short( "Runs the game's sound through an output of its own, so volume and effects act on "
+				        "nothing else. Off: the Mixer has to guess which sound is the game's." )
 				.Help( "Plays the game's audio into a private output of its own first, so the Game "
 				       "volume below controls exactly the game's sound and nothing is guessed. The "
 				       "processed audio then goes wherever the game's audio was headed before it was "
 				       "captured (for example EasyEffects, when it processes all outputs), otherwise "
 				       "to the system's default output. Turning it off sends the game's audio where it "
 				       "went before. If the private output cannot be created, the Mixer falls back to "
-				       "guessing the game's stream; Diagnostics says why." )
+				       "guessing the game's stream; Compatibility > Current state says why." )
 				.Default( true )
 				.Keywords( "capture game audio sink pipewire output route easyeffects default" );
 
@@ -763,28 +792,6 @@ namespace gamescope
 			// rather than a sheet full of dead sliders.
 			if ( s_AreaState.bWpctlAvailable )
 			{
-				a.Group( s_bCaptureActive ? "Game stream (used if capture is off)" : "Game stream" );
-
-				a.Choice( "audio.stream", "Stream",
-					ui::AnyBind::Of<int>(
-						[]{ return CurrentPickerIndex(); },
-						[]( int nIndex )
-						{
-							if ( nIndex < 0 || nIndex >= (int)s_vecOptionIdentity.size() )
-								return;
-							s_sManualNode = s_vecOptionIdentity[ nIndex ];
-							PushManualSelectionToLiveState();
-							SaveManualNode();
-						} ),
-					s_vecStreamOptions.data(), s_vecStreamOptions.size() )
-					.Help( "Which audio stream is this game's, for when Capture game audio is off or "
-					       "unavailable (while it is on, the game's sound is captured, not guessed, and "
-					       "this has no effect on Game volume). Automatic finds it on its own, or pick "
-					       "one by hand if the wrong app's audio gets controlled instead -- remembered "
-					       "for this game across relaunches." )
-					.Default( 0 )
-					.Keywords( "stream node pipewire application pick manual override wpctl" );
-
 				// The matched stream's own row, the FALLBACK path: present only
 				// when capture is not active and detection actually resolved
 				// something. It drives Audio::RequestVolume(), NOT the per-node
@@ -818,14 +825,37 @@ namespace gamescope
 								s_PendingPrimary.bMuted   = bMuted;
 								s_PendingPrimary.tWhen    = std::chrono::steady_clock::now();
 							} ),
-						"The game's volume, on the stream gamescope guessed is the game's (Capture game "
+						"The game's volume, on the stream Gamescope-Ritz guessed is the game's (Capture game "
 						"audio is off or unavailable). Going above 100% is a real boost that can distort "
 						"the sound, not just extra headroom, and moves every one of the game's sounds "
-						"together. While Automatic detection is picking the stream (the Stream row above "
+						"together. While Automatic detection is picking the stream (the Stream row below "
 						"reads \"Automatic\"), this row is titled with the detected stream's own name so "
 						"you can confirm it found the right app; picking a stream by hand reverts the "
 						"title to plain \"Game volume\"." );
 				}
+
+				a.Choice( "audio.stream", "Stream",
+					ui::AnyBind::Of<int>(
+						[]{ return CurrentPickerIndex(); },
+						[]( int nIndex )
+						{
+							if ( nIndex < 0 || nIndex >= (int)s_vecOptionIdentity.size() )
+								return;
+							s_sManualNode = s_vecOptionIdentity[ nIndex ];
+							PushManualSelectionToLiveState();
+							SaveManualNode();
+						} ),
+					s_vecStreamOptions.data(), s_vecStreamOptions.size() )
+					.Brief( "Which sound belongs to the game" )
+					.Short( "Only needed while Capture game audio is off: which sound is the game. Automatic "
+					        "finds it, or pick it by hand." )
+					.Help( "Which audio stream is this game's, for when Capture game audio is off or "
+					       "unavailable (while it is on, the game's sound is captured, not guessed, and "
+					       "this has no effect on Game volume). Automatic finds it on its own, or pick "
+					       "one by hand if the wrong app's audio gets controlled instead -- remembered "
+					       "for this game across relaunches." )
+					.Default( 0 )
+					.Keywords( "stream node pipewire application pick manual override wpctl" );
 
 				// ---- one row per live stream ---------------------------
 				// Issue #36. On the fallback path the matched stream is skipped
@@ -860,13 +890,49 @@ namespace gamescope
 							.Default( false );
 				}
 			}
+		}
+	}
 
-			// ---- Diagnostics ------------------------------------------
-			// Every status line the legacy panel printed as prose lands
-			// here as a .Live() fact. D13.5's precedent: a statement about
-			// live state is a readout, not a setting, and a Facts row
-			// cannot be given a control at all.
-			a.Group( "Diagnostics" );
+	void PanelAudio_RegisterArea( ui::Registry &reg )
+	{
+		ui::Area &a = reg.Add( "audio.mixer", "Mixer", ui::Section::System );
+		a.Picture( ui::PictureKind::Live, true );
+		a.Keywords( "audio volume mute mixer pipewire wireplumber wpctl stream per-app sound" );
+		a.Summary( []{
+			EnsureConfigLoaded();
+			if ( s_bCaptureActive )
+				return std::string( "Game audio runs through Gamescope-Ritz" );
+			if ( s_CachedSettings.audio.capture )
+				return std::string( "The game's audio cannot be captured right now" );
+			if ( !s_AreaState.bWpctlAvailable )
+				return std::string( "wpctl is missing, there is no volume to change" );
+			return std::string( "The game talks to the sound server itself" );
+		} );
+
+		// The row set is discovered, not declared -- see the note above
+		// BuildAudioArea and ui::Area::Rebuilds().
+		a.Rebuilds( AudioGeneration, BuildAudioArea );
+
+		// Effects: the compressor/limiter, in the AUDIO rail group right after the
+		// Mixer (Registry.cpp's kRailOrder). Static, see BuildEffectsArea().
+		ui::Area &fx = reg.Add( "audio.effects", "Effects", ui::Section::System );
+		fx.Picture( ui::PictureKind::AudioCurve, true );
+		fx.OnState( []{ return DynamicsPresetIndex() != 0; } );
+		fx.Keywords( "audio effects compressor limiter dynamics even out night loudness footsteps sound" );
+		fx.Summary( []{
+			const int n = DynamicsPresetIndex();
+			if ( n == 0 )
+				return std::string( "The sound is left as it is" );
+			if ( !s_bCaptureActive )
+				return std::string( "No effect, Capture game audio in the Mixer is off or not active" );
+			if ( !Audio::Capture::GetDynamicsStatus().uChannels )
+				return std::string( "No effect, this audio format is not supported" );
+			return std::string( kDynamicsPresetOptions[ n ].pszLabel );
+		} );
+		BuildEffectsArea( fx );
+
+		reg.Report( []( ui::Area &a )
+		{
 			a.Facts( "audio.server", "Audio server",
 				[]{
 					std::string s;
@@ -878,6 +944,8 @@ namespace gamescope
 					       std::to_string( s_AreaState.nTotalAudioStreams ) + " stream" +
 					       ( s_AreaState.nTotalAudioStreams == 1 ? "" : "s" );
 				} )
+				.Brief( "What the volume acts on" )
+				.Short( "Whether the sound is captured and what the volume acts on." )
 				.Help( "Shows whether the game's audio is being captured, what Game volume is driving, "
 				       "how the game's stream is being found when it is not captured, and how many sounds "
 				       "are playing. Read-only, nothing here can be changed." )
@@ -939,38 +1007,17 @@ namespace gamescope
 						" stream(s) reported no application name or binary, so they cannot be "
 						"remembered across a relaunch and are not offered in Stream above" };
 				} );
-		}
-	}
-
-	void PanelAudio_RegisterArea( ui::Registry &reg )
-	{
-		ui::Area &a = reg.Add( "audio.mixer", "Mixer", ui::Section::System );
-		a.Keywords( "audio volume mute mixer pipewire wireplumber wpctl stream per-app sound" );
-		a.Summary( []{
-			if ( s_bCaptureActive )
-			{
-				const int nCaptured = Audio::Capture::StreamCount();
-				return "game audio captured  ·  " + std::to_string( nCaptured ) +
-				       ( nCaptured == 1 ? " stream" : " streams" );
-			}
-			if ( !s_AreaState.bWpctlAvailable )
-				return std::string( "wpctl not found -- per-app volume unavailable" );
-			const int nStreams = (int)s_vecAreaStreams.size();
-			return std::to_string( nStreams ) + ( nStreams == 1 ? " stream" : " streams" ) +
-			       "  ·  " + DetectionSummary();
 		} );
 
-		// The row set is discovered, not declared -- see the note above
-		// BuildAudioArea and ui::Area::Rebuilds().
-		a.Rebuilds( AudioGeneration, BuildAudioArea );
-
-		// Effects: the compressor/limiter, in the AUDIO rail group right after the
-		// Mixer (Registry.cpp's kRailOrder). Static, see BuildEffectsArea().
-		ui::Area &fx = reg.Add( "audio.effects", "Effects", ui::Section::System );
-		fx.Picture( ui::PictureKind::AudioCurve, true );
-		fx.OnState( []{ return DynamicsPresetIndex() != 0; } );
-		fx.Keywords( "audio effects compressor limiter dynamics even out night loudness footsteps sound" );
-		fx.Summary( []{ return DynamicsStatusLine(); } );
-		BuildEffectsArea( fx );
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "audio.effects.status", "Audio effects", []{ return DynamicsStatusLine(); } )
+				.Brief( "What the effects do right now" )
+				.Short( "The effects need Capture game audio in the Mixer." )
+				.Help( "What the effects are doing right now. Effects act on the captured game audio, "
+				       "so Capture game audio (in Mixer) has to be on; with it off the rows below are "
+				       "dimmed and nothing is processed. Read-only." )
+				.Keywords( "effects status dynamics compressor limiter capture" );
+		} );
 	}
 }

@@ -118,8 +118,10 @@ namespace gamescope
 			? (uint32_t)*o.cursor_outline_color
 			: gamescope::overlay::CursorArt_AccentRgb();
 		a.uInlayRgb = (uint32_t)o.cursor_inlay_color;
-		a.bEverywhere = o.cursor_everywhere;
-		a.bOverrideGame = o.cursor_override_game;
+		// The master switch off = the system's or the game's cursor wherever there is one.
+		a.bEnabled = o.cursor_enabled;
+		a.bEverywhere = o.cursor_enabled && o.cursor_everywhere;
+		a.bOverrideGame = o.cursor_enabled && o.cursor_override_game;
 		return a;
 	}
 
@@ -132,6 +134,13 @@ namespace gamescope
 		}
 	}
 
+	void PanelCursor_SetShape( const char *pszId )
+	{
+		EnsureConfigLoaded();
+		config::SetCursorShape( s_Settings.overlay, pszId );
+		QueueSave();
+	}
+
 	void PanelCursor_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "setup.cursor", "Cursor", ui::Section::Setup );
@@ -139,18 +148,35 @@ namespace gamescope
 		a.Keywords( "cursor pointer mouse arrow shape size outline colour color design" );
 		a.Summary( []{
 			EnsureConfigLoaded();
-			char sz[ 64 ];
-			std::snprintf( sz, sizeof( sz ), "%.2fx  ·  %s outline",
-				config::ThemeValue( s_Settings.overlay, &config::OverlaySettings::cursor_scale ),
-				s_Settings.overlay.cursor_outline_color.has_value() ? "custom" : "accent" );
-			return std::string( sz );
+			const config::OverlaySettings &o = s_Settings.overlay;
+			return std::string( !o.cursor_enabled ? "Off, it still shows where there is no other"
+				: o.cursor_everywhere ? "In this menu and in the game" : "In this menu, not in the game" );
 		} );
 		// overlay.* is always global.json, even with a per-game override
 		// active -- same routing rule, same badge wording, as
 		// setup.appearance (PanelConfig.cpp).
 		a.Badge( []{ return std::string( "global only" ); } );
 
+		a.MainSwitch( "cursor.enabled" );
+		a.Card( "Shape", { "cursor.style", "cursor.scale", "cursor.outline_width" } );
+		a.Card( "Colours", { "cursor.outline_color", "cursor.inlay_color" } );
+		a.Card( "Scope", { "cursor.everywhere", "cursor.override_game" } );
+
 		a.Group( "Shape" );
+
+		a.Switch( "cursor.enabled", "Custom cursor",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_enabled; },
+				[]( bool b ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_enabled = b; QueueSave(); } ) )
+			.Brief( "Gamescope-Ritz's own cursor" )
+			.Short( "Off: you see the cursor of the system or the game. Where there would be none, this "
+			        "one is still drawn, so you never lose the pointer." )
+			.Help( "Draws Gamescope-Ritz's own cursor. Off: you see the cursor of the system or of the "
+			       "game. Where there would be no cursor at all, this one is still drawn, so you never "
+			       "lose the pointer." )
+			.Key( "overlay.cursor_enabled" )
+			.Default( config::OverlaySettings{}.cursor_enabled )
+			.Keywords( "cursor custom own system game pointer enable on off switch" );
 
 		// One option per entry of the shape table (CursorShapes.cpp), in its order.
 		static const std::vector<ui::Option> s_StyleOptions = []{
@@ -175,8 +201,11 @@ namespace gamescope
 					QueueSave();
 				} ),
 			s_StyleOptions.data(), s_StyleOptions.size() )
+			.Brief( "The shape of the pointer" )
+			.Short( "Default is the classic triangle, Pointy a slimmer, sharper arrow, Soft one with "
+			        "round corners." )
 			.Help( "The pointer's shape. Default is the classic triangle, Pointy a slimmer, sharper "
-			       "arrow. Every shape uses the outline and inlay colours below." )
+			       "arrow, Soft one with round corners. Every shape uses the outline and inlay colours below." )
 			.Key( "overlay.cursor_style" )
 			.Default( overlay::PointerShapeIndex( config::kThemeCursorShape ) )
 			.Keywords( "cursor style pointer arrow pointy shape" );
@@ -185,6 +214,8 @@ namespace gamescope
 			ui::AnyBind::Of<float>(
 				[]{ EnsureConfigLoaded(); return config::ThemeValue( s_Settings.overlay, &config::OverlaySettings::cursor_scale ); },
 				[]( float f ) { StoreFloat( &config::OverlaySettings::cursor_scale, f ); } ) )
+			.Brief( "In this menu" )
+			.Short( "Larger is easier to find on a busy screen." )
 			.Help( "How big the pointer is while the overlay is open. Turn it up if it's easy to "
 			       "lose track of on a bright or busy screen, or down if it feels oversized." )
 			.Key( "overlay.cursor_scale" )
@@ -198,6 +229,8 @@ namespace gamescope
 			ui::AnyBind::Of<float>(
 				[]{ EnsureConfigLoaded(); return config::ThemeValue( s_Settings.overlay, &config::OverlaySettings::cursor_outline_width ); },
 				[]( float f ) { StoreFloat( &config::OverlaySettings::cursor_outline_width, f ); } ) )
+			.Brief( "Thicker is easier to see" )
+			.Short( "Thicker is easier to see over a bright game." )
 			.Help( "How thick the outline around the pointer is. A heavier outline stays visible "
 			       "over bright or busy game content; a thinner one is less distracting." )
 			.Key( "overlay.cursor_outline_width" )
@@ -224,6 +257,8 @@ namespace gamescope
 					s_Settings.overlay.cursor_outline_color = nPacked & 0xFFFFFF;
 					QueueSave();
 				} ) )
+			.Brief( "Follows the accent colour by default" )
+			.Short( "Follows the accent colour until you set your own." )
 			.Help( "Colour of the pointer's outline. Off follows the overlay's own accent colour "
 			       "automatically; on locks it to the colour you pick below." )
 			// The band and its `custom` switch share ONE key: the switch
@@ -240,13 +275,20 @@ namespace gamescope
 					[]( bool bCustom )
 					{
 						EnsureConfigLoaded();
-						s_Settings.overlay.cursor_outline_color = bCustom
-							? std::optional<int>( PackRgb( gamescope::overlay::CursorArt_AccentRgb() ) )
+						config::OverlaySettings &o = s_Settings.overlay;
+						if ( bCustom == o.cursor_outline_color.has_value() )
+							return;
+						if ( !bCustom )   // the colour is kept for the next time
+							o.cursor_outline_color_own = o.cursor_outline_color;
+						o.cursor_outline_color = bCustom
+							? std::optional<int>( o.cursor_outline_color_own.value_or( PackRgb( gamescope::overlay::CursorArt_AccentRgb() ) ) )
 							: std::nullopt;
 						QueueSave();
 					} ) )
 				.Key( "overlay.cursor_outline_color" )
 				.Default( false )
+				.Short( "Off: follows the accent colour. On: your own colour, picked below. It is kept "
+				        "while this is off." )
 				.Help( "Off matches the overlay's own accent colour, so the outline follows it "
 				       "automatically. On locks it to the colour above." );
 
@@ -259,17 +301,23 @@ namespace gamescope
 					s_Settings.overlay.cursor_inlay_color = nPacked & 0xFFFFFF;
 					QueueSave();
 				} ) )
+			.Brief( "The fill inside the outline" )
 			.Help( "Colour of the solid fill inside the pointer's outline." )
 			.Key( "overlay.cursor_inlay_color" )
 			.Default( config::OverlaySettings{}.cursor_inlay_color )
 			.Keywords( "inlay fill colour color inside" );
 
-		a.Group( "Reach" );
+		a.Group( "Scope" );
+		auto CustomOn = []{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_enabled; };
 
 		a.Switch( "cursor.everywhere", "Use everywhere",
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_everywhere; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_everywhere = b; QueueSave(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "In the game too" )
+			.Short( "Also the game's normal pointer, with this menu closed. A game that sets its own "
+			        "cursor still shows that one." )
 			.Help( "Off (default): this pointer is only ever drawn by the settings overlay itself "
 			       "-- while it's closed you see whatever cursor the game or your desktop shows, "
 			       "untouched. On: it also becomes the game's default pointer, overlay open or "
@@ -278,12 +326,17 @@ namespace gamescope
 			       "that -- this only replaces what's shown in its absence." )
 			.Key( "overlay.cursor_everywhere" )
 			.Default( config::OverlaySettings{}.cursor_everywhere )
-			.Keywords( "everywhere game system default fallback override always" );
+			.Keywords( "everywhere game system default fallback override always" )
+			.DisabledUnless( CustomOn, "Works once Custom cursor is on" );
 
 		a.Switch( "cursor.override_game", "Override game cursor",
 			ui::AnyBind::Of<bool>(
 				[]{ EnsureConfigLoaded(); return s_Settings.overlay.cursor_override_game; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_override_game = b; QueueSave(); } ) )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Also instead of the game's pointers" )
+			.Short( "Replaces the game's own cursors too, also those that tell you something, like a "
+			        "resize arrow. No effect while a game holds the mouse." )
 			.Help( "Off (default): a cursor the game draws through the system -- a menu pointer, an "
 			       "RTS unit-select arrow, anything a window sets for itself -- is always shown "
 			       "untouched, same as \"Use everywhere\" above. On: this pointer replaces THAT too, "
@@ -296,6 +349,7 @@ namespace gamescope
 			       "nothing a compositor can do reaches that." )
 			.Key( "overlay.cursor_override_game" )
 			.Default( config::OverlaySettings{}.cursor_override_game )
-			.Keywords( "override game system live compositing replace crosshair lock" );
+			.Keywords( "override game system live compositing replace crosshair lock" )
+			.DisabledUnless( CustomOn, "Works once Custom cursor is on" );
 	}
 }

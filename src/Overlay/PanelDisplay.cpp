@@ -511,8 +511,29 @@ namespace gamescope
 		// through it anyway so "every setter here goes through one door" is
 		// true with no exception a reader has to check.
 		ApplyEdit(
-			[ nFps ]( config::Settings &cfg ) { cfg.gamescope.fps_limit = nFps; },
+			[ nFps ]( config::Settings &cfg )
+			{
+				if ( const int nKept = nFps > 0 ? nFps : cfg.gamescope.fps_limit; nKept > 0 )
+					cfg.gamescope.fps_limit_kept = nKept;
+				cfg.gamescope.fps_limit = nFps;
+			},
 			[ nFps ] { s_nLastPushedFpsLimit = nFps; ApplyFpsLimitLive( nFps ); } );
+	}
+
+	// The number the limiter has while it is on, and comes back with.
+	static int FpsLimitKept()
+	{
+		const config::GamescopeSettings &g = Cfg().gamescope;
+		return std::clamp( g.fps_limit > 0 ? g.fps_limit : g.fps_limit_kept, kMinFpsLimit, kMaxFpsLimit );
+	}
+
+	static void SetFpsLimitKept( int nFps )
+	{
+		nFps = std::clamp( nFps, kMinFpsLimit, kMaxFpsLimit );
+		if ( Cfg().gamescope.fps_limit > 0 )
+			SetFpsLimit( nFps );
+		else
+			ApplyEdit( [ nFps ]( config::Settings &cfg ) { cfg.gamescope.fps_limit_kept = nFps; }, []{} );
 	}
 
 	// Applies the saved fps_limit to the running compositor: once at startup (nothing
@@ -595,20 +616,25 @@ namespace gamescope
 	}
 
 	static const ui::Option kFilterOptions[] = {
-		{ (int)GamescopeUpscaleFilter::LINEAR,  "linear"  },
-		{ (int)GamescopeUpscaleFilter::NEAREST, "nearest" },
-		{ (int)GamescopeUpscaleFilter::FSR,     "fsr"     },
-		{ (int)GamescopeUpscaleFilter::NIS,     "nis"     },
-		{ (int)GamescopeUpscaleFilter::PIXEL,   "pixel"   },
+		{ (int)GamescopeUpscaleFilter::LINEAR,  "linear",  "Soft" },
+		{ (int)GamescopeUpscaleFilter::NEAREST, "nearest", "Hard pixels" },
+		{ (int)GamescopeUpscaleFilter::FSR,     "fsr",     "Sharpened, for most games" },
+		{ (int)GamescopeUpscaleFilter::NIS,     "nis",     "Sharpened, a little harder" },
+		{ (int)GamescopeUpscaleFilter::PIXEL,   "pixel",   "Even pixels, for pixel art" },
 	};
 
 	static const ui::Option kScalerOptions[] = {
-		{ (int)GamescopeUpscaleScaler::AUTO,    "auto"    },
-		{ (int)GamescopeUpscaleScaler::INTEGER, "integer" },
-		{ (int)GamescopeUpscaleScaler::FIT,     "fit"     },
-		{ (int)GamescopeUpscaleScaler::FILL,    "fill"    },
-		{ (int)GamescopeUpscaleScaler::STRETCH, "stretch" },
+		{ (int)GamescopeUpscaleScaler::AUTO,    "auto",    "Decides by itself" },
+		{ (int)GamescopeUpscaleScaler::INTEGER, "integer", "Whole steps only" },
+		{ (int)GamescopeUpscaleScaler::FIT,     "fit",     "Everything visible, with bars" },
+		{ (int)GamescopeUpscaleScaler::FILL,    "fill",    "No bars, edges cut off" },
+		{ (int)GamescopeUpscaleScaler::STRETCH, "stretch", "No bars, picture distorted" },
 	};
+
+	static std::string SizeText( int nW, int nH )
+	{
+		return std::to_string( nW ) + " \u00d7 " + std::to_string( nH );
+	}
 
 	// superdoc/features/launch-option-lock.md. One wording, reused at every
 	// LockedByLaunchOption() call site in this file, so a row whose flag is
@@ -649,17 +675,21 @@ namespace gamescope
 	static void RegisterGeneral( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.general", "General", ui::Section::Display );
-		a.Picture( ui::PictureKind::FrameTiming );
+		a.Columns( 2 );
+		a.Picture( ui::PictureKind::FrameTiming, true );
 		a.Keywords( "general quick toggle vrr adaptive sync freesync gsync tearing "
 		            "maximize fullscreen nested window low latency wake-up wakeup vblank lead auto vsync v-sync" );
 		a.Summary( []{
-			std::string s = cv_adaptive_sync.Get() ? "VRR on" : "VRR off";
-			s += cv_tearing_enabled.Get() ? " · tearing on" : " · tearing off";
-			s += steamcompmgr_get_force_windows_fullscreen() ? " · nested windows maximized" : "";
-			if ( const int nAuto = steamcompmgr_auto_vsync_fps() )
-				s += " · auto v-sync " + std::to_string( nAuto );
+			std::string s = cv_adaptive_sync.Get() ? "VRR" : "Fixed refresh";
+			s += cv_tearing_enabled.Get() ? " · tearing" : " · no tearing";
+			s += cv_ritz_auto_vsync.Get() ? " · Auto V-Sync" : "";
 			return s;
 		} );
+
+		a.Card( "Added delay" ).Wide().Draws( ui::CardPicture::DelayShort );
+		a.Card( "Refresh", { "display.adaptive_sync", "display.allow_tearing", "display.auto_vsync" } );
+		a.Card( "Low latency", { "display.low_latency_wakeup", "display.low_latency_output" }, 1 );
+		a.Card( "Windows", { "display.force_windows_fullscreen" } );
 
 		a.Group( "Quick toggles" );
 
@@ -672,7 +702,9 @@ namespace gamescope
 						[ b ] { cv_adaptive_sync = b; } );
 				} ) )
 			.Key( "gamescope.vrr_enabled" )
-			.Picture( ui::PictureKind::FrameTiming )
+			.Brief( "The screen follows the game" )
+			.Short( "Matches the screen's refresh rate to the game, for smoother motion. Needs a "
+			        "screen and cable with VRR (FreeSync or G-Sync)." )
 			.Help( "Matches your screen's refresh rate to the game so motion looks smoother with "
 			       "less stutter. Needs a screen and cable that support VRR (FreeSync or G-Sync)." )
 			.Default( false )
@@ -689,7 +721,9 @@ namespace gamescope
 						[ b ] { cv_tearing_enabled = b; } );
 				} ) )
 			.Key( "gamescope.tearing_enabled" )
-			.Picture( ui::PictureKind::FrameTiming )
+			.Brief( "Each picture at once, no waiting" )
+			.Short( "Shows new frames at once instead of waiting for the screen. Feels more direct, "
+			        "but fast camera movement can show a faint horizontal line." )
 			.Help( "Shows new frames the instant they're ready instead of waiting for the screen. "
 			       "Feels more responsive, but fast camera movement can show a faint horizontal line." )
 			.Default( false )
@@ -709,11 +743,14 @@ namespace gamescope
 						[ b ] { cv_ritz_auto_vsync = b; } );
 				} ) )
 			.Key( "gamescope.auto_vsync" )
-			.Picture( ui::PictureKind::FrameTiming )
+			.Brief( "No faster than the screen can show" )
+			.Short( "Holds the game at the refresh rate while the screen could not show more, so no "
+			        "frame is thrown away. No limit while frames can tear or with VRR. Only in a "
+			        "window on a Wayland desktop." )
 			.Help( "Limits the game, and frame generation's output, to the refresh rate while frames "
 			       "faster than that cannot be shown, which removes stutter from frames that would be "
-			       "thrown away. No limit while frames can really be shown faster (tearing). Only when "
-			       "gamescope runs in a window on a Wayland desktop, without VRR." )
+			       "thrown away. No limit while frames can really be shown faster (tearing). Only "
+			       "when Gamescope-Ritz runs in a window on a Wayland desktop, without VRR." )
 			.Default( false )
 			.Keywords( "auto vsync v-sync frame limit refresh stutter tearing cap automatic" );
 
@@ -730,11 +767,16 @@ namespace gamescope
 						[ b ] { gamescope::vblank_measured_lead = b; } );
 				} ) )
 			.Key( "gamescope.low_latency_wakeup" )
-			.Help( "gamescope wakes up only as early before each refresh as its drawing actually needs "
-			       "(about 2 ms) instead of a fixed ~4 ms, so a new game frame is less likely to wait a "
-			       "whole refresh. Saves about 2 ms of delay when gamescope draws the frame itself "
-			       "(scaling, FSR, shaders, frame generation). If a draw suddenly takes longer than usual, "
-			       "one refresh can repeat the previous image. Off: upstream's cautious timing." )
+			.Brief( "Starts drawing as late as possible" )
+			.Short( "Starts drawing about 2 ms before each refresh instead of 4 ms, so a new frame "
+			        "waits less. If a draw suddenly takes longer, one refresh can repeat the last "
+			        "picture." )
+			.Help( "Gamescope-Ritz wakes up only as early before each refresh as its drawing actually "
+			       "needs (about 2 ms) instead of a fixed ~4 ms, so a new game frame is less likely "
+			       "to wait a whole refresh. Saves about 2 ms of delay when Gamescope-Ritz draws the "
+			       "frame itself (scaling, FSR, shaders, frame generation). If a draw suddenly takes "
+			       "longer than usual, one refresh can repeat the previous image. Off: upstream's "
+			       "cautious timing." )
 			.Default( true )
 			.Keywords( "latency wake-up wakeup vblank lead timing delay input lag draw time" );
 
@@ -747,6 +789,9 @@ namespace gamescope
 						[ b ] { cv_ritz_low_latency_output = b; } );
 				} ) )
 			.Key( "gamescope.low_latency_output" )
+			.Brief( "Shows new pictures sooner" )
+			.Short( "Shows new frames sooner, mainly with Allow tearing while a HUD, crosshair or "
+			        "effect is on. Turn it off if a game stutters." )
 			.Help( "Shows new game frames sooner, mainly with Allow tearing on while the HUD, crosshair, "
 			       "a filter or an effect is on, and keeps an FPS limit from adding delay. Turn it "
 			       "off if a game stutters." )
@@ -763,7 +808,9 @@ namespace gamescope
 				std::snprintf( sz, sizeof( sz ), "%.1f ms (upstream timing)", Timer.GetLastLead() / 1e6 );
 			return std::string( sz );
 		} )
-			.Help( "How long before each refresh gamescope wakes up to draw. Read-only." )
+			.PartOf( "display.low_latency_wakeup" )
+			.Brief( "How early drawing starts" )
+			.Help( "How long before each refresh Gamescope-Ritz wakes up to draw. Read-only." )
 			.Keywords( "wake-up lead vblank timing" );
 
 		// Force grab cursor MOVED to input.general (PanelInput.cpp) on
@@ -797,9 +844,13 @@ namespace gamescope
 						[ b ] { steamcompmgr_set_force_windows_fullscreen( b ); } );
 				} ) )
 			.Key( "gamescope.force_windows_fullscreen" )
-			.Help( "Makes windows inside gamescope open maximized/fullscreen, filling the nested "
-			       "display instead of using their own requested size. Takes effect immediately, "
-			       "even on windows already open." )
+			.Picture( ui::PictureKind::Live )
+			.Brief( "Windows open at full size" )
+			.Short( "Windows inside Gamescope-Ritz fill the whole picture instead of using their own "
+			        "size. Also for windows that are already open." )
+			.Help( "Makes windows inside Gamescope-Ritz open maximized/fullscreen, filling the nested "
+			       "display instead of using their own requested size. Takes effect immediately, even "
+			       "on windows already open." )
 			.Default( false )
 			.Keywords( "maximize fullscreen nested window force size windows-fullscreen" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::ForceWindowsFullscreen ); },
@@ -809,16 +860,16 @@ namespace gamescope
 	static void RegisterUpscaling( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.upscaling", "Upscaling", ui::Section::Display );
-		a.Picture( ui::PictureKind::Scaling, true );
+		a.Picture( ui::PictureKind::Pixels, true );
 		a.SeenInGame();
 		a.Keywords( "upscale scaling resample filter fsr nis sharpen scaler aspect" );
 		a.Summary( []{
-			std::string s = FilterToString( g_wantedUpscaleFilter );
-			s += " · ";
-			s += ScalerToString( g_wantedUpscaleScaler );
 			if ( g_bSteamIsActiveWindow )
-				s += "  (Steam is focused -- both are temporarily forced to Fit/Linear)";
-			return s;
+				return std::string( "Steam is in front, it is always shown with fit and linear" );
+			if ( g_nNestedWidth == (int)g_nOutputWidth && g_nNestedHeight == (int)g_nOutputHeight )
+				return std::string( "The game already fills the screen" );
+			return "From " + SizeText( g_nNestedWidth, g_nNestedHeight ) + " to "
+			     + SizeText( (int)g_nOutputWidth, (int)g_nOutputHeight );
 		} );
 
 		a.Group( "Scaling filter" );
@@ -829,6 +880,9 @@ namespace gamescope
 				[]( int n ) { SetFilter( (GamescopeUpscaleFilter)n ); } ),
 			kFilterOptions, std::size( kFilterOptions ) )
 			.Key( "gamescope.filter" )
+			.Brief( "How the picture is resized" )
+			.Short( "How the game's picture is resized to your screen. FSR and NIS also sharpen. "
+			        "Pixel stays blocky except at whole steps." )
 			.Help( "Chooses how the game's picture is resized to fit your screen. FSR and NIS "
 			       "also sharpen it afterward; Pixel stays blocky except at exact resolution "
 			       "multiples." )
@@ -847,6 +901,9 @@ namespace gamescope
 				[]{ return UiPercentFromRawSharpness( g_upscaleFilterSharpness ); },
 				[]( int n ) { SetSharpnessUiPercent( n ); } ) )
 			.Key( "gamescope.sharpness" )
+			.Brief( "Extra sharpening after resizing" )
+			.Short( "How much FSR or NIS sharpen after resizing. Too much gives bright rims around "
+			        "edges." )
 			.Help( "How much extra sharpening FSR or NIS adds after resizing the picture. Higher "
 			       "looks crisper but too high adds haloing; this is separate from the Shaders "
 			       "area's Pre-sharpen, which works with any filter." )
@@ -870,8 +927,7 @@ namespace gamescope
 			.Default( UiPercentFromRawSharpness( 2 ) )
 			.Keywords( "sharpen sharpness rcas cas crisp clarity ringing" )
 			.DisabledUnless( SharpnessApplies,
-				"only FSR and NIS sharpen -- the Linear, Nearest and Pixel filters have no "
-				"sharpening pass, so this has no effect while one of them is selected" )
+				"Only FSR and NIS sharpen" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::Sharpness ); },
 				LaunchLockReason( LaunchOptions::Opt::Sharpness ).c_str() );
 
@@ -881,6 +937,10 @@ namespace gamescope
 				[]( int n ) { SetScaler( (GamescopeUpscaleScaler)n ); } ),
 			kScalerOptions, std::size( kScalerOptions ) )
 			.Key( "gamescope.scaler" )
+			.Picture( ui::PictureKind::Scaling )
+			.Brief( "When the shape does not match" )
+			.Short( "How the picture fits when its shape is not the shape of the screen. Integer "
+			        "stays sharp but can leave black bars." )
 			.Help( "Decides how the picture fits your screen when its shape doesn't match. Integer "
 			       "only resizes in whole-number steps, which stays sharp but can add black bars." )
 			.Default( (int)GamescopeUpscaleScaler::AUTO )
@@ -893,34 +953,37 @@ namespace gamescope
 		// display.general, "for quick toggling" -- see RegisterGeneral()
 		// below and AUTONOMOUS-DECISIONS.md's D13.1 correction note.
 
-		a.Group( "Diagnostics" );
-
-		a.Facts( "display.upscaling_facts", "Effective path", []{
-			if ( g_bSteamIsActiveWindow )
-				return std::string( "overridden while Steam is focused" );
-			return std::string( FilterToString( g_upscaleFilter ) ) + " · " + ScalerToString( g_upscaleScaler );
-		} )
-			.Help( "Shows the filter and scaler actually in use right now, including any temporary "
-			       "override. Read-only, this just reports the current state." )
-			.Keywords( "effective live override steam actual" )
-			.Live( "wanted filter", []{ return ui::Fact{ "wanted filter", FilterToString( g_wantedUpscaleFilter ) }; } )
-			.Live( "live filter",   []{ return ui::Fact{ "live filter",   FilterToString( g_upscaleFilter ) }; } )
-			.Live( "wanted scaler", []{ return ui::Fact{ "wanted scaler", ScalerToString( g_wantedUpscaleScaler ) }; } )
-			.Live( "live scaler",   []{ return ui::Fact{ "live scaler",   ScalerToString( g_upscaleScaler ) }; } )
-			.Live( "raw sharpness", []{
-				char sz[ 48 ];
-				std::snprintf( sz, sizeof( sz ), "%d of 20 (%s)", g_upscaleFilterSharpness,
-					SharpnessApplies() ? "in use" : "not applied by this filter" );
-				return ui::Fact{ "raw sharpness", sz };
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "display.upscaling_facts", "Scaling", []{
+				if ( g_bSteamIsActiveWindow )
+					return std::string( "overridden while Steam is focused" );
+				return std::string( FilterToString( g_upscaleFilter ) ) + " · " + ScalerToString( g_upscaleScaler );
 			} )
-			// The old Upscaling tab's orange banner, kept as a fact rather
-			// than dropped. It is a statement about live state, and live
-			// state is what Details is for.
-			.Live( "steam override", []{
-				return ui::Fact{ "steam override", g_bSteamIsActiveWindow
-					? "active -- filter and scaler are forced to Fit/Linear while the Steam window is focused"
-					: "inactive" };
-			} );
+				.Brief( "What is in use right now" )
+				.Short( "The filter and scaler in use right now." )
+				.Help( "Shows the filter and scaler actually in use right now, including any temporary "
+				       "override. Read-only, this just reports the current state." )
+				.Keywords( "effective live override steam actual" )
+				.Live( "wanted filter", []{ return ui::Fact{ "wanted filter", FilterToString( g_wantedUpscaleFilter ) }; } )
+				.Live( "live filter",   []{ return ui::Fact{ "live filter",   FilterToString( g_upscaleFilter ) }; } )
+				.Live( "wanted scaler", []{ return ui::Fact{ "wanted scaler", ScalerToString( g_wantedUpscaleScaler ) }; } )
+				.Live( "live scaler",   []{ return ui::Fact{ "live scaler",   ScalerToString( g_upscaleScaler ) }; } )
+				.Live( "raw sharpness", []{
+					char sz[ 48 ];
+					std::snprintf( sz, sizeof( sz ), "%d of 20 (%s)", g_upscaleFilterSharpness,
+						SharpnessApplies() ? "in use" : "not applied by this filter" );
+					return ui::Fact{ "raw sharpness", sz };
+				} )
+				// The old Upscaling tab's orange banner, kept as a fact rather
+				// than dropped. It is a statement about live state, and live
+				// state is what Details is for.
+				.Live( "steam override", []{
+					return ui::Fact{ "steam override", g_bSteamIsActiveWindow
+						? "active -- filter and scaler are forced to Fit/Linear while the Steam window is focused"
+						: "inactive" };
+				} );
+		} );
 	}
 
 
@@ -1048,12 +1111,9 @@ namespace gamescope
 	static const ui::Option kSizeOptions21x9[] = {
 		{ 1, "5120 x 2160" }, { 2, "3440 x 1440" }, { 3, "2560 x 1080" },
 	};
-	// Native and Custom are sizes in their own right rather than shapes with
-	// a list, so the row shows the one entry that is true and is greyed out
-	// -- this single entry is NOT the same thing as the removed "Custom"
-	// list entry above: it is the whole (disabled) option set for the
-	// Native/Custom aspects, never one choice among several real sizes.
-	static const ui::Option kSizeOptionsNative[] = { { kSizeCustom, "Screen size" } };
+	// Custom is a size in its own right rather than a shape with a list, so the
+	// row shows the one entry that is true and is greyed out. Native offers the
+	// screen's size and the smaller ones of the same shape (NativeSizeOptions()).
 	static const ui::Option kSizeOptionsCustom[] = { { kSizeCustom, "Custom" } };
 
 	// The user's last picks, or -1 before any. Needed because the live
@@ -1233,9 +1293,39 @@ namespace gamescope
 		return ClassifyAspect( g_nNestedWidth, g_nNestedHeight, (int)native.uWidth, (int)native.uHeight );
 	}
 
+	static SizePreset ScreenSize()
+	{
+		const auto native = gamescope::config::NativeNestedSize( g_nScreenWidth, g_nScreenHeight, g_nOutputWidth, g_nOutputHeight );
+		return { (int)native.uWidth, (int)native.uHeight };
+	}
+
+	// The list with the screen's own shape, or null (a 5:4 screen).
+	static const AspectList *ScreenShapeList()
+	{
+		const SizePreset s = ScreenSize();
+		return s.nHeight > 0 ? ListFor( gamescope::resolution::NearestAspect( s.nWidth, s.nHeight ) ) : nullptr;
+	}
+
+	static std::vector<ui::Option> SizeOptionsForAspect( int nAspect );
+
+	// Native: the screen's size first, then the smaller sizes of its shape. Picking one of
+	// those is picking that shape: "Native" means the screen's own size and nothing else.
+	static std::vector<ui::Option> NativeSizeOptions()
+	{
+		const SizePreset s = ScreenSize();
+		static char szScreen[ 32 ];   // ui::Option borrows its label
+		std::snprintf( szScreen, sizeof( szScreen ), "%d x %d", s.nWidth, s.nHeight );
+		std::vector<ui::Option> out = { { kSizeCustom, szScreen, "Your screen" } };
+		if ( const AspectList *pList = ScreenShapeList() )
+			for ( const ui::Option &o : SizeOptionsForAspect( pList->nAspect ) )
+				if ( pList->pSizes[ o.nValue - 1 ].nWidth < s.nWidth )
+					out.push_back( o );
+		return out;
+	}
+
 	// The one Resolution row's option set: the live aspect's list, or the
-	// single true entry for Native / Custom, which are sizes rather than
-	// shapes with a list. Handed to Entry::OptionsFrom(), so it is re-asked
+	// single true entry for Custom, which is a size rather than a
+	// shape with a list. Handed to Entry::OptionsFrom(), so it is re-asked
 	// whenever the row is drawn, searched or set.
 	static std::vector<ui::Option> SizeOptionsForAspect( int nAspect )
 	{
@@ -1248,7 +1338,7 @@ namespace gamescope
 			case kAspect4x3:   return Vec( kSizeOptions4x3,   std::size( kSizeOptions4x3 ) );
 			case kAspect16x10: return Vec( kSizeOptions16x10, std::size( kSizeOptions16x10 ) );
 			case kAspect21x9:  return Vec( kSizeOptions21x9,  std::size( kSizeOptions21x9 ) );
-			case kAspectNative: return Vec( kSizeOptionsNative, std::size( kSizeOptionsNative ) );
+			case kAspectNative: return NativeSizeOptions();
 			default:            return Vec( kSizeOptionsCustom, std::size( kSizeOptionsCustom ) );
 		}
 	}
@@ -1320,12 +1410,16 @@ namespace gamescope
 		RecordPick( list.nAspect, nChoice );
 	}
 
-	// The single Resolution row's setter. Native and Custom have no list, so
-	// the only value their one-entry option set can carry is kSizeCustom,
-	// which for them means "the size the aspect row already applied" -- a
-	// no-op rather than a second way to change the mode.
+	// The single Resolution row's setter. For Native and Custom kSizeCustom means
+	// "the size the aspect row already applied" -- a no-op.
 	static void SetSizeChoice( int nChoice )
 	{
+		if ( CurrentAspect() == kAspectNative )
+		{
+			if ( const AspectList *pList = nChoice != kSizeCustom ? ScreenShapeList() : nullptr )
+				SetSizeChoice( *pList, nChoice );
+			return;
+		}
 		if ( const AspectList *pList = ListFor( CurrentAspect() ) )
 			SetSizeChoice( *pList, nChoice );
 	}
@@ -1655,11 +1749,7 @@ namespace gamescope
 	static std::string ResolutionSummary()
 	{
 		const SizePreset root = GameRootSize();
-		char sz[ 96 ];
-		std::snprintf( sz, sizeof( sz ), "%dx%d @ %d Hz · window %ux%u",
-			root.nWidth, root.nHeight, ConvertmHzToHz( EffectiveNestedRefreshmHz() ),
-			(unsigned)g_nOutputWidth, (unsigned)g_nOutputHeight );
-		return sz;
+		return "The game runs at " + SizeText( root.nWidth, root.nHeight );
 	}
 
 	static void RegisterResolution( ui::Registry &reg )
@@ -1676,8 +1766,7 @@ namespace gamescope
 
 		a.Group( "Game resolution" );
 
-		static constexpr const char *kFollowsWindow =
-			"follows the window size while Sync with window size is on";
+		static constexpr const char *kFollowsWindow = "Sync with window size decides it";
 
 		// The owner, 2026-11-25: 'add an Option to Display>Resolution>Game
 		// Resolution called "Sync with window size", which does what the name
@@ -1688,11 +1777,15 @@ namespace gamescope
 				[]{ return Cfg().gamescope.nested_sync_window; },
 				[]( bool b ) { SetSyncWindow( b ); } ) )
 			.Key( "gamescope.nested_sync_window" )
-			.Help( "The game's resolution always equals the size of gamescope's window and follows "
-			       "it when you resize the window (the game is told once the window has stopped "
-			       "changing, not on every step of a drag). Aspect and Resolution below then follow "
-			       "the window. A game that keeps its own window size, or only reads the resolution "
-			       "when it starts, will not follow; the picture is still scaled to the window." )
+			.Brief( "The game follows the window" )
+			.Short( "The game's resolution follows the size of this window. Aspect and Resolution are "
+			        "then set by it. A game that keeps its own size does not follow." )
+			.Help( "The game's resolution always equals the size of Gamescope-Ritz's window and "
+			       "follows it when you resize the window (the game is told once the window has "
+			       "stopped changing, not on every step of a drag). Aspect and Resolution below then "
+			       "follow the window. A game that keeps its own window size, or only reads the "
+			       "resolution when it starts, will not follow; the picture is still scaled to the "
+			       "window." )
 			.Default( false )
 			.Keywords( "sync window size follow resize game resolution automatic match output" );
 
@@ -1701,6 +1794,9 @@ namespace gamescope
 				[]{ return CurrentAspect(); },
 				[]( int n ) { SetAspectChoice( n ); } ),
 			kAspectOptions, std::size( kAspectOptions ) )
+			.Brief( "The shape of the picture" )
+			.Short( "Pick the shape first, Resolution then offers sizes for it. Native is your "
+			        "screen, Custom lets you type any size." )
 			.Help( "Pick the shape first; the Resolution list below then offers common sizes for "
 			       "it, and switching shape jumps straight to the closest size to the one you are "
 			       "on. Native uses your screen's resolution; Custom lets you type any size." )
@@ -1719,15 +1815,17 @@ namespace gamescope
 			kSizeOptions16x9, std::size( kSizeOptions16x9 ) )
 			.OptionsFrom( []{ return SizeOptionsForAspect( CurrentAspect() ); } )
 			.Dropdown()
-			.Help( "Common sizes for the shape picked above; the game sees and renders at the one "
-			       "you pick and gamescope scales it to the window. Most games switch instantly; a "
+			.Brief( "What the game renders at" )
+			.Short( "What the game renders at; Gamescope-Ritz scales it to the window. Most games "
+			        "switch at once, a few need a restart." )
+			.Help( "Common sizes for the shape picked above; the game sees and renders at the one you "
+			       "pick and Gamescope-Ritz scales it to the window. Most games switch instantly; a "
 			       "few only list it after a restart. Custom hands the size to Width and Height "
 			       "below." )
 			.Keywords( "resolution render internal nested preset size 16:9 4:3 16:10 21:9 "
 			           "1080p 1440p 4k 720p 1200p" )
-			.DisabledUnless( []{ return !SyncActive() && ListFor( CurrentAspect() ) != nullptr; },
-			                 "follows the window size while Sync with window size is on; otherwise pick a "
-			                 "shape (16:9, 4:3, 16:10, 21:9) in Aspect above to choose a size" )
+			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
+			.AlsoDisabledUnless( []{ return CurrentAspect() != kAspectCustom; }, "Width and Height below set it" )
 			// Sets BOTH width and height in one pick, so either -w or -h
 			// alone is enough to lock it -- see this file's own
 			// "Resolution rows" note in superdoc/features/launch-option-lock.md.
@@ -1737,15 +1835,15 @@ namespace gamescope
 				"Set by a launch option (-w/-h) -- remove it from the launch options to change "
 				"this here." );
 
-		static constexpr const char *kNotCustom =
-			"follows the window size while Sync with window size is on; otherwise pick Custom in "
-			"Aspect above to type your own size";
+		static constexpr const char *kNotCustom = "Pick Custom in Aspect to type a size";
 
 		a.Stepper( "display.resolution.width", "Width",
 			ui::AnyBind::Of<int>(
 				[]{ return CustomWidth(); },
 				[]( int n ) { SetCustomWidth( n ); } ) )
 			.Key( "gamescope.nested_width" )
+			.Brief( "For a size of your own" )
+			.Short( "With Lock aspect ratio on, the height follows." )
 			.Help( "Width of the custom resolution the game renders at. With the aspect lock on, "
 			       "the height follows so the picture keeps its shape." )
 			.Range( (float)kMinDim, (float)kMaxDim )
@@ -1753,7 +1851,8 @@ namespace gamescope
 			.Unit( "px" )
 			.Default( 1280 )
 			.Keywords( "width custom horizontal pixels" )
-			.DisabledUnless( CustomSizeEditable, kNotCustom )
+			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
+			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::NestedWidth ); },
 				LaunchLockReason( LaunchOptions::Opt::NestedWidth ).c_str() )
 			.Param( "lock_aspect", "Lock aspect ratio",
@@ -1761,6 +1860,7 @@ namespace gamescope
 					[]{ return LockAspect(); },
 					[]( bool b ) { SetLockAspect( b ); } ) )
 				.Key( "gamescope.nested_lock_aspect" )
+				.Short( "Changing one side changes the other too, so the shape stays." )
 				.Help( "Keeps width and height in the same proportion as when you switched this on, "
 				       "so changing one adjusts the other. Off lets you set them independently." )
 				.Default( true )
@@ -1771,6 +1871,8 @@ namespace gamescope
 				[]{ return CustomHeight(); },
 				[]( int n ) { SetCustomHeight( n ); } ) )
 			.Key( "gamescope.nested_height" )
+			.Brief( "For a size of your own" )
+			.Short( "With Lock aspect ratio on, the width follows." )
 			.Help( "Height of the custom resolution the game renders at. With the aspect lock on, "
 			       "the width follows." )
 			.Range( (float)kMinDim, (float)kMaxDim )
@@ -1778,7 +1880,8 @@ namespace gamescope
 			.Unit( "px" )
 			.Default( 720 )
 			.Keywords( "height custom vertical pixels" )
-			.DisabledUnless( CustomSizeEditable, kNotCustom )
+			.DisabledUnless( []{ return !SyncActive(); }, kFollowsWindow )
+			.AlsoDisabledUnless( ResolutionIsCustom, kNotCustom )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::NestedHeight ); },
 				LaunchLockReason( LaunchOptions::Opt::NestedHeight ).c_str() );
 
@@ -1790,6 +1893,10 @@ namespace gamescope
 				[]( int n ) { SetRefreshChoice( n ); } ),
 			kRefreshOptions, std::size( kRefreshOptions ) )
 			.Key( "gamescope.nested_refresh_hz" )
+			.Picture( ui::PictureKind::Rate )
+			.Brief( "The rate the game is told about" )
+			.Short( "The rate the game is told about and paced at. Follow host uses your screen's "
+			        "own. It cannot change the real rate of the monitor." )
 			.Help( "The refresh rate the game is paced at and told about. Follow host uses your "
 			       "screen's own rate. Above the host's rate, frames are paced faster than the "
 			       "screen can show them -- this cannot change the monitor's real refresh." )
@@ -1803,6 +1910,9 @@ namespace gamescope
 				[]{ return CustomRefreshHz(); },
 				[]( int n ) { SetCustomRefreshHz( n ); } ) )
 			.Key( "gamescope.nested_refresh_hz" )
+			.Picture( ui::PictureKind::Rate )
+			.Brief( "For a rate that is not in the list" )
+			.Short( "A rate that is not in the list. Used while Refresh rate is Custom." )
 			.Help( "A refresh rate not in the list above. Takes effect while Refresh rate is set to "
 			       "Custom." )
 			.Range( (float)kMinRefreshHz, (float)kMaxRefreshHz )
@@ -1810,11 +1920,9 @@ namespace gamescope
 			.Unit( "Hz" )
 			.Default( 60 )
 			.Keywords( "custom refresh hz hertz" )
-			.DisabledUnless( RefreshIsCustom, "pick Custom in Refresh rate above to use this number" )
+			.DisabledUnless( RefreshIsCustom, "Pick Custom in Refresh rate above to use this number" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::NestedRefresh ); },
 				LaunchLockReason( LaunchOptions::Opt::NestedRefresh ).c_str() );
-
-		a.Group( "Diagnostics" );
 
 		// The "Game sees" line is gone from BOTH the summary and the facts
 		// (requests-2026-09-06 item 9, the user: "For the Live state, remove
@@ -1835,24 +1943,29 @@ namespace gamescope
 		// three sub-facts the new line replaces ("paced at", "window", "host
 		// refresh") are removed below rather than kept alongside it --
 		// nothing they said is missing from the one line above them.
-		a.Facts( "display.resolution_facts", "Live state", []{
-			return FormatLiveLine( g_nNestedWidth, g_nNestedHeight, ConvertmHzToHz( EffectiveNestedRefreshmHz() ),
-				(int)g_nOutputWidth, (int)g_nOutputHeight, ConvertmHzToHz( g_nOutputRefresh ) );
-		} )
-			.Help( "Shows the nested resolution and refresh the game is actually being paced at, "
-			       "and the output resolution and refresh your screen actually granted. Read-only." )
-			.Keywords( "live state actual xrandr root nested output window host refresh facts" )
-			// The NeedsRestart caveat, as a fact until the shell draws
-			// ui::Applies::NeedsRestart itself.
-			.Live( "takes effect", []{
-				return ui::Fact{ "takes effect",
-					"now for most games; some only list the new mode after a restart" };
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "display.resolution_facts", "Screen", []{
+				return FormatLiveLine( g_nNestedWidth, g_nNestedHeight, ConvertmHzToHz( EffectiveNestedRefreshmHz() ),
+					(int)g_nOutputWidth, (int)g_nOutputHeight, ConvertmHzToHz( g_nOutputRefresh ) );
 			} )
-			.Live( "applied via", []{
-				return ui::Fact{ "applied via",
-					"steamcompmgr_set_nested_mode() -> wlserver_set_xwayland_server_mode(), the same "
-					"path as Steam's GAMESCOPE_XWAYLAND_MODE_CONTROL" };
-			} );
+				.Brief( "What the screen really shows" )
+				.Short( "What the game is paced at, and what your screen really shows." )
+				.Help( "Shows the nested resolution and refresh the game is actually being paced at, "
+				       "and the output resolution and refresh your screen actually granted. Read-only." )
+				.Keywords( "live state actual xrandr root nested output window host refresh facts" )
+				// The NeedsRestart caveat, as a fact until the shell draws
+				// ui::Applies::NeedsRestart itself.
+				.Live( "takes effect", []{
+					return ui::Fact{ "takes effect",
+						"now for most games; some only list the new mode after a restart" };
+				} )
+				.Live( "applied via", []{
+					return ui::Fact{ "applied via",
+						"steamcompmgr_set_nested_mode() -> wlserver_set_xwayland_server_mode(), the same "
+						"path as Steam's GAMESCOPE_XWAYLAND_MODE_CONTROL" };
+				} );
+		} );
 	}
 
 	// ---- the frame budget, and what was spent against it -----------------
@@ -1884,44 +1997,49 @@ namespace gamescope
 	static void RegisterFrameLimiter( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.frame_limiter", "Frame limiter", ui::Section::Display );
-		a.Picture( ui::PictureKind::FrameTiming );
-		a.OnState( []{ return Cfg().gamescope.fps_limit != 0; } );
+		a.Picture( ui::PictureKind::Pace, true );
+		a.MainSwitch( "display.fps_limit.enabled" );
+		a.MainGreysRows();
+		a.Tag( []{ const int n = Cfg().gamescope.fps_limit; return n > 0 ? std::to_string( n ) + " fps" : std::string(); } );
 		a.Keywords( "fps frame rate cap limiter throttle" );
 		a.Summary( []{
 			const int n = Cfg().gamescope.fps_limit;
-			return n == 0 ? std::string( "uncapped" ) : std::to_string( n ) + " fps cap";
+			return n == 0 ? std::string( "The game runs as fast as it can" )
+			              : "Holds the game at " + std::to_string( n ) + " fps";
 		} );
 
 		a.Group( "Frame limiter" );
 
-		// ISSUE #67, AND WHY THIS IS A STEPPER AND NOT A SLIDER.
-		//
-		// The valid set is 0 (unlimited) OR [10, 480] -- it is NOT the
-		// continuum 0..480. 1-9 fps is a trap: at that rate this overlay
-		// itself repaints a few times a second, so a user who lands there can
-		// no longer practically drive the UI to undo it.
-		//
-		// The legacy tab expressed the gap with two controls, an "Unlimited"
-		// toggle plus a 10..480 slider, because widgets::SliderInt has no
-		// notion of a hole in its range. A stepper has no hole either -- but
-		// it does not need one: with a step of 10 anchored at 0, the reachable
-		// set IS {0, 10, 20, ... 480}. The gap is a consequence of the step,
-		// not a special case anyone has to maintain, and one setting is now
-		// one row instead of two. SetFpsLimit() still clamps every write, so
-		// the floor holds for the ConCommand and gamescope_control paths too.
+		// Two rows over one stored number (2026-12-25): the switch says whether there is a
+		// limit, the stepper which one, and turning it off keeps the number
+		// (gamescope.fps_limit_kept). What the compositor and every older build read stays
+		// gamescope.fps_limit, 0 = no limit.
+		a.Switch( "display.fps_limit.enabled", "Frame limiter",
+			ui::AnyBind::Of<bool>(
+				[]{ return Cfg().gamescope.fps_limit > 0; },
+				[]( bool b ) { SetFpsLimit( b ? FpsLimitKept() : 0 ); } ) )
+			.Key( "gamescope.fps_limit" )
+			.Help( "Holds the game at the FPS limit below. Off: the game runs as fast as it can, "
+			       "your number is kept." )
+			.Default( false )
+			.Keywords( "fps frame rate cap limit limiter throttle unlimited uncapped" )
+			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::FramerateLimit ); },
+				LaunchLockReason( LaunchOptions::Opt::FramerateLimit ).c_str() );
+
+		// 10..480 in tens: at 1-9 fps this menu itself would repaint too rarely to undo it
+		// (issue #67). SetFpsLimit() clamps every other way in too.
 		a.Stepper( "display.fps_limit", "FPS limit",
 			ui::AnyBind::Of<int>(
-				[]{ return Cfg().gamescope.fps_limit; },
-				[]( int n ) { SetFpsLimit( n ); } ) )
-			.Key( "gamescope.fps_limit" )
-			.Picture( ui::PictureKind::FrameTiming )
-			.Help( "Limits how many frames per second the game can show. Stepping down from 10 "
-			       "jumps straight to Unlimited -- the overlay itself gets too slow below that." )
-			.Range( 0.0f, (float)kMaxFpsLimit )
+				[]{ return FpsLimitKept(); },
+				[]( int n ) { SetFpsLimitKept( n ); } ) )
+			.Key( "gamescope.fps_limit_kept" )
+			.Brief( "The most frames per second" )
+			.Short( "The most frames per second the game may show." )
+			.Help( "How many frames per second the game can show at most." )
+			.Range( (float)kMinFpsLimit, (float)kMaxFpsLimit )
 			.Step( (float)kMinFpsLimit )
 			.Unit( "fps" )
-			.ZeroMeans( "Unlimited" )
-			.Default( 0 )
+			.Default( config::GamescopeSettings{}.fps_limit_kept )
 			.Keywords( "fps frame rate cap limit limiter throttle unlimited" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::FramerateLimit ); },
 				LaunchLockReason( LaunchOptions::Opt::FramerateLimit ).c_str() );
@@ -1932,8 +2050,6 @@ namespace gamescope
 		// AUTONOMOUS-DECISIONS.md's D13.1 correction note. The Diagnostics
 		// facts below are unaffected: they read the limiter's own pacing
 		// state, never cv_adaptive_sync.
-
-		a.Group( "Diagnostics" );
 
 		// SPEC §3.8's drawn instance. The kind was declared in the first
 		// version, `controls::Meter()` was implemented, `UsesValueColumn`
@@ -1956,6 +2072,9 @@ namespace gamescope
 		// far over is what the exact numbers below and the HUD's frametime
 		// graph are for, and letting the bar overrun its own track would
 		// break SPEC §2.2's right bound.
+		//
+		// Not on the page since 2026-12-25: the bar in the picture beside the FPS limit
+		// (PictureKind::Pace) shows it. The search finds it and goes there.
 		a.Meter( "display.budget_meter", "Frame budget",
 			[]() -> double {
 				const float flBudget = FrameBudgetMs();
@@ -1963,6 +2082,9 @@ namespace gamescope
 					return 0.0;
 				return std::clamp( LastFrametimeMs() / flBudget * 100.0f, 0.0f, 100.0f );
 			}, 0.0, 100.0 )
+			.Brief( "The time each picture may take" )
+			.Short( "How much of its time each picture uses. At 100 % frames come too late and you "
+			        "see stutter." )
 			.Help( "Shows how much of its allotted time each frame is using. Read-only -- if it "
 			       "stays at 100%, frames are running late and you're about to see stutter." )
 			.Unit( " %" )
@@ -1970,6 +2092,8 @@ namespace gamescope
 			.DisabledUnless(
 				[]{ return LastFrametimeMs() > 0.0f; },
 				"no application frame has been presented yet" )
+			.ShownWhen( []{ return false; } )
+			.LeadsTo( "display.fps_limit" )
 			.Live( "frame time", []{
 				char sz[ 32 ];
 				std::snprintf( sz, sizeof( sz ), "%.2f ms", LastFrametimeMs() );
@@ -1996,33 +2120,38 @@ namespace gamescope
 				return ui::Fact{ "headroom", sz };
 			} );
 
-		a.Facts( "display.limiter_facts", "Limiter state", []{
-			const int n = Cfg().gamescope.fps_limit;
-			return n == 0 ? std::string( "idle -- no cap" ) : std::to_string( n ) + " fps requested";
-		} )
-			.Help( "Shows the FPS limit you asked for and how it's being applied. Read-only." )
-			.Keywords( "limiter state cap refresh cycle override" )
-			.Live( "requested", []{
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "display.limiter_facts", "Frame limiter", []{
 				const int n = Cfg().gamescope.fps_limit;
-				return ui::Fact{ "requested", n == 0 ? "unlimited" : ( std::to_string( n ) + " fps" ) };
+				return n == 0 ? std::string( "idle -- no cap" ) : std::to_string( n ) + " fps requested";
 			} )
-			.Live( "valid set", []{
-				char sz[ 64 ];
-				std::snprintf( sz, sizeof( sz ), "0, or %d - %d fps", kMinFpsLimit, kMaxFpsLimit );
-				return ui::Fact{ "valid set", sz };
-			} )
-			// Names the mechanism, because "the control writes but the value
-			// does not stick" was issue #25 and the answer to it is which of
-			// the two paths is load-bearing.
-			.Live( "applied via", []{
-				return ui::Fact{ "applied via",
-					"steamcompmgr_set_app_refresh_cycle_override() -- the GAMESCOPE_FPS_LIMIT "
-					"X11 property is written alongside it for external readers only" };
-			} )
-			.Live( "screen type", []{
-				return ui::Fact{ "screen type",
-					GetBackend()->GetScreenType() == GAMESCOPE_SCREEN_TYPE_INTERNAL ? "internal" : "external" };
-			} );
+				.Brief( "How the limit is applied" )
+				.Short( "The limit you set and how it is applied." )
+				.Help( "Shows the FPS limit you asked for and how it's being applied. Read-only." )
+				.Keywords( "limiter state cap refresh cycle override" )
+				.Live( "requested", []{
+					const int n = Cfg().gamescope.fps_limit;
+					return ui::Fact{ "requested", n == 0 ? "unlimited" : ( std::to_string( n ) + " fps" ) };
+				} )
+				.Live( "valid set", []{
+					char sz[ 64 ];
+					std::snprintf( sz, sizeof( sz ), "0, or %d - %d fps", kMinFpsLimit, kMaxFpsLimit );
+					return ui::Fact{ "valid set", sz };
+				} )
+				// Names the mechanism, because "the control writes but the value
+				// does not stick" was issue #25 and the answer to it is which of
+				// the two paths is load-bearing.
+				.Live( "applied via", []{
+					return ui::Fact{ "applied via",
+						"steamcompmgr_set_app_refresh_cycle_override() -- the GAMESCOPE_FPS_LIMIT "
+						"X11 property is written alongside it for external readers only" };
+				} )
+				.Live( "screen type", []{
+					return ui::Fact{ "screen type",
+						GetBackend()->GetScreenType() == GAMESCOPE_SCREEN_TYPE_INTERNAL ? "internal" : "external" };
+				} );
+		} );
 	}
 
 	static void RegisterHdr( ui::Registry &reg )
@@ -2030,10 +2159,12 @@ namespace gamescope
 		ui::Area &a = reg.Add( "display.hdr", "HDR", ui::Section::Display );
 		a.Picture( ui::PictureKind::HdrCurve, true );
 		a.MainSwitch( "display.hdr_enabled" );
+		a.MainGreysRows();
 		a.SeenInGame();
 		a.Keywords( "hdr pq bt2020 wide gamut tonemap sdr brightness nits gain" );
 		a.Summary( []{
-			return cv_hdr_enabled.Get() ? std::string( "on" ) : std::string( "off" );
+			return std::string( cv_hdr_enabled.Get() ? "The screen gets an HDR signal"
+			                                         : "The screen gets a normal SDR signal" );
 		} );
 
 		// The HDR-enable switch lives in the same grouping as the settings it
@@ -2052,17 +2183,14 @@ namespace gamescope
 						[ b ] { cv_hdr_enabled = b; } );
 				} ) )
 			.Key( "gamescope.hdr_enabled" )
+			.Short( "Richer colour and brighter highlights on a screen with HDR. The other settings "
+			        "here only work while it is on." )
 			.Help( "Turns on HDR for richer colour and brighter highlights, on a screen that "
 			       "supports it. Every other setting in this area only matters while this is on." )
 			.Default( false )
 			.Keywords( "hdr pq bt2020 wide gamut high dynamic range" )
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::HdrEnabled ); },
 				LaunchLockReason( LaunchOptions::Opt::HdrEnabled ).c_str() );
-
-		// One predicate, declared once and reused, so the four gated rows
-		// cannot drift apart about what gates them.
-		const auto HdrOn = []{ return cv_hdr_enabled.Get(); };
-		static constexpr const char *kHdrOff = "HDR output is off -- this does nothing until it is on";
 
 		// sdrGamutWideness defaults to -1: "unset / display-native", which
 		// color_helpers.cpp's buildSDRColorimetry() reads as the display's
@@ -2084,6 +2212,10 @@ namespace gamescope
 						[ f ] { set_color_sdr_gamut_wideness( f ); } );
 				} ) )
 			.Key( "gamescope.sdr_gamut_wideness" )
+			.Picture( ui::PictureKind::Gamut )
+			.Brief( "Richer colours in normal content" )
+			.Short( "Stretches normal content towards your screen's wider colours. 0 leaves them as "
+			        "the game meant them." )
 			.Help( "Makes colours in regular (non-HDR) content richer by stretching them toward "
 			       "your screen's wider colour range. 0 leaves colours exactly as the game intended. "
 			       "Moving this sets an amount of your own; the switch below hands it back to the "
@@ -2092,7 +2224,6 @@ namespace gamescope
 			.Step( 0.05f )       // 21 positions across a 0..1 normalised amount
 			.Default( 0.0f )
 			.Keywords( "gamut wideness sdr saturation bt709 bt2020" )
-			.DisabledUnless( HdrOn, kHdrOff )
 			.Param( "manual", "Set manually",
 				ui::AnyBind::Of<bool>(
 					[]{ return g_ColorMgmt.pending.sdrGamutWideness >= 0.0f; },
@@ -2108,12 +2239,12 @@ namespace gamescope
 							[ f ] { set_color_sdr_gamut_wideness( f ); } );
 					} ) )
 				.Key( "gamescope.sdr_gamut_wideness" )
+				.Short( "Off: the screen decides. On: your amount above counts." )
 				.Help( "Off (default): the screen decides -- regular content uses its full colour "
 				       "range on a wide-gamut screen and is left alone on a normal one. On: the "
 				       "amount above is used instead." )
 				.Default( false )
-				.Keywords( "gamut manual native follow display automatic" )
-				.DisabledUnless( HdrOn, kHdrOff );
+				.Keywords( "gamut manual native follow display automatic" );
 
 		a.Slider( "display.sdr_on_hdr_brightness", "SDR-on-HDR brightness",
 			ui::AnyBind::Of<float>(
@@ -2124,6 +2255,8 @@ namespace gamescope
 						[ f ] { set_sdr_on_hdr_brightness( f ); } );
 				} ) )
 			.Key( "gamescope.sdr_on_hdr_brightness_nits" )
+			.Brief( "Normal content next to HDR" )
+			.Short( "How bright normal content is next to HDR content." )
 			.Help( "Sets how bright regular (non-HDR) content looks when it's shown next to HDR "
 			       "content." )
 			.Range( 50.0f, 1000.0f )
@@ -2134,8 +2267,7 @@ namespace gamescope
 			.Step( 10.0f )
 			.Unit( "nits" )
 			.Default( 203.0f )
-			.Keywords( "sdr brightness nits paper white luminance" )
-			.DisabledUnless( HdrOn, kHdrOff );
+			.Keywords( "sdr brightness nits paper white luminance" );
 
 		a.Group( "Input gain" );
 
@@ -2148,13 +2280,14 @@ namespace gamescope
 						[ f ] { set_hdr_input_gain( f ); } );
 				} ) )
 			.Key( "gamescope.hdr_input_gain" )
+			.Brief( "Only HDR content" )
+			.Short( "Makes HDR content brighter or dimmer." )
 			.Help( "Turns HDR content brighter or dimmer before it's shown on screen." )
 			.Range( 0.0f, 4.0f )
 			.Step( 0.05f )       // 81 positions; 1.00x, the default, is on the grid
 			.Unit( "x" )
 			.Default( 1.0f )
-			.Keywords( "hdr input gain multiplier exposure" )
-			.DisabledUnless( HdrOn, kHdrOff );
+			.Keywords( "hdr input gain multiplier exposure" );
 
 		a.Slider( "display.sdr_input_gain", "SDR input gain",
 			ui::AnyBind::Of<float>(
@@ -2165,86 +2298,90 @@ namespace gamescope
 						[ f ] { set_sdr_input_gain( f ); } );
 				} ) )
 			.Key( "gamescope.sdr_input_gain" )
+			.Brief( "Only normal content" )
+			.Short( "Makes normal content brighter or dimmer." )
 			.Help( "Turns regular (non-HDR) content brighter or dimmer before it's blended in with "
 			       "the HDR picture." )
 			.Range( 0.0f, 4.0f )
 			.Step( 0.05f )       // 81 positions, as HDR input gain above
 			.Unit( "x" )
 			.Default( 1.0f )
-			.Keywords( "sdr input gain multiplier exposure" )
-			.DisabledUnless( HdrOn, kHdrOff );
-
-		a.Group( "Diagnostics" );
+			.Keywords( "sdr input gain multiplier exposure" );
 
 		// The old HDR tab's read-only appHDRMetadata strip, unchanged in
 		// substance: this is what the focused app REPORTED, never a setting.
 		// A Facts row cannot be given a control at all (Registry.h -- .Live()
 		// has no Bind overload), which is a stronger guarantee than the
 		// legacy "never editable here" comment was.
-		a.Facts( "display.hdr_facts", "Signal", []{
-			if ( !g_ColorMgmt.current.appHDRMetadata )
-				return std::string( "no HDR metadata reported" );
-			const hdr_metadata_infoframe &info =
-				g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
-			char sz[ 64 ];
-			std::snprintf( sz, sizeof( sz ), "MaxCLL %u · MaxFALL %u nits",
-				(unsigned)info.max_cll, (unsigned)info.max_fall );
-			return std::string( sz );
-		} )
-			.Help( "Shows the HDR brightness info the game itself is sending. Read-only, this is "
-			       "exactly what the game reports, not a setting you can change." )
-			.Keywords( "metadata maxcll maxfall mastering primaries white point tonemap" )
-			.Live( "source", []{
-				return ui::Fact{ "source", g_ColorMgmt.current.appHDRMetadata
-					? "app-provided (surface metadata)"
-					: "none -- no HDR-capable app is currently focused" };
-			} )
-			.Live( "content light", []{
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "display.hdr_facts", "HDR signal", []{
 				if ( !g_ColorMgmt.current.appHDRMetadata )
-					return ui::Fact{ "content light", "-" };
+					return std::string( "no HDR metadata reported" );
 				const hdr_metadata_infoframe &info =
 					g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
 				char sz[ 64 ];
-				std::snprintf( sz, sizeof( sz ), "MaxCLL %u nits · MaxFALL %u nits",
+				std::snprintf( sz, sizeof( sz ), "MaxCLL %u · MaxFALL %u nits",
 					(unsigned)info.max_cll, (unsigned)info.max_fall );
-				return ui::Fact{ "content light", sz };
+				return std::string( sz );
 			} )
-			.Live( "mastering", []{
-				if ( !g_ColorMgmt.current.appHDRMetadata )
-					return ui::Fact{ "mastering", "-" };
-				const hdr_metadata_infoframe &info =
-					g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
-				char sz[ 80 ];
-				std::snprintf( sz, sizeof( sz ), "%u / %.4f nits (max/min)",
-					(unsigned)info.max_display_mastering_luminance,
-					info.min_display_mastering_luminance * 0.0001f );
-				return ui::Fact{ "mastering", sz };
-			} )
-			.Live( "primaries", []{
-				if ( !g_ColorMgmt.current.appHDRMetadata )
-					return ui::Fact{ "primaries", "-" };
-				const hdr_metadata_infoframe &info =
-					g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
-				// CTA-861.G coordinates are unsigned 16-bit in units of 0.00002.
-				const auto Chroma = []( uint16_t uRaw ) { return uRaw * 0.00002f; };
-				char sz[ 160 ];
-				std::snprintf( sz, sizeof( sz ),
-					"R(%.4f,%.4f) G(%.4f,%.4f) B(%.4f,%.4f) white(%.4f,%.4f)",
-					Chroma( info.display_primaries[0].x ), Chroma( info.display_primaries[0].y ),
-					Chroma( info.display_primaries[1].x ), Chroma( info.display_primaries[1].y ),
-					Chroma( info.display_primaries[2].x ), Chroma( info.display_primaries[2].y ),
-					Chroma( info.white_point.x ), Chroma( info.white_point.y ) );
-				return ui::Fact{ "primaries", sz };
-			} )
-			// The legacy HDR tab carried a visible "Tonemap Operator:
-			// deferred" note. It is not a setting and must not become a row,
-			// but dropping it silently would lose the one thing it recorded
-			// -- WHY there is no control. So it survives as a fact.
-			.Live( "tonemap operator", []{
-				return ui::Fact{ "tonemap operator",
-					"not exposed -- hdrTonemapOperator has no live setter and no X11 property, "
-					"unlike the four sliders above. Exposing it needs new plumbing, not just a control." };
-			} );
+				.Brief( "What the game sends" )
+				.Short( "The brightness the game itself reports." )
+				.Help( "Shows the HDR brightness info the game itself is sending. Read-only, this is "
+				       "exactly what the game reports, not a setting you can change." )
+				.Keywords( "metadata maxcll maxfall mastering primaries white point tonemap" )
+				.Live( "source", []{
+					return ui::Fact{ "source", g_ColorMgmt.current.appHDRMetadata
+						? "app-provided (surface metadata)"
+						: "none -- no HDR-capable app is currently focused" };
+				} )
+				.Live( "content light", []{
+					if ( !g_ColorMgmt.current.appHDRMetadata )
+						return ui::Fact{ "content light", "-" };
+					const hdr_metadata_infoframe &info =
+						g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
+					char sz[ 64 ];
+					std::snprintf( sz, sizeof( sz ), "MaxCLL %u nits · MaxFALL %u nits",
+						(unsigned)info.max_cll, (unsigned)info.max_fall );
+					return ui::Fact{ "content light", sz };
+				} )
+				.Live( "mastering", []{
+					if ( !g_ColorMgmt.current.appHDRMetadata )
+						return ui::Fact{ "mastering", "-" };
+					const hdr_metadata_infoframe &info =
+						g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
+					char sz[ 80 ];
+					std::snprintf( sz, sizeof( sz ), "%u / %.4f nits (max/min)",
+						(unsigned)info.max_display_mastering_luminance,
+						info.min_display_mastering_luminance * 0.0001f );
+					return ui::Fact{ "mastering", sz };
+				} )
+				.Live( "primaries", []{
+					if ( !g_ColorMgmt.current.appHDRMetadata )
+						return ui::Fact{ "primaries", "-" };
+					const hdr_metadata_infoframe &info =
+						g_ColorMgmt.current.appHDRMetadata->View<hdr_output_metadata>().hdmi_metadata_type1;
+					// CTA-861.G coordinates are unsigned 16-bit in units of 0.00002.
+					const auto Chroma = []( uint16_t uRaw ) { return uRaw * 0.00002f; };
+					char sz[ 160 ];
+					std::snprintf( sz, sizeof( sz ),
+						"R(%.4f,%.4f) G(%.4f,%.4f) B(%.4f,%.4f) white(%.4f,%.4f)",
+						Chroma( info.display_primaries[0].x ), Chroma( info.display_primaries[0].y ),
+						Chroma( info.display_primaries[1].x ), Chroma( info.display_primaries[1].y ),
+						Chroma( info.display_primaries[2].x ), Chroma( info.display_primaries[2].y ),
+						Chroma( info.white_point.x ), Chroma( info.white_point.y ) );
+					return ui::Fact{ "primaries", sz };
+				} )
+				// The legacy HDR tab carried a visible "Tonemap Operator:
+				// deferred" note. It is not a setting and must not become a row,
+				// but dropping it silently would lose the one thing it recorded
+				// -- WHY there is no control. So it survives as a fact.
+				.Live( "tonemap operator", []{
+					return ui::Fact{ "tonemap operator",
+						"not exposed -- hdrTonemapOperator has no live setter and no X11 property, "
+						"unlike the four sliders above. Exposing it needs new plumbing, not just a control." };
+				} );
+		} );
 	}
 
 	void PanelDisplay_RegisterAreas( ui::Registry &reg )

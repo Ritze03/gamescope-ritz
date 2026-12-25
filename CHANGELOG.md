@@ -10,15 +10,66 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-25
 
 ### Added
+- **Search**: it also finds settings that are hidden right now and opens the one that
+  decides about them.
+- **Frame limiter**: it has a switch now, and your number stays when you turn it off.
+- **Resolution**: with Native you can pick the smaller sizes of your screen's shape
+  right away.
+- **Short explanations**: every setting has a short line and a short text in plain
+  words; the full text is still there.
 - **Delay profiler shows savings**: it now says how much delay Low-latency wake-up and
   Low-latency output save right now, or would save, and why it is nothing if it is nothing.
 - **Clearer causes of delay**: waiting in line, starting early and waiting behind the game
   on the graphics card now have their own numbers.
+- **Added delay**: the General page and the top bar show it while you set things up, and
+  Compatibility names each cause with the setting that changes it.
+- **New pictures**: refresh, frame limiter with its budget, Frame generation, Mouse warp,
+  Motion blur and the HUD's number are shown with your running game and its real rate.
+- **Frame generation**: click a Motion version in the cost picture to use it.
+- **Shaders switch**: turns all effects off and on together, your own ReShade file
+  included; your choice is kept.
+- **Frame generation**: Artifact safety and Static HUD protection can be switched off
+  and on without losing their level.
+- **Frame generation**: the Crosshair box size is set in pixels of the game.
+- **Live pictures in the menu**: the running game now moves smoothly and is sharp, and HDR
+  games are shown too.
+- **Pictures in the menu**: the HUD, crosshair, zoom, scaling, pointer, protection box and
+  the menu itself are shown over your running game and follow every setting.
+- **HUD**: drag it to its place in the picture.
+- **Cursor**: a switch for the custom cursor, and a new shape, Soft, with round corners.
+- **Menu look**: new settings for compact pages, separator lines, open categories and
+  how you pick a colour.
+- **Keyboard shape**: choose ANSI or ISO for the keyboard picture, or leave it on Auto.
+- **True Sens**: the page now names the next step, always shows the best value for your
+  game, and the recording shows its three steps over the game.
+
+### Fixed
+- **Frame generation**: the Precision of Learned works without Expert settings.
+- **Motion blur**: the Frame generation settings it uses too can be changed while Frame
+  generation is off.
+- **HUD**: your own number colour comes back when you switch Custom colour off and on
+  again.
+- **Cursor**: your own outline colour comes back when you switch Custom colour off and
+  on again.
+
+### Removed
+- **See the game while adjusting**: the switch is gone; the game shows through while you
+  adjust something you can see in it.
 
 ### Info
+- **Window size**: the settings window now starts with a smaller margin; a margin you
+  chose yourself stays.
 - **Added delay reads lower**: the time your desktop needs is no longer counted, because it
   is also there without Gamescope-Ritz.
 - **Project icon**: it now has the same light blue as the menu instead of purple.
+- **Status lines**: what the pages only report is now together in Compatibility >
+  Current state.
+- **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing, and
+  fine tuning sits under Expert settings.
+- **HUD**: one Margin setting for both edges instead of two.
+- **Pages of the menu**: the line under each page's name now says in plain words what is
+  going on.
+- **Name**: the menu says Gamescope-Ritz everywhere.
 
 ## 2026-12-24
 

@@ -142,7 +142,7 @@ namespace gamescope
 				AppendDoc( vec, nullptr,
 					g_Asset_THIRD_PARTY_LICENSES_Data,
 					g_Asset_THIRD_PARTY_LICENSES_Size );
-				AppendDoc( vec, "gamescope and gamescope-ritz",
+				AppendDoc( vec, "gamescope and Gamescope-Ritz",
 					g_Asset_LICENSE_Data, g_Asset_LICENSE_Size );
 				AppendDoc( vec, "SIL Open Font License 1.1 (Geist, Geist Mono)",
 					g_Asset_LICENSE_OFL_Data, g_Asset_LICENSE_OFL_Size );
@@ -207,6 +207,8 @@ namespace gamescope
 		}
 	}
 
+	std::string PanelChangelog_Version() { return RitzVersionLine(); }
+
 	void PanelChangelog_RegisterArea( ui::Registry &reg )
 	{
 		// THE ID STAYS system.changelog THOUGH THE LABEL IS NOW "About"
@@ -218,29 +220,21 @@ namespace gamescope
 		// instead, and "changelog" stays in the keywords beside "about" so a
 		// search for either word still lands here.
 		ui::Area &a = reg.Add( "system.changelog", "About", ui::Section::System );
+		a.Picture( ui::PictureKind::About, true );
 
 		a.Keywords( "about changelog version history release notes build commit "
 		            "gamescope ritz upstream base patch what changed "
 		            "licence license licences licenses legal copyright attribution "
 		            "credits open source third party ofl mit bsd geist font imgui "
 		            "reshade sol2 stb glm" );
-		// All three identity facts, because none substitutes for another: the
-		// version says what this fork calls itself, the base commit says what
-		// it is a fork OF, and the date says which build of it you are
-		// running. Two of the three cannot answer "is my bug already fixed".
-		a.Summary( []
-		{
-			char sz[ 128 ];
-			std::snprintf( sz, sizeof( sz ), "%s  ·  %s  ·  %s",
-				RitzVersionLine().c_str(), BaseVersionLine().c_str(),
-				RitzDateLine().c_str() );
-			return std::string( sz );
-		} );
+		a.Summary( []{ return "Built on " + RitzDateLine(); } );
 
 		// ---- Version ----------------------------------------------------
 		a.Group( "Version" );
 
 		a.Facts( "changelog.gamescope", "gamescope", []{ return BaseVersionLine(); } )
+			.Brief( "What this is built on" )
+			.Short( "The commit of the original this is built on." )
 			.Help( "The upstream ValveSoftware/gamescope commit this fork is built on. "
 			       "gamescope carries no version tags in this tree, so the commit IS the "
 			       "version -- pass it to `git show` to read exactly what it contains." )
@@ -265,7 +259,9 @@ namespace gamescope
 				return ui::Fact{ "reported", k_szGamescopeVersion };
 			} );
 
-		a.Facts( "changelog.ritz", "gamescope-ritz", []{ return RitzVersionLine(); } )
+		a.Facts( "changelog.ritz", "Gamescope-Ritz", []{ return RitzVersionLine(); } )
+			.Brief( "Date of the newest entry below" )
+			.Short( "The date of the newest entry below." )
 			.Help( "This fork's own version. It is DERIVED at build time from the newest "
 			       "block in CHANGELOG.md below, not declared anywhere else -- so the number "
 			       "shown here and the newest entry you can read cannot disagree. The build "
@@ -301,6 +297,8 @@ namespace gamescope
 				ChangelogLines().size() );
 			return std::string( sz );
 		} )
+			.Brief( "Part of the program itself" )
+			.Short( "Built into the program, so it always fits it." )
 			.Help( "CHANGELOG.md is compiled into the binary rather than read from disk, so it "
 			       "always describes the build you are running and can never be a different "
 			       "vintage than the binary showing it." )
@@ -315,12 +313,13 @@ namespace gamescope
 		{
 			return std::string( "compiled in -- see the end of this page" );
 		} )
-			.Help( "Everything this binary contains that is not gamescope-ritz's own code: "
-			       "gamescope itself, the ReShade effect compiler, Dear ImGui, sol2, stb, GLM, "
-			       "nlohmann/json, SPIRV-Headers and the Geist fonts. Their licences are "
-			       "compiled into the binary and printed below the changelog. System libraries "
-			       "such as wlroots, Vulkan and LuaJIT are loaded from your distribution and "
-			       "carry their own licences there." )
+			.Brief( "Everything used in here" )
+			.Short( "Everything in here that is not our own. The texts are below the changelog." )
+			.Help( "Everything this binary contains that is not Gamescope-Ritz's own code: gamescope "
+			       "itself, the ReShade effect compiler, Dear ImGui, sol2, stb, GLM, nlohmann/json, "
+			       "SPIRV-Headers and the Geist fonts. Their licences are compiled into the binary "
+			       "and printed below the changelog. System libraries such as wlroots, Vulkan and "
+			       "LuaJIT are loaded from your distribution and carry their own licences there." )
 			.Keywords( "licence license licences licenses legal copyright attribution credits "
 			           "third party open source ofl mit bsd geist font imgui reshade sol2 stb "
 			           "glm json spirv" );

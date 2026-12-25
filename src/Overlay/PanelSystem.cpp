@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -31,6 +32,7 @@
 #include "CapsLock.h"
 #include "Clipboard/ClipboardSync.h"
 #include "Config/ConfigManager.h"
+#include "KeyboardLayout.h"
 #include "wlserver.hpp"
 
 namespace gamescope
@@ -65,6 +67,7 @@ namespace gamescope
 		bool s_bConfigLoaded = false;
 		uint64_t s_ulLoadedGeneration = 0;
 		config::Settings s_Settings;
+		config::OverlaySettings s_Overlay;   // this file's own copy for EnqueueOverlayWrite()
 
 		void EnsureConfigLoaded()
 		{
@@ -72,11 +75,16 @@ namespace gamescope
 			if ( s_bConfigLoaded && ulGeneration == s_ulLoadedGeneration )
 				return;
 			s_Settings = config::ResolvedSettings();
+			s_Overlay = config::LoadGlobal().overlay;
 			s_ulLoadedGeneration = ulGeneration;
 			s_bConfigLoaded = true;
 			g_bClipboardSyncEnabled.store( s_Settings.system.clipboard_sync, std::memory_order_relaxed );
 			wlserver_set_caps_lock_mode( ParseCapsLockMode( s_Settings.system.caps_lock ) );
 		}
+
+		// In KeyboardShape's order.
+		constexpr const char *kKeyboardShapeKeys[] = { "auto", "ansi", "iso" };
+		const ui::Option kKeyboardShapeOptions[] = { { 0, "Auto" }, { 1, "ANSI" }, { 2, "ISO" } };
 
 		// In CapsLockMode's order.
 		constexpr const char *kCapsLockKeys[] = { "normal", "sync", "disabled" };
@@ -88,6 +96,26 @@ namespace gamescope
 			EnsureConfigLoaded();
 			return int( ParseCapsLockMode( s_Settings.system.caps_lock ) );
 		}
+	}
+
+	const KeyboardLayoutData &CurrentKeyboardLayout()
+	{
+		static KeyboardLayoutData s_Data;
+		static xkb_keymap *s_pKeymap = nullptr;
+		static uint32_t s_uGroup = 0;
+
+		EnsureConfigLoaded();
+		// The keymap is made once at the start and never changes; the active layout is the only thing
+		// read across threads, and a value that is one frame old does no harm.
+		const uint32_t uGroup = wlserver_keyboard_layout_index();
+		if ( s_pKeymap != wlserver.keymap_normal || s_uGroup != uGroup )
+		{
+			s_pKeymap = wlserver.keymap_normal;
+			s_uGroup = uGroup;
+			s_Data = ReadKeyboardLayout( s_pKeymap, s_uGroup );
+		}
+		s_Data.bIso = KeyboardIsIso( ParseKeyboardShape( s_Overlay.keyboard_shape ), std::getenv( "XKB_DEFAULT_LAYOUT" ) );
+		return s_Data;
 	}
 
 	void PanelSystem_SeedFromConfig()
@@ -106,13 +134,17 @@ namespace gamescope
 		EnsureConfigLoaded();
 
 		ui::Area &a = reg.Add( "system.general", "System", ui::Section::System );
+		a.Picture( ui::PictureKind::Live, true );
 		a.Keywords( "system clipboard copy paste sync host keyboard caps lock capslock" );
 		a.Summary( []
 			{
-				if ( !g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) )
-					return std::string( "clipboard sync off" );
-				return std::string( "clipboard sync on · " ) + ClipboardSyncStatus();
+				// The usual sentence, or why the clipboard is not shared although it should be.
+				if ( g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) && ClipboardSyncStatus() == "none" )
+					return std::string( "This desktop does not let the clipboard be shared" );
+				return std::string( "Clipboard and keyboard" );
 			} );
+
+		a.Card( "", { "system.clipboard_sync", "system.caps_lock", "system.keyboard_shape" } );
 
 		a.Group( "Clipboard" );
 
@@ -132,6 +164,9 @@ namespace gamescope
 					g_bClipboardSyncEnabled.store( b, std::memory_order_relaxed );
 					config::EnqueueRoutedWrite( s_Settings );
 				} ) )
+			.Brief( "Copy between game and desktop" )
+			.Short( "Copy and paste between games and your desktop, both ways. Off: only between "
+			        "games." )
 			.Help( "Shares the clipboard between games running here and the rest of your desktop, "
 			       "both ways. Off stops text crossing in either direction; copying and pasting "
 			       "between games still works." )
@@ -151,18 +186,45 @@ namespace gamescope
 					config::EnqueueRoutedWrite( s_Settings );
 				} ),
 			kCapsLockOptions, std::size( kCapsLockOptions ) )
+			.Brief( "What the key does in games" )
+			.Short( "Sync with system follows your desktop's Caps Lock. Disable state toggle: games "
+			        "see the key, but capitals never turn on." )
 			.Help( "Sync with system: always matches your desktop's Caps Lock. Disable state toggle: "
 			       "games still see the key, so you can bind it, but it never turns on capital letters." )
 			.Dropdown()
 			.Default( 0 )
 			.Keywords( "caps lock capslock capital uppercase keyboard sync" );
 
-		a.Group( "Diagnostics" );
+		// Global like the keybinds it is shown with (global.json, overlay.keyboard_shape).
+		a.Choice( "system.keyboard_shape", "Keyboard shape",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return int( ParseKeyboardShape( s_Overlay.keyboard_shape ) ); },
+				[]( int n )
+				{
+					EnsureConfigLoaded();
+					s_Overlay.keyboard_shape = kKeyboardShapeKeys[ std::clamp( n, 0, 2 ) ];
+					config::EnqueueOverlayWrite( s_Overlay );
+				} ),
+			kKeyboardShapeOptions, std::size( kKeyboardShapeOptions ) )
+			.Picture( ui::PictureKind::Keyboard )
+			.Brief( "For the picture under Keybinds" )
+			.Help( "The shape of the keyboard picture under Keybinds. What stands on the keys always "
+			       "comes from the keyboard layout of your system. The shape of the keyboard itself is "
+			       "not known to the system: Auto takes the usual one for your layout. ANSI has a flat "
+			       "Enter key, ISO a tall one and one more key beside the left Shift." )
+			.Key( "overlay.keyboard_shape" )
+			.Default( 0 )
+			.Keywords( "keyboard shape ansi iso layout enter key picture qwerty qwertz" );
 
-		a.Facts( "system.clipboard_status", "Clipboard status",
-			[]{ return ClipboardSyncStatus(); } )
-			.Help( "Which protocol clipboard sync with the host is actually using, or why it "
-			       "isn't syncing at all. Read-only, nothing here can be changed." )
-			.Keywords( "clipboard protocol status ext_data_control zwlr wl_data_device sdl" );
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "system.clipboard_status", "Clipboard",
+				[]{ return ClipboardSyncStatus(); } )
+				.Brief( "Whether it works on this desktop" )
+				.Short( "How the clipboard is shared, or why it is not." )
+				.Help( "Which protocol clipboard sync with the host is actually using, or why it "
+				       "isn't syncing at all. Read-only, nothing here can be changed." )
+				.Keywords( "clipboard protocol status ext_data_control zwlr wl_data_device sdl" );
+		} );
 	}
 }

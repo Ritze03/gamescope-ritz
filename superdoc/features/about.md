@@ -48,6 +48,8 @@ with an embedded placeholder and the version shows "unknown". Format rules for a
 (an old process or a mismatched installed copy would lie), needs no path search or "not
 found" state, and costs no I/O on the render thread.
 
+The line under the page's name is only "Built on <date>" since 2026-12-25; version and base commit are rows.
+
 ## The parser
 
 `ParseChangelog()` is deliberately not a Markdown renderer: it reads the one document shape

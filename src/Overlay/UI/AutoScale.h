@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 
@@ -24,7 +25,10 @@ namespace gamescope::ui
 	// output does not get a menu too wide for it, while 21:9 follows its height.
 	inline float AutoScaleFor( uint32_t uWidth, uint32_t uHeight )
 	{
-		return std::clamp( std::min( (float)uHeight / 1080.0f, (float)uWidth / 1440.0f ), 1.0f, 2.0f );
+		// Not in proportion: with a plain factor 2 at 4K you would see exactly as much as at 1080p.
+		// ^.8 shows 15 % more there. In steps of .05, so fonts are baked for few sizes.
+		const float flRaw = std::max( std::min( (float)uHeight / 1080.0f, (float)uWidth / 1440.0f ), 1.0f );
+		return std::clamp( std::round( std::pow( flRaw, 0.8f ) * 20.0f ) / 20.0f, 1.0f, 3.0f );
 	}
 
 	// A scale stored before the automatic factor existed was the WHOLE scale, so

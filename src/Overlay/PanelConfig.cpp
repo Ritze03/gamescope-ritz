@@ -334,15 +334,10 @@ namespace gamescope
 		}
 
 		// ---- the modals -----------------------------------------------------
-		// A modal body's rows are ordinary rows, so a LABEL is the same thing
-		// a sheet row draws for itself via SplitLabelZone() -- one call, and
-		// the modal gets the sheet's own label column.
 		ui::RowCtx LabeledRow( ui::ModalBodyCtx &ctx, const char *pszLabel )
 		{
-			ui::RowCtx row = ui::ModalNextRow( ctx );
-			ImRect rcLabel, rcValue;
-			row.SplitLabelZone( 0.0f, &rcLabel, &rcValue );
-			ui::DrawText( rcLabel, ui::TypeRole::Label, ui::Col( ui::Role::TextLabel ), pszLabel );
+			const ui::RowCtx row = ui::ModalNextRow( ctx );
+			ui::DrawText( row.rc, ui::TypeRole::Label, ui::Col( ui::Role::TextPrimary ), pszLabel );
 			return row;
 		}
 
@@ -664,7 +659,7 @@ namespace gamescope
 				return;
 			if ( bExport )
 			{
-				MetaLine( ctx, "Clipboard sync is off, so this copy stays inside gamescope and the desktop", ui::Role::TextMeta );
+				MetaLine( ctx, "Clipboard sync is off, so this copy stays inside Gamescope-Ritz and the desktop", ui::Role::TextMeta );
 				MetaLine( ctx, "will not see it. Turn it on in Settings > System > Clipboard sync.", ui::Role::TextMeta );
 			}
 			else
@@ -733,7 +728,7 @@ namespace gamescope
 					const panelconfig::TreeRow &r = rows[ i ];
 					const pe::ExportGroup *pGroup = r.bParent ? nullptr : &groups[ (size_t)r.nGroup ];
 					const bool bNote = pGroup && !pGroup->note.empty();
-					const float flBoxH = ui::tok::kControlH;
+					const float flBoxH = 30.0f;
 					const ImRect rcRow = ui::ModalPaneNextRow( pane, bNote ? flBoxH + 16.0f : flBoxH );
 					ImRect rcHit( rcRow.Min.x, rcRow.Min.y, rcRow.Max.x, rcRow.Min.y + ui::Px( flBoxH ) );
 					if ( !r.bParent )
@@ -758,7 +753,7 @@ namespace gamescope
 							panelconfig::TreeClickChild( ticked, pGroup->id, pU );
 						if ( bNote )
 						{
-							const ImRect rcNote( rcHit.Min.x + ui::Px( ui::tok::kXS + 16.0f + ui::tok::kM ),
+							const ImRect rcNote( rcHit.Min.x + ui::Px( 36.0f ),
 							                     rcHit.Max.y - ui::Px( 4.0f ), rcRow.Max.x - ui::Px( ui::tok::kS ),
 							                     rcRow.Max.y );
 							ui::DrawText( rcNote, ui::TypeRole::Meta, ui::Col( ui::Role::TextMeta ), pGroup->note.c_str() );
@@ -770,7 +765,7 @@ namespace gamescope
 						bChanged = true;
 					}
 					if ( bScroll && nCursor == (int)i )
-						ImGui::ScrollToBringRectIntoView( ImGui::GetCurrentWindow(), rcRow );
+						ui::ModalPaneReveal( pane, rcRow );
 				}
 			}
 			ui::ModalPaneEnd( pane );
@@ -782,7 +777,7 @@ namespace gamescope
 		{
 			config::ProfileMeta      meta;                       // the profile exported: the session's
 			bool                     bOffersInherited = false;   // an inheriting game profile
-			ui::controls::CheckState eResolved = ui::controls::CheckState::On;
+			bool                     bResolved = true;
 			pe::GroupSet             ticked;
 			int                      nCursor = -1;
 			std::string              sPreview;
@@ -794,7 +789,7 @@ namespace gamescope
 
 		bool ExportResolved()
 		{
-			return s_Export.eResolved == ui::controls::CheckState::On;
+			return s_Export.bResolved;
 		}
 
 		// The preview is recomputed on a change only: it reads the profile
@@ -812,7 +807,7 @@ namespace gamescope
 
 		float ExportBodyRows()
 		{
-			float fl = ( 22.0f + 360.0f + ui::tok::kM ) / ui::tok::kRowH + ClipboardNoteRows();
+			float fl = ( 30.0f + 300.0f + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows();
 			if ( s_Export.bOffersInherited )
 				fl += ( ui::tok::kRowH + 40.0f ) / ui::tok::kRowH;
 			return fl;
@@ -824,7 +819,7 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ true );
 
 			const char *apszTitles[ 2 ] = { "What to export", "Preview" };
-			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 400.0f, 360.0f );
+			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, 300.0f );
 			if ( DrawSelectionTree( lay.rcBox[ 0 ], "extree", x.ticked, nullptr, x.nCursor,
 			                        !ImGui::IsAnyItemActive() ) )
 				x.bPreviewDirty = true;
@@ -832,12 +827,12 @@ namespace gamescope
 			if ( x.bOffersInherited )
 			{
 				const ui::RowCtx row = LabeledRow( ctx, "Include inherited values" );
-				if ( ui::controls::Checkbox( row, "resolved", &x.eResolved ) )
+				if ( ui::controls::Switch( row, "resolved", &x.bResolved ) )
 					x.bPreviewDirty = true;
 				const std::string sParent = x.meta.inherits;
-				MetaLine( ctx, "Ticked: every value is written, so the file works without '" + sParent + "'.",
+				MetaLine( ctx, "On: every value is written, so the file works without '" + sParent + "'.",
 				          ui::Role::TextMeta );
-				MetaLine( ctx, "Unticked: only what this profile changes from '" + sParent + "'.", ui::Role::TextMeta );
+				MetaLine( ctx, "Off: only what this profile changes from '" + sParent + "'.", ui::Role::TextMeta );
 			}
 
 			RefreshExportPreview();
@@ -876,7 +871,7 @@ namespace gamescope
 			ui::ModalSpec spec;
 			spec.sTitle            = "Export '" + s_Export.meta.name + "'";
 			spec.sPrimaryLabel     = "Copy to clipboard";
-			spec.flWidthBase       = 900.0f;
+			spec.flWidthBase = 860.0f;
 			spec.bCloseOnBackdrop  = true;
 			spec.flMinBodyRows     = ExportBodyRows();
 			spec.fnBody            = DrawExportBody;
@@ -1052,9 +1047,7 @@ namespace gamescope
 			const float flXS  = ui::Px( ui::tok::kXS );
 			const float flLineH = ui::Px( 18.0f );
 
-			// The Multiselector, ALWAYS segmented: ui::controls::Choice would
-			// downgrade to a dropdown when cramped, and a modal cannot host the
-			// Shell's dropdown popup, so that form would be dead here.
+			// The Multiselector, always segmented: a dialog has no dropdown.
 			{
 				const ui::Option opts[ 2 ] = { { 0, "Paste JSON" }, { 1, "From profile" } };
 				const ImRect rcSeg( rcBox.Min.x + flPad, rcBox.Min.y + flXS,
@@ -1095,7 +1088,7 @@ namespace gamescope
 			}
 
 			const bool  bPaste = i.nSource == 0;
-			const float flChipW = ui::MeasureText( ui::TypeRole::Meta, "Paste" ).x + ui::Px( ui::tok::kVerbPadX ) * 2.0f;
+			const float flChipW = ui::controls::ButtonWidthPx( "Paste" );
 			const float flTextW = rcBox.GetWidth() - flPad * 2.0f - ( bPaste ? flChipW + flPad : 0.0f );
 			const std::vector<std::string> lines = panelconfig::WrapWords( sMsg, MetaColumns( flTextW ) );
 			const size_t nLines = std::min<size_t>( lines.size(), 3 );
@@ -1117,9 +1110,8 @@ namespace gamescope
 					"Paste the exported JSON here", !i.bBlank && !i.parsed.valid );
 				const ImRect rcChip( rcStrip.Max.x - flPad - flChipW, rcStrip.Min.y + flXS,
 				                     rcStrip.Max.x - flPad, rcStrip.Min.y + flXS + ui::Px( ui::tok::kControlH ) );
-				const ui::controls::VerbSpec spec{ "Paste", ui::controls::Intent::Neutral, true };
 				bool bPasted = false;
-				if ( ui::controls::VerbStrip( rcChip, "pastebtn", &spec, 1 ) == 0 )
+				if ( ui::controls::Button( rcChip, "pastebtn", "Paste" ) )
 				{
 					i.sPaste = ui::controls::ClipboardRead();
 					bPasted = true;
@@ -1132,9 +1124,9 @@ namespace gamescope
 			{
 				i.rcSrcList = rcMain;
 				int nSel = i.nSrc;
-				const ui::controls::ListBoxResult res = ui::controls::ListBox( rcMain, "srclist", &nSel,
-					i.srcItems.data(), i.srcItems.size(), 10 );
-				if ( res.bChanged && nSel != i.nSrc )
+				const bool bPicked = ui::controls::ListBox( rcMain, "srclist", &nSel,
+					i.srcItems.data(), i.srcItems.size() );
+				if ( bPicked && nSel != i.nSrc )
 					ImportPickSource( nSel );
 			}
 
@@ -1162,9 +1154,9 @@ namespace gamescope
 			i.rcDestList = rcList;
 
 			int nSel = i.nDest;
-			const ui::controls::ListBoxResult res = ui::controls::ListBox( rcList, "destlist", &nSel,
-				i.destItems.data(), i.destItems.size(), 10, &i.destSel, /* nExclusive */ 0 );
-			if ( res.bChanged || nSel != i.nDest )
+			const bool bPicked = ui::controls::ListBox( rcList, "destlist", &nSel,
+				i.destItems.data(), i.destItems.size(), &i.destSel, /* nExclusive */ 0 );
+			if ( bPicked || nSel != i.nDest )
 			{
 				i.nDest      = nSel;
 				i.bDiffDirty = true;
@@ -1174,11 +1166,8 @@ namespace gamescope
 			const ImRect rcRow( rcBox.Min.x + flPad, rcList.Max.y, rcBox.Max.x - flPad, rcList.Max.y + ui::Px( ui::tok::kRowH ) );
 			if ( bNew )
 			{
-				const ui::Lane lane = ui::Lane::ForColumn( rcRow.GetWidth() / std::max( ui::Scale(), 0.01f ) );
-				const ui::RowCtx row = ui::RowCtx::ForRow( lane, rcRow.Min.x, rcRow.Min.y );
-				ImRect rcLabel, rcValue;
-				row.SplitLabelZone( 0.0f, &rcLabel, &rcValue );
-				ui::DrawText( rcLabel, ui::TypeRole::Label, ui::Col( ui::Role::TextLabel ), "Name" );
+				const ui::RowCtx row{ rcRow };
+				ui::DrawText( rcRow, ui::TypeRole::Control, ui::Col( ui::Role::TextPrimary ), "Name" );
 				if ( ui::controls::Text( row, "newname", &i.sNewName, &i.bEditingName, "name" ) )
 				{
 					i.bNameTouched = true;
@@ -1271,12 +1260,12 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ false );
 
 			const char *apszTop[ 2 ] = { "Source", "Destination" };
-			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 400.0f, 250.0f );
+			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, 200.0f );
 			DrawSourceBox( top.rcBox[ 0 ] );
 			DrawDestinationBox( top.rcBox[ 1 ] );
 
 			const char *apszBottom[ 2 ] = { "What to import", "Changes" };
-			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 400.0f, 270.0f );
+			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 0.0f, 200.0f );
 			const ImVec2 vMouse = ImGui::GetIO().MousePos;
 			const bool bKeys = !ImGui::IsAnyItemActive() && !i.rcDestList.Contains( vMouse ) &&
 			                   !i.rcSrcList.Contains( vMouse );
@@ -1382,9 +1371,9 @@ namespace gamescope
 			ui::ModalSpec spec;
 			spec.sTitle           = "Import settings";
 			spec.sPrimaryLabel    = "Import";
-			spec.flWidthBase      = 900.0f;
+			spec.flWidthBase = 900.0f;
 			spec.bCloseOnBackdrop = true;
-			spec.flMinBodyRows    = ( 22.0f * 2.0f + 250.0f + 270.0f + ui::tok::kM * 2.0f ) / ui::tok::kRowH + ClipboardNoteRows();
+			spec.flMinBodyRows    = ( 30.0f * 2.0f + 200.0f + 200.0f + ui::tok::kS * 2.0f ) / ui::tok::kRowH + ClipboardNoteRows();
 			spec.fnBody           = DrawImportBody;
 			spec.fnPrimaryEnabled = ImportCanPress;
 			spec.fnValidate       = ImportValidate;
@@ -1432,6 +1421,7 @@ namespace gamescope
 			for ( size_t i = 0; i < s_InheritLabels.size(); ++i )
 				s_InheritOptions.push_back( ui::Option{ (int)i, s_InheritLabels[ i ].c_str() } );
 
+			a.Card( "Saved profiles", { "profiles.list", "profiles.inherits", "profiles.filter" } );
 			a.Group( "Profiles" );
 
 			a.Composite( "profiles.list", "Profiles", ui::CompositeKind::List,
@@ -1449,6 +1439,8 @@ namespace gamescope
 				.ListAction( "Delete", OpenDelete, /* bDanger */ true, DeleteReason )
 				.ListActionRow2( "Export", OpenExport )
 				.ListActionRow2( "Import", OpenImport )
+				.Short( "Click a profile to use it. Every change is saved into it at once. Create, Copy, "
+				        "Edit, Delete and Export act on the chosen one, Import adds pasted settings." )
 				.Help( "Every saved profile. Selecting one loads it and makes it this game's profile -- "
 				       "every change you make afterwards is saved straight into it. Game profiles are "
 				       "marked [Game] and may inherit a general profile's values. Create, Copy, Edit, Delete "
@@ -1468,28 +1460,32 @@ namespace gamescope
 					return ui::Fact{ "profiles directory", config::ProfilesDir() };
 				} );
 
-			if ( session.kind == config::ProfileKind::Game )
-			{
-				a.Choice( "profiles.inherits", "Inherits",
-					ui::AnyBind::Of<int>(
-						[]{
-							EnsureProfilesLoaded();
-							return panelconfig::InheritIndex( s_Profiles.inheritNames, SessionMeta().inherits );
-						},
-						SetInherits ),
-					s_InheritOptions.data(), s_InheritOptions.size() )
-					// Dropdown, not segmented (2026-09-06, user feedback: "The
-					// inheritance selector should be a dropdown. Not multiple
-					// buttons."). The option set is every saved general
-					// profile -- user-created and unbounded, not a fixed
-					// handful of words -- exactly ui-design-guide.md's
-					// Dropdown-vs-segmented rule for when to force this.
-					.Dropdown()
-					.Help( "The general profile this game profile takes its values from. Only what you "
-					       "change here is stored in this profile; everything else follows the parent as "
-					       "it changes. None makes it stand alone with a full copy of the values." )
-					.Keywords( "inherits inherit parent base general profile" );
-			}
+			// A general profile inherits nothing: the row is hidden, and the search leads to the list.
+			const bool bGame = session.kind == config::ProfileKind::Game;
+			a.Choice( "profiles.inherits", "Inherits",
+				ui::AnyBind::Of<int>(
+					[]{
+						EnsureProfilesLoaded();
+						return panelconfig::InheritIndex( s_Profiles.inheritNames, SessionMeta().inherits );
+					},
+					SetInherits ),
+				s_InheritOptions.data(), s_InheritOptions.size() )
+				// Dropdown, not segmented (2026-09-06, user feedback: "The
+				// inheritance selector should be a dropdown. Not multiple
+				// buttons."). The option set is every saved general
+				// profile -- user-created and unbounded, not a fixed
+				// handful of words -- exactly ui-design-guide.md's
+				// Dropdown-vs-segmented rule for when to force this.
+				.Dropdown()
+				.Brief( "Where all other values come from" )
+				.Short( "Only what you change here is stored, everything else follows this profile. None "
+				        "keeps a full copy." )
+				.Help( "The general profile this game profile takes its values from. Only what you "
+				       "change here is stored in this profile; everything else follows the parent as "
+				       "it changes. None makes it stand alone with a full copy of the values." )
+				.ShownWhen( [ bGame ]{ return bGame; } )
+				.LeadsTo( "profiles.list" )
+				.Keywords( "inherits inherit parent base general profile" );
 
 			a.Switch( "profiles.filter", "Filter game profiles",
 				ui::AnyBind::Of<bool>(
@@ -1501,39 +1497,13 @@ namespace gamescope
 						QueueGeneralSave();
 						s_nListDirty++;
 					} ) )
+				.Brief( "Hides the profiles of other games" )
+				.Short( "On: general profiles and this game's own. Off: every game's." )
 				.Help( "On, the list shows only general profiles and this game's own. Off, it shows "
 				       "every game's profiles too." )
 				.Key( "overlay.profiles_filter_other_games" )
 				.Default( config::OverlaySettings{}.profiles_filter_other_games )
 				.Keywords( "filter game profiles show hide other games list" );
-
-			a.Group( "Status" );
-			a.Facts( "profiles.status", "Status",
-				[]{
-					return panelconfig::StatusSummary( SessionMeta(), config::SessionGameName(),
-						config::SessionAppId(), config::SessionProfileOverride() );
-				} )
-				.Help( "Which profile every change is saved into right now, what it inherits, and "
-				       "which game this session belongs to." )
-				.Keywords( "status editing session inherits launch option game" )
-				.Live( "summary", []{
-					return ui::Fact{ "status", panelconfig::StatusLong( SessionMeta(), config::SessionGameName(),
-						config::SessionAppId(), config::SessionProfileOverride() ) };
-				} )
-				.Live( "editing", []{
-					return ui::Fact{ "editing", panelconfig::ListLabel( SessionMeta() ) + " (" + config::SessionProfile() + ".json)" };
-				} )
-				.Live( "inherits", []{
-					const std::optional<std::string> oParent = config::SessionProfileParent();
-					return ui::Fact{ "inherits", oParent ? *oParent : std::string( "nothing -- a standalone profile" ) };
-				} )
-				.Live( "launch", []{
-					const std::optional<std::string> &oOverride = config::SessionProfileOverride();
-					return ui::Fact{ "launch option", oOverride ? *oOverride + " (this session only)" : std::string( "none" ) };
-				} )
-				.Live( "game", []{
-					return ui::Fact{ "game", panelconfig::GameStatusFact( config::SessionGameName(), config::SessionAppId() ) };
-				} );
 		}
 
 		// ---- Appearance -------------------------------------------------
@@ -1563,8 +1533,40 @@ namespace gamescope
 				palette::AutoScale() );
 		}
 
+		// A Choice whose value is stored as one of a few words (anything else reads as the default).
+		constexpr const char *kCompactModeKeys[] = { "auto", "disabled", "enabled" };
+		constexpr ui::Option kCompactModeOptions[] = { { 0, "Auto" }, { 1, "Disabled" }, { 2, "Enabled" } };
+		constexpr const char *kColorPickerKeys[] = { "simple", "rgba", "hsva" };
+		constexpr ui::Option kColorPickerOptions[] = {
+			{ 0, "Simple", "One field, quick" }, { 1, "RGBA", "Red, green, blue" }, { 2, "HSVA", "Hue, saturation, brightness" } };
+
+		ui::AnyBind TextChoiceBind( std::string config::OverlaySettings::*pField, const char *const ( &keys )[ 3 ] )
+		{
+			return ui::AnyBind::Of<int>(
+				[ pField, &keys ]
+				{
+					EnsureGeneralSettingsLoaded();
+					const auto Index = [ & ]( const std::string &s )
+					{ return int( std::find( std::begin( keys ), std::end( keys ), s ) - std::begin( keys ) ); };
+					const int n = Index( s_GeneralSettings.overlay.*pField );
+					return n < 3 ? n : Index( config::OverlaySettings{}.*pField );
+				},
+				[ pField, &keys ]( int n )
+				{
+					EnsureGeneralSettingsLoaded();
+					s_GeneralSettings.overlay.*pField = keys[ std::clamp( n, 0, 2 ) ];
+					QueueGeneralSave();
+				} );
+		}
+
 		void BuildAppearanceArea( ui::Area &a )
 		{
+			a.Card( "Theme", { "overlay.accent_hue", "overlay.display_scale", "overlay.outside_margin", "overlay.animations", "overlay.color_picker" } );
+			a.Card( "Layout", { "overlay.compact_mode", "overlay.rail_one_open", "overlay.separator_lines" } );
+			a.Card( "Window", { "overlay.window_opacity", "overlay.background_blur", "overlay.background_darkening" }, 1 );
+			a.Card( "Notifications", { "overlay.startup_announce", "overlay.notification_scale", "overlay.opacity_notifications",
+			                           "overlay.notification_placement", "notifications.muted", "notifications.test" }, 1 );
+
 			a.Group( "Theme" );
 
 			// SPEC §4.4's "Accent hue" composite: a 2-line band whose body is
@@ -1592,6 +1594,9 @@ namespace gamescope
 						// the rest of the overlay, follow the drag.
 						QueueGeneralSave();
 					} ) )
+				.Picture( ui::PictureKind::Menu )
+				.Brief( "For all that is on" )
+				.Short( "Colours everything that is on. Any colour stays easy to read." )
 				.Help( "Changes the overlay's accent colour -- sliders, toggles and highlights all "
 				       "follow it. Pick any colour; it's always kept easy to read." )
 				.Key( "overlay.accent_hue" )
@@ -1644,9 +1649,13 @@ namespace gamescope
 						}
 						ApplyDisplayScale();
 					} ) )
-				.Help( "Makes the whole overlay, including its text, bigger or smaller. Turn it up if "
-				       "things are hard to read, or down to fit more on screen. 1.00x already "
-				       "follows the size of your screen." )
+				.Picture( ui::PictureKind::Menu )
+				.Brief( "Text and controls here" )
+				.Short( "Text and controls in this menu, the window keeps its size. 1.00x already follows "
+				        "the size of your screen." )
+				.Help( "Makes the text and controls in this menu bigger or smaller. The window keeps its "
+				       "size. Turn it up if things are hard to read, or down to fit more on screen. 1.00x "
+				       "already follows the size of your screen." )
 				.Key( "overlay.ui_scale" )
 				.Range( 0.5f, 2.0f )
 				.Step( 0.05f )       // 31 positions: 0.50x, 0.55x, ... 2.00x
@@ -1671,25 +1680,13 @@ namespace gamescope
 						QueueGeneralSave();
 					} ),
 				kAnimations, std::size( kAnimations ) )
+				.Picture( ui::PictureKind::Live )
+				.Brief( "How much this menu moves" )
+				.Short( "Reduced keeps short fades, nothing slides or grows. Off switches at once." )
 				.Help( "How much the overlay moves. Reduced keeps short fades and drops everything that "
 				       "slides or grows; Off switches at once." )
 				.Default( (int)ui::Animations::Full )
 				.Keywords( "animation motion reduce fade slide speed accessibility" );
-
-			a.Switch( "overlay.peek", "See the game while adjusting",
-				ui::AnyBind::Of<bool>(
-					[]{ return PanelConfig_PeekEnabled(); },
-					[]( bool b )
-					{
-						EnsureGeneralSettingsLoaded();
-						s_GeneralSettings.overlay.peek = b;
-						QueueGeneralSave();
-					} ) )
-				.Help( "While you drag a slider or a colour whose effect is visible in the game, the menu, "
-				       "its blur and its darkening fade away and only that row stays. Holding an arrow "
-				       "key on such a row does the same. Hold V to look at the game at any time." )
-				.Default( true )
-				.Keywords( "peek see through game while adjusting drag slider hide menu preview v key transparent" );
 
 			// Outside margin (the user, 2026-11-25): the Shell slab's gap to the
 			// surface edge. Sits with UI scale because both size the window.
@@ -1711,6 +1708,8 @@ namespace gamescope
 						}
 						QueueGeneralSave();
 					} ) )
+				.Brief( "Around this window" )
+				.Short( "The space around this window. 0 % fills the screen." )
 				.Help( "How much space is left between the settings window and the edge of the "
 				       "screen, on each side. 0% fills the screen." )
 				.Range( 0.0f, 25.0f )
@@ -1726,10 +1725,65 @@ namespace gamescope
 			// slider it does not affect. The CONFIG KEY IS UNCHANGED
 			// (overlay.notification_scale); this is a grouping change only.
 
+			a.Choice( "overlay.color_picker", "Colour picker", TextChoiceBind( &config::OverlaySettings::color_picker, kColorPickerKeys ),
+				kColorPickerOptions, std::size( kColorPickerOptions ) )
+				.Brief( "For every colour here" )
+				.Short( "How you pick a colour, everywhere in this menu. The number of a colour can always be "
+				        "typed or pasted." )
+				.Help( "How you pick a colour, for every colour in this menu. HSVA has one slider each for "
+				       "hue, saturation and brightness, RGBA for red, green and blue. Simple is one field "
+				       "with all colours: point at the one you want. Opacity has a slider of its own in "
+				       "both, where a colour can be see-through, and the number of a colour can always be "
+				       "typed or pasted. The same choice stands above every colour picker." )
+				.Default( 2 )
+				.Keywords( "colour color picker simple rgba hsva rgb hue saturation field slider hex" )
+			.Picture( ui::PictureKind::ColorPicker );
+
+			a.Group( "Layout" );
+
+			a.Choice( "overlay.compact_mode", "Compact mode", TextChoiceBind( &config::OverlaySettings::compact_mode, kCompactModeKeys ),
+				kCompactModeOptions, std::size( kCompactModeOptions ) )
+				.Brief( "Hides these texts" )
+				.Short( "Auto hides the short explanations where room runs out. Disabled always shows them, "
+				        "Enabled always hides them." )
+				.Help( "The short explanations below the names. Auto: a column hides them by itself when it "
+				       "runs out of room. Disabled: they always stay, and a long page scrolls. Enabled: they "
+				       "are hidden everywhere, so more settings fit on the screen. Select a setting to read "
+				       "about it on the right." )
+				.Default( 0 )
+				.Keywords( "compact dense short explanations texts hide small space" )
+			.Picture( ui::PictureKind::Menu );
+
+			a.Switch( "overlay.rail_one_open", "One open category at a time",
+				ui::AnyBind::Of<bool>(
+					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.rail_one_open; },
+					[]( bool b ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.rail_one_open = b; QueueGeneralSave(); } ) )
+				.Brief( "In the left column" )
+				.Short( "On: opening a category closes the other one. Off: categories stay open until you "
+				        "close them." )
+				.Help( "For the left column. On: opening a category closes the one that was open. Off: "
+				       "categories stay open until you close them." )
+				.Default( config::OverlaySettings{}.rail_one_open )
+				.Keywords( "category categories accordion left column rail open close one" )
+			.Picture( ui::PictureKind::Menu );
+
+			a.Switch( "overlay.separator_lines", "Separator lines",
+				ui::AnyBind::Of<bool>(
+					[]{ EnsureGeneralSettingsLoaded(); return s_GeneralSettings.overlay.separator_lines; },
+					[]( bool b ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.separator_lines = b; QueueGeneralSave(); } ) )
+				.Brief( "Between the settings" )
+				.Help( "Draws a thin line between the settings of a card. Off: only the space between them "
+				       "separates them." )
+				.Default( config::OverlaySettings{}.separator_lines )
+				.Keywords( "separator lines divider line between settings card" )
+			.Picture( ui::PictureKind::Menu );
+
 			a.Group( "Backdrop" );
 
 			a.Slider( "overlay.background_blur", "Backdrop blur",
 				BindOverlayFloat( &config::OverlaySettings::background_blur ) )
+				.Brief( "The game behind it" )
+				.Short( "Higher makes the game behind this window harder to see." )
 				.Help( "Blurs the game behind the overlay while it's open. Higher makes the game "
 				       "harder to see." )
 				.Range( 0.0f, 1.0f )
@@ -1739,6 +1793,8 @@ namespace gamescope
 
 			a.Slider( "overlay.background_darkening", "Backdrop darkening",
 				BindOverlayFloat( &config::OverlaySettings::background_darkening ) )
+				.Brief( "The game behind it" )
+				.Short( "Higher makes the text easier to read." )
 				.Help( "Dims the game behind the overlay while it's open. Turn it up to make the "
 				       "overlay's text easier to read." )
 				.Range( 0.0f, 1.0f )
@@ -1760,6 +1816,8 @@ namespace gamescope
 			// Inspector fill, via palette::WindowOpacity().
 			a.Slider( "overlay.window_opacity", "Window transparency",
 				BindOverlayFloat( &config::OverlaySettings::window_opacity ) )
+				.Brief( "How solid this window is" )
+				.Short( "Lower shows more of the game behind this window." )
 				.Help( "How see-through the settings window is. Lower it to see more of the game "
 				       "behind it." )
 				.Range( 0.3f, 1.0f )
@@ -1767,8 +1825,10 @@ namespace gamescope
 				.Default( config::ThemeDefault( &config::OverlaySettings::window_opacity ) )
 				.Keywords( "opacity transparency window alpha see-through backdrop" );
 
-			a.Slider( "overlay.opacity_notifications", "Notifications",
+			a.Slider( "overlay.opacity_notifications", "Notification transparency",
 				BindOverlayFloat( &config::OverlaySettings::opacity_notifications ) )
+				.Picture( ui::PictureKind::ToastPlacement )
+				.Brief( "How solid messages are" )
 				.Help( "How see-through pop-up notifications are." )
 				.Range( 0.3f, 1.0f )
 				.Step( 0.05f )       // 15 positions; every alpha default is on the grid
@@ -1798,9 +1858,13 @@ namespace gamescope
 						s_GeneralSettings.overlay.startup_announce_enabled = b;
 						QueueGeneralSave();
 					} ) )
-				.Help( "Plays a brief animated toast naming gamescope-ritz, with the Ctrl+Shift+O "
-				       "hint, when it starts. Takes effect the next time it starts, not this "
-				       "session -- always global." )
+				.Picture( ui::PictureKind::Live )
+				.Brief( "Shows how to open this menu" )
+				.Short( "Shows for a moment how to open this menu. Counts from the next start, for all "
+				        "games." )
+				.Help( "Plays a brief animated toast naming Gamescope-Ritz, with the Ctrl+Shift+O hint, "
+				       "when it starts. Takes effect the next time it starts, not this session -- always "
+				       "global." )
 				.Key( "overlay.startup_announce_enabled" )
 				.Default( config::OverlaySettings{}.startup_announce_enabled )
 				.Keywords( "startup announce announcement toast splash launch hint" );
@@ -1830,6 +1894,9 @@ namespace gamescope
 							s_GeneralSettings.overlay.notification_scale, palette::AutoScale() ); },
 					[]( float fl ) { EnsureGeneralSettingsLoaded(); s_GeneralSettings.overlay.toast_scale = fl; QueueGeneralSave(); } ) )
 				.Key( "overlay.toast_scale" )
+				.Picture( ui::PictureKind::ToastPlacement )
+				.Brief( "Size of messages" )
+				.Short( "Only the messages, not the rest of the menu." )
 				.Help( "Makes pop-up notifications bigger or smaller, without changing the size of "
 				       "the rest of the overlay." )
 				.Range( 0.5f, 2.0f )
@@ -1843,72 +1910,13 @@ namespace gamescope
 			// Notifications.h's RegisterRows() comment.
 			gamescope::Notifications::RegisterRows( a );
 
-			a.Group( "Diagnostics" );
-
-			// requests-2026-09-07 item 10: this used to be ONE Facts row
-			// bundling three genuinely different topics (write routing, the
-			// font atlas' live bake scale, and the on-disk config path)
-			// under a single generic "Appearance" title. Split into three
-			// named rows -- the same convention PanelChangelog.cpp already
-			// uses for its own three Facts rows (gamescope / gamescope-ritz
-			// / Changelog) -- so each summary line says what it is about
-			// instead of three unrelated facts sharing one label. No new
-			// information: same three Live() facts as before, just given
-			// their own row and title apiece.
-			//
-			// This also happens to be why the area regressed to one column
-			// during the same day's transparency work (`6d62695`): the
-			// column ladder is driven purely by row COUNT (Layout.cpp's
-			// Solve(), `ceil(EntryCount / kRowsPerColumn)`, kRowsPerColumn
-			// == 12 -- there is no per-area column override), and that
-			// commit's three-sliders-into-one simplification dropped this
-			// area from 13 rows to 11, crossing under the 12-row threshold
-			// for a second column. Splitting this one Facts row into three
-			// restores 13 -- the fix earns its own keep on clarity grounds
-			// above, and the column count follows from it rather than the
-			// other way around.
-			a.Facts( "overlay.appearance_routing_facts", "Routing",
-				[]{
-					return std::string( "global.json always" );
-				} )
-				.Help( "Shows where these appearance settings are saved." )
-				.Keywords( "appearance diagnostics global routing" )
-				.Live( "routing", []{
-					return ui::Fact{ "written to",
-						"global.json always -- overlay appearance is process-level, so a per-game "
-						"override does not apply to it" };
-				} );
-
-			a.Facts( "overlay.appearance_atlas_facts", "Font atlas",
-				[]{
-					char sz[ 48 ];
-					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
-					return std::string( sz );
-				} )
-				.Help( "Shows the scale the overlay's font atlas is currently baked at." )
-				.Keywords( "appearance diagnostics atlas font scale" )
-				.Live( "atlas", []{
-					char sz[ 48 ];
-					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
-					return ui::Fact{ "font atlas baked at", sz };
-				} );
-
-			a.Facts( "overlay.appearance_root_facts", "Config location",
-				[]{
-					return config::ConfigRoot();
-				} )
-				.Help( "Shows the directory these appearance settings are read from and written to." )
-				.Keywords( "appearance diagnostics config directory root path" )
-				.Live( "root", []{
-					return ui::Fact{ "config directory", config::ConfigRoot() };
-				} );
 		}
 	}
 
-	bool PanelConfig_PeekEnabled()
+	const config::OverlaySettings &PanelConfig_Overlay()
 	{
 		EnsureGeneralSettingsLoaded();
-		return s_GeneralSettings.overlay.peek;
+		return s_GeneralSettings.overlay;
 	}
 
 	void PanelConfig_SettleScales()
@@ -1962,24 +1970,109 @@ namespace gamescope
 
 		// ---- Profiles ------------------------------------------------
 		ui::Area &profiles = reg.Add( "setup.profiles", "Profiles", ui::Section::Setup );
+		profiles.Picture( ui::PictureKind::Live, true );
 		profiles.Keywords( "profile preset game general inherits create copy edit delete named config per-game" );
-		profiles.Summary( []{ return "editing " + SessionBadge(); } );
+		profiles.Summary( []{ return SessionMeta().name + " is in use, every change is saved at once"; } );
 		profiles.Rebuilds( ProfilesHash, BuildProfilesArea );
 
 		// ---- Appearance ----------------------------------------------
 		// Not dynamic -- its row set is fixed. Built once, here.
 		ui::Area &appearance = reg.Add( "setup.appearance", "Appearance", ui::Section::Setup );
+		appearance.Columns( 2 );
+		appearance.Picture( ui::PictureKind::Window, true );
 		appearance.Keywords( "appearance theme accent hue scale opacity backdrop blur notification" );
 		appearance.Summary( []{
 			EnsureGeneralSettingsLoaded();
 			char sz[ 96 ];
-			std::snprintf( sz, sizeof( sz ), "hue %.0f deg  ·  scale %.2fx",
-				palette::g_LiveTheme.flAccentHue, UserScaleNow() );
+			std::snprintf( sz, sizeof( sz ), "Hue %.0f, %.0f %% opaque", palette::g_LiveTheme.flAccentHue,
+				config::ThemeValue( s_GeneralSettings.overlay, &config::OverlaySettings::window_opacity ) * 100.0f );
 			return std::string( sz );
 		} );
 		// Always global, whatever profile the session edits -- the one
 		// routing rule the session cannot express.
 		appearance.Badge( []{ return std::string( "global only" ); } );
 		BuildAppearanceArea( appearance );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "profiles.status", "Profile",
+				[]{
+					return panelconfig::StatusSummary( SessionMeta(), config::SessionGameName(),
+						config::SessionAppId(), config::SessionProfileOverride() );
+				} )
+				.Brief( "Where changes are saved" )
+				.Short( "Where every change is saved." )
+				.Help( "Which profile every change is saved into right now, what it inherits, and "
+				       "which game this session belongs to." )
+				.Keywords( "status editing session inherits launch option game" )
+				.Live( "summary", []{
+					return ui::Fact{ "status", panelconfig::StatusLong( SessionMeta(), config::SessionGameName(),
+						config::SessionAppId(), config::SessionProfileOverride() ) };
+				} )
+				.Live( "editing", []{
+					return ui::Fact{ "editing", panelconfig::ListLabel( SessionMeta() ) + " (" + config::SessionProfile() + ".json)" };
+				} )
+				.Live( "inherits", []{
+					const std::optional<std::string> oParent = config::SessionProfileParent();
+					return ui::Fact{ "inherits", oParent ? *oParent : std::string( "nothing -- a standalone profile" ) };
+				} )
+				.Live( "launch", []{
+					const std::optional<std::string> &oOverride = config::SessionProfileOverride();
+					return ui::Fact{ "launch option", oOverride ? *oOverride + " (this session only)" : std::string( "none" ) };
+				} )
+				.Live( "game", []{
+					return ui::Fact{ "game", panelconfig::GameStatusFact( config::SessionGameName(), config::SessionAppId() ) };
+				} );
+		} );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "overlay.appearance_routing_facts", "Menu layer",
+				[]{
+					return std::string( "global.json always" );
+				} )
+				.Brief( "Where these settings are saved" )
+				.Help( "Shows where these appearance settings are saved." )
+				.Keywords( "appearance diagnostics global routing" )
+				.Live( "routing", []{
+					return ui::Fact{ "written to",
+						"global.json always -- overlay appearance is process-level, so a per-game "
+						"override does not apply to it" };
+				} );
+		} );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "overlay.appearance_atlas_facts", "Font atlas",
+				[]{
+					char sz[ 48 ];
+					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
+					return std::string( sz );
+				} )
+				.Brief( "Size of the font picture" )
+				.Short( "The size the font is prepared at." )
+				.Help( "Shows the scale the overlay's font atlas is currently baked at." )
+				.Keywords( "appearance diagnostics atlas font scale" )
+				.Live( "atlas", []{
+					char sz[ 48 ];
+					std::snprintf( sz, sizeof( sz ), "%.2fx", gamescope::fonts::BuiltScale() );
+					return ui::Fact{ "font atlas baked at", sz };
+				} );
+		} );
+
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "overlay.appearance_root_facts", "Config location",
+				[]{
+					return config::ConfigRoot();
+				} )
+				.Brief( "The folder of the settings" )
+				.Short( "The folder these settings are saved in." )
+				.Help( "Shows the directory these appearance settings are read from and written to." )
+				.Keywords( "appearance diagnostics config directory root path" )
+				.Live( "root", []{
+					return ui::Fact{ "config directory", config::ConfigRoot() };
+				} );
+		} );
 	}
 }

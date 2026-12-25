@@ -362,19 +362,29 @@ namespace gamescope
 		ui::Area &a = reg.Add( "system.zoom", "Zoom", ui::Section::System );
 		a.Picture( ui::PictureKind::Zoom, true );
 		a.MainSwitch( "zoom.enabled" );
+		a.Columns( 2 );
 		a.SeenInGame();
 
 		a.Keywords( "zoom magnify magnifier scope sniper aim ads hold toggle" );
 		a.Summary( []
 		{
 			EnsureConfigLoaded();
-			return s_Settings.zoom.enabled ? std::string( "on" ) : std::string( "off" );
+			const config::ZoomSettings &z = s_Settings.zoom;
+			const std::string sKey = keybinds::ChordTextFor( keybinds::Action::Zoom );
+			if ( !z.enabled )
+				return "Ready on " + sKey + " once it is on";
+			char sz[ 32 ];
+			std::snprintf( sz, sizeof( sz ), " for %.1f ×", z.factor );
+			return ( z.mode == "toggle" ? "Press " : "Hold " ) + sKey + sz;
 		} );
+		a.MainGreysRows();
+		a.Card( "Controls", { "zoom.bind", "zoom.mode", "zoom.consume_button" } );
+		a.Card( "Mouse", { "zoom.mouse_scale", "zoom.scroll_adjust" } );
+		a.Card( "Picture", { "zoom.factor", "zoom.sharpen", "zoom.fade" }, 1 );
+		a.Card( "Shape", { "zoom.shape", "zoom.size", "zoom.width", "zoom.height" }, 1 );
 
-		auto On = []{ EnsureConfigLoaded(); return s_Settings.zoom.enabled; };
-		auto RectOn = []{ EnsureConfigLoaded(); return s_Settings.zoom.enabled && s_Settings.zoom.shape == "rectangle"; };
-		auto SizeOn = []{ EnsureConfigLoaded(); return s_Settings.zoom.enabled && s_Settings.zoom.shape != "rectangle"; };
-		constexpr const char *kOffReason = "the zoom is off";
+		auto Rectangle = []{ EnsureConfigLoaded(); return s_Settings.zoom.shape == "rectangle"; };
+		auto NotRectangle = []{ EnsureConfigLoaded(); return s_Settings.zoom.shape != "rectangle"; };
 
 		using S = config::ZoomSettings;
 		#define ZOOM_BIND( type, field ) \
@@ -385,9 +395,11 @@ namespace gamescope
 		a.Group( "Zoom" );
 
 		a.Switch( "zoom.enabled", "Enable zoom", ZOOM_BIND( bool, enabled ) )
-			.Help( "Magnifies the middle of the game while the zoom key is held (or toggled). "
-			       "Drawn by gamescope over the finished picture, shaders included, so it is "
-			       "never blurred by the upscaler. The key is set just below." )
+			.Short( "Enlarges the middle of the game while you use the zoom key. Effects are "
+			        "included, the upscaler does not blur it." )
+			.Help( "Magnifies the middle of the game while the zoom key is held (or toggled). Drawn "
+			       "by Gamescope-Ritz over the finished picture, shaders included, so it is never "
+			       "blurred by the upscaler. The key is set just below." )
 			.Default( S{}.enabled )
 			.Keywords( "zoom enable show magnify" );
 
@@ -397,6 +409,8 @@ namespace gamescope
 		// PanelKeybinds_ChordRow() gives both the one binding -- so it is
 		// shared by every profile even though the rest of this area is not.
 		PanelKeybinds_ChordRow( a, "zoom.bind", "Zoom key", keybinds::Action::Zoom )
+			.Brief( "The key that zooms in" )
+			.Short( "Works while other keys are held, and can be a mouse button." )
 			.Help( "The key or mouse button that zooms. Click it, then press the new key; mouse "
 			       "buttons are LMB, RMB, MMB, Mouse4 and Mouse5. Shared by every profile, and "
 			       "also listed under Keybinds." )
@@ -407,56 +421,68 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.zoom.mode == "toggle" ? 1 : 0; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.zoom.mode = n == 1 ? "toggle" : "hold"; PersistAndRepaint(); } ),
 			kModeOptions, std::size( kModeOptions ) )
+			.Brief( "Hold the key, or press it once" )
 			.Help( "Hold: zoomed for as long as the key is down. Toggle: one press zooms in, "
 			       "the next zooms out." )
 			.Default( 0 )
-			.Keywords( "zoom hold toggle mode activation press" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom hold toggle mode activation press" );
 
 		a.Slider( "zoom.factor", "Zoom level", ZOOM_BIND( float, factor ) )
+			.Brief( "How much larger" )
 			.Help( "How much larger the middle of the game is shown. 2 shows it at twice the size." )
 			.Range( 1.5f, 5.0f ).Step( 0.1f ).Unit( "x" )
 			.Default( S{}.factor )
-			.Keywords( "zoom level factor magnification strength amount" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom level factor magnification strength amount" );
 
 		a.Switch( "zoom.mouse_scale", "Match mouse speed", ZOOM_BIND( bool, mouse_scale ) )
-			.Help( "Divides the mouse speed by the zoom level while zoomed, so the aim moves "
-			       "the same distance on screen as it does unzoomed. Applied on top of "
-			       "gamescope's own --mouse-sensitivity. Never applied to the settings overlay's "
-			       "own mouse, even while it is open over a zoomed game." )
+			.Picture( ui::PictureKind::Aim )
+			.Brief( "The aim keeps its speed" )
+			.Short( "Slows the mouse by the zoom level, so aiming feels the same as without zoom." )
+			.Help( "Divides the mouse speed by the zoom level while zoomed, so the aim moves the same "
+			       "distance on screen as it does unzoomed. Applied on top of Gamescope-Ritz's own "
+			       "--mouse-sensitivity. Never applied to the settings overlay's own mouse, even "
+			       "while it is open over a zoomed game." )
 			.Default( S{}.mouse_scale )
-			.Keywords( "zoom mouse speed sensitivity scale aim" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom mouse speed sensitivity scale aim" );
 
-		auto MouseScaleOn = []{ EnsureConfigLoaded(); return s_Settings.zoom.enabled && s_Settings.zoom.mouse_scale; };
-		constexpr const char *kMouseScaleOffReason = "\"Match mouse speed\" is off";
+		auto MouseScaleOn = []{ EnsureConfigLoaded(); return s_Settings.zoom.mouse_scale; };
+		constexpr const char *kMouseScaleOffReason = "Match mouse speed is off";
 
 		a.Switch( "zoom.mouse_scale_hidden_only", "Only while the cursor is hidden", ZOOM_BIND( bool, mouse_scale_hidden_only ) )
+			.Picture( ui::PictureKind::Aim )
+			.Brief( "Menus keep the normal speed" )
+			.Short( "Leaves the mouse alone while the game shows a cursor. Can misjudge some games." )
 			.Help( "Leaves the mouse speed alone whenever the game shows a cursor (menus, "
 			       "inventories) and only divides it while the game's own cursor is hidden. Off "
 			       "by default: this may misjudge some games, so it is opt-in rather than always "
 			       "on." )
 			.Default( S{}.mouse_scale_hidden_only )
 			.Keywords( "zoom mouse speed hidden cursor visible menu only" )
-			.DisabledUnless( MouseScaleOn, kMouseScaleOffReason );
+			.DisabledUnless( MouseScaleOn, kMouseScaleOffReason )
+			.PartOf( "zoom.mouse_scale" );
 
 		a.Switch( "zoom.consume_button", "Keep the button from the game", ZOOM_BIND( bool, consume_button ) )
+			.Brief( "It only zooms" )
+			.Short( "The game does not get the zoom button. A normal key is always kept from it, a "
+			        "modifier never." )
 			.Help( "The game never receives the zoom chord's mouse button press or release. A "
 			       "keyboard key is always kept from the game; a modifier such as Alt is never." )
 			.Default( S{}.consume_button )
-			.Keywords( "zoom consume swallow button eat hide rmb ads click" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom consume swallow button eat hide rmb ads click" );
 
 		a.Switch( "zoom.scroll_adjust", "Scroll to change zoom level", ZOOM_BIND( bool, scroll_adjust ) )
+			.Brief( "In steps of 0.25" )
+			.Short( "While zoomed, the wheel changes the level in steps of 0.25. The new level is "
+			        "saved." )
 			.Help( "While zoomed, the mouse wheel changes the zoom level in steps of 0.25 and is "
 			       "not passed to the game. The new level is saved as the Zoom level above." )
 			.Default( S{}.scroll_adjust )
-			.Keywords( "zoom scroll wheel adjust level factor mouse" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom scroll wheel adjust level factor mouse" );
 
 		a.Slider( "zoom.fade", "Fade duration", ZOOM_BIND( int, fade_ms ) )
 			.Key( "zoom.fade_ms" )
+			.Brief( "Time to appear" )
+			.Short( "How long the zoom takes to appear, and to go. 0 is instant." )
 			.Help( "How long the zoom takes to appear, in milliseconds. The outline fades in at "
 			       "its final size over the first 10% of that time, then the picture inside it "
 			       "magnifies over the other 90%; letting go plays the same thing backwards. 0 "
@@ -464,8 +490,7 @@ namespace gamescope
 			.Range( 0.0f, 2000.0f ).Step( 10.0f ).Unit( "ms" )
 			.ZeroMeans( "Instant" )
 			.Default( S{}.fade_ms )
-			.Keywords( "zoom fade duration time animation ramp smooth speed" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom fade duration time animation ramp smooth speed" );
 
 		// Sharpen (2026-09-22, retuned 2026-09-22). The user: "add an option
 		// to add a sharpening filter on top of the projector area only, so
@@ -476,13 +501,14 @@ namespace gamescope
 		// fade's pinned-at-1.0x first phase. 0 (default) is off and
 		// byte-identical to before this row existed.
 		a.Slider( "zoom.sharpen", "Sharpen", ZOOM_BIND( float, sharpen ) )
+			.Brief( "Makes the picture crisper" )
+			.Short( "Sharpens only the enlarged picture. 0 is off." )
 			.Help( "Sharpens the magnified picture inside the projector, so it looks less blurry. "
 			       "Only the projector is affected, never the rest of the screen. 0 is off." )
 			.Range( 0.0f, 1.0f ).Step( 0.05f )
 			.ZeroMeans( "Off" )
 			.Default( S{}.sharpen )
-			.Keywords( "zoom sharpen sharpness crisp clarity unsharp blur blurry" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom sharpen sharpness crisp clarity unsharp blur blurry" );
 
 		a.Group( "Projection" );
 
@@ -491,33 +517,41 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return ShapeToInt( s_Settings.zoom.shape ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.zoom.shape = kShapeKeys[ std::clamp( n, 0, 2 ) ]; PersistAndRepaint(); } ),
 			kShapeOptions, std::size( kShapeOptions ) )
+			.Brief( "Of the enlarged part" )
+			.Short( "Circle and square have one size, a rectangle has width and height." )
 			.Help( "The outline the magnified picture is cut to. A circle and a square take one "
 			       "size; a rectangle takes a width and a height." )
 			.Default( 0 )
-			.Keywords( "zoom shape circle rectangle square round" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "zoom shape circle rectangle square round" );
 
 		a.Slider( "zoom.size", "Size", ZOOM_BIND( float, size ) )
+			.Brief( "Share of the game's height" )
+			.Short( "Share of the game's height: 0.5 is half the screen, 1 the whole height." )
 			.Help( "The circle's diameter, or the square's side, as a share of the game's "
 			       "height: 0.5 is half the screen tall, 1 is the whole height." )
 			.Range( 0.05f, 1.0f ).Step( 0.05f )
 			.Default( S{}.size )
 			.Keywords( "zoom size diameter radius" )
-			.DisabledUnless( SizeOn, "the shape is a rectangle" );
+			.ShownWhen( NotRectangle )
+			.LeadsTo( "zoom.shape" );
 
 		a.Slider( "zoom.width", "Width", ZOOM_BIND( float, width ) )
+			.Brief( "Share of the game's width" )
 			.Help( "The rectangle's width as a share of the game's width." )
 			.Range( 0.05f, 1.0f ).Step( 0.05f )
 			.Default( S{}.width )
 			.Keywords( "zoom width rectangle" )
-			.DisabledUnless( RectOn, "the shape is not a rectangle" );
+			.ShownWhen( Rectangle )
+			.LeadsTo( "zoom.shape" );
 
 		a.Slider( "zoom.height", "Height", ZOOM_BIND( float, height ) )
+			.Brief( "Share of the game's height" )
 			.Help( "The rectangle's height as a share of the game's height." )
 			.Range( 0.05f, 1.0f ).Step( 0.05f )
 			.Default( S{}.height )
 			.Keywords( "zoom height rectangle" )
-			.DisabledUnless( RectOn, "the shape is not a rectangle" );
+			.ShownWhen( Rectangle )
+			.LeadsTo( "zoom.shape" );
 
 		#undef ZOOM_BIND
 	}

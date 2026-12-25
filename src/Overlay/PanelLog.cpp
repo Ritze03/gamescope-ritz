@@ -195,14 +195,26 @@ namespace gamescope
 	void PanelLog_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.log", "Log", ui::Section::System );
+		a.Picture( ui::PictureKind::Live, true );
 
 		a.Keywords( "log output stdout stderr console messages errors warnings" );
 		a.Summary( []
 		{
-			const size_t nTotal = s_GamescopeTab.vecLines.size() + s_GameTab.vecLines.size();
-			char sz[ 64 ];
-			std::snprintf( sz, sizeof( sz ), "%zu of %zu lines shown", CountShown(), nTotal );
-			return std::string( sz );
+			RefreshBothTabs();
+			size_t nErrors = 0, nWarnings = 0;
+			for ( const auto *pTab : { &s_GamescopeTab, &s_GameTab } )
+			{
+				for ( const LogCapture::Line &line : pTab->vecLines )
+				{
+					nErrors += line.ePriority == LOG_ERROR;
+					nWarnings += line.ePriority == LOG_WARNING;
+				}
+			}
+			if ( !nErrors && !nWarnings )
+				return std::string( "Nothing unusual in this session" );
+			auto Count = []( size_t n, const char *psz ) { return std::to_string( n ) + " " + psz + ( n == 1 ? "" : "s" ); };
+			return !nErrors ? Count( nWarnings, "warning" ) : !nWarnings ? Count( nErrors, "error" )
+				: Count( nErrors, "error" ) + ", " + Count( nWarnings, "warning" );
 		} );
 
 		// ---- Filter ------------------------------------------------------
@@ -216,6 +228,7 @@ namespace gamescope
 				[]{ return (int)s_nSources; },
 				[]( int n ) { s_nSources = (uint32_t)n; } ),
 			kSources, IM_ARRAYSIZE( kSources ) )
+			.Short( "Which programs the list shows." )
 			.Help( "Which captured streams the view shows. One setting whose value is a set -- "
 			       "not two switches, because it is one decision about what you are reading." )
 			.Default( 0b11 )
@@ -229,6 +242,7 @@ namespace gamescope
 				[]{ return (int)s_nSeverity; },
 				[]( int n ) { s_nSeverity = (uint32_t)n; } ),
 			kSeverities, IM_ARRAYSIZE( kSeverities ) )
+			.Short( "Which kinds of lines the list shows. Hidden ones are kept." )
 			.Help( "Which severities stay in view. Hidden lines are still captured, so "
 			       "widening this brings them straight back." )
 			.Default( 0b1111 )
@@ -246,6 +260,7 @@ namespace gamescope
 			ui::AnyBind::Of<bool>(
 				[]{ return s_bAutoScroll; },
 				[]( bool b ) { s_bAutoScroll = b; } ) )
+			.Short( "Keeps the newest line in view. Scrolling up pauses it." )
 			.Help( "Keeps the newest line in view as the buffer grows. Scrolling up pauses it "
 			       "either way; this is the master switch." )
 			.Default( true )
@@ -317,8 +332,9 @@ namespace gamescope
 				}
 				gamescope_post_selection( std::move( sOut ) );
 			} )
-			.Help( "Copies every visible line as plain text to the clipboard, where it can be "
-			       "pasted into a game, into another gamescope window, or -- when gamescope is "
+			.Short( "Copies all visible lines." )
+			.Help( "Copies every visible line as plain text to the clipboard, where it can be pasted "
+			       "into a game, into another Gamescope-Ritz window, or -- when Gamescope-Ritz is "
 			       "running nested -- into any application on the host session." )
 			.Keywords( "copy clipboard export text" );
 

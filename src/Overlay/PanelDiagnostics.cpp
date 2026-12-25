@@ -193,6 +193,10 @@ namespace gamescope
 			a.GroupColumn( 0 );
 
 			ui::Entry &e = a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
+				.Picture( ui::PictureKind::Delay )
+				.Brief( "What Gamescope-Ritz adds" )
+				.Short( "From a finished game frame until Gamescope-Ritz hands it on, in the last second "
+				        "of play. This menu changes the delay itself." )
 				.Help( "How much delay Gamescope-Ritz adds, from the game's frame being ready to the picture "
 				       "being handed on for its refresh. The values are from the last second of play before this menu opened, "
 				       "because the menu itself changes the delay. To measure again, close it, play a "
@@ -203,6 +207,7 @@ namespace gamescope
 				           "presentation feedback composite passthrough direct redrawn arrival tearing vrr "
 				           "gpu graphics card shared pass shader effects fsr nis upscaling sharpen hud fps "
 				           "crosshair zoom frame generation motion search motion blur graph spikes" )
+				.Style( ui::RowStyle::Delay )
 				.Samples( []{ return DelayFrames(); } )
 				.ReadoutPage();
 
@@ -258,14 +263,23 @@ namespace gamescope
 		// Labelled "Compatibility" since 2026-11-08; the id stays, as About kept
 		// system.changelog.
 		ui::Area &a = reg.Add( "system.diagnostics", "Compatibility", ui::Section::System );
-		a.Picture( ui::PictureKind::Delay );
+		a.Picture( ui::PictureKind::Live, true );
 
 		a.Keywords( "compatibility environment desktop gpu recommended detect machine "
 		            "diagnostics check hyprland gnome kde direct scanout direct_scanout hyprctl frames "
 		            "lost frame generation host nested wayland problem warning fix "
 		            "wiki docs documentation render options browser link open "
 		            "delay latency lag profiler milliseconds" );
-		a.Summary( []{ return Headline( Diagnostics_View() ); } );
+		// What needs attention comes first, then the two switches against what fits this desktop.
+		a.Summary( []
+		{
+			if ( Diagnostics_HasWarning() )
+				return Headline( Diagnostics_View() );
+			const auto rec = Diagnostics_Recommended();
+			const bool bAsRecommended = !Diagnostics_ScanoutApplicable() ||
+				( Diagnostics_BlockScanout() == rec.bBlockScanout && Diagnostics_CompressOutputImages() == rec.bCompress );
+			return ( bAsRecommended ? "Everything is set as recommended for " : "Not everything is set as recommended for " ) + Diagnostics_Facts().sDesktop;
+		} );
 		a.WarnWhen( []{ return Diagnostics_HasWarning(); } );
 
 		a.Columns( 2 );
@@ -274,7 +288,7 @@ namespace gamescope
 		// Global, never per profile: they belong to the machine, not to a game. They
 		// carry the config key of their global.json field (overlay.*), so the
 		// per-profile dot and "Reset to inherited" leave them Plain.
-		a.Group( "This machine" );
+		a.Group( "Output" );
 		a.GroupColumn( 0 );
 
 		a.Switch( "display.block_direct_scanout", "Block direct scanout",
@@ -283,10 +297,13 @@ namespace gamescope
 				[]( bool b ) { Diagnostics_SetBlockScanout( b ); } ) )
 			.Key( "overlay.diagnostics_block_scanout" )
 			.ShownWhen( []{ return Diagnostics_ScanoutApplicable(); } )
-			.Help( "Stops the host from putting gamescope's window straight on the screen. This may "
-			       "help with picture corruption or artifacts. It costs frames with Frame generation, "
-			       "because the host then draws every frame again. Not verified to work on every "
-			       "host." )
+			.Brief( "May help with a broken picture" )
+			.Short( "Keeps the desktop from putting this window straight on the screen. Can help with "
+			        "a broken picture. Costs frames with Frame generation." )
+			.Help( "Stops the host from putting Gamescope-Ritz's window straight on the screen. This "
+			       "may help with picture corruption or artifacts. It costs frames with Frame "
+			       "generation, because the host then draws every frame again. Not verified to work "
+			       "on every host." )
 			.Default( Diagnostics_Recommended().bBlockScanout )
 			.Keywords( "scanout direct wayland host gnome mutter hyprland artifacts corruption "
 			           "block noise glitch plane" );
@@ -301,11 +318,14 @@ namespace gamescope
 			.ShownWhen( []{ return Diagnostics_ScanoutApplicable(); } )
 			.StatusWhen( []{ return Diagnostics_CompressOutputImages() != Diagnostics_CompressOutputImagesAtLaunch()
 			                         ? std::string( "Restart to apply" ) : std::string(); } )
-			.Help( "On is gamescope's normal behaviour: the graphics driver may store the output "
-			       "images compressed (AMD DCC). Turn it Off if the host's direct scanout "
-			       "misbehaves: on RDNA 3 with Hyprland's direct scanout on, the driver picks a "
-			       "compression the screen refuses and Hyprland reconfigures the display on every "
-			       "frame. Applies on the next launch." )
+			.Brief( "Off if direct scanout misbehaves" )
+			.Short( "On is normal: the driver may store pictures compressed. Turn it off if direct "
+			        "scanout misbehaves, as on RDNA 3 with Hyprland. Counts from the next start." )
+			.Help( "On is Gamescope-Ritz's normal behaviour: the graphics driver may store the output "
+			       "images compressed (AMD DCC). Turn it Off if the host's direct scanout misbehaves: "
+			       "on RDNA 3 with Hyprland's direct scanout on, the driver picks a compression the "
+			       "screen refuses and Hyprland reconfigures the display on every frame. Applies on "
+			       "the next launch." )
 			.Default( Diagnostics_Recommended().bCompress )
 			.Keywords( "dcc compress compression modifier amd rdna output images scanout wayland "
 			           "host gnome mutter scrambled noise corruption restart" );
@@ -315,14 +335,19 @@ namespace gamescope
 
 		a.Action( "diagnostics.pick_recommended", "Pick recommended settings", "Apply",
 			[]{ Diagnostics_ApplyRecommended(); } )
+			.Brief( "For the two switches above" )
+			.Short( "Sets the two switches above to what fits this desktop. Your own choice is only "
+			        "replaced when you press this." )
 			.Help( "Sets the machine-wide switches above to the recommended values for the detected "
 			       "desktop. Your own choices are only overwritten when you press this." )
 			.Keywords( "pick recommended settings defaults apply reset desktop" );
 
 		a.Action( "diagnostics.redetect", "Re-detect", "Detect", []{ Diagnostics_Redetect(); } )
+			.Brief( "Reads the environment again" )
+			.Short( "Reads the environment again. Changes no setting." )
 			.Help( "Refreshes the Environment rows and logs what was detected. The desktop is read "
-			       "when gamescope starts, so a change of session shows after a restart. It changes "
-			       "no setting." )
+			       "when Gamescope-Ritz starts, so a change of session shows after a restart. It "
+			       "changes no setting." )
 			.Keywords( "redetect detect desktop gpu backend environment refresh" );
 
 		// ---- right: environment and checks ---------------------------------
@@ -330,25 +355,31 @@ namespace gamescope
 		a.GroupColumn( 1 );
 
 		a.Facts( "diagnostics.desktop", "Desktop", []{ return Diagnostics_Facts().sDesktop; } )
-			.Help( "The desktop session gamescope runs under, read at startup (for example Hyprland, "
-			       "GNOME, KDE Plasma, or none). It decides which settings are recommended for this "
-			       "machine." )
+			.Brief( "What Gamescope-Ritz runs on" )
+			.Short( "Decides what is recommended here." )
+			.Help( "The desktop session Gamescope-Ritz runs under, read at startup (for example "
+			       "Hyprland, GNOME, KDE Plasma, or none). It decides which settings are recommended "
+			       "for this machine." )
 			.Keywords( "desktop session hyprland gnome kde plasma mango" )
 			// Under mango: its docs on direct scanout (Inspector only, like the Hyprland one).
 			.InspectorVerb( "mango game docs", "Open", []{ Diagnostics_OpenDocs( true ); },
 			                []{ return Diagnostics_HostDesktop() == diagnostics::Desktop::Mango && Diagnostics_ScanoutApplicable(); } );
 
 		a.Facts( "diagnostics.gpu", "GPU", []{ return Diagnostics_Facts().sGpu; } )
+			.Brief( "Graphics card in use" )
 			.Help( "The graphics card and driver in use." )
 			.Keywords( "gpu graphics card driver amd nvidia intel" );
 
 		a.Facts( "diagnostics.backend", "Backend", []{ return Diagnostics_Facts().sBackend; } )
-			.Help( "How gamescope presents: nested under a Wayland host, in an SDL window, or "
-			       "directly on the display. The two host settings only apply to the Wayland "
-			       "backend." )
+			.Brief( "How the picture is shown" )
+			.Short( "In a window on Wayland, in an SDL window, or straight on the display." )
+			.Help( "How Gamescope-Ritz presents: nested under a Wayland host, in an SDL window, or "
+			       "directly on the display. The two host settings only apply to the Wayland backend." )
 			.Keywords( "backend wayland sdl drm nested" );
 
 		a.Facts( "diagnostics.recommended", "Recommended", []{ return Diagnostics_RecommendationText(); } )
+			.Brief( "What fits this desktop" )
+			.Short( "Counts for every switch you have never set yourself." )
 			.Help( "What this machine's desktop recommends. A switch you have never set uses this "
 			       "value; once you set it yourself, only Pick recommended settings changes it." )
 			.Keywords( "recommended defaults desktop" );
@@ -357,9 +388,13 @@ namespace gamescope
 			[]{ return Headline( Diagnostics_View() ); } )
 			// Same rule as the rail's dot: state Off and the warning not silenced.
 			.WarnWhen( []{ return Diagnostics_HasWarning(); } )
-			.Help( "Whether the host lets gamescope's window go straight to the screen. Without it "
-			       "the host draws every frame itself, and frames that Frame generation makes are "
-			       "lost. Read from Hyprland's settings when gamescope runs nested under Hyprland." )
+			.Brief( "Straight to the screen" )
+			.Short( "Whether this window may go straight to the screen. Without it frames made by "
+			        "Frame generation get lost." )
+			.Help( "Whether the host lets Gamescope-Ritz's window go straight to the screen. Without "
+			       "it the host draws every frame itself, and frames that Frame generation makes are "
+			       "lost. Read from Hyprland's settings when Gamescope-Ritz runs nested under "
+			       "Hyprland." )
 			.Keywords( "direct scanout hyprland render direct_scanout frames lost" )
 			// The docs button lives in the Inspector only (Entry::InspectorVerb): on
 			// this row's page and on the area's Overview. Shown whenever the check
@@ -389,6 +424,8 @@ namespace gamescope
 
 		a.Action( "diagnostics.recheck", "Recheck all", "Recheck", []{ Diagnostics_Recheck(); } )
 			.DisabledUnless( []{ return !Diagnostics_View().bRunning; }, "A check is running." )
+			.Brief( "Runs every check again" )
+			.Short( "Runs every check again." )
 			.Help( "Runs every diagnostic again and updates the rows. It never shows a pop-up." )
 			.Keywords( "recheck rerun refresh check again diagnostics" );
 
@@ -396,12 +433,16 @@ namespace gamescope
 		// is shown. Rows, not a content body, so the area splits into two columns.
 		a.Facts( "diagnostics.scanout_off", "Direct scanout is off", []{ return std::string( "Costs frames" ); } )
 			.ShownWhen( []{ return ScanoutOff(); } )
+			.Short( "Hyprland draws every frame itself and waits for the graphics card, so frames "
+			        "made by Frame generation get lost. Screen capture turns direct scanout off too." )
 			.Help( "Hyprland draws every frame itself, and that draw waits behind the game's GPU work, "
 			       "so frames made by Frame generation are lost before they reach the screen. Screen "
 			       "capture turns scanout off again while it runs." )
 			.Keywords( "direct scanout off hyprland frames lost" );
 		a.Facts( "diagnostics.scanout_fix", "Fix", []{ return std::string( "Set render:direct_scanout to 1 or 2, reload" ); } )
 			.ShownWhen( []{ return ScanoutOff(); } )
+			.Short( "1 is on for a fullscreen window, 2 only for windows of the type game. Your "
+			        "choice." )
 			.Help( "1 is on for a fullscreen window, 2 is on only for windows with the game content "
 			       "type. Your choice. Lua config: render = { direct_scanout = 1 } (or 2). hyprlang "
 			       "config: render { direct_scanout = 1 } (or 2)." )
@@ -416,8 +457,29 @@ namespace gamescope
 			.Keywords( "hyprlang hyprland.conf config direct scanout render" );
 		a.Facts( "diagnostics.scanout_reason", "Detail", []{ return ReasonText(); } )
 			.ShownWhen( []{ return !ReasonText().empty() && !ScanoutOff(); } )
+			.Short( "Why Direct scanout shows what it shows." )
 			.Help( "Why the Direct scanout check shows what it shows." );
 
 		RegisterDelayRow( a );
+
+		// What the other pages report (Registry::Report()).
+		reg.ReportsGoTo( a, "Current state" );
+
+		a.Card( "Delay profiler", { "diagnostics.delay_profiler" } ).Wide().Draws( ui::CardPicture::DelayProfiler );
+		a.Card( "Output", { "display.block_direct_scanout", "display.compress_output_images",
+		                    "diagnostics.pick_recommended", "diagnostics.redetect" } );
+		a.Card( "Environment", { "diagnostics.desktop", "diagnostics.gpu", "diagnostics.backend",
+		                         "diagnostics.recommended", "diagnostics.hypr_scanout",
+		                         "diagnostics.scanout_reason", "diagnostics.recheck", "diagnostics.scanout_off",
+		                         "diagnostics.scanout_fix", "diagnostics.scanout_lua",
+		                         "diagnostics.scanout_hyprlang" }, 1 );
+		a.Card( "Current state", { "display.resolution_facts", "display.upscaling_facts", "display.limiter_facts",
+		                           "display.hdr_facts", "image.shaders_facts", "framegen.status",
+		                           "motion_blur.status", "input.backend_grab_support", "audio.server",
+		                           "audio.effects.status", "system.clipboard_status", "profiles.status",
+		                           "overlay.appearance_routing_facts", "overlay.appearance_atlas_facts",
+		                           "overlay.appearance_root_facts" } )
+			.Caption( "What every page reports, read only" )
+			.Folds();
 	}
 }

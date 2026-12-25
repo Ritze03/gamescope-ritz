@@ -88,6 +88,7 @@ namespace gamescope
 	// no-ops when the Wayland backend isn't the one running.
 	extern void WaylandBackend_SetKeyboardGrabbed( bool bGrabbed );
 	extern const char *WaylandBackend_GetKeyboardGrabStatus();
+	extern bool WaylandBackend_KeyboardGrabUnsupported();
 
 	namespace
 	{
@@ -175,15 +176,15 @@ namespace gamescope
 		EnsureConfigLoaded();
 
 		ui::Area &a = reg.Add( "input.general", "General", ui::Section::System );
+		a.Picture( ui::PictureKind::Live, true );
 		a.Keywords( "input general grab cursor keyboard mouse pointer capture confine "
 		            "relative host focus" );
 		a.Summary( []{
-			std::string s = g_bForceRelativeMouse ? "cursor grabbed" : "cursor free";
-			s += g_bGrabbed ? " · keyboard grabbed" : " · keyboard free";
-			return s;
+			return std::string( g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed
+				? "The game keeps mouse or keyboard" : "Mouse and keyboard stay shared with the desktop" );
 		} );
 
-		a.Group( "Quick toggles" );
+		a.Group( "Input grab" );
 
 		// MOVED from display.general (PanelDisplay.cpp), 2026-09-27 --
 		// same config field and live path, see this file's header comment.
@@ -201,6 +202,8 @@ namespace gamescope
 					QueueSave();
 				} ) )
 			.Key( "gamescope.force_grab_cursor" )
+			.Brief( "The mouse never leaves the game" )
+			.Short( "Keeps the mouse in the game at all times. For when it escapes the window." )
 			.Help( "Keeps your mouse locked to the game at all times, not just when the cursor is "
 			       "hidden. Turn this on if the mouse ever seems to escape the game window." )
 			.Default( false )
@@ -233,14 +236,17 @@ namespace gamescope
 					QueueSave();
 				} ) )
 			.Key( "gamescope.force_grab_keyboard" )
+			.Brief( "Desktop shortcuts go to the game" )
+			.Short( "Alt+Tab and other desktop shortcuts go to the game. Gamescope-Ritz's own keys "
+			        "always work. On DRM, OpenVR and headless it counts from the next start." )
 			.Help( "Stops your desktop's own shortcuts (Alt+Tab, a Meta-key launcher, ...) from "
-			       "stealing keys while gamescope is focused. Gamescope's own hotkeys (RShift to "
-			       "open Settings) always still work -- this never locks you out. Live on the "
-			       "SDL and Wayland nested backends; on DRM/OpenVR/Headless it applies the next "
-			       "time gamescope starts (there's no host desktop to grab from there). On SDL "
-			       "you can also flip it in-window with Super+G (not Ctrl+G). On Wayland, if the "
-			       "host compositor is Hyprland, its own escape is a bind flagged bypass ('p') -- "
-			       "see the Diagnostics fact below and input-general.md for details." )
+			       "stealing keys while Gamescope-Ritz is focused. Gamescope-Ritz's own hotkeys "
+			       "(RShift to open Settings) always still work -- this never locks you out. Live on "
+			       "the SDL and Wayland nested backends; on DRM/OpenVR/Headless it applies the next "
+			       "time Gamescope-Ritz starts (there's no host desktop to grab from there). On SDL "
+			       "you can also flip it in-window with Super+G (not Ctrl+G). On Wayland, if the host "
+			       "compositor is Hyprland, its own escape is a bind flagged bypass ('p') -- see "
+			       "Keyboard grab under Compatibility > Current state." )
 			.Default( false )
 			.Keywords( "keyboard grab capture host shortcuts alt-tab focus sdl wayland" )
 			// -g/--grab sets g_bGrabbed directly in the getopt loop, which
@@ -248,7 +254,11 @@ namespace gamescope
 			// Force grab cursor just above.
 			.LockedByLaunchOption( []{ return LaunchOptions::Given( LaunchOptions::Opt::GrabKeyboard ); },
 				( std::string( "Set by the launch option " ) + LaunchOptions::Spelling( LaunchOptions::Opt::GrabKeyboard ) +
-				  " -- remove it from the launch options to change this here." ).c_str() );
+				  " -- remove it from the launch options to change this here." ).c_str() )
+			.NoEffectWhen( []{
+				return CurrentBackendIsWayland() && WaylandBackend_KeyboardGrabUnsupported()
+					? std::string( "This desktop does not let a window keep its shortcuts." ) : std::string();
+			} );
 
 		// "Only in fullscreen" (2026-12-15, ForceGrab.h): both grabs above act
 		// only while the host reports gamescope's outer window fullscreen;
@@ -266,34 +276,41 @@ namespace gamescope
 					QueueSave();
 				} ) )
 			.Key( "gamescope.force_grab_fullscreen_only" )
-			.Help( "Makes Force grab cursor and Force grab keyboard act only while gamescope's own "
-			       "window is fullscreen, so a windowed gamescope never traps your mouse or "
-			       "keyboard. Leaving fullscreen lets go at once; going fullscreen grabs again. "
-			       "Only for the nested (SDL and Wayland) backends." )
+			.Brief( "Free mouse and keys in a window" )
+			.Short( "The two switches above only work while the window is fullscreen. Leaving "
+			        "fullscreen lets go at once." )
+			.Help( "Makes Force grab cursor and Force grab keyboard act only while Gamescope-Ritz's "
+			       "own window is fullscreen, so a windowed Gamescope-Ritz never traps your mouse or "
+			       "keyboard. Leaving fullscreen lets go at once; going fullscreen grabs again. Only "
+			       "for the nested (SDL and Wayland) backends." )
 			.Default( false )
 			.Keywords( "fullscreen windowed grab cursor keyboard only conditional" )
 			.DisabledUnless( []{
-				return ( CurrentBackendIsSDL() || CurrentBackendIsWayland() ) &&
-				       ( g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed );
-			}, "Turn on Force grab cursor or Force grab keyboard first (nested window only)." );
+				return g_bForceRelativeMouse || steamcompmgr_force_grab_cursor_wanted() || g_bGrabbed;
+			}, "Turn on Force grab cursor or Force grab keyboard first" )
+			.AlsoDisabledUnless( []{ return CurrentBackendIsSDL() || CurrentBackendIsWayland(); },
+			                     "Gamescope-Ritz has no window here, it is always fullscreen" );
 
-		a.Group( "Diagnostics" );
-
-		a.Facts( "input.backend_grab_support", "Keyboard grab support",
-			[]{
-				if ( CurrentBackendIsSDL() )
-					return std::string( "live on this backend (SDL)" );
-				if ( CurrentBackendIsWayland() )
-					return std::string( "on this backend (Wayland): " ) + WaylandBackend_GetKeyboardGrabStatus();
-				// DRM / OpenVR / Headless: no host desktop to grab from --
-				// g_bGrabbed/the config field still apply at the next
-				// launch (mirrors -g/--grab there already), but there is
-				// nothing to toggle live.
-				return std::string( "not applicable on this backend (embedded, no host to grab from)" );
-			} )
-			.Help( "Whether Force grab keyboard above is actually inhibiting your desktop's "
-			       "shortcuts right now, on the nested backend actually running this session. "
-			       "Never says 'applies at next launch' on a backend where it's really live." )
-			.Keywords( "keyboard grab backend sdl wayland support live startup inhibit shortcuts" );
+		reg.Report( []( ui::Area &a )
+		{
+			a.Facts( "input.backend_grab_support", "Keyboard grab",
+				[]{
+					if ( CurrentBackendIsSDL() )
+						return std::string( "live on this backend (SDL)" );
+					if ( CurrentBackendIsWayland() )
+						return std::string( "on this backend (Wayland): " ) + WaylandBackend_GetKeyboardGrabStatus();
+					// DRM / OpenVR / Headless: no host desktop to grab from --
+					// g_bGrabbed/the config field still apply at the next
+					// launch (mirrors -g/--grab there already), but there is
+					// nothing to toggle live.
+					return std::string( "not applicable on this backend (embedded, no host to grab from)" );
+				} )
+				.Brief( "Whether this desktop allows it" )
+				.Short( "Whether the desktop's shortcuts are really held back right now." )
+				.Help( "Whether Force grab keyboard above is actually inhibiting your desktop's "
+				       "shortcuts right now, on the nested backend actually running this session. "
+				       "Never says 'applies at next launch' on a backend where it's really live." )
+				.Keywords( "keyboard grab backend sdl wayland support live startup inhibit shortcuts" );
+		} );
 	}
 }

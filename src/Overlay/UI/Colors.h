@@ -22,38 +22,67 @@ namespace gamescope::ui
 {
 	enum class Role : unsigned char
 	{
-		// ---- surfaces (SPEC §7.1) ----------------------------------------
-		Surface,          // slab base                       rgba(9,10,12,.88)
-		SurfaceRail,      // rail, recessed
-		SurfaceInspector, // inspector, raised                white 3%
-		SurfaceRaised,    // control boxes, inactive segments white 6%
+		// Grounds
+		Surface,          // the window; its alpha is window_opacity
+		SurfaceRail,      // nothing: the rail lies on the window
+		SurfaceInspector, // = Card
+		SurfaceRaised,    // = Field1
+		Card,             // every card, the right column too
+		Field1,           // option groups, search field, tiles, hovered rows
+		Field2,           // buttons and dropdowns at rest
+		Field3,           // ... hovered
+		FieldPress,       // ... pressed
+		Popup,            // SOLID: dropdowns, dialogs, the right column as a drawer
+		Palette,          // SOLID: search
+		Tip,              // SOLID: explanations on hover
+		PaneGround,       // SOLID: ground of every drawing
+		PanePlate,        // label on the live picture
 
-		// ---- lines --------------------------------------------------------
-		Line,             // row separators                   white 10%  (decorative, exempt)
-		LineRegion,       // region boundaries                white 22%  (decorative, exempt)
-		LineControl,      // EVERY interactive boundary       white 42%  (4.09:1)
-		TrackOff,         // unfilled slider / hue / meter    white 34%  (3.07:1)
+		// Lines
+		Rim,              // the 1 px outline of window, cards, floating things. The only outline there is
+		Line,             // between two rows
+		LineRegion,       // = Line
+		LineControl,      // tick boxes, radio dots
+		TrackOff,         // slider and meter track
 
-		// ---- text (four roles; TextFaint is deleted, SPEC §7.1) ------------
-		TextPrimary,      // selected labels, hero values     92%  14.79:1
-		TextBody,         // Inspector prose                  72%   9.25:1
-		TextLabel,        // row labels, parameter labels     68%   8.34:1
-		TextMeta,         // units, marks, chips, placeholders 52%  5.28:1
-		TextSegInactive,  // segmented inactive cell (B's)    50%   4.96:1
-		TextStepGlyph,    // stepper - / + glyph (B's)        40%   3.58:1 (UI glyph)
-		TextKnobOff,      // switch knob, off (B's)           55%   5.78:1
+		// Text
+		TextPrimary,      // names, labels, values
+		TextLabel,        // = TextPrimary
+		TextBody,         // help, one-line explanations, read-only values
+		TextSegInactive,  // = TextBody
+		TextStepGlyph,    // = TextBody
+		TextMeta,         // config keys, chevrons
+		TextKnobOff,      // switch knob, off
+		OnPane,           // text on drawings
+		OnPane2,
+		OnPane3,
 
-		// ---- accent: STATE ONLY (SPEC §7.7) -------------------------------
-		AccentBase,       // 2px state edge, active borders
-		AccentValue,      // the Inspector's own value line when it differs
-		AccentText,       // verb chip text, link-style labels
-		AccentSeg,        // active segment / active chip text
-		AccentKnob,       // switch knob, on
-		AccentHandle,     // slider handle
-		AccentIcon,       // active rail icon
-		AccentGradHi,     // slider fill gradient, right end
+		// Accent
+		AccentBase,       // switch on, slider fill, dots, links, the heart of a lit icon
+		AccentHi,         // hover and drag of what is AccentBase
+		AccentValue,      // = AccentBase
+		AccentText,       // = AccentBase
+		AccentIcon,       // = AccentBase
+		AccentGradHi,     // = AccentBase
+		AccentSeg,        // GROUND of the chosen option; its text is TextPrimary
+		Ink,              // text and marks on AccentBase and on the delay colours
+		AccentKnob,       // = Ink
+		AccentHandle,     // slider knob: white
+		Selection,        // selected row, chosen line of a list, tile
+		SelectionHover,
+		SelectionRail,    // the open area in the rail
+		IconBlock,        // the block in the program's icon
 
-		// ---- status (deliberately outside the accent family, SPEC §7.5) ---
+		// The delay: one colour per cause, the same everywhere
+		DelayWait,
+		DelayDraw,
+		DelayEarly,       // the head start
+		DelayHost,        // the desktop after us: neutral
+		DelayFrameGen,
+		DelayMotionBlur,
+		DelaySaved,
+
+		// Fixed
 		Ok,
 		Warn,
 		WarnText,
@@ -67,6 +96,11 @@ namespace gamescope::ui
 	// one hue change repaints everything -- the same "no accent literal" rule
 	// index.html enforces on itself.
 	ImU32 Col( Role eRole );
+
+	// Everything derives from the one accent hue. These three are the rules behind the table.
+	float SurfaceHue( float flAccentHue );    // where the dark surfaces lean to
+	float SurfaceTint( float flSurfaceHue );  // 1, down to .5 around yellow
+	float AccentChroma( float flAccentHue );
 
 	// The accent at an arbitrary alpha, for the fills SPEC.md states as a
 	// percentage of the accent rather than as a named token (switch track 30%,

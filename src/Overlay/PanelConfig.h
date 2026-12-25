@@ -35,8 +35,9 @@ namespace gamescope
 	// monitor. The old keys are never written. No write when both are 1.0.
 	void PanelConfig_SettleScales();
 
-	// Appearance's "See the game while adjusting" (UI/Peek.h).
-	bool PanelConfig_PeekEnabled();
+	// The global overlay settings as the Appearance page edits them, for the menu itself: compact_mode,
+	// rail_one_open, separator_lines, color_picker. Compositor thread, cheap (no disk read).
+	const config::OverlaySettings &PanelConfig_Overlay();
 
 	// =====================================================================
 	//  The pure half of the panel -- no ImGui, no disk, no compositor.

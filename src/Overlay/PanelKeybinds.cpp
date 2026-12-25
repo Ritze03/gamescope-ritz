@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <string>
 
+#include <iterator>
+
 #include "Config/ConfigManager.h"
 #include "Keybinds.h"
 #include "Notifications.h"
@@ -67,6 +69,29 @@ namespace gamescope
 				" is now " + r.sChord, Notifications::Kind::Ok, 3.0f );
 		}
 
+		// The short texts of the rows, in Action's order (the long ones are ActionInfo::pszHelp).
+		struct RowText { const char *pszBrief, *pszShort; };
+		constexpr RowText kTexts[] = {
+			{ "Opens and closes this menu",
+			  "Opens and closes this menu. A key like Shift alone works when you let it go without "
+			  "having pressed another key." },
+			{ "A second one for the same",
+			  "A second one for the same, if the first is easy to hit by accident." },
+			{ "Only the search, over the game",
+			  "Only the search, over the game. The same keys close it again." },
+			{ "This menu, on the Mixer",
+			  "Opens this menu on the Mixer, or switches to it." },
+			{ "Enlarges the middle of the game",
+			  "Works while other keys are held. The game still gets the mouse button." },
+			{ "Clicks for you",
+			  "Works while other keys are held. The game still gets the mouse button." },
+			{ "Hold it for two seconds",
+			  "Hold it for two seconds to close the game. Letting go early does nothing." },
+		};
+		static_assert( std::size( kTexts ) == (size_t)Action::Count, "one line per action" );
+		// "Seven actions" stands in the page's line under its name.
+		static_assert( (size_t)Action::Count == 7, "correct the count in the summary" );
+
 		ui::AnyBind ChordBind( Action eAction )
 		{
 			return ui::AnyBind::Of<std::string>(
@@ -111,6 +136,7 @@ namespace gamescope
 		keybinds::ApplyFromConfig( config::LoadGlobal().overlay );
 
 		ui::Area &a = reg.Add( "setup.keybinds", "Keybinds", ui::Section::Setup );
+		a.Picture( ui::PictureKind::Keyboard, true );
 		a.Keywords( "keybind keybinds hotkey hotkeys shortcut shortcuts key chord bind rebind "
 		            "shell launcher overlay open" );
 		// "global only", exactly as Appearance and Cursor say it: these rows
@@ -120,7 +146,7 @@ namespace gamescope
 		a.Badge( []{ return std::string( "global only" ); } );
 		a.Summary( []
 			{
-				return keybinds::ChordTextFor( Action::Shell ) + " opens the settings";
+				return std::string( "Seven actions, all of them on keys of your choice" );
 			} );
 
 		// TWO GROUPS (2026-09-22, the user: "one for global hotkeys and one
@@ -146,11 +172,13 @@ namespace gamescope
 					continue;
 
 				const std::string sId = std::string( "keybinds." ) + info.pszId;
-				PanelKeybinds_ChordRow( a, sId.c_str(), info.pszTitle, eAction );
+				PanelKeybinds_ChordRow( a, sId.c_str(), info.pszTitle, eAction )
+					.Brief( kTexts[ i ].pszBrief )
+					.Short( kTexts[ i ].pszShort );
 			}
 		}
 
-		a.Group( "If you get stuck" );
+		a.Group( "Recovery" );
 
 		// A READ-ONLY row, deliberately: the whole value of a reserved chord
 		// is that it is not a setting. A row that could be edited would be a
@@ -158,6 +186,9 @@ namespace gamescope
 		// exists to prevent.
 		a.Facts( "keybinds.reserved", "Always works",
 			[]{ return std::string( keybinds::ReservedChordText() ); } )
+			.Brief( "The way back, it cannot be changed" )
+			.Short( "Always opens the settings and cannot be changed: the way back if a key gets "
+			        "lost." )
 			.Help( "This chord opens the settings no matter what the rows above say, and cannot "
 			       "be rebound or taken by another action. It is the way back if you bind the "
 			       "settings to something you cannot press. From a terminal, "
@@ -167,6 +198,8 @@ namespace gamescope
 		a.Action( "keybinds.reset", "Reset every keybind", "Reset",
 			[]{ keybinds::ResetAll(); } )
 			.Confirm( "Reset all?" )
+			.Brief( "Back to the original keys" )
+			.Short( "Puts every key back to the original." )
 			.Help( "Puts every hotkey back on the chord this build ships with, and removes "
 			       "them from your saved settings." )
 			.Keywords( "reset default defaults restore" );

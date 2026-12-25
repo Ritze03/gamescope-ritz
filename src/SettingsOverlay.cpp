@@ -41,8 +41,9 @@
 
 #include "SettingsOverlay.h"
 #include "CursorPolicy.h"
+#include "Overlay/UI/Kit.h"
 #include "Overlay/UI/Peek.h"
-#include "Overlay/LiveView.h"
+#include "Overlay/LiveViewRecord.h"
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/FpsDisplay.h"
@@ -56,6 +57,7 @@
 #include "Overlay/UI/Shell.h"
 #include "Overlay/UI/Tokens.h"
 #include "Overlay/Notifications.h"
+#include "Overlay/PaneViews.h"
 #include "Overlay/LoadedEvent.h"
 #include "Overlay/Diagnostics.h"
 #include "Config/ConfigManager.h"
@@ -516,7 +518,7 @@ namespace gamescope
 		init_info.QueueFamily = g_device.generalQueueFamily();
 		init_info.Queue = g_device.generalQueue();
 		init_info.DescriptorPool = VK_NULL_HANDLE;
-		init_info.DescriptorPoolSize = 64; // >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
+		init_info.DescriptorPoolSize = 128; // LiveView.cpp takes up to 34; >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
 		init_info.MinImageCount = 2;
 		init_info.ImageCount = 2;
 		init_info.PipelineCache = VK_NULL_HANDLE;
@@ -622,6 +624,8 @@ namespace gamescope
 			s_flFadeAtAnchor = s_flCurrentAlpha;
 			s_uFadeAnchorTimeMs = uNow;
 			s_bWasVisible = bVisible;
+			if ( bVisible )
+				overlay::PaneGame_MenuOpened();
 		}
 
 		const float flElapsed = float( uNow - s_uFadeAnchorTimeMs );
@@ -676,42 +680,18 @@ namespace gamescope
 	// SettingsOverlay_AddLayer() for why this exists and when it runs.
 	static bool s_bWarmedUp = false;
 
-	// The hidden glyph pass for THIS context: every (face, size) pair the
-	// shell and the startup announcement draw text with, so a later real
-	// frame finds its glyphs already baked and uploaded (Fonts.h's
-	// WarmGlyphs()). The pairs are the union of the two role->face maps the
-	// kit has -- Controls.cpp's FaceFor() (Section -> SegmentLabel) and
-	// Shell.cpp's FontFor() (Section -> Meta) -- at Controls.cpp's
-	// RasterSize(TypeSizePx(role)), plus the "loaded" painter's own
-	// (LoadedEvent.h). Both maps are file-local where they live; duplicating six
-	// lines here is cheaper than exporting either, and a pair that drifts
-	// costs one lazy bake on first use, not a wrong draw. Rare sizes drawn
-	// nowhere else (a widget's own one-off) stay lazy on purpose.
+	// The hidden glyph pass for THIS context: every text role at the size it has now, plus the
+	// "loaded" painter's own (LoadedEvent.h), so a later real frame finds its glyphs already
+	// baked and uploaded (Fonts.h's WarmGlyphs()).
 	static void DrawGlyphWarmUp()
 	{
-		using gamescope::fonts::Style;
 		using gamescope::ui::TypeRole;
 
 		ImDrawList *pDrawList = ImGui::GetBackgroundDrawList();
 		const float flWrapWidth = ImGui::GetIO().DisplaySize.x;
 
-		auto SizeFor = []( TypeRole eRole )
-		{
-			return gamescope::fonts::RasterSize( gamescope::ui::TypeSizePx( eRole ) );
-		};
-
-		struct Pair { Style eStyle; float flSizePx; };
-		const Pair pairs[] = {
-			{ Style::Title,        SizeFor( TypeRole::Title ) },
-			{ Style::SegmentLabel, SizeFor( TypeRole::Section ) }, // Controls.cpp FaceFor()
-			{ Style::Meta,         SizeFor( TypeRole::Section ) }, // Shell.cpp FontFor()
-			{ Style::Label,        SizeFor( TypeRole::Label ) },
-			{ Style::Label,        SizeFor( TypeRole::Body ) },
-			{ Style::Value,        SizeFor( TypeRole::Value ) },
-			{ Style::Meta,         SizeFor( TypeRole::Meta ) },
-		};
-		for ( const Pair &p : pairs )
-			gamescope::fonts::WarmGlyphs( pDrawList, gamescope::fonts::Get( p.eStyle ), p.flSizePx, flWrapWidth );
+		for ( int i = 0; i < (int)TypeRole::Count; i++ )
+			gamescope::fonts::WarmGlyphs( pDrawList, gamescope::ui::FontOf( (TypeRole)i ), gamescope::ui::FontSizeOf( (TypeRole)i ), flWrapWidth );
 
 		if ( const auto Warm = GetLoadedPainter().WarmGlyphs; Warm && s_bStartupAnnounceEnabled )
 			Warm( pDrawList, flWrapWidth, gamescope::palette::AutoScale() );
@@ -773,6 +753,8 @@ namespace gamescope
 				0, 0, nullptr, 0, nullptr, 1, &barrier );
 			s_bTextureNeedsInitialBarrier = false;
 		}
+
+		gamescope::overlay::LiveView_BeforeRender( rawCmdBuffer );
 
 		// Rendering (not sampling) view: the UNORM interpretation of the
 		// mutable-format image, so ImGui writes raw encoded bytes directly
@@ -1050,7 +1032,10 @@ namespace gamescope
 
 		const bool bDrawPanels = s_flCurrentAlpha > 0.0f;
 		if ( !bDrawPanels )
+		{
 			ui::peek::Reset();
+			ui::kit::Forget();
+		}
 		if ( !bDrawPanels && !bStartupAnnounceActive )
 			return;
 
@@ -1187,7 +1172,8 @@ namespace gamescope
 
 		ImGui::Render();
 		ui::peek::FadeDrawData( ImGui::GetDrawData() );
-		if ( ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame() )
+		ui::kit::ApplyFades( ImGui::GetDrawData() );
+		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( pFrameInfo->ulBaseCommitID ) )
 			RequestRepaint();
 
 		if ( !RenderAndSubmit() )

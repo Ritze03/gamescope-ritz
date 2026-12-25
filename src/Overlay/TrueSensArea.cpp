@@ -104,49 +104,53 @@ namespace gamescope
 
 		// ---- read-only lines -----------------------------------------------------
 
-		const char *ChosenName()
+		truesens::Standing Now()
 		{
-			return TrueSens_GetUseHigh() ? "High" : "Low";
+			truesens::Standing s;
+			s.bRecording = TrueSens_RecordingActive();
+			s.bHigh = TrueSens_GetUseHigh();
+			s.bEnabled = TrueSens_GetEnabled();
+			s.dInches = s.bHigh ? TrueSens_HighInches() : TrueSens_LowInches();
+			s.dCounts = truesens::EffectiveCounts( TrueSens_GameCounts360(), TrueSens_GetRecordedSens(), TrueSens_GetIngameSens() );
+			s.nDpi = TrueSens_GetDpi();
+			return s;
 		}
 
-		double ChosenInches()
+		// This game's own hand distance for one turn, without True Sens.
+		double GameInches()
 		{
-			return TrueSens_GetUseHigh() ? TrueSens_HighInches() : TrueSens_LowInches();
+			const truesens::Standing s = Now();
+			return truesens::InchesFromCounts( s.dCounts, s.nDpi );
 		}
 
-		// What is missing for the chosen Low/High and this game, in the order the
-		// player would fix it; "" when nothing is.
-		std::string MissingText()
-		{
-			if ( !( TrueSens_GameCounts360() > 0.0 ) )
-				return "Record the game first";
-			if ( !( ChosenInches() > 0.0 ) )
-				return std::string( "Record " ) + ChosenName() + " first";
-			return {};
-		}
+		std::string TimesText( double d ) { return truesens::FormatFixed( d, 2 ) + " \xC3\x97"; }
 
-		// D21: "the multiplier in use". Own wording because MultiplierText() says
-		// "not recorded" for every case where no multiplier acts.
-		std::string MultiplierLine()
+		// The calculator: the value to set in the game, and below it what True Sens does with the rest.
+		ui::Fact BestLine()
 		{
-			if ( !TrueSens_GetEnabled() )
-				return "Off";
-			if ( const std::string s = MissingText(); !s.empty() )
-				return s;
-			return truesens::FormatMultiplier( TrueSens_Multiplier() );
-		}
-
-		std::string CalcLine()
-		{
-			// The player's order: the value first, then the recording.
-			if ( !( TrueSens_GameCounts360() > 0.0 ) )
-				return TrueSens_GetIngameSens() > 0.0f ? "Record the game first" : "Enter the in-game value";
-			if ( !( ChosenInches() > 0.0 ) )
-				return std::string( "Record " ) + ChosenName() + " first";
+			const truesens::Standing s = Now();
 			const std::optional<double> d = TrueSens_CalcIngameSens();
-			if ( !d )
-				return "Enter the in-game value";
-			return truesens::FormatTrimmed( *d );
+			std::string sNote;
+			if ( d )
+				sNote = s.Same() ? "The game is set to it, nothing more to do"
+					: "Set this in the game. If it won't go exactly, pick a little lower, not higher. "
+					  "Then type that value into \"In-game sensitivity\" above.";
+			else if ( s.Next() == Target::Game )
+				sNote = "Record this game first";
+			else if ( s.Next() != Target::Idle )
+				sNote = std::string( "Record your " ) + s.Name() + " first";
+			else
+				sNote = "Enter the in-game sensitivity above first";
+			return { "Best in-game value", truesens::FormatThreeDigits( d.value_or( 0.0 ) ), sNote };
+		}
+
+		ui::Fact RestLine()
+		{
+			const truesens::Standing s = Now();
+			if ( !s.Complete() )
+				return {};
+			return { "True Sens corrects the rest", TimesText( s.Mult() ),
+				s.Same() ? "Nothing left to correct" : s.bEnabled ? "Also works if you leave the game as it is" : "Once it is on" };
 		}
 
 		// "None" / "Low, waiting for the first click" / "Low, 3120 counts so far": always a
@@ -154,23 +158,6 @@ namespace gamescope
 		std::string RecordingLine()
 		{
 			return truesens::RecordingStatusText( TrueSens_RecordingTarget(), TrueSens_RecordingPhase(), TrueSens_RecordingNet() );
-		}
-
-		// The last recording's outcome as one Note (see the Recording group): the text the
-		// core left in TrueSens_LastOutcome() -- one to three sentences, what happened and
-		// what to do -- or a placeholder before the first recording. It keeps the previous
-		// text while a new recording is armed or runs and is replaced when the result comes.
-		std::string OutcomeText()
-		{
-			const std::string s = TrueSens_LastOutcome();
-			return s.empty() ? std::string( "No recording yet" ) : s;
-		}
-
-		// Warning (orange) only when something went wrong: a failed recording or a refused
-		// start. Stored, cancelled and "none yet" are normal. The core says which.
-		ui::NoteTone OutcomeTone()
-		{
-			return TrueSens_LastOutcomeWarns() ? ui::NoteTone::Warn : ui::NoteTone::Normal;
 		}
 
 		// ---- the actions ---------------------------------------------------------
@@ -201,35 +188,25 @@ namespace gamescope
 	void TrueSens_RegisterArea( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "system.true_sens", "True Sens", ui::Section::System );
-		a.Picture( ui::PictureKind::TrueSens );
+		a.Picture( ui::PictureKind::TrueSens, true );
 		a.MainSwitch( "true_sens.enabled" );
+		a.Columns( 2 );
 
 		a.Keywords( "true sens sensitivity mouse dpi 360 cm per 360 edpi calibrate calibration "
 		            "same feel every game multiplier calculator record low high" );
-		// Two columns (the owner: "Make the UI page use two collumns."): this game and its
-		// calculator on the left, the global values and the recording on the right.
-		a.Columns( 2 );
-		a.Summary( []{ return TrueSens_GetEnabled() ? std::string( "on" ) : std::string( "off" ); } );
+		a.Summary( []{ return Now().Line(); } );
+		// Two steps: your own sensitivity once, every game once. The Recording card is only there while
+		// one waits or runs, or when the last one failed.
+		a.Card( "Recording", { "true_sens.recording", "true_sens.stop", "true_sens.outcome" } ).Wide();
+		a.Card( "Your sensitivity", { "true_sens.low", "true_sens.high", "true_sens.dpi" } ).Caption( "Once, for all games" );
+		a.Card( "This game", { "true_sens.shared", "true_sens.profile", "true_sens.ingame", "true_sens.game_value", "true_sens.calc" }, 1 )
+			.Caption( "Once for every game" );
 		// Where the values live: outside every profile, per game (or the shared
 		// entry when no game is identified).
 		a.Badge( []{ return TrueSens_SessionKeyShared() ? std::string( "shared" ) : std::string( "per game" ); } );
 
-		// ---- the tip (D8): full width above the two columns -------------------------------
-		// The owner's sentence, fixed text, the first thing in the area. A full-width Note,
-		// so it reads as one sentence in normal case whatever the column width. One line
-		// at every two-column width; the second reserved line is for a narrow one-column
-		// sheet (a large UI scale), where it would otherwise end in "...".
-		a.Note( "true_sens.tip", "Tip",
-		        []{ return std::string( "Setting a low in-game sensitivity is usually the most reliable way to use "
-		                                "True Sens in a game." ); } )
-			.FullWidth()
-			.Lines( 2 )
-			.Help( "Advice for using True Sens: set a low sensitivity in the game itself, then let True Sens "
-			       "scale it to your recorded feel. Read-only." );
-
 		// ---- this game -------------------------------------------------------------------
-		a.Group( "This game" );
-		a.GroupColumn( 0 );
+		a.Group( "Current game" );
 
 		a.Facts( "true_sens.shared", "Game", []{ return std::string( "not identified, shared" ); } )
 			.Help( "No game was identified for this session, so these values are shared by all sessions "
@@ -240,6 +217,8 @@ namespace gamescope
 		a.Switch( "true_sens.enabled", "True Sens",
 		          ui::AnyBind::Of<bool>( []{ return TrueSens_GetEnabled(); },
 		                                 []( bool b ) { TrueSens_SetEnabled( b ); } ) )
+			.Short( "A full turn takes the same hand movement as in your recording. Needs this game "
+			        "and Low or High recorded. Works while the cursor is hidden." )
 			.Help( "Gives this game your own mouse feel. While the cursor is hidden, mouse movement is "
 			       "scaled so a full turn takes the same hand distance as your recorded sensitivity. "
 			       "Needs a recorded game sensitivity and a recorded Low or High." )
@@ -248,21 +227,24 @@ namespace gamescope
 			.Keywords( "true sens enable on off multiplier this game" );
 
 		static const ui::Option kLowHigh[] = { { 0, "Low" }, { 1, "High" } };
-		a.Choice( "true_sens.profile", "Sensitivity",
+		a.Choice( "true_sens.profile", "Use my",
 		          ui::AnyBind::Of<int>( []{ return TrueSens_GetUseHigh() ? 1 : 0; },
 		                                []( int n ) { TrueSens_SetUseHigh( n == 1 ); } ),
 		          kLowHigh, std::size( kLowHigh ) )
+			.Brief( "The feel this game gets" )
 			.Help( "Which of your two recorded sensitivities this game uses." )
 			.Default( 0 )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.Keywords( "low high true sensitivity choose" );
 
 		a.Group( "Game setup" );
-		a.GroupColumn( 0 );
 
 		a.Text( "true_sens.ingame", "In-game sensitivity",
 		        ui::AnyBind::Of<std::string>( []{ return IngameText(); },
 		                                      []( std::string s ) { SetIngameText( s ); } ) )
+			.Brief( "The value in the game's own menu" )
+			.Short( "The game's own value. Enter it before you record. If you change it later, enter "
+			        "the new one, no new recording needed." )
 			.Help( "What the game's sensitivity is set to right now. Enter it before you record. If you "
 			       "change it in the game later, enter the new value here; no new recording is needed. "
 			       "Numbers with a dot or a comma both work." )
@@ -271,81 +253,141 @@ namespace gamescope
 			.StatusWhen( []{ return IngameStatus(); } )
 			.Keywords( "in-game sensitivity value number calculator" );
 
-		a.Action( "true_sens.record_game", "Record game sensitivity", "Record", []{ Record( Target::Game ); } )
+		// The owner's advice (D8), a part of the field it is about.
+		a.Note( "true_sens.tip", "Tip",
+		        []{ return std::string( "A low in-game sensitivity is usually the most reliable." ); } )
+			.PartOf( "true_sens.ingame" )
+			.Lines( 2 )
+			.Help( "Advice for using True Sens: set a low sensitivity in the game itself, then let True Sens "
+			       "scale it to your recorded feel. Read-only." );
+
+		a.Action( "true_sens.record_game", "Record this game", "Record", []{ Record( Target::Game ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Measures one full turn in this game" )
+			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
+			        "click again. The menu comes back with the result." )
 			.Help( kRecordHelp )
 			.DisabledUnless( kNotRecording, kRunningReason )
-			.Keywords( "record game sensitivity calibrate turn 360 counts" );
+			.Keywords( "record game sensitivity calibrate turn 360 counts" )
+			.PartOf( "true_sens.game_value" )
+			.OnRow()
+			.VerbText( []{ return std::string( TrueSens_GameCounts360() > 0.0 ? "Record again" : "Record" ); } )
+			.NextStepWhen( []{ return Now().Next() == Target::Game; } );
 
-		a.Facts( "true_sens.game_value", "Game sensitivity", []{ return TrueSens_GameText(); } )
+		a.Facts( "true_sens.game_value", "One full turn", []{ return truesens::FormatCm( GameInches() ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Your hand movement here" )
+			.Short( "How far your hand moves for one full turn here, without True Sens. The menu "
+			        "closes, and comes back with the result." )
 			.Help( "The mouse movement one full turn takes in this game at its current in-game "
 			       "sensitivity, as you recorded it. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
-		a.Facts( "true_sens.calc", "Best in-game value", []{ return CalcLine(); } )
+		a.Facts( "true_sens.calc", "Best in-game value", []{ return BestLine().sValue; } )
+			.Style( ui::RowStyle::Ways )
+			.Live( "best", []{ return BestLine(); } )
+			.Live( "rest", []{ return RestLine(); } )
+			.Brief( "Set the game to this if you can" )
+			.Short( "1. Set this value in the game. If it cannot be set exactly, a little lower is "
+			        "better than higher. 2. Type that value into \"In-game sensitivity\" on this "
+			        "page. True Sens corrects what is left. No new recording needed." )
 			.Help( "Set the game to this value, or the nearest one it allows, and enter what you set above; "
 			       "True Sens then only corrects the rest. Or leave the game as it is and True Sens "
 			       "corrects all of it. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.Keywords( "calculator best set ingame value result" );
 
-		a.Facts( "true_sens.multiplier", "Multiplier", []{ return MultiplierLine(); } )
+		a.Facts( "true_sens.multiplier", "Multiplier", []{ return TimesText( Now().Mult() ); } )
+			.PartOf( "true_sens.calc" )
+			.ShownWhen( []{ return Now().Complete(); } )
+			.Brief( "How much the mouse is scaled" )
+			.Short( "How much your mouse is scaled in this game." )
 			.Help( "How much this game's mouse movement is scaled right now. Off while True Sens is off "
 			       "for this game. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
 		// ---- true sensitivity (global): right ----------------------------------------
 		a.Group( "True sensitivity" );
-		a.GroupColumn( 1 );
 
 		a.Stepper( "true_sens.dpi", "Mouse DPI",
 		           ui::AnyBind::Of<int>( []{ return TrueSens_GetDpi(); },
 		                                 []( int n ) { TrueSens_SetDpi( n ); } ) )
 			.Range( (float)truesens::kMinDpi, (float)truesens::kMaxDpi ).Step( 50.0f )
+			.Short( "What your mouse is set to. Low and High are kept as hand movement, so a new DPI "
+			        "needs no new recording." )
 			.Help( "The DPI set on your mouse. Your recorded Low and High are kept as a hand distance, so "
 			       "changing this later needs no new recording." )
 			.Default( truesens::kDefaultDpi )
 			.DisabledUnless( kNotRecording, kRunningReason )
 			.Keywords( "dpi mouse counts per inch cpi" );
 
-		a.Facts( "true_sens.low", "Low", []{ return TrueSens_LowText(); } )
+		a.Facts( "true_sens.low", "Low", []{ return truesens::FormatCm( TrueSens_LowInches() ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Your slow aim" )
+			.Short( "Your slow aim: how far your hand moves for one full turn. The menu closes, and "
+			        "comes back with the result. Records this game too." )
 			.Help( "Your recorded Low sensitivity: the hand distance of one full turn. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
 		a.Action( "true_sens.record_low", "Record Low", "Record", []{ Record( Target::Low ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Measures the slow one" )
+			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
+			        "click again. Records this game too." )
 			.Help( ( std::string( "Records your Low sensitivity, and this game's value with it. " ) + kRecordHelp ).c_str() )
 			.DisabledUnless( kNotRecording, kRunningReason )
-			.Keywords( "record low true sensitivity calibrate turn 360" );
+			.Keywords( "record low true sensitivity calibrate turn 360" )
+			.PartOf( "true_sens.low" )
+			.OnRow()
+			.VerbText( []{ return std::string( TrueSens_LowInches() > 0.0 ? "Record again" : "Record" ); } )
+			.NextStepWhen( []{ return Now().Next() == Target::Low; } );
 
-		a.Facts( "true_sens.high", "High", []{ return TrueSens_HighText(); } )
+		a.Facts( "true_sens.high", "High", []{ return truesens::FormatCm( TrueSens_HighInches() ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Your fast aim" )
+			.Short( "Your fast aim: how far your hand moves for one full turn. The menu closes, and "
+			        "comes back with the result. Records this game too." )
 			.Help( "Your recorded High sensitivity: the hand distance of one full turn. Read-only." )
 			.DisabledUnless( kNotRecording, kRunningReason );
 
 		a.Action( "true_sens.record_high", "Record High", "Record", []{ Record( Target::High ); } )
+			.Picture( ui::PictureKind::RecordSteps )
+			.Brief( "Measures the fast one" )
+			.Short( "The menu closes. Left click on a spot, turn around once to the same spot, left "
+			        "click again. Records this game too." )
 			.Help( ( std::string( "Records your High sensitivity, and this game's value with it. " ) + kRecordHelp ).c_str() )
 			.DisabledUnless( kNotRecording, kRunningReason )
-			.Keywords( "record high true sensitivity calibrate turn 360" );
+			.Keywords( "record high true sensitivity calibrate turn 360" )
+			.PartOf( "true_sens.high" )
+			.OnRow()
+			.VerbText( []{ return std::string( TrueSens_HighInches() > 0.0 ? "Record again" : "Record" ); } )
+			.NextStepWhen( []{ return Now().Next() == Target::High; } );
 
 		// ---- recording -------------------------------------------------------------
 		a.Group( "Recording" );
-		a.GroupColumn( 1 );
 
 		a.Action( "true_sens.stop", "Stop recording", "Stop", []{ TrueSens_StopRecording(); } )
+			.Brief( "Stores nothing" )
+			.Short( "Cancels the recording and stores nothing." )
 			.Help( "Cancels the recording that is waiting for its first click or running, and stores "
 			       "nothing. The recording ends and stores its result by itself with the second left click." )
-			.DisabledUnless( kRecording, "No recording is running." )
-			.Keywords( "stop recording cancel finish" );
+			
+			.Keywords( "stop recording cancel finish" )
+			.ShownWhen( kRecording );
 
 		a.Facts( "true_sens.recording", "Recording", []{ return RecordingLine(); } )
+			.Brief( "What is measured right now" )
+			.Short( "Which recording waits or runs, and how far the mouse has moved." )
 			.Help( "None, or which recording is waiting for its first click, or how far the mouse has "
-			       "moved sideways so far. Read-only." );
+			       "moved sideways so far. Read-only." )
+			.ShownWhen( kRecording );
 
-		// The outcome of the last recording: one Note of a fixed height, so nothing below
-		// or beside it moves when the text changes (the longest text takes two lines even at the
-		// narrowest two-column width, the third is spare; a longer one ends in "..." and the Inspector shows it
-		// whole). Orange while nothing was stored.
-		a.Note( "true_sens.outcome", "Last recording", []{ return OutcomeText(); } )
+		// Only after a recording that failed or was refused: why nothing was stored and what to do. A stored
+		// one shows in the values themselves and as a message over the menu.
+		a.Note( "true_sens.outcome", "Last recording", []{ return TrueSens_LastOutcome(); } )
 			.Lines( 3 )
-			.Tone( []{ return OutcomeTone(); } )
+			.Tone( []{ return ui::NoteTone::Warn; } )
+			.ShownWhen( []{ return TrueSens_LastOutcomeWarns() && !TrueSens_RecordingActive(); } )
 			.Help( "What the last recording stored, or why nothing was stored, and what to do about it. "
 			       "Read-only." );
 	}

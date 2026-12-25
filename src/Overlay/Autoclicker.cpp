@@ -305,11 +305,13 @@ namespace gamescope
 		a.Summary( []
 		{
 			EnsureConfigLoaded();
-			return s_Settings.autoclicker.enabled ? std::string( "on" ) : std::string( "off" );
+			const config::AutoclickerSettings &c = s_Settings.autoclicker;
+			if ( !c.enabled )
+				return std::string( "Off, its key does nothing" );
+			return ( c.mode == "toggle" ? "Press " : "Hold " ) + keybinds::ChordTextFor( keybinds::Action::Autoclicker ) +
+			       " for " + std::to_string( c.cps ) + " clicks per second";
 		} );
-
-		auto On = []{ EnsureConfigLoaded(); return s_Settings.autoclicker.enabled; };
-		constexpr const char *kOffReason = "the autoclicker is off";
+		a.MainGreysRows();
 
 		using S = config::AutoclickerSettings;
 		#define AUTOCLICKER_BIND( type, field ) \
@@ -320,6 +322,7 @@ namespace gamescope
 		a.Group( "Autoclicker" );
 
 		a.Switch( "autoclicker.enabled", "Enable autoclicker", AUTOCLICKER_BIND( bool, enabled ) )
+			.Short( "Clicks for you while you use its key. The game sees normal clicks." )
 			.Help( "Holds down a mouse button for you, over and over, while the autoclicker key "
 			       "is held (or toggled). The clicks go to the game exactly as real ones do. The "
 			       "key is set just below." )
@@ -330,41 +333,45 @@ namespace gamescope
 		// `zoom.bind`; see that comment.
 		PanelKeybinds_ChordRow( a, "autoclicker.bind", "Autoclicker key",
 		                        keybinds::Action::Autoclicker )
+			.Brief( "Clicks while you use this key" )
+			.Short( "Works while other keys are held. The game still gets the mouse button." )
 			.Help( "The key or mouse button that clicks. Click it, then press the new key; mouse "
 			       "buttons are LMB, RMB, MMB, Mouse4 and Mouse5. Shared by every profile, and "
 			       "also listed under Keybinds." )
 			.Keywords( "autoclicker key bind keybind hotkey chord button mouse4 rebind" );
 
 		a.Slider( "autoclicker.cps", "Clicks per second", AUTOCLICKER_BIND( int, cps ) )
+			.Brief( "How fast it clicks" )
+			.Short( "Every click holds the button for half of its time, so games notice it." )
 			.Help( "How many clicks a second. Each click holds the button down for half that "
 			       "time, so a game that reads the button rather than the click still sees it. "
 			       "Very high rates are paced as closely as the system allows." )
 			.Range( (float)kAutoclickerMinCps, (float)kAutoclickerMaxCps ).Step( 1.0f ).Unit( "/s" )
 			.Default( S{}.cps )
-			.Keywords( "autoclicker cps rate speed clicks per second frequency" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "autoclicker cps rate speed clicks per second frequency" );
 
 		a.Choice( "autoclicker.mode", "Activation",
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return s_Settings.autoclicker.mode == "toggle" ? 1 : 0; },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.autoclicker.mode = n == 1 ? "toggle" : "hold"; PersistAndRepaint(); } ),
 			kModeOptions, std::size( kModeOptions ) )
+			.Brief( "Hold the key, or press it once" )
 			.Help( "Hold: clicking for as long as the key is down. Toggle: one press starts, "
 			       "the next stops." )
 			.Default( 0 )
-			.Keywords( "autoclicker hold toggle mode activation press" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "autoclicker hold toggle mode activation press" );
 
 		a.Choice( "autoclicker.button", "Button",
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return ButtonToInt( s_Settings.autoclicker.button ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.autoclicker.button = kButtonKeys[ std::clamp( n, 0, 2 ) ]; PersistAndRepaint(); } ),
 			kButtonOptions, std::size( kButtonOptions ) )
+			.Brief( "The button the game receives" )
+			.Short( "The button the game gets. It need not be the key that starts it." )
 			.Help( "Which mouse button is clicked. This is the button the GAME receives; it does "
 			       "not have to be the key that starts the autoclicker." )
 			.Default( 0 )
-			.Keywords( "autoclicker button left right middle mouse lmb rmb mmb" )
-			.DisabledUnless( On, kOffReason );
+			.Keywords( "autoclicker button left right middle mouse lmb rmb mmb" );
 
 		#undef AUTOCLICKER_BIND
 	}

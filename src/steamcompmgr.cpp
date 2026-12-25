@@ -110,6 +110,7 @@
 #include "Overlay/PanelCursor.h"
 #include "Overlay/FpsDisplay.h"
 #include "Overlay/Crosshair.h"
+#include "Overlay/LiveViewRecord.h"
 #include "Overlay/Zoom.h"
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/NullBinds.h"
@@ -2513,7 +2514,12 @@ paint_window_commit( const gamescope::Rc<commit_t> &lastCommit, steamcompmgr_win
 
 	// The menu's live game picture needs the frame before the effects, and a paused game
 	// brings no new one, so the pre-emptively upscaled (and graded) copy is not used then.
-	if ( layer == &frameInfo->layers.get( 0 ) && lastCommit->upscaledTexture && vulkan_live_view_wanted() )
+	if ( layer == &frameInfo->layers.get( 0 ) )
+	{
+		frameInfo->ulBaseCommitID = lastCommit->commitID;
+		frameInfo->ulBaseCommitNs = lastCommit->present_time;
+	}
+	if ( layer == &frameInfo->layers.get( 0 ) && lastCommit->upscaledTexture && gamescope::overlay::LiveView_Wanted() )
 	{
 		layer->tex = lastCommit->vulkanTex;
 		layer->colorspace = lastCommit->colorspace();
@@ -3040,7 +3046,7 @@ static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameI
 	if ( frameInfo.blurLayer0 ) p.uWhy |= delayprofile::kBlur;
 	if ( frameInfo.bFadingOut ) p.uWhy |= delayprofile::kFade;
 	if ( g_bColorSliderInUse ) p.uWhy |= delayprofile::kColor;
-	if ( !g_reshade_effect.empty() ) p.uWhy |= delayprofile::kReshade;
+	if ( vulkan_user_effect_active() ) p.uWhy |= delayprofile::kReshade;
 	if ( g_bOutputHDREnabled && g_bHDRItmEnable ) p.uWhy |= delayprofile::kHdr;
 	if ( vulkan_native_effects_active() )
 	{
@@ -3421,12 +3427,13 @@ paint_all( global_focus_t *pFocus, bool async )
 	// bDrawOurCursor gate -- or the host would keep presenting its system
 	// cursor on top of ours (two cursors) whenever force-grab is off. See
 	// CursorPolicy.h's NestedHostCursorUsable() and this option's own
-	// GetCursorAppearance() comment.
+	// GetCursorAppearance() comment. The same argument carries the page's main switch, "Custom
+	// cursor": it only counts while the menu is open, which is where that switch asks for our own.
 	bool bHostCursorVisible = false;
 	if ( pConnector && pConnector->GetNestedHints() )
 		bHostCursorVisible = pConnector->GetNestedHints()->PresentOverlayCursor(
 			gamescope::SettingsOverlay_IsCapturingInput(),
-			gamescope::GetCursorAppearance().bEverywhere );
+			gamescope::GetCursorAppearance().bEnabled );
 
 	gamescope::SettingsOverlay_SetHostCursorVisible( bHostCursorVisible );
 

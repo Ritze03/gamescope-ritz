@@ -55,6 +55,7 @@ namespace gamescope::fonts
 		SegmentActive, // Mono 600, 11.5px -- active segmented-control cell text.
 		ScaleMark,     // Mono 400, 9.5px -- slider min/max scale marks (spec §2 "Scale min/max").
 		DockHotkey,    // Mono 500, 8px -- dock button hotkey glyph (spec §2 "Dock hotkey glyph").
+		Name,          // Sans 600, holds only the letters of "Gamescope-Ritz".
 	};
 
 	// Builds the IBM Plex atlas for the *currently current* ImGui context at

@@ -36,7 +36,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -264,6 +266,7 @@ namespace gamescope::ui
 	{
 		int         nValue = 0;
 		const char *pszLabel = nullptr;
+		const char *pszNote = nullptr;   // optional: one short line that explains this option
 	};
 
 	// What a Composite(Graph) draws: a window of samples, newest last, plus
@@ -288,6 +291,7 @@ namespace gamescope::ui
 	{
 		std::string sLabel;
 		std::string sValue;
+		std::string sNote = {};   // the sentence below it (RowStyle::Ways)
 	};
 
 	// One line of a Composite(List) -- what Entry::Items() returns. Owned
@@ -359,6 +363,13 @@ namespace gamescope::ui
 		Parameter &ZeroMeans( const char *pszWord );
 		Parameter &Keywords( const char *pszKeywords );
 		Parameter &DisabledUnless( std::function<bool()> pred, const char *pszReason );
+		// See Entry::Brief(), Entry::Short() and Entry::OnRow().
+		Parameter &Brief( const char *psz ) { m_sBrief = psz ? psz : ""; return *this; }
+		Parameter &Short( const char *psz ) { m_sShort = psz ? psz : ""; return *this; }
+		Parameter &OnRow()                  { m_bOnRow = true; return *this; }
+		const std::string &DeclaredBrief() const { return m_sBrief; }
+		const std::string &ShortText() const     { return m_sShort.empty() ? m_sHelp : m_sShort; }
+		bool IsOnRow() const                     { return m_bOnRow; }
 		// See Entry::Key().
 		Parameter &Key( const char *pszDottedKey );
 
@@ -424,6 +435,8 @@ namespace gamescope::ui
 		friend class Entry;
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
+		std::string m_sBrief, m_sShort;
+		bool        m_bOnRow = false;
 		Kind        m_eKind = Kind::Switch;
 		AnyBind     m_Bind;
 		Value       m_Default;
@@ -442,7 +455,7 @@ namespace gamescope::ui
 	{
 		Nothing = 0,
 		AdaptiveBrightness,   // the before/after strip (EffectPreview.cpp)
-		UiBox,                // the game's pixels under the UI-protection box (UiBoxPreview.cpp)
+		UiBox,                // the game's pixels under the UI-protection box
 		LiveCompare,          // the running game, left without and right with the Shaders effects
 		Hud,                  // the HUD as configured (HudPreview.h)
 		SharpCompare,         // the middle of the game in real pixels, without and with the effects
@@ -461,7 +474,52 @@ namespace gamescope::ui
 		Autoclicker,          // the click train
 		TrueSens,             // mouse way for one turn: Low, High, this game
 		ToastPlacement,       // where notifications appear, to scale
+		// ---- the menu of 2026-12-25. Declared by the pages; until its painter exists a
+		// picture has no size and the page shows the game (Pictures.cpp).
+		Live,                 // the running game itself: a row of a page that has a picture of its own
+		Rate,                 // the screen's rate and the one the game is told
+		Pace,                 // even pictures under a limit, and the frame budget
+		Pixels,               // a small game enlarged with the chosen filter
+		Gamut,                // how far SDR gamut wideness opens the colours
+		SplitPreview,         // the whole game with "Preview (split screen)"
+		Cost,                 // what each Motion version costs the graphics card
+		Ramp,                 // from which mismatch on Artifact safety shows the real frame
+		MouseTurn,            // Mouse warp turning the finished picture
+		DebugViews,           // the test views of frame generation
+		NumberTrace,          // the HUD's number against the real rate (Update mode)
+		CrosshairHide,        // the crosshair at five moments of hiding
+		Envelope,             // how the volume follows a loud moment (Attack, Release)
+		Keyboard,             // keyboard and mouse with the bound keys
+		Menu,                 // this menu in small, from its real layout
+		Window,               // the menu's window over the game: margin, blur, darkening, opacity
+		About,                // the icon, the name and the version
+		Aim,                  // how far the aim moves, without and with zoom
+		RecordSteps,          // the three steps of a True Sens recording
+		ColorPicker,          // the kinds of colour picker
 		Count
+	};
+
+	// How a row shows itself when one line with a control is not enough. A theme that
+	// does not know a style draws the plain row, which works for every one of them.
+	enum class RowStyle : uint8_t
+	{
+		Plain,
+		Bar,        // a Choice as buttons over the whole width
+		Tiles,      // a Choice as tiles: the option, its note and Entry::OptionValueText()
+		HudTiles,   // a Choice as tiles with a small picture of the HUD in that style
+		Place,      // Composite(Anchor) as a small screen to click on
+		Ways,       // the calculator of True Sens: Entry::Lives() as "name, value, sentence"
+		Delay,      // the delay profiler
+	};
+
+	// A picture inside a card, above its rows (CardDecl::Draws).
+	enum class CardPicture : uint8_t
+	{
+		Nothing,
+		DelayShort,     // "Added delay" on Display > General
+		DelayProfiler,  // the whole delay profiler
+		FrameGenCost,   // more delay, graphics card, on your screen
+		Profiles,       // the list of saved profiles with its verbs
 	};
 
 	// =====================================================================
@@ -474,10 +532,78 @@ namespace gamescope::ui
 		Entry &Default( Value vA, Value vB );          // composites with two axes (Anchor)
 		Entry &Help( const char *pszHelp );            // REQUIRED -- law 4
 		Entry &Range( float flLo, float flHi );
+		// The range and the default are read again whenever someone asks: for a value whose
+		// unit depends on the game ("Crosshair box size" in pixels of the game).
+		struct LiveRange { float flLo = 0.0f, flHi = 1.0f; Value def; };
+		Entry &RangeFrom( std::function<LiveRange()> fn ) { m_RangeFn = std::move( fn ); m_bHasRange = true; SyncRange(); return *this; }
 		Entry &Step( float flStep );
 		Entry &Unit( const char *pszUnit );
 		Entry &ZeroMeans( const char *pszWord );
 		Entry &Keywords( const char *pszKeywords );
+
+		// ---- texts and place in the page (2026-12-25, superdoc/ui/THEME-API.md) ----
+		// All optional. Brief(): a few words shown under the name while there is room;
+		// without it the first sentence of the help, if that fits. Short(): the help in
+		// plain, few words for the right column; the full Help() stays behind "More".
+		Entry &Brief( const char *psz ) { m_sBrief = psz ? psz : ""; return *this; }
+		Entry &Short( const char *psz ) { m_sShort = psz ? psz : ""; return *this; }
+		const std::string &DeclaredBrief() const { return m_sBrief; }
+		std::string BriefText() const;
+		const std::string &ShortText() const { return m_sShort.empty() ? m_sHelp : m_sShort; }
+
+		// PartOf( id ): this row belongs to another row of the same area. It is not on the
+		// page but under that row in the right column (Entry::Parts()), and keeps
+		// everything a row has: its id, kind, conditions, key and place in the search.
+		// Why not Param(): a Param's id is made from its parent's, so moving a setting
+		// under another one would change the id every search, command and doc knows.
+		// A part owns no parts itself.
+		Entry &PartOf( const char *pszParentId );
+		bool  IsPart() const { return !m_sPartOf.empty(); }
+		const std::string &PartOfId() const { return m_sPartOf; }
+		// The shown parts of this row in the order they were declared, without the opacity
+		// a colour names with Alpha().
+		std::vector<const Entry *> Parts() const;
+
+		// OnRow(): the value of this part (or Param) is also read, and changed, on its
+		// parent's row, left of the control: "Strong", "120 fps", "36 px box". pszSuffix
+		// is appended to the value. RowPart(): the one to show now, or null (none, hidden,
+		// or the parent is a switch that is off).
+		Entry &OnRow( const char *pszSuffix = "" ) { m_bOnRow = true; m_sRowSuffix = pszSuffix; return *this; }
+		bool  IsOnRow() const { return m_bOnRow; }
+		const std::string &RowSuffix() const { return m_sRowSuffix; }
+		const Entry *RowPart() const;
+		const Parameter *RowParam() const;
+
+		// A Composite(Color) that can be see-through names the row of its opacity
+		// (0..1): the colour picker shows that as its last slider and the code gets two
+		// more digits. Marks that row PartOf() this one.
+		Entry &Alpha( const char *pszOpacityId ) { m_sAlpha = pszOpacityId ? pszOpacityId : ""; return *this; }
+		const Entry *AlphaRow() const;
+
+		// LeadsTo( id ): while this row is hidden the search still finds it and opens the
+		// row that decides about it (which must be shown). A hidden part leads to its
+		// parent without saying so. Without either a hidden row cannot be found.
+		Entry &LeadsTo( std::function<std::string()> fn ) { m_LeadsTo = std::move( fn ); return *this; }
+		Entry &LeadsTo( const char *pszId ) { return LeadsTo( [ s = std::string( pszId ) ]{ return s; } ); }
+		std::string LeadsToId() const { return m_LeadsTo ? m_LeadsTo() : m_sPartOf; }
+
+		// An Action's button text when it changes with the state ("Record" / "Record again").
+		Entry &VerbText( std::function<std::string()> fn ) { m_VerbText = std::move( fn ); return *this; }
+
+		// True while this Action is what the user does next: its button is filled with the accent.
+		Entry &NextStepWhen( std::function<bool()> fn ) { m_NextStep = std::move( fn ); return *this; }
+		bool   IsNextStep() const { return m_NextStep && m_NextStep(); }
+
+		// Says in one line why changing this row has no effect right now although it can be
+		// changed ("" = it has one).
+		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
+		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
+
+		Entry &Style( RowStyle e ) { m_eRowStyle = e; return *this; }
+		RowStyle GetRowStyle() const { return m_eRowStyle; }
+		// RowStyle::Tiles: a short live value per option ("6.9 ms").
+		Entry &OptionValue( std::function<std::string( int )> fn ) { m_OptionValue = std::move( fn ); return *this; }
+		std::string OptionValueText( int nValue ) const { return m_OptionValue ? m_OptionValue( nValue ) : std::string(); }
 
 		// Row-level visibility (2026-11-07): the row exists only while `fn` is true.
 		// Area::EntryCount()/EntryAt() skip a hidden row, so the sheet, the column
@@ -725,6 +851,13 @@ namespace gamescope::ui
 			m_AnchorMarginY = std::move( marginY );
 			return *this;
 		}
+		// One margin for both edges: a drag to a corner sets the smaller of the two distances.
+		Entry &AnchorPicture( std::function<AnchorScene()> scene, AnyBind margin )
+		{
+			m_bAnchorOneMargin = true;
+			return AnchorPicture( std::move( scene ), margin, margin );
+		}
+		bool AnchorOneMargin() const  { return m_bAnchorOneMargin; }
 		bool HasAnchorPicture() const { return (bool)m_AnchorScene; }
 		AnchorScene GetAnchorScene() const { return m_AnchorScene(); }
 		const AnyBind &AnchorMarginX() const { return m_AnchorMarginX; }
@@ -811,7 +944,7 @@ namespace gamescope::ui
 		Kind  GetKind() const               { return m_eKind; }
 		CompositeKind GetCompositeKind() const { return m_eComposite; }
 		const AnyBind &Binding() const      { return m_Bind; }
-		const Value &DefaultValue() const   { return m_Default; }
+		const Value &DefaultValue() const   { SyncRange(); return m_Default; }
 
 		// ---- the second axis (composites only) ---------------------------
 		// Area::Composite() is the ONLY factory that takes two bindings, and
@@ -826,8 +959,8 @@ namespace gamescope::ui
 		const AnyBind &BindingB() const     { return m_BindB; }
 		const Value &DefaultValueB() const  { return m_DefaultB; }
 		bool  HasRange() const              { return m_bHasRange; }
-		float Lo() const                    { return m_flLo; }
-		float Hi() const                    { return m_flHi; }
+		float Lo() const                    { SyncRange(); return m_flLo; }
+		float Hi() const                    { SyncRange(); return m_flHi; }
 		float StepSize() const              { return m_flStep; }
 		// ---- the option set, fixed or live (2026-09-06, requests item 7) --
 		// Normally the set is copied once at registration. OptionsFrom()
@@ -873,7 +1006,7 @@ namespace gamescope::ui
 		// Deliberately all const and all trivial: there is no way to reach
 		// the stored std::functions themselves, only to ask them for their
 		// current answer, so a renderer cannot rebind anything it draws.
-		const std::string &Verb() const  { return m_sVerb; }
+		std::string Verb() const         { return m_VerbText ? m_VerbText() : m_sVerb; }
 		void Invoke() const              { if ( m_Action ) m_Action(); }
 		std::string SummaryText() const  { return m_Summary ? m_Summary() : std::string(); }
 		double Scalar() const            { return m_Scalar ? m_Scalar() : 0.0; }
@@ -911,6 +1044,11 @@ namespace gamescope::ui
 		                     const Option *pOptions, size_t nOptions );
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
+		std::string m_sBrief, m_sShort, m_sPartOf, m_sRowSuffix, m_sAlpha;
+		bool        m_bOnRow = false;
+		RowStyle    m_eRowStyle = RowStyle::Plain;
+		std::function<std::string()>      m_LeadsTo, m_NoEffect;
+		std::function<std::string( int )> m_OptionValue;
 		std::string m_sConfirm;   // Confirm() -- a destructive Action's second-press prompt
 		std::function<bool()> m_Shown;   // ShownWhen()
 		std::function<std::vector<ListItem>()> m_Items;        // Composite(List)
@@ -939,14 +1077,29 @@ namespace gamescope::ui
 		AnyBind     m_Bind, m_BindB;
 		std::function<AnchorScene()> m_AnchorScene;   // AnchorPicture()
 		AnyBind     m_AnchorMarginX, m_AnchorMarginY;
-		Value       m_Default, m_DefaultB;
-		float       m_flLo = 0.0f, m_flHi = 0.0f, m_flStep = 0.0f;
+		bool        m_bAnchorOneMargin = false;
+		void SyncRange() const
+		{
+			if ( !m_RangeFn )
+				return;
+			LiveRange r = m_RangeFn();
+			m_flLo = r.flLo;
+			m_flHi = r.flHi;
+			m_Default = std::move( r.def );
+		}
+		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
+		mutable Value m_Default;
+		Value       m_DefaultB;
+		mutable float m_flLo = 0.0f, m_flHi = 0.0f;
+		float       m_flStep = 0.0f;
 		bool        m_bHasRange = false;
 		mutable std::vector<Option> m_Options;                    // cache when m_OptionsFn is set
 		std::function<std::vector<Option>()> m_OptionsFn;         // OptionsFrom() -- a live option set
 		std::function<bool()> m_Enabled;
 		std::function<bool()> m_LaunchLockPred;   // LockedByLaunchOption()
 		std::function<bool()> m_AlsoEnabled;      // AlsoDisabledUnless()
+		std::function<bool()> m_UsedElsewhere;    // Area::AlsoUsedBy()
+		bool MainGreys() const;                   // the page's main switch is off and greys this row
 		std::string m_sAlsoReason;
 		std::string           m_sLaunchLockReason;
 		std::function<std::string( const std::string & )> m_Validate;
@@ -955,6 +1108,8 @@ namespace gamescope::ui
 		std::function<void()>        m_Action;    // Action
 		std::function<SampleWindow()> m_Samples;  // Composite(Graph)
 		std::string m_sVerb;
+		std::function<std::string()> m_VerbText;     // VerbText()
+		std::function<bool()>        m_NextStep;     // NextStepWhen()
 
 		std::vector<std::unique_ptr<Parameter>> m_Params;
 		std::vector<std::pair<std::string, std::function<Fact()>>> m_Lives;
@@ -1038,9 +1193,81 @@ namespace gamescope::ui
 	// reg.Add() call for a value none of them can see used.
 	enum class Section : uint8_t { Display, System, Setup };
 
+	// A card of a page: a named group of rows (2026-12-25). Area::Card() is optional; a
+	// row no card names lands in a card with its registry group's name, so a new setting
+	// needs nothing here.
+	class CardDecl
+	{
+	public:
+		// One short line under the name.
+		CardDecl &Caption( const char *psz )  { m_sCaption = psz ? psz : ""; return *this; }
+		// The switch that is the heading of the card; its rows are named as usual.
+		CardDecl &Head( const char *pszId )   { m_sHead = pszId; return *this; }
+		// A click on the name opens and closes it.
+		CardDecl &Folds( bool bStartsOpen = false ) { m_bFolds = true; m_bStartsOpen = bStartsOpen; return *this; }
+		// Spans the page above the columns.
+		CardDecl &Wide()                      { m_bWide = true; return *this; }
+		CardDecl &Draws( CardPicture e )      { m_ePicture = e; return *this; }
+		// Rows whose id starts with this stand in two or three short columns after the
+		// others, and one reason for all of them is said once.
+		CardDecl &Grid( const char *pszPrefix ) { m_sGrid = pszPrefix; return *this; }
+
+		const std::string &Name() const       { return m_sName; }
+		const std::string &CaptionText() const { return m_sCaption; }
+		const std::string &HeadId() const     { return m_sHead; }
+		const std::vector<std::string> &Ids() const { return m_Ids; }
+		int  Column() const                   { return m_nColumn; }
+		bool CanFold() const                  { return m_bFolds; }
+		bool StartsOpen() const               { return !m_bFolds || m_bStartsOpen; }
+		bool IsWide() const                   { return m_bWide; }
+		CardPicture Picture() const           { return m_ePicture; }
+		bool InGrid( const std::string &sId ) const { return !m_sGrid.empty() && sId.compare( 0, m_sGrid.size(), m_sGrid ) == 0; }
+
+	private:
+		friend class Area;
+		std::string m_sName, m_sCaption, m_sHead, m_sGrid;
+		std::vector<std::string> m_Ids;
+		int         m_nColumn = 0;
+		bool        m_bFolds = false, m_bStartsOpen = false, m_bWide = false;
+		CardPicture m_ePicture = CardPicture::Nothing;
+	};
+
+	// One card as it stands on the page right now: Area::Cards().
+	struct CardView
+	{
+		std::string                sName;             // "" = no heading
+		int                        nColumn = 0;
+		const Entry               *pHead = nullptr;   // the switch in the heading
+		std::vector<const Entry *> rows;
+		const CardDecl            *pDecl = nullptr;   // null: made from a registry group
+		// The one row a click anywhere on the card selects, or null when it has several.
+		const Entry *Only() const;
+	};
+
 	class Area
 	{
 	public:
+		// ---- the cards of the page ----------------------------------------
+		// Declares one card in page order: its name, the ids of its rows, its column when
+		// the page has two. Ids of rows that are hidden, parts or unknown are skipped.
+		CardDecl &Card( const char *pszName, std::initializer_list<const char *> ids = {}, int nColumn = 0 );
+		// The page: the declared cards, then one per registry group for the rows none of
+		// them names. Without the main switch, without parts, and never an empty card.
+		std::vector<CardView> Cards() const;
+		// A declared id that no row of the area has: "" or the first one (a test's question).
+		std::string UnknownCardId() const;
+
+		// A short word for the navigation ("72 fps", "2 on"); "" draws none.
+		Area &Tag( std::function<std::string()> fn ) { m_Tag = std::move( fn ); return *this; }
+		std::string TagText() const { return m_Tag ? m_Tag() : std::string(); }
+		// While the main switch is off every other row that can be set is greyed out
+		// ("Works once Show HUD is on"). Rows need no DisabledUnless() of their own for it.
+		Area &MainGreysRows() { m_bMainGreys = true; return *this; }
+		bool  MainIsOff() const;   // greys rows, and is off now
+		// Rows something else uses as well: while fnUsed says so the main switch being off does not
+		// grey them. pszHelp is added to the help text of each. Call it after the rows are declared.
+		Area &AlsoUsedBy( std::function<bool()> fnUsed, const char *pszHelp, std::initializer_list<const char *> ids );
+
 		Area &Keywords( const char *pszKeywords );
 		Area &Summary( std::function<std::string()> fn );
 		Area &AvailableWhen( std::function<bool()> fn );
@@ -1061,7 +1288,9 @@ namespace gamescope::ui
 		// MainSwitch( id ): the Switch row of this area that turns the whole thing
 		// on and off, so a navigation can draw a lamp and flip it. OnState( fn ) is for an
 		// area that has no such row but is still doing something or not (the frame
-		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip.
+		// limiter with a limit, Shaders with one effect on): a lamp, nothing to flip. With
+		// both, State() is the lamp ("something works") and MainOn() the switch: Shaders is
+		// switched on and still unlit while no effect is.
 		// Both optional; both cheap reads, asked every frame the navigation is drawn.
 		// Why declared and not guessed from the first row: "Preview" is the first
 		// switch of Shaders, "Adaptive sync" of General.
@@ -1069,6 +1298,7 @@ namespace gamescope::ui
 		Area &MainSwitch( const char *pszEntryId ) { m_sMainSwitch = pszEntryId; return *this; }
 		Area &OnState( std::function<bool()> fn )  { m_OnState = std::move( fn ); return *this; }
 		OnOff State() const;
+		bool  MainOn() const;
 		// The main switch's row, or null (none declared, or not shown right now).
 		const Entry *MainEntry() const;
 		// Flips it like a click on its row. False: no main switch, or the row is
@@ -1110,21 +1340,13 @@ namespace gamescope::ui
 		void GroupCount( const char *pszName );
 
 		// ---- column control (2026-11-07) ----------------------------------
-		// Columns( n ): the column count this area WANTS, replacing the
-		// rows-per-column rule. Width still caps it (a narrow sheet gives 1).
-		// WantedColumns() collapses the request to the number of columns that
-		// have a SHOWN row, so an area whose second-column group is entirely
-		// hidden (ShownWhen) lays out as one column. 0 = no request.
-		// GroupColumn( c ) pins the MOST RECENTLY declared group to column c
-		// (0-based) instead of greedy packing; a pin beyond the real column
-		// count falls back to the last column. Unpinned groups stay greedy and
-		// count the pinned weight. Call it right after Group()/GroupCount().
-		// Why: greedy packing alone cannot give an area under 13 rows two
-		// columns, or keep Status in the right one, as the user laid out on a
-		// visual workbench.
+		// Columns( 2 ): the cards stand in two columns where there is room for
+		// them. Without it a page gets the second column only when one is too high.
+		// GroupColumn( c ) pins the most recently declared group's card to column c
+		// (0-based); without any pin the cards fill the first to half of the height.
 		Area &Columns( int n ) { m_nWantedColumns = n; return *this; }
 		void  GroupColumn( int nColumn );
-		int   WantedColumns() const;
+		int   WantedColumns() const { return m_nWantedColumns; }
 		// The pinned column of group `nGroup` (an index from GroupOf()), or -1.
 		int   GroupPin( size_t nGroup ) const
 		{
@@ -1295,7 +1517,7 @@ namespace gamescope::ui
 		// past the entry list (a crash, 2026-11-20). So the set is taken at ONE
 		// point per frame -- Registry::SnapshotShown(), right after the dynamic
 		// areas resync at the top of the shell's draw -- and EntryCount(),
-		// EntryAt(), GroupOf() and WantedColumns() all read it. A click that
+		// EntryAt() and GroupOf() read it. A click that
 		// flips a predicate shows from the NEXT frame. An area never snapshotted
 		// (tests, startup, SelfTest) takes its first one lazily. Areas without a
 		// ShownWhen row skip all of it.
@@ -1310,6 +1532,14 @@ namespace gamescope::ui
 		// An index >= EntryCount() yields the shared inert sink Entry (the same
 		// one a rejected registration returns), never a read past m_Entries.
 		const Entry &EntryAt( size_t i ) const { return EntryPtr( i ); }
+		// The rows that are hidden right now.
+		void ForEachHidden( const std::function<void( const Entry & )> &fn ) const
+		{
+			if ( m_bAnyShownWhen )
+				for ( const auto &p : m_Entries )
+					if ( !p->Shown() )
+						fn( *p );
+		}
 
 		// Re-evaluates every ShownWhen predicate once and keeps the answer until
 		// the next call. Cheap no-op without a ShownWhen row.
@@ -1377,6 +1607,9 @@ namespace gamescope::ui
 		mutable bool                 m_bShownValid = false;
 		int                          m_nWantedColumns = 0;      // Columns()
 		std::vector<GroupBand>       m_Groups;
+		std::deque<CardDecl>         m_Cards;       // Card(); a deque so a returned reference stays
+		std::function<std::string()> m_Tag;
+		bool                         m_bMainGreys = false;
 		Registry   *m_pRegistry = nullptr;
 	};
 
@@ -1397,6 +1630,15 @@ namespace gamescope::ui
 		// Both read the LIVE predicates (not the frame snapshot): the console thread
 		// calls them too, and a hidden row must not be findable at once.
 		const Entry *FindEntry( const std::string &sId ) const;
+		// What a page only reports, nothing one can set, stands in one place for all of them:
+		// Compatibility > Current state. Report() registers such a read-only row from where its
+		// data lives; ReportsGoTo() names the area, before or after, the order does not matter.
+		void Report( std::function<void( Area & )> fnRegister );
+		void ReportsGoTo( Area &area, const char *pszGroup );
+		// Also while it is hidden: for the search (Entry::LeadsTo) and for tests.
+		const Entry *FindHiddenEntry( const std::string &sId ) const;
+		// The row of the page a setting is reached through: itself, or the row it is a part of.
+		const Entry *RowOf( const Entry &e ) const;
 		const Parameter *FindParam( const std::string &sId ) const;
 
 		// Takes the per-frame shown-row snapshot of every area (Area::EntryCount()).
@@ -1493,6 +1735,8 @@ namespace gamescope::ui
 		void ReleaseId( const std::string &sId );
 
 		std::vector<std::unique_ptr<Area>> m_Areas;
+		std::vector<std::function<void( Area & )>> m_Reports;   // waiting for ReportsGoTo()
+		Area *m_pReportArea = nullptr;
 		std::vector<std::string>           m_ClaimedIds;
 	};
 
@@ -1616,261 +1860,6 @@ namespace gamescope::ui
 		return ( eCurrentlyOpen == eClicked ) ? RailGroup::Nothing : eClicked;
 	}
 
-	// The rows DrawRail() actually draws (and Up/Down actually reaches) for
-	// a given open group: every area in `railAreas` (RailOrder() order,
-	// already filtered to Available() -- Registry::RailAreas()'s own
-	// return) whose group is `eOpen`. RailGroup::Nothing -> empty: every group
-	// collapsed. Every group's HEADER is still always drawn regardless of
-	// this list -- only the AREA rows underneath a closed header vanish.
-	std::vector<const Area *> VisibleRailAreas( const std::vector<const Area *> &railAreas,
-	                                             RailGroup eOpen );
-
-	// The rail's row-height constants, named here rather than left as
-	// literals inside Shell.cpp's DrawRail(), for one reason: RailContentHeightPx()
-	// below has to compute EXACTLY the number DrawRail()'s own Walk() does, and
-	// duplicating the three magic numbers by hand in two files is exactly the kind
-	// of thing that silently drifts. Both read these same constants, so they
-	// cannot disagree. Base units (scale 1.0) -- Shell.cpp's own Px() is the
-	// identity there, which is what lets a test call this with no ImGui context
-	// and no display_scale at all.
-	namespace railmetrics
-	{
-		inline constexpr float kItemH     = 40.0f;   // index.html's .ri
-		// I6 (2026-09-27, post-QC round 3): 26 -> 30. QC's finding 1 ("the
-		// headers still read dimmer and smaller than the module labels under
-		// them ... the two shots are nearly indistinguishable at header
-		// level") is only half a colour problem: a 26px band could not hold
-		// the module rows' OWN tok::kIconBox (24px) glyph with any margin at
-		// all, which is why I5 had to shrink the header glyph to 18px -- and
-		// an 18px glyph in its own narrower column is exactly what put the
-		// header icon/label columns 3-7px off the module rows' below them
-		// (QC finding 3). 30px holds a full 24px icon box with 3px of margin
-		// each side, so the header draws its glyph in the SAME box, at the
-		// SAME x, as the rows it owns, and has room for TypeRole::Title
-		// (Mono 600 14.5) instead of the smaller Section (Mono 500 13.5).
-		// The fit budget is nowhere near this: the busiest real group (MISC,
-		// 7 areas) lands at ~472px against 878px at 1080p/scale 1 -- see the
-		// "busiest group still fits" test, which is what pins that claim.
-		// I8 (2026-09-27, post-I7): 30 -> kItemH (40). The user: "The
-		// individual categories seem kind of small, tallness-wise, compared
-		// to the actual tabs below them, which looks kind of off." I6's own
-		// 30px was sized to fit the module rows' 24px icon box with margin
-		// to spare, not to MATCH the rows' own 40px height -- so even after
-		// I6 fixed the icon/label column alignment (QC finding 3), the pill
-		// itself stayed visibly shorter than the rows it sits above, which
-		// is exactly what read as "off". Derived from kItemH rather than a
-		// second literal, so the header and the rows it owns can never
-		// drift apart again the way 26 -> 30 -> ? already did once. Every
-		// draw inside the header pill (icon, chevron, the open pill's own
-		// accent bar) is already positioned off rcHdr's own y0/y1 or its
-		// vertical centre, and Label()/DrawText() already centres text
-		// vertically in whatever rect it is given (Controls.cpp's DrawText,
-		// `rcClip.Min.y + ( rcClip.GetHeight() - size.y ) * 0.5f`) -- so
-		// raising this one constant re-centres everything with it; nothing
-		// else needed a coordinate change. TypeRole::Title (Mono 600 14.5)
-		// is kept, not stepped up: a module row's OWN 40px-tall rcItem
-		// already carries its Label text (Sans 400 16) with the same kind
-		// of vertical headroom, so a header pill with visible space above
-		// and below its (smaller, by design -- see I6's own comment) Title
-		// text at 40px matches the rows' existing rhythm rather than
-		// looking empty; stepping the role up would also blur the
-		// deliberate header/row type distinction I6 built (bold mono
-		// upper-case vs plain sans) for no gain on the actual complaint,
-		// which was tallness, not smallness of the glyphs. The fit budget
-		// is nowhere near this either: the busiest real group (DISPLAY, 6
-		// areas) lands at ~568px against 878px at 1080p/scale 1 -- see the
-		// "busiest group still fits" test.
-		inline constexpr float kHeaderH   = kItemH;   // the group header/tab -- same height as a module row
-		// I3 (2026-09-27, post-QC): 4 -> 8 (tok::kXS -> tok::kS). At 4px a
-		// closed header's own SurfaceRaised tint sat close enough to the next
-		// header's that the QC pass ("Open and closed headers barely differ
-		// ... they read as section dividers") could not tell two adjacent
-		// PILLS apart from one continuous band with an internal rule. There
-		// is no height budget pressure to weigh against this: the accordion
-		// only ever draws ONE group's rows at once, so the busiest real
-		// group (MISC, 6-7 areas) still lands at ~376px against an 878px
-		// budget at 1080p/scale 1 (see the "busiest group still fits" test)
-		// -- the four extra px per header change is nowhere near the limit.
-		//
-		// I6 (2026-09-27, post-QC round 3): 8 -> 12 (tok::kM). QC measured
-		// I5's split as "about 4px above the first row and 5px below the
-		// last one ... the old top gap was only about 6px, so the change is
-		// barely visible" -- correct, and the cause is the BASE, not the
-		// split: half of 8 is 4, and 4px at scale 1 is under the threshold
-		// where an eye reads a gap as a gap at all. Raising the base to
-		// tok::kM makes the halves 6px each, which IS a visible breathing
-		// gap, and the wider closed-to-closed gap is itself part of QC's
-		// finding 1 (four pills with 12px of rail between them read as four
-		// tabs; with 8px they read as one banded column).
-		inline constexpr float kHeaderGap = 12.0f;   // tok::kM, after a CLOSED header (I3, I6)
-		// I5 (2026-09-27, spacing): half of kHeaderGap. The user, on I3's own
-		// result: "the spacing towards the last shown module and the next
-		// category is zero, but it should get half of the spacing thats on
-		// the top (top decreases, bottom increases)." I3 put the WHOLE gap
-		// above an open group's first row and none below its last one; this
-		// splits that one T into T/2 above and T/2 below, so the open
-		// group's own row block now sits centred in its gap on both sides
-		// instead of hugging the header above it and the next header below.
-		// Only the OPEN group's own header-to-row and row-to-next-header
-		// gaps use this -- a CLOSED header's gap to its neighbour is
-		// untouched (still the full kHeaderGap, I3's own "visible gap
-		// between adjacent pills" fix, which this must not undo).
-		// I6: still exactly half of kHeaderGap, so the user's own "half of
-		// the spacing thats on the top" survives the base change -- but now
-		// 6.0f rather than 4.0f. Measured against the ORIGINAL (pre-I5) rail
-		// that the user was looking at when they complained: top 8 -> 6
-		// ("top decreases"), bottom 0 -> 6 ("bottom increases"), and 6px is
-		// above the perceptibility floor 4px sat under.
-		inline constexpr float kHeaderGapOpen = kHeaderGap * 0.5f;   // 6.0f
-		inline constexpr float kPad       = 8.0f;    // tok::kS, top and bottom of the rail
-	}
-
-	// The rail's total content height, full-width mode, with `eOpen` the
-	// open group (RailGroup::Nothing -> every group collapsed, just the
-	// headers) -- the same arithmetic DrawRail()'s own measuring Walk()
-	// does (rc.y0 + pad, then a header advance on every group change, then
-	// an item advance for every VISIBLE row), factored out so a test can
-	// ask "does the busiest group still fit the rail at 1080p" without an
-	// ImGui context. `railAreas` is RailOrder() order, already filtered to
-	// Available() -- pass Registry::RailAreas()'s own return.
-	//
-	// This is the RAIL AT REST -- eOpen's rows fully grown, every other
-	// group fully collapsed -- never the mid-animation state I5's own
-	// per-frame block height (Shell.cpp's s_flRowsBlockAnim) passes through.
-	// Selection-follow scrolling (DrawRail()'s own flActiveTop) and this
-	// function both read the SAME rest arithmetic on purpose, so the rail's
-	// scroll offset never jitters with the accordion's own in-flight
-	// animation -- see this task's own ui-design-guide.md entry.
-	float RailContentHeightPx( const std::vector<const Area *> &railAreas, RailGroup eOpen );
-
-	// =====================================================================
-	//  The rail accordion's row reveal (2026-09-27, I5)
-	// =====================================================================
-	// The open/close MOTION itself reuses Tokens.h's existing "one easing,
-	// three durations" system verbatim (tok::kDurRegion, the same 160 ms
-	// SPEC §8.4 already spends on "rail collapse" -- literally named for
-	// this -- and the same Approach()/Ease() pair s_flRailAnim already
-	// drives the rail's WIDTH with): Shell.cpp Approach()es one absolute
-	// pixel height (not a 0..1 fraction) toward whichever group's rows are
-	// meant to be showing, every frame, so switching groups mid-animation
-	// eases smoothly from whatever height was on screen rather than
-	// snapping. That is already a pure, already-tested helper (Approach()'s
-	// own Ease() unit tests, tests/test_overlay_ui.cpp) -- reused rather
-	// than re-derived here, per this doc's own instruction to look for an
-	// existing motion token before inventing one.
-	//
-	// What is NEW is the per-ROW consequence of that one animated block
-	// height: as it grows or shrinks, whole rows reveal or hide top-down,
-	// and the row straddling the current height is a PARTIAL reveal, not a
-	// pop. This is the pure arithmetic for that -- no ImGui, so a test can
-	// pin it -- used by DrawRail()'s own Walk() for both the visual clip
-	// height (a partial row is drawn but cut off, not skipped) and for
-	// which rows may be interacted with (only a FULLY visible row gets an
-	// InvisibleButton -- "hit-testing only for fully visible rows", the
-	// simpler of the two options this task's brief offered).
-	//
-	// `flRowsBlockH` is the animated block's current height in px;
-	// `nRowIndexInGroup` is the row's own 0-based position within its
-	// group (0 = the row directly under the header); `flItemH` is
-	// railmetrics::kItemH, passed rather than read from the namespace so
-	// this stays a plain function of its arguments. Returns 0 (not drawn,
-	// not hit-tested) .. flItemH (fully visible, hit-tested) -- clamped, so
-	// a negative or over-long block height cannot produce a negative or
-	// over-tall row.
-	inline float RowVisibleHeightPx( float flRowsBlockH, int nRowIndexInGroup, float flItemH )
-	{
-		if ( nRowIndexInGroup < 0 || flItemH <= 0.0f )
-			return 0.0f;
-		const float flRemaining = flRowsBlockH - (float)nRowIndexInGroup * flItemH;
-		return std::clamp( flRemaining, 0.0f, flItemH );
-	}
-
-	// =====================================================================
-	//  The rail accordion's TWO independent heights (2026-09-27, I7)
-	// =====================================================================
-	// `Why:` the user -- "When i open a category above the currently open
-	// one, it animates nicely, but when i open one below, it doesnt." I5's
-	// design (see RailContentHeightPx()'s own comment just above) shared
-	// ONE animated height across whichever group's rows were "currently
-	// displayed", reusing it as a single physical slot that both shrank
-	// (the closing group) and grew (the opening group) in one motion. That
-	// slot always relocated to sit right under the NEWLY opened group's own
-	// header, and the group that had just closed vanished from the y-walk
-	// INSTANTLY, not eased -- there was no second height left to animate it
-	// with. Whether that instant collapse was visible depended on table
-	// order: a group below the newly-opened one collapsing is off-screen
-	// from where the eye is looking (nothing between the top of the rail
-	// and the just-opened header changed), so "opening above" read as a
-	// clean reveal. A group ABOVE the newly-opened one collapsing shifts
-	// every header AFTER it -- including the one you just clicked -- up by
-	// the old group's full height in the very same frame the click lands,
-	// so "opening below" read as the clicked header teleporting before
-	// anything animated at all.
-	//
-	// The fix is exactly what the brief's own fallback describes: two
-	// independent heights instead of one shared slot. `RailAccordionAnim`
-	// tracks an OPENING group (always eases 0 -> its own rest height) and,
-	// separately, a CLOSING group (whatever was open a moment ago, eases
-	// its own last height -> 0) at once. Neither one's arithmetic knows or
-	// cares where the other sits in the table -- DrawRail()'s own Walk()
-	// (Shell.cpp) just asks, for every group it visits in top-down order,
-	// "is this the opening one, the closing one, or neither", so a closing
-	// group ABOVE the opening one shrinks in place exactly like a closing
-	// group below it does: both push or pull every header after them by
-	// their own currently-animated height, symmetrically, regardless of
-	// which side of the newly-clicked header they happen to be on.
-	//
-	// Pure and ImGui-free like every other rail helper here, so the state
-	// machine itself -- "a switch starts the old group shrinking from
-	// wherever it was and the new group growing from zero, concurrently" --
-	// is unit-tested without needing Shell.cpp's own DrawRail() or an ImGui
-	// context (tests/test_overlay_ui.cpp). What that test CANNOT prove is
-	// the on-screen consequence (a header's own y no longer jumping) --
-	// that needs a real capture, which this task's own screenshots provide
-	// (mid-transition, both directions).
-	//
-	// KNOWN TRADEOFF: only one closing slot exists. A THIRD header click
-	// landing while an earlier switch's closing group has not yet reached
-	// 0 (i.e. two switches inside one ~160 ms window) makes the group that
-	// was still shrinking give up its slot to the group being superseded,
-	// snapping the first one shut rather than letting it finish easing.
-	// This is not a new limitation -- the OLD single-slot design already
-	// re-targeted its one slot on every rapid re-click, discarding
-	// whatever the previous target had eased toward -- it is just now
-	// visible on the (separate) closing side too. A human re-clicking two
-	// DIFFERENT headers inside one animation's duration is the only way to
-	// see it, and it never produces a stuck or negative height (the
-	// superseded group's row space is simply not drawn from the next frame
-	// on, the same "not currently tracked -> 0 height" rule every group
-	// outside both slots already follows).
-	struct RailAccordionAnim
-	{
-		RailGroup eOpenGroup    = RailGroup::Nothing;   // the commanded-open group; Nothing = fully closed
-		float     flOpenH       = 0.0f;                 // its row block's height, eases toward its rest height
-		RailGroup eClosingGroup = RailGroup::Nothing;    // the group easing shut, if any
-		float     flClosingH    = 0.0f;                  // its row block's height, eases toward 0
-	};
-
-	// Advances `s` by one frame toward `eNewOpen` (RailGroup::Nothing legally
-	// closes everything) whose REST row-block height is `flNewOpenTargetH`
-	// (ignored, effectively 0, when eNewOpen is Nothing -- VisibleRailAreas()
-	// already returns empty for it, so a caller can pass either 0 or the
-	// stale previous value with the same result). `flDurationSeconds` is
-	// normally tok::kDurRegion, passed rather than read from Tokens.h
-	// directly so a caller (or a test, or a debug convar slowing the
-	// animation down for a verification capture) can override it.
-	//
-	// On a CHANGE of which group is commanded open, the group that WAS open
-	// (if any) takes over the closing slot at whatever height it had
-	// already reached -- so clicking a header shut before it finished
-	// opening reverses smoothly from wherever it was, rather than jumping
-	// to its full rest height first. The newly-commanded group always
-	// starts its own grow from 0, symmetric with the closing group's own
-	// shrink to 0 -- see this struct's own comment for why that symmetry is
-	// the whole fix.
-	void StepRailAccordionAnim( RailAccordionAnim &s, RailGroup eNewOpen, float flNewOpenTargetH,
-	                             float flDurationSeconds, float flDeltaTime );
-
 	// =====================================================================
 	//  Adjustable -- "step this declaration's value by one"
 	// =====================================================================
@@ -1952,4 +1941,8 @@ namespace gamescope::ui
 	// infinity. Why: a slider cannot produce either, so no setter behind one
 	// expects them, and the console used to hand both straight to the config.
 	std::optional<Value> NumberFromConsole( double flTyped, bool bInt, bool bHasRange, float flLo, float flHi );
+
+	// The pages as text for a script (overlay_e2_dump_keys): one "#card" line per card in
+	// page order, one "#row" line per row, part and Param, hidden ones too. Tab separated.
+	std::vector<std::string> DescribePages( const Registry &reg );
 }

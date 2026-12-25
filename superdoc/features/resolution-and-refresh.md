@@ -168,7 +168,7 @@ thread reads it while the steamcompmgr thread writes it.
 |---|---|---|
 | `display.resolution.sync_window` | Switch, `.Key( "gamescope.nested_sync_window" )` | **Sync with window size**, first row of the Game resolution group; default Off. While active, Aspect, Resolution and the Custom steppers are disabled ("follows the window size while Sync with window size is on"). See [Sync with window size](#sync-with-window-size-2026-11-25) |
 | `display.resolution.aspect` | Choice | Native (screen size at the moment of the pick), 16:9, 4:3, 16:10, 21:9, Custom — picking a shape applies the closest size in it, see [One size row](#one-size-row-and-a-shape-that-applies) |
-| `display.resolution.size` | Choice, `Dropdown()` | **One** row; its option list is the selected aspect's real sizes, served live by `Entry::OptionsFrom()` — **no Custom entry** (item 3, below). Native/Custom have no list, so it shows their one true entry and is disabled |
+| `display.resolution.size` | Choice, `Dropdown()` | **One** row; its option list is the selected aspect's real sizes, served live by `Entry::OptionsFrom()` — **no Custom entry** (item 3, below). Native offers the screen's size and the smaller ones of the same shape (2026-12-25); picking one of those picks that shape. Custom has no list: one entry, disabled |
 | `display.refresh` | Choice | Follow host, 60, 90, 120, 144, 165, 240, Custom |
 | `display.refresh.custom` | Stepper | 24–500 Hz, `DisabledUnless` Custom |
 | `display.resolution_facts` | Facts | `nested WxH@Hz · output WxH@Hz` (item 4, below), from `g_nNestedWidth/Height`, `g_nNestedRefresh` (host when 0), `g_nOutputWidth/Height`, `g_nOutputRefresh`; plus "takes effect" and "applied via" lines |

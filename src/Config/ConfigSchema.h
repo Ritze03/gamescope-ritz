@@ -77,6 +77,9 @@ namespace gamescope::config
         // GAMESCOPE panel additions (issue #25). All live via the same
         // mechanisms the fields above already use -- see PanelDisplay.cpp.
         int fps_limit = 0;                     // 0 = unlimited, matches g_nSteamCompMgrTargetFPS's own semantics; live via the GAMESCOPE_FPS_LIMIT X11 property
+        // The number while the limiter is off (fps_limit = 0). Absent = 60; while a limit is
+        // set it follows fps_limit.
+        int fps_limit_kept = 60;
         bool force_grab_cursor = false;        // mirrors --force-grab-cursor's runtime effect on g_bForceRelativeMouse; genuinely live, not startup-only. Row lives in input.general (PanelInput.cpp) since 2026-09-27 -- moved out of display.general, see that file's own comment.
         // display.general "Low-latency wake-up" (2026-10-04): wake the vblank timer by the
         // measured draw time instead of upstream's ~4 ms heuristic, for all play. Mirrors
@@ -310,6 +313,12 @@ namespace gamescope::config
         std::string anchor = "top-right"; // one of kPlacements' 9 strings (FpsDisplay.cpp)
         int margin_x = 24; // px, distance from the left/right edge
         int margin_y = 24; // px, distance from the top/bottom edge
+        // One distance to both edges, 0..128 px, from the outermost drawn pixel (2026-12-25).
+        // Unset = the two keys above decide, see FpsMargin(). Whoever sets it writes them too,
+        // so a build that does not know this key shows about the same.
+        std::optional<int> margin;
+        // The last colour of the user's own while color_fps is null (the accent).
+        std::optional<int> color_fps_own;
     };
 
     // Compositor-drawn crosshair (2026-09-05, this fork's own addition --
@@ -564,6 +573,10 @@ namespace gamescope::config
         // (trust ramp 12,40; 2026-10-28, was "off" since 2026-10-04: off never falls back to
         // the real frame). A saved profile keeps its stored value; only a missing key loads this.
         std::string safety = "default";
+        // The level while the switch is off (safety / hud_protection = "off"). Absent = the
+        // default; while the switch is on it follows the key itself.
+        std::string safety_level = "default";
+        std::string hud_protection_level = "strong";
         // Static HUD protection: "off" | "normal" | "strong"
         std::string hud_protection = "strong";
         // UI protection (the FrameGen library's static-UI protection, 2026-10-04):
@@ -683,6 +696,11 @@ namespace gamescope::config
         bool pause_when_cursor_visible = false;
     };
 
+    // Motion blur runs on Frame generation's interpolator, also while Frame generation is off, and has no
+    // copy of most of its settings; Motion version and Quality only count while it has none of its own.
+    inline bool MotionBlurUsesFrameGen( const MotionBlurSettings &m )        { return m.enabled; }
+    inline bool MotionBlurUsesFrameGenVersion( const MotionBlurSettings &m ) { return m.enabled && m.same_as_framegen; }
+
     // Game audio capture (2026-10-07, Audio/Capture.{h,cpp}): the per-profile switch for
     // the private PipeWire sink the game's audio is captured into. ADDITIVE, so no schema
     // bump: an older config has no "audio" object (the pre-schema-3 `audio` section, which
@@ -718,6 +736,12 @@ namespace gamescope::config
     // object and resolves to these compiled-in defaults. Independent of frame
     // generation (it fills gaps with generated frames whether or not the multiplier
     // is on). The library (frame-gen-ritz) does all the work.
+    // The HUD's distance to the edges it is placed at.
+    inline int FpsMargin( const FpsDisplaySettings &f )
+    {
+        return f.margin ? *f.margin : f.anchor == "top-center" || f.anchor == "bottom-center" ? f.margin_y : f.margin_x;
+    }
+
     struct LagBufferSettings
     {
         bool enabled = false;
@@ -1164,6 +1188,9 @@ namespace gamescope::config
         // effects_common.h's EFFECT_PREVIEW_SPLIT for where this actually
         // takes effect.
         bool preview_split = false;
+        // The page's main switch (2026-12-25): off = no effect runs, neither these nor the
+        // user's own effect file; what is chosen stays. Absent = on, as before.
+        bool enabled = true;
 
         // HISTORY: "Leave dark scenes alone" (the user: "the adaptive
         // brightness and the adaptive gamma both completely destroy REALLY
@@ -1279,8 +1306,18 @@ namespace gamescope::config
         // (Config/ThemeDefaults.h): such a value stands even if it equals the
         // compiled default.
         std::vector<std::string> chosen;
-        bool peek = true;                        // the menu fades while a visible value is dragged (Overlay/UI/Peek.h)
         std::string animations = "full";         // "full" / "reduced" / "off": ui::MotionDuration() (Overlay/UI/Tokens.h)
+        // ---- the menu of 2026-12-25; all absent in older files, which read as these ----
+        std::string compact_mode = "auto";       // "auto" / "disabled" / "enabled": the short explanations under the names
+        bool rail_one_open = true;               // opening a category of the left column closes the others
+        bool separator_lines = true;             // thin lines between the settings of a card
+        std::string color_picker = "hsva";       // "simple" / "rgba" / "hsva"
+        std::string keyboard_shape = "auto";     // "auto" / "ansi" / "iso": the keyboard picture (KeyboardLayout.h)
+        // Off: the cursor of the system or the game, in the menu too; ours is only drawn
+        // where there would be none.
+        bool cursor_enabled = true;
+        // The last colour of the user's own while cursor_outline_color is null (the accent).
+        std::optional<int> cursor_outline_color_own;
         // opacity_background ("Background veil", an ImGui-drawn flat dim tint
         // behind the whole overlay) was removed 2026-08-22: with
         // background_darkening below now a real, working native-compositor
