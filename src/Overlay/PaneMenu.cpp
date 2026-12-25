@@ -82,7 +82,7 @@ namespace gamescope::overlay
 			for ( const auto &[ fl, psz ] : shapes )
 				if ( std::fabs( gw / gh - fl ) < 0.06f )
 					s = psz;
-			p.Label( w * 0.5f, cy - 11.0f, ( std::fabs( gw / gh - a ) < 0.02f ? "Shape of the screen, " : "" ) + s, { .a = A::Center, .bEven = true } );
+			p.Label( w * 0.5f, cy - 11.0f, ( std::fabs( gw / gh - a ) < 0.02f ? "Native, " : "" ) + s, { .a = A::Center, .bEven = true } );
 		}
 		const Pane::Style left{ .c = T1(), .bEven = true };
 		const std::string s = Fmt( "Screen %d %s %d", (int)g.flOutW, X, (int)g.flOutH ), s2 = Fmt( "%s %d %s %d", bExample ? "Example" : "Game", (int)gw, X, (int)gh );
@@ -104,12 +104,17 @@ namespace gamescope::overlay
 		const bool bLow = h < 220.0f;
 		const float P = bLow ? 12.0f : 18.0f, gap = bLow ? 8.0f : 10.0f, cw = ( w - 2.0f * P - (float)( n - 1 ) * gap ) / (float)n, ch = bLow ? h - 24.0f : h - 92.0f;
 		const float s = std::min( cw * 0.42f, ch * 0.46f ) / 20.0f;      // the shapes are about 20 high
-		const auto Size = []( const PointerShape &q )
+		// What it covers with its outline, which grows outwards, and without.
+		const auto Extent = []( const PointerShape &q, float flStroke )
 		{
-			ImVec2 v( 0, 0 );
-			for ( const CursorPoint &c : q.outline )
-				v = ImVec2( std::max( v.x, c.x ), std::max( v.y, c.y ) );
-			return v;
+			ImRect r( FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX );
+			PointerShape corner = q;
+			for ( corner.nTipVertex = 0; corner.nTipVertex < (int)q.outline.size(); corner.nTipVertex++ )
+			{
+				const CursorPoint c = q.outline[ corner.nTipVertex ], o = CursorTipOffset( corner, flStroke, true );
+				r.Add( ImVec2( c.x + o.x, c.y + o.y ) );
+			}
+			return r;
 		};
 		// x, y: the top left of the shape; flScale in base units.
 		const auto Draw = [ & ]( const PointerShape &q, float x, float y, float flScale )
@@ -132,9 +137,11 @@ namespace gamescope::overlay
 			p.Rect( x, P, cw, ch, bNow ? Accent( 0.20f ) : White( bHover ? 0.10f : 0.06f ), 9.0f );
 			if ( bNow )
 				p.Box( x + 0.75f, P + 0.75f, cw - 1.5f, ch - 1.5f, Accent( 1.0f ), 1.5f, 8.5f );
-			const ImVec2 v = Size( shapes[ i ] );
+			// As large with a thick outline as with a thin one.
+			const ImRect all = Extent( shapes[ i ], paint.flStroke );
+			const float k = s * Extent( shapes[ i ], 0.0f ).GetHeight() / all.GetHeight() * ( 0.8f + 0.2f * p.flAlpha );
 			if ( p.flAlpha > 0.02f )
-				Draw( shapes[ i ], x + cw * 0.5f - v.x * s * 0.5f, P + ( ch - 24.0f ) * 0.5f - v.y * s * 0.5f, s * ( 0.8f + 0.2f * p.flAlpha ) );
+				Draw( shapes[ i ], x + cw * 0.5f - all.GetCenter().x * k, P + ( ch - 24.0f ) * 0.5f - all.GetCenter().y * k, k );
 			p.Text( x + cw * 0.5f, P + ch - 12.0f, shapes[ i ].pszLabel, { .s = 13.5f, .c = T1(), .a = A::Center, .bBold = bNow } );
 		}
 		if ( bLow )
@@ -265,8 +272,13 @@ namespace gamescope::overlay
 						Bar( x + l.px, m + 12.0f, e, l.br, bCompact ? Accent( 1.0f ) : White( 0.28f ) );
 						small.push_back( { x + l.px, m + 5.0f, e, 14.0f } );
 					}
+					// Thinner than a pixel here: one whole pixel, as much fainter as it is too thick.
 					if ( j && o.separator_lines )
-						R( x + l.px, yy + l.cap + (float)j * rh, cw - 2.0f * l.px, 1.5f, bLines ? Accent( 1.0f ) : White( 0.16f ) );
+					{
+						const float flThick = 1.5f * u * Scale(), flPx = std::max( 1.0f, std::round( flThick ) ), a = std::min( 1.0f, flThick / flPx );
+						const ImVec2 q = p.Px( OX + ( x + l.px ) * u, OY + ( yy + l.cap + (float)j * rh ) * u );
+						p.Rect( OX + ( x + l.px ) * u, OY + ( yy + l.cap + (float)j * rh ) * u + ( std::round( q.y ) - q.y ) / Scale(), ( cw - 2.0f * l.px ) * u, flPx / Scale(), bLines ? Accent( a ) : White( 0.16f * a ) );
+					}
 					const bool bOn = ( k * 5 ) % 3 != 0;
 					R( x + cw - l.px - 42.0f, m - 12.0f, 42.0f, 24.0f, bOn ? Accent( 1.0f ) : White( 0.2f ), 12.0f );
 					R( x + cw - l.px - ( bOn ? 21.0f : 39.0f ), m - 9.0f, 18.0f, 18.0f, bOn ? Black( 0.7f ) : White( 0.9f ), 9.0f );
@@ -276,8 +288,10 @@ namespace gamescope::overlay
 		}
 		p.Unclip();
 		const float flSide = l.bh - l.top - l.gut;
-		if ( l.on )
+		// Without room beside the page it lies over it.
 		{
+			if ( !l.on )
+				R( l.X2, l.top, l.right, flSide, ground, 12.0f );
 			R( l.X2, l.top, l.right, flSide, White( 0.075f ), 12.0f );
 			// The picture in it is 16:9 and filled, whatever the shape of the game.
 			const ImVec2 gs = p.GameSize();
@@ -290,8 +304,7 @@ namespace gamescope::overlay
 		p.Unclip();
 
 		const auto T = [ & ]( float x, float yy, float rw, float rh, const char *t, const char *s ) { p.Tip( OX + x * u, OY + yy * u, rw * u, rh * u, t, s ); };
-		if ( l.on )
-			T( l.X2, l.top, l.right, flSide, "Right column", "The picture and the explanation of what you selected." );
+		T( l.X2, l.top, l.right, flSide, "Right column", "The picture and the explanation of what you selected." );
 		T( X1, l.top + l.head, l.CW, l.view, "Settings", "As they stand in this menu right now." );
 		T( 0.0f, l.top, X1 - 10.0f, l.bh - l.top, "Left column", o.rail_one_open ? "Only one category is open at a time." : "Categories stay open until you close them." );
 		for ( size_t i = 0; i < std::min<size_t>( 14, small.size() ); i++ )
@@ -372,11 +385,12 @@ namespace gamescope::overlay
 		{
 			const float flSolid = config::ThemeValue( o, &O::opacity_notifications );
 			const Notifications::Outline q = Notifications::MessageOutline( screen.x, screen.y, o.notification_scale * palette::AutoScale() );
-			const float f = W / screen.x, nw = p.Glide( "nw", q.w * f ), nh = p.Glide( "nh", q.h * f ), nx = p.Glide( "nx", x0 + q.x * f ), ny = p.Glide( "ny", y0 + q.y * f );
+			// Its real place and width; a little higher than it is, for the two lines in it.
+			const float f = W / screen.x, flHigh = std::max( q.h * f, H * 0.09f * o.notification_scale );
+			const float nw = p.Glide( "nw", q.w * f ), nh = p.Glide( "nh", flHigh ), nx = p.Glide( "nx", x0 + q.x * f ), ny = p.Glide( "ny", y0 + q.y * f - ( flHigh - q.h * f ) * 0.5f * (float)q.nVert );
 			p.Rect( nx, ny, nw, nh, IM_COL32( 24, 28, 34, (int)( 255.0f * flSolid ) ), 4.0f );
-			p.Rect( nx, ny, std::max( 1.0f, nw * 3.0f / 360.0f ), nh, Accent( flSolid ), 1.0f );
-			p.Rect( nx + nw * 0.07f, ny + nh * 0.28f, nw * 0.5f, std::min( 3.0f, nh * 0.16f ), White( 0.85f ), 1.5f );
-			p.Rect( nx + nw * 0.07f, ny + nh * 0.56f, nw * 0.34f, std::min( 3.0f, nh * 0.16f ), White( 0.5f ), 1.5f );
+			p.Rect( nx + 7.0f, ny + nh * 0.28f, nw * 0.5f, 3.0f, White( 0.85f ), 1.5f );
+			p.Rect( nx + 7.0f, ny + nh * 0.56f, nw * 0.34f, 3.0f, White( 0.5f ), 1.5f );
 			p.Tip( nx, ny, nw, nh, "A message", Percent( flSolid ) + " solid." );
 			if ( bPick )
 			{

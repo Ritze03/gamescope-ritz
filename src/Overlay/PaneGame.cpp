@@ -182,10 +182,12 @@ namespace gamescope::overlay
 			return q;
 		};
 		const bool bNumber = c.style == "number";
-		// Screen pixels per HUD pixel: the plain number twice as large, on a finely drawn menu more.
+		// Screen pixels per HUD pixel: enlarged until it is easy to read and still fits with its
+		// surroundings. The letters are drawn that large; a pixel font only grows in whole steps.
 		const float flFine = std::max( 1.0f, Scale() );
-		const float flTimes = bNumber ? std::max( 1.0f, std::floor( std::min( 2.0f * flFine, w * 0.4f / ( size.x * u ) ) ) )
-		                              : std::min( { flFine, w * 0.78f / ( size.x * u ), h * 0.74f / ( size.y * u ) } );
+		float flTimes = bNumber ? std::min( 2.75f * flFine, w * 0.4f / ( size.x * u ) ) : std::min( { 1.65f * flFine, w * 0.78f / ( size.x * u ), h * 0.74f / ( size.y * u ) } );
+		if ( c.font != "current" && flTimes > 1.0f )
+			flTimes = std::floor( flTimes );
 		static bool s_bDragging = false;
 		const float flNear = screen.x * u * std::min( flTimes, std::max( 0.2f, w * 0.9f / ( size.x * u ) ) );
 		Pane::Cam cam = Fit( { place.nHoriz * 0.5f, place.nVert * 0.5f, GlideTimes( p, "zoom", s_bDragging ? w : flNear ) } );
@@ -323,8 +325,9 @@ namespace gamescope::overlay
 		const CrosshairFrame fr = FrameNow( g );
 		const float w = p.w, h = p.h, sx = c.apply_scaling ? fr.flGamePixelScaleX : 1.0f, sy = c.apply_scaling ? fr.flGamePixelScaleY : 1.0f;
 		const float flReach = (float)( c.line_gap + c.line_length + 5 );
-		// n: device pixels per pixel of the screen; z, zx, zy: base units.
-		const float n = std::max( 3.0f, std::floor( std::min( { Px( w * 0.42f ) / sx / flReach, Px( h * 0.40f ) / sy / flReach, 26.0f * Scale() } ) ) );
+		// n: device pixels per pixel of the screen; z, zx, zy: base units. The same part of the
+		// picture on every screen: whole base units first, then whole device pixels.
+		const float n = std::max( 1.0f, std::round( Scale() * std::clamp( std::floor( std::min( w * 0.42f / sx, h * 0.40f / sy ) / flReach ), 3.0f, 26.0f ) ) );
 		const float z = n / Scale(), zx = z * sx, zy = z * sy;
 		const ImVec2 mid( std::floor( p.Px( w * 0.5f, 0.0f ).x ), std::floor( p.Px( 0.0f, h * 0.5f ).y ) );
 		const float cx = ( mid.x - p.Px( 0.0f, 0.0f ).x ) / Scale() + fr.flCenterX * z, cy = ( mid.y - p.Px( 0.0f, 0.0f ).y ) / Scale() + fr.flCenterY * z;
@@ -385,7 +388,7 @@ namespace gamescope::overlay
 		const float w = p.w, h = p.h, P = h < 220 ? 14.0f : 20.0f, cw = ( w - 2.0f * P ) / 5.0f, ch = h * 0.27f, ty = h < 220 ? 7.0f : 11.0f;
 		const float flReach = (float)( c.line_gap + c.line_length + 4 );
 		CrosshairFrame fr;
-		const float n = std::max( 1.0f, std::floor( std::min( { 4.0f * Scale(), Px( cw * 0.36f ) / flReach, Px( ch * 0.42f ) / flReach } ) ) );
+		const float n = std::max( 1.0f, std::round( std::min( { 4.0f * Scale(), Px( cw * 0.36f ) / flReach, Px( ch * 0.42f ) / flReach } ) ) );
 		const crosshair::HideMode eMode = crosshair::ParseHideMode( c.hide_mode );
 		const float flShrink = crosshair::ShrinkSplit( (float)c.line_gap, (float)c.line_length );
 		const bool bRun = c.hide_on_right_click;
@@ -499,6 +502,14 @@ namespace gamescope::overlay
 			return { HudPart{ "A map in the game", 5 * u, 5 * u, 22 * u, 22 * u }, HudPart{ "A health bar in the game", 5 * u, 86 * u, 40 * u, 7 * u },
 			         HudPart{ "A number in the game", p.w - 36 * u, 75 * u, 30 * u, 11 * u } };
 		}
+		// The crosshair of a game, for which the one of this menu stands in, n device pixels a pixel.
+		void StandInCrosshair( ImVec2 gs, ImVec2 mid, float n )
+		{
+			CrosshairFrame fr;
+			fr.flCenterX = gs.x * 0.5f - std::floor( gs.x * 0.5f );
+			fr.flCenterY = gs.y * 0.5f - std::floor( gs.y * 0.5f );
+			CrosshairPixelsAt( mid, n, 1.0f, fr );
+		}
 		void DrawStandIn( Pane &p, float a, float dx = 0.0f )
 		{
 			const float u = p.h / 100.0f, flOld = p.flAlpha;
@@ -555,6 +566,7 @@ namespace gamescope::overlay
 			p.flAlpha = k;
 			DrawStandIn( p, 1.0f );
 			p.flAlpha = 1.0f;
+			StandInCrosshair( p.GameSize(), p.Px( cx, cy ), Px( std::max( 0.8f, p.Cover().z / p.GameSize().x ) ) );
 			int i = 0;
 			for ( const HudPart &m : StandIn( p ) )
 			{
@@ -585,12 +597,13 @@ namespace gamescope::overlay
 		}
 		const ImVec2 gs = p.GameSize();
 		uint32_t uW = 0, uH = 0;
-		fghost::UiBoxPixels( (uint32_t)gs.x, (uint32_t)gs.y, (int)std::lround( c.ui_box_height * 10.0f ), &uW, &uH );
+		fghost::UiBoxPixels( (uint32_t)gs.x, (uint32_t)gs.y, (int)std::lround( c.ui_box_height * 1000.0f ), &uW, &uH );
 		const float flSide = (float)uW, flEdge = bOff ? 0.0f : bV2 ? 1.0f : 2.0f;     // what the library protects beyond the box
 		const float n = h / GlideTimes( p, "cut", std::max( 48.0f, 2.0f * ( flSide + 2.0f * flEdge ) ) );
 		const auto GX = [ & ]( float x ) { return cx + ( x - gs.x * 0.5f ) * n; };
 		const auto GY = [ & ]( float y ) { return cy + ( y - gs.y * 0.5f ) * n; };
 		p.GamePart( { 0.5f, 0.5f, gs.x * n }, 0.0f, 0.0f, w, h );
+		StandInCrosshair( gs, p.Px( GX( std::floor( gs.x * 0.5f ) ), GY( std::floor( gs.y * 0.5f ) ) ), Px( n ) );
 		if ( const float flGrid = std::clamp( ( n - 3.0f ) / 3.0f, 0.0f, 1.0f ) * k; flGrid > 0.0f )
 		{
 			for ( float x = std::ceil( gs.x * 0.5f - cx / n ); GX( x ) < w; x++ ) p.Rect( GX( x ), 0.0f, 1.0f / Scale(), h, Black( 0.16f * flGrid ) );

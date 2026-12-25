@@ -48,7 +48,13 @@ namespace gamescope::overlay
 	namespace
 	{
 		// ---- the pictures ---------------------------------------------------
-		void View_Live( Pane &p ) { p.Game( p.Cover() ); }
+		void View_Live( Pane &p )
+		{
+			// The learned kind has nothing to look at but its price.
+			if ( p.sSel == "framegen.expert" && config::LiveSettings().framegen.motion_version == "learned" )
+				return View_Cost( p );
+			p.Game( p.Cover() );
+		}
 
 		struct View
 		{
