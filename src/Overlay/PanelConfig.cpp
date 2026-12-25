@@ -334,15 +334,10 @@ namespace gamescope
 		}
 
 		// ---- the modals -----------------------------------------------------
-		// A modal body's rows are ordinary rows, so a LABEL is the same thing
-		// a sheet row draws for itself via SplitLabelZone() -- one call, and
-		// the modal gets the sheet's own label column.
 		ui::RowCtx LabeledRow( ui::ModalBodyCtx &ctx, const char *pszLabel )
 		{
-			ui::RowCtx row = ui::ModalNextRow( ctx );
-			ImRect rcLabel, rcValue;
-			row.SplitLabelZone( 0.0f, &rcLabel, &rcValue );
-			ui::DrawText( rcLabel, ui::TypeRole::Label, ui::Col( ui::Role::TextLabel ), pszLabel );
+			const ui::RowCtx row = ui::ModalNextRow( ctx );
+			ui::DrawText( row.rc, ui::TypeRole::Label, ui::Col( ui::Role::TextPrimary ), pszLabel );
 			return row;
 		}
 
@@ -733,7 +728,7 @@ namespace gamescope
 					const panelconfig::TreeRow &r = rows[ i ];
 					const pe::ExportGroup *pGroup = r.bParent ? nullptr : &groups[ (size_t)r.nGroup ];
 					const bool bNote = pGroup && !pGroup->note.empty();
-					const float flBoxH = ui::tok::kControlH;
+					const float flBoxH = 30.0f;
 					const ImRect rcRow = ui::ModalPaneNextRow( pane, bNote ? flBoxH + 16.0f : flBoxH );
 					ImRect rcHit( rcRow.Min.x, rcRow.Min.y, rcRow.Max.x, rcRow.Min.y + ui::Px( flBoxH ) );
 					if ( !r.bParent )
@@ -758,7 +753,7 @@ namespace gamescope
 							panelconfig::TreeClickChild( ticked, pGroup->id, pU );
 						if ( bNote )
 						{
-							const ImRect rcNote( rcHit.Min.x + ui::Px( ui::tok::kXS + 16.0f + ui::tok::kM ),
+							const ImRect rcNote( rcHit.Min.x + ui::Px( 36.0f ),
 							                     rcHit.Max.y - ui::Px( 4.0f ), rcRow.Max.x - ui::Px( ui::tok::kS ),
 							                     rcRow.Max.y );
 							ui::DrawText( rcNote, ui::TypeRole::Meta, ui::Col( ui::Role::TextMeta ), pGroup->note.c_str() );
@@ -770,7 +765,7 @@ namespace gamescope
 						bChanged = true;
 					}
 					if ( bScroll && nCursor == (int)i )
-						ImGui::ScrollToBringRectIntoView( ImGui::GetCurrentWindow(), rcRow );
+						ui::ModalPaneReveal( pane, rcRow );
 				}
 			}
 			ui::ModalPaneEnd( pane );
@@ -782,7 +777,7 @@ namespace gamescope
 		{
 			config::ProfileMeta      meta;                       // the profile exported: the session's
 			bool                     bOffersInherited = false;   // an inheriting game profile
-			ui::controls::CheckState eResolved = ui::controls::CheckState::On;
+			bool                     bResolved = true;
 			pe::GroupSet             ticked;
 			int                      nCursor = -1;
 			std::string              sPreview;
@@ -794,7 +789,7 @@ namespace gamescope
 
 		bool ExportResolved()
 		{
-			return s_Export.eResolved == ui::controls::CheckState::On;
+			return s_Export.bResolved;
 		}
 
 		// The preview is recomputed on a change only: it reads the profile
@@ -812,7 +807,7 @@ namespace gamescope
 
 		float ExportBodyRows()
 		{
-			float fl = ( 22.0f + 360.0f + ui::tok::kM ) / ui::tok::kRowH + ClipboardNoteRows();
+			float fl = ( 30.0f + 300.0f + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows();
 			if ( s_Export.bOffersInherited )
 				fl += ( ui::tok::kRowH + 40.0f ) / ui::tok::kRowH;
 			return fl;
@@ -824,7 +819,7 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ true );
 
 			const char *apszTitles[ 2 ] = { "What to export", "Preview" };
-			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 400.0f, 360.0f );
+			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, 300.0f );
 			if ( DrawSelectionTree( lay.rcBox[ 0 ], "extree", x.ticked, nullptr, x.nCursor,
 			                        !ImGui::IsAnyItemActive() ) )
 				x.bPreviewDirty = true;
@@ -832,12 +827,12 @@ namespace gamescope
 			if ( x.bOffersInherited )
 			{
 				const ui::RowCtx row = LabeledRow( ctx, "Include inherited values" );
-				if ( ui::controls::Checkbox( row, "resolved", &x.eResolved ) )
+				if ( ui::controls::Switch( row, "resolved", &x.bResolved ) )
 					x.bPreviewDirty = true;
 				const std::string sParent = x.meta.inherits;
-				MetaLine( ctx, "Ticked: every value is written, so the file works without '" + sParent + "'.",
+				MetaLine( ctx, "On: every value is written, so the file works without '" + sParent + "'.",
 				          ui::Role::TextMeta );
-				MetaLine( ctx, "Unticked: only what this profile changes from '" + sParent + "'.", ui::Role::TextMeta );
+				MetaLine( ctx, "Off: only what this profile changes from '" + sParent + "'.", ui::Role::TextMeta );
 			}
 
 			RefreshExportPreview();
@@ -876,7 +871,7 @@ namespace gamescope
 			ui::ModalSpec spec;
 			spec.sTitle            = "Export '" + s_Export.meta.name + "'";
 			spec.sPrimaryLabel     = "Copy to clipboard";
-			spec.flWidthBase       = 900.0f;
+			spec.flWidthBase = 860.0f;
 			spec.bCloseOnBackdrop  = true;
 			spec.flMinBodyRows     = ExportBodyRows();
 			spec.fnBody            = DrawExportBody;
@@ -1052,9 +1047,7 @@ namespace gamescope
 			const float flXS  = ui::Px( ui::tok::kXS );
 			const float flLineH = ui::Px( 18.0f );
 
-			// The Multiselector, ALWAYS segmented: ui::controls::Choice would
-			// downgrade to a dropdown when cramped, and a modal cannot host the
-			// Shell's dropdown popup, so that form would be dead here.
+			// The Multiselector, always segmented: a dialog has no dropdown.
 			{
 				const ui::Option opts[ 2 ] = { { 0, "Paste JSON" }, { 1, "From profile" } };
 				const ImRect rcSeg( rcBox.Min.x + flPad, rcBox.Min.y + flXS,
@@ -1095,7 +1088,7 @@ namespace gamescope
 			}
 
 			const bool  bPaste = i.nSource == 0;
-			const float flChipW = ui::MeasureText( ui::TypeRole::Meta, "Paste" ).x + ui::Px( ui::tok::kVerbPadX ) * 2.0f;
+			const float flChipW = ui::controls::ButtonWidthPx( "Paste" );
 			const float flTextW = rcBox.GetWidth() - flPad * 2.0f - ( bPaste ? flChipW + flPad : 0.0f );
 			const std::vector<std::string> lines = panelconfig::WrapWords( sMsg, MetaColumns( flTextW ) );
 			const size_t nLines = std::min<size_t>( lines.size(), 3 );
@@ -1117,9 +1110,8 @@ namespace gamescope
 					"Paste the exported JSON here", !i.bBlank && !i.parsed.valid );
 				const ImRect rcChip( rcStrip.Max.x - flPad - flChipW, rcStrip.Min.y + flXS,
 				                     rcStrip.Max.x - flPad, rcStrip.Min.y + flXS + ui::Px( ui::tok::kControlH ) );
-				const ui::controls::VerbSpec spec{ "Paste", ui::controls::Intent::Neutral, true };
 				bool bPasted = false;
-				if ( ui::controls::VerbStrip( rcChip, "pastebtn", &spec, 1 ) == 0 )
+				if ( ui::controls::Button( rcChip, "pastebtn", "Paste" ) )
 				{
 					i.sPaste = ui::controls::ClipboardRead();
 					bPasted = true;
@@ -1132,9 +1124,9 @@ namespace gamescope
 			{
 				i.rcSrcList = rcMain;
 				int nSel = i.nSrc;
-				const ui::controls::ListBoxResult res = ui::controls::ListBox( rcMain, "srclist", &nSel,
-					i.srcItems.data(), i.srcItems.size(), 10 );
-				if ( res.bChanged && nSel != i.nSrc )
+				const bool bPicked = ui::controls::ListBox( rcMain, "srclist", &nSel,
+					i.srcItems.data(), i.srcItems.size() );
+				if ( bPicked && nSel != i.nSrc )
 					ImportPickSource( nSel );
 			}
 
@@ -1162,9 +1154,9 @@ namespace gamescope
 			i.rcDestList = rcList;
 
 			int nSel = i.nDest;
-			const ui::controls::ListBoxResult res = ui::controls::ListBox( rcList, "destlist", &nSel,
-				i.destItems.data(), i.destItems.size(), 10, &i.destSel, /* nExclusive */ 0 );
-			if ( res.bChanged || nSel != i.nDest )
+			const bool bPicked = ui::controls::ListBox( rcList, "destlist", &nSel,
+				i.destItems.data(), i.destItems.size(), &i.destSel, /* nExclusive */ 0 );
+			if ( bPicked || nSel != i.nDest )
 			{
 				i.nDest      = nSel;
 				i.bDiffDirty = true;
@@ -1174,11 +1166,8 @@ namespace gamescope
 			const ImRect rcRow( rcBox.Min.x + flPad, rcList.Max.y, rcBox.Max.x - flPad, rcList.Max.y + ui::Px( ui::tok::kRowH ) );
 			if ( bNew )
 			{
-				const ui::Lane lane = ui::Lane::ForColumn( rcRow.GetWidth() / std::max( ui::Scale(), 0.01f ) );
-				const ui::RowCtx row = ui::RowCtx::ForRow( lane, rcRow.Min.x, rcRow.Min.y );
-				ImRect rcLabel, rcValue;
-				row.SplitLabelZone( 0.0f, &rcLabel, &rcValue );
-				ui::DrawText( rcLabel, ui::TypeRole::Label, ui::Col( ui::Role::TextLabel ), "Name" );
+				const ui::RowCtx row{ rcRow };
+				ui::DrawText( rcRow, ui::TypeRole::Control, ui::Col( ui::Role::TextPrimary ), "Name" );
 				if ( ui::controls::Text( row, "newname", &i.sNewName, &i.bEditingName, "name" ) )
 				{
 					i.bNameTouched = true;
@@ -1271,12 +1260,12 @@ namespace gamescope
 			ClipboardOffNote( ctx, /* bExport */ false );
 
 			const char *apszTop[ 2 ] = { "Source", "Destination" };
-			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 400.0f, 250.0f );
+			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, 200.0f );
 			DrawSourceBox( top.rcBox[ 0 ] );
 			DrawDestinationBox( top.rcBox[ 1 ] );
 
 			const char *apszBottom[ 2 ] = { "What to import", "Changes" };
-			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 400.0f, 270.0f );
+			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 0.0f, 200.0f );
 			const ImVec2 vMouse = ImGui::GetIO().MousePos;
 			const bool bKeys = !ImGui::IsAnyItemActive() && !i.rcDestList.Contains( vMouse ) &&
 			                   !i.rcSrcList.Contains( vMouse );
@@ -1382,9 +1371,9 @@ namespace gamescope
 			ui::ModalSpec spec;
 			spec.sTitle           = "Import settings";
 			spec.sPrimaryLabel    = "Import";
-			spec.flWidthBase      = 900.0f;
+			spec.flWidthBase = 900.0f;
 			spec.bCloseOnBackdrop = true;
-			spec.flMinBodyRows    = ( 22.0f * 2.0f + 250.0f + 270.0f + ui::tok::kM * 2.0f ) / ui::tok::kRowH + ClipboardNoteRows();
+			spec.flMinBodyRows    = ( 30.0f * 2.0f + 200.0f + 200.0f + ui::tok::kS * 2.0f ) / ui::tok::kRowH + ClipboardNoteRows();
 			spec.fnBody           = DrawImportBody;
 			spec.fnPrimaryEnabled = ImportCanPress;
 			spec.fnValidate       = ImportValidate;
@@ -1992,6 +1981,7 @@ namespace gamescope
 		// ---- Appearance ----------------------------------------------
 		// Not dynamic -- its row set is fixed. Built once, here.
 		ui::Area &appearance = reg.Add( "setup.appearance", "Appearance", ui::Section::Setup );
+		appearance.Columns( 2 );
 		appearance.Picture( ui::PictureKind::Window, true );
 		appearance.Keywords( "appearance theme accent hue scale opacity backdrop blur notification" );
 		appearance.Summary( []{

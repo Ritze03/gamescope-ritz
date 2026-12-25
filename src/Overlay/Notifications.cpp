@@ -1033,6 +1033,26 @@ namespace gamescope::Notifications
 	// Notifications.h: everything they bind to is file-static in this
 	// translation unit, and a second writer of notification_placement is
 	// exactly the bug this arrangement prevents.
+	void SetPlacement( int nVert, int nHoriz )
+	{
+		EnsureConfigLoaded();
+		s_GlobalOverlay.notification_placement = ComposePlacement( nVert, nHoriz );
+		PersistPlacement();
+	}
+
+	Outline MessageOutline( float flScreenW, float flScreenH, float flScale )
+	{
+		EnsureConfigLoaded();
+		Outline o;
+		ParsePlacement( s_GlobalOverlay.notification_placement, o.nVert, o.nHoriz );
+		o.w = kCardWidth * flScale;
+		o.h = ( 24.0f + 1.3f * 14.0f ) * flScale;     // one line of text and its padding, DrawToasts()
+		const float m = kEdgeMargin * flScale;
+		o.x = o.nHoriz == 0 ? m : o.nHoriz == 1 ? ( flScreenW - o.w ) * 0.5f : flScreenW - m - o.w;
+		o.y = o.nVert == 0 ? m : o.nVert == 1 ? ( flScreenH - o.h ) * 0.5f : flScreenH - m - o.h;
+		return o;
+	}
+
 	void RegisterRows( ui::Area &area )
 	{
 		// NO area.Group() HERE. PanelConfig.cpp's BuildAppearanceArea()

@@ -82,7 +82,8 @@ numbers lie higher by the time the beam takes to reach the marker.
 ## Configurations and clients
 
 - A configuration can take additions with `+`: `hud+tear` (`--immediate-flips`: Allow tearing; a
-  no-op in upstream gamescope nested), `default+vrr` (`--adaptive-sync`).
+  no-op in upstream gamescope nested), `default+vrr` (`--adaptive-sync`), `hud+nowake+noout` (Low-latency
+  wake-up and Low-latency output off), `fg-ll+hud`, `default+limit40` (FPS limit).
 - `--client gl` (default): OpenGL. It never asks for async flips, so gamescope never tears for it.
 - `--client vk`: the same picture through a Vulkan swapchain without vsync (IMMEDIATE, else
   MAILBOX: gamescope's Wayland side has no tearing protocol, so MAILBOX is what is offered, and
@@ -96,6 +97,8 @@ numbers lie higher by the time the beam takes to reach the marker.
 
 - Before each run it waits until no compiler or build tool is running, and repeats a run that
   overlapped one. Load average and GPU load are stored with every result.
+- `delay` in `results.jsonl` is what the build's own delay profiler said (medians): its `wake` and `output`
+  savings should equal the difference of two runs with that switch on and off (`display`, `mean`).
 - `results.jsonl` holds more than the table: `composite_pct`, `lead_ms`, `draw_ms` (from the
   build's own log, where it says; over all `status:` intervals also `lead_med_ms`, `lead_max_ms`,
   `draw_max_med_ms`, `draw_max_ms`, `ready` = commits already finished at import per second: all,

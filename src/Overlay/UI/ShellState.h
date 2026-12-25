@@ -1,7 +1,8 @@
 // ShellState.h -- what the files of the menu share: the selection, one view on "an entry or a
 // parameter", and the painters. Only src/Overlay/UI/Shell*.cpp include it; everybody else uses Shell.h.
 //
-//   Shell.cpp          state, keyboard, Draw()
+//   Shell.cpp          the areas, the keyboard, Draw()
+//   ShellState.cpp     what is selected, folded and opened; a setting as text
 //   ShellCommands.cpp  the overlay_e2_* console commands
 //   ShellFrame.cpp     window, top bar, rail, page header
 //   ShellList.cpp      the cards and their rows, the Log's and About's text
@@ -17,6 +18,7 @@
 #include "Kit.h"
 #include "Registry.h"
 #include "Tokens.h"
+#include "../DelayView.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -96,6 +98,7 @@ namespace gamescope::ui::shell
 	enum class Region : unsigned char { Rail, Sheet, Inspector };
 
 	Registry &Reg();
+	void  RegisterAll( Registry &reg );         // Shell.cpp: the list of areas
 	const Area *SelectedArea();
 	void  SetSelectedArea( const std::string &sAreaId );
 	const Entry *SelectedEntry();
@@ -104,6 +107,7 @@ namespace gamescope::ui::shell
 	void  OpenPalette();
 	void  CloseShell();
 	SideHost Host();
+	void  SetHost( SideHost e );
 	std::string PaletteValueText( const std::string &sId );
 	void  PaletteJump( const std::string &sId );
 
@@ -195,6 +199,8 @@ namespace gamescope::ui::shell
 	// One line of typing. True once: Enter, or it was left. *pbDone: it is over, taken or not.
 	bool  EditAt( const char *pszId, const ImRect &rc, std::string *ps, bool *pbDone, TypeRole eRole, bool bRight );
 	bool  Segments( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bFill );
+	// The same for any options: the index of what was pressed, or -1.
+	int   SegmentsAt( const char *pszId, const ImRect &rc, const Option *opts, size_t nOpts, int nNow, bool bDead, bool bFill );
 	float SegmentsWidth( const Ref &r );                       // base units
 	bool  IsSegmented( const Ref &r, float flRoomBase );
 	enum class Look : unsigned char { Plain, Main, Red, Danger };
@@ -223,11 +229,22 @@ namespace gamescope::ui::shell
 	void DrawSide( const Area &area );
 	// Where the added delay is shown; each returns what it takes up, in px, and 0 takes nothing.
 	// A card's picture: its height, rc has none of its own.
-	inline float CardPictureAt( CardPicture, const ImRect &, bool ) { return 0.0f; }
+	inline float CardPictureAt( CardPicture e, const ImRect &rc, bool bDraw )
+	{
+		std::string sGo;
+		const float h = overlay::DelayCard( e, rc.Min, rc.GetWidth(), bDraw, &sGo );
+		if ( !sGo.empty() )
+			GoTo( sGo );
+		return h;
+	}
 	// In the top bar, from rc's left edge: its width. bWord: with "Added delay" in front.
-	inline float DelayHeaderAt( const ImRect &, bool, bool ) { return 0.0f; }
+	inline float DelayHeaderAt( const ImRect &rc, bool bWord, bool bDraw ) 
+	{
+		const float p = std::round( u( 10.0f ) );   // the pointer's box is this much wider on both sides
+		return overlay::DelayHeader( ImRect( rc.Min.x + p, rc.Min.y, rc.Max.x, rc.Max.y ), bWord, bDraw ) + 2.0f * p;
+	}
 	// Below the help text of the selected row: its height.
-	inline float DelaySavingAt( const std::string &, ImVec2, float, bool ) { return 0.0f; }
+	inline float DelaySavingAt( const std::string &sRow, ImVec2 v, float w, bool bDraw ) { return overlay::DelaySavingLine( sRow, v, w, bDraw ); }
 	// How far a page that was just opened has faded in, and how much lower it still stands (px).
 	float AreaFade( float *pflRise, float flDelay );
 	void DrawPicker( const Entry &e, float x, float *py, float w, bool bDead );

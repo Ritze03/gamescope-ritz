@@ -331,7 +331,10 @@ timing from before them:
 
 Switching live needs no reset: the import order is read once per pass, and a HUD draw in flight is
 waited for by the next paint. The pacing changes at the next vblank (limiter file) and the game's
-next present. Not covered: Low-latency wake-up above and the delay profiler.
+next present. Not covered: Low-latency wake-up above.
+
+What this switch and Low-latency wake-up save right now, and why it is often nothing:
+[delay-profiler.md](delay-profiler.md#savings).
 
 ## Related
 

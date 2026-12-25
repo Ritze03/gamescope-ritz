@@ -566,14 +566,14 @@ namespace gamescope
 		return bAnimating;
 	}
 
-	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame )
+	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame, const crosshair::HideState &hs )
 	{
 		EnsureConfigLoaded();
 		const config::CrosshairSettings &c = s_Settings.crosshair;
 		static CrosshairPixels s_Pixels;
 		static RasterKey s_Key;
 		static bool s_bScaled = false, s_bValid = false;
-		const RasterKey key = KeyOf( c, frame, {} );
+		const RasterKey key = KeyOf( c, frame, hs );
 		const bool bScaled = c.apply_scaling && frame.uGameWidth > 0 && frame.uGameHeight > 0;
 		if ( s_bValid && key == s_Key && bScaled == s_bScaled )
 			return s_Pixels;
@@ -594,7 +594,7 @@ namespace gamescope
 		if ( bScaled )
 		{
 			// Runs of equal texels, one rect each.
-			const crosshair::OutputRaster out = BuildRaster( c, st, frame, {} );
+			const crosshair::OutputRaster out = BuildRaster( c, st, frame, hs );
 			const int w = out.rect.x1 - out.rect.x0;
 			for ( int y = out.rect.y0; !out.Empty() && y < out.rect.y1; y++ )
 				for ( int x = 0, n = 1; x < w; x += n, n = 1 )
@@ -611,14 +611,15 @@ namespace gamescope
 		fr.flCenterY = frame.flCenterY;
 		fr.flScaleX = c.apply_scaling ? frame.flGamePixelScaleX : 1.0f;
 		fr.flScaleY = c.apply_scaling ? frame.flGamePixelScaleY : 1.0f;
-		const crosshair::Shape shape = crosshair::Build( st, fr, {} );
+		const crosshair::Shape shape = crosshair::Build( st, fr, hs );
+		const float flA = std::clamp( hs.flAlpha, 0.0f, 1.0f );
 		if ( c.outline_enabled )
 			for ( const crosshair::IRect &r : shape.outline )
-				Add( r, PackColor( c.outline_color, c.outline_opacity ) );
+				Add( r, PackColor( c.outline_color, c.outline_opacity * flA ) );
 		for ( const crosshair::IRect &r : shape.lines )
-			Add( r, PackColor( c.line_color, c.line_opacity ) );
+			Add( r, PackColor( c.line_color, c.line_opacity * flA ) );
 		for ( const crosshair::IRect &r : shape.dot )
-			Add( r, PackColor( c.dot_color, c.dot_opacity ) );
+			Add( r, PackColor( c.dot_color, c.dot_opacity * flA ) );
 		return s_Pixels;
 	}
 
@@ -736,6 +737,7 @@ namespace gamescope
 		ui::Area &a = reg.Add( "system.crosshair", "Crosshair", ui::Section::System );
 		a.Picture( ui::PictureKind::Crosshair, true );
 		a.MainSwitch( "crosshair.enabled" );
+		a.Columns( 2 );
 		a.SeenInGame();
 
 		a.Keywords( "crosshair reticle aim dot sight overlay" );

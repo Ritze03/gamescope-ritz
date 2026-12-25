@@ -101,8 +101,9 @@ CPU load, GPU load. `Why:` the first look at Strip or Panel is then complete, an
 - **Placement** is a picture of the screen (`Entry::AnchorPicture()`, `controls::AnchorPicture()`):
   a click goes to one of nine spots and keeps the margins; dragging the block picks the side by
   thirds and sets the margins in steps of 4 px. Left / Right walk the nine positions.
-- **Preview** (`PictureKind::Hud`, `HudPreview.h`): Style, Readout, Appearance and Modules rows show
-  the HUD in the Inspector, drawn by the same code over a dark and a bright half. It shrinks to fit,
-  to half size at most; a longer strip shows its beginning.
+- **Picture** (`PictureKind::Hud`, `View_Hud` in `PaneGame.cpp`, `HudPreview.h`): the HUD over the running game,
+  drawn by the same code, in real size (Number up to twice, by a larger font). While it is dragged the whole
+  screen is shown with its nine places; the third of the way decides the place, the nearer edge the margin, in
+  steps of 4 px. Inverted text differs pixel by pixel here, in the game one sample decides for the whole text.
 - `fps_display_force "<n>"` also replaces the other values and the graph by fixed samples, for
   screenshots.
