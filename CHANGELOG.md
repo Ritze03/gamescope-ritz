@@ -62,6 +62,7 @@ All notable user-facing changes, newest first. Categories:
   game draws nothing.
 - **Bright games**: messages, the Launcher and the menu's shadow are as dark over a
   bright game as over a dark one.
+- **Opening a card**: what opens at the bottom of a page scrolls into view.
 - **Import**: the list of changes uses the words of the menu and names every change
   once.
 - **True Sens**: a typed In-game sensitivity can be reset like every other value.

@@ -129,7 +129,7 @@ namespace gamescope::ui::shell
 		const bool bGo = Down( ImGuiKey_Space ) || EnterKey();
 		if ( !nUp && !nDir && !bGo )
 			return;
-		s_bKeyNav = true;
+		s_bKeyNav = s_bKeyAct = true;
 		if ( s_eFocusRegion == Region::Rail )
 		{
 			if ( nUp )

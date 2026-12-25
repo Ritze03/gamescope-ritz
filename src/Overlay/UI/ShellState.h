@@ -142,6 +142,9 @@ namespace gamescope::ui::shell
 	inline bool        s_bKeyNav = false;               // the last step came from the keyboard: show where it is
 	inline bool        s_bMore = false;                 // the full help is open
 	inline bool        s_bInput = true;                 // what is being drawn may take the pointer
+	inline bool        s_bKeyAct = false;               // a key just changed something
+	inline float       s_flActAt = -1.0f;               // when somebody last clicked or used a key
+	inline float       s_ySel0 = 0.0f, s_ySel1 = 0.0f;  // where the selected row was drawn
 	inline bool        s_bReveal = false;               // bring the selected row into view
 	inline float       s_flAreaAt = -1.0f, s_flEntryAt = -1.0f;   // since when it is shown
 	inline std::vector<std::string> s_Folds;            // captions that are not as they start

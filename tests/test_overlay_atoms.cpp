@@ -315,6 +315,15 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	b.Switch( "a.dead", "Dead switch", Bind( &s_all.bDead ) ).Default( false ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
 	b.Stepper( "a.deadst", "Dead stepper", Bind( &s_all.nDead ) ).Range( 0.0f, 9.0f ).Step( 1.0f ).Default( 0.0f ).Help( "h" ).DisabledUnless( []{ return false; }, "Not now" );
 
+	Area &fo = reg.Add( "t.fold", "Fold", Section::Display );
+	fo.Group( "Up" );
+	for ( const char *p : { "t.up0", "t.up1", "t.up2", "t.up3" } )
+		fo.Switch( p, "Up", Bind( &s_bSwitch ) ).Default( false ).Help( "h" );
+	fo.Group( "More" );
+	for ( const char *p : { "t.in0", "t.in1", "t.in2", "t.in3" } )
+		fo.Switch( p, "In", Bind( &s_bSwitch ) ).Default( false ).Help( "h" );
+	fo.Card( "Up", { "t.up0" } );
+	fo.Card( "More", { "t.in0" } ).Folds();
 	Area &c = reg.Add( "t.color", "Colour", Section::Display );
 	c.Slider( "c.op", "Opacity", Bind( &s_flOpacity ) ).Range( 0.0f, 1.0f ).Step( 0.05f ).Default( 1.0f ).Help( "h" ).PartOf( "c.col" );
 	c.Composite( "c.col", "Colour", CompositeKind::Color, Bind( &s_nColor ) ).Default( 0 ).Help( "h" ).Alpha( "c.op" );
@@ -1359,6 +1368,40 @@ TEST_CASE( "page: ImGui's stacks are as before after every control, whatever hap
 	shell::CloseDrop();
 	t.Frame( 20 );
 	shell::Select( nullptr );
+}
+
+TEST_CASE( "page: a card somebody opens comes into view, one that grows by itself does not", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	Frame &f = shell::s_View.f;
+	f.bTwo = false;
+	shell::GoTo( "t.fold" );
+	Session t( [ & ] { shell::DrawList( *shell::SelectedArea() ); } );
+	f.view = 230.0f;   // the names fit, what is in the second card does not
+	const Area &a = *shell::SelectedArea();
+	const CardView c = a.Cards()[ 1 ];
+	REQUIRE( c.sName == "More" );
+	REQUIRE_FALSE( shell::FoldOpen( a, c ) );
+	shell::s_sSelectedFold = "More";
+	shell::s_bKeyNav = true;
+	t.Frame( 60 );
+	const float y = shell::s_ySel0;
+	shell::ToggleFold( a, c );
+	t.Frame( 60 );
+	REQUIRE( shell::s_ySel0 == y );
+	shell::ToggleFold( a, c );
+	t.Frame( 60 );
+	shell::ToggleFold( a, c );
+	shell::s_bKeyAct = true;
+	t.Frame( 90 );
+	REQUIRE( shell::s_ySel0 < y - 40.0f );
+	REQUIRE( shell::s_ySel0 >= shell::s_View.Y( f.top + f.head ) );
+	shell::s_Folds.clear();
+	shell::s_bKeyNav = false;
+	shell::Select( nullptr );
+	PageAt();
 }
 
 TEST_CASE( "page: a group's column is the one it was given", "[overlay_atoms]" )

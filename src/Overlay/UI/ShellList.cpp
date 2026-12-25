@@ -29,7 +29,6 @@ namespace gamescope::ui::shell
 
 		kit::Scroll s_Scroll;
 		std::string s_sScrollArea;
-		float       s_ySel0 = 0.0f, s_ySel1 = 0.0f;   // the selected row, px from the content's top
 		bool        s_bSelSeen = false;
 
 		// The compact mode setting: 0 what fits, 1 never an explanation, 2 always one.
@@ -791,10 +790,32 @@ namespace gamescope::ui::shell
 			return p;
 		}
 
+		// A card that somebody just made taller, by a click or a key, comes into view: whole,
+		// or if it is too high for that, with the line that was used at the top. A card that
+		// grows by itself moves nothing.
+		std::vector<std::pair<ImGuiID, float>> s_Heights;   // of the cards on the page, as they are going to be
+		void RevealGrown( ImGuiID id, float y, float h, float flTop )
+		{
+			const auto it = std::find_if( s_Heights.begin(), s_Heights.end(), [ id ]( const auto &p ) { return p.first == id; } );
+			if ( it == s_Heights.end() )
+				return s_Heights.emplace_back( id, h ), void();
+			const float flGrown = h - std::exchange( it->second, h );
+			if ( flGrown <= u( 2.0f ) || (float)ImGui::GetTime() - s_flActAt > 0.3f )
+				return;
+			const float yUsed = ( s_bKeyNav ? s_ySel0 : ImGui::GetIO().MousePos.y ) - flTop;
+			if ( yUsed < y - u( 2.0f ) || yUsed > y + h )
+				return;
+			const float yTop = h + u( 60.0f ) > s_Scroll.flView && yUsed > y + u( 60.0f ) ? yUsed - u( 16.0f ) : y;
+			const float to = ImMin( yTop - u( 26.0f ), y + h - s_Scroll.flView + u( 34.0f ) );
+			if ( to > s_Scroll.flGoal + 1.0f )
+				s_Scroll.To( to );
+		}
+
 		void CardAt( const Area &area, const CardView &c, const Size &s, float x, float y, float w, float flTop, const Plan &p )
 		{
 			ImGui::PushID( c.sName.empty() && c.pHead ? c.pHead->Id().c_str() : c.sName.c_str() );
 			const ImGuiID id = ImGui::GetID( "card" );
+			RevealGrown( id, y, s.H( p.flRow ), flTop );
 			// Cards glide to a new place and a new height.
 			const float h = std::round( kit::Glide( id, s.H( p.flRow ), tok::kDurGlide ) );
 			x = std::round( kit::Glide( id ^ 1u, x, tok::kDurGlide ) );
@@ -1114,7 +1135,11 @@ namespace gamescope::ui::shell
 		{
 			s_sScrollArea = area.Id();
 			s_Scroll = kit::Scroll{};
+			s_Heights.clear();
 		}
+		if ( ImGui::IsMouseReleased( 0 ) || ImGui::IsMouseClicked( 0 ) || s_bKeyAct )
+			s_flActAt = (float)ImGui::GetTime();
+		s_bKeyAct = false;
 		ImGui::PushID( area.Id().c_str() );
 		if ( area.HasContent() && area.AreRowsInInspector() )
 		{

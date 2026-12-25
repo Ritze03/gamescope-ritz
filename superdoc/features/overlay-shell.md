@@ -170,6 +170,10 @@ moves (`kit::Moving()`, `RequestRepaint()`). So whatever starts a movement or wa
 `kit::NoteMoving()` while it lasts, `force_repaint()` where it starts outside a drawn frame (a console
 command, a message). `Why:` over a still game a change was drawn halfway and stayed so.
 
+**What opens comes into view**: a card that a click or a key just made taller scrolls until it is whole, or
+until the line that was used is near the top (`RevealGrown()`, `ShellList.cpp`). A card that grows by
+itself moves nothing. `Why:` a fold at the bottom of the page opened out of sight.
+
 **What lies directly on the game** (the window's shadow, Launcher, the plate of a row alone over the game,
 messages) takes its opacity through `ui::OverGame()`. `Why:` the compositor blends the menu's layer in linear light,
 where half-covering black hides far less of a bright picture than it was drawn for; the text of a message

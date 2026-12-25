@@ -1217,7 +1217,7 @@ namespace gamescope::ui::shell
 				// The button that makes this value stands behind it.
 				if ( const Entry *pP = pE && !at.bPlain && !at.bSmall ? pE->RowPart() : nullptr; pP && pP->GetKind() == Kind::Action )
 					x1 = Control( pP, x1, cy, at, !pP->DisabledReason().empty() ) - flGap;
-				x = FactAt( ValueText( r ), x1, cy, u( ImMax( 80.0f, cw - flLabel - 24.0f ) ), bDead, pE && pE->Warns() );
+				x = FactAt( ValueText( r ), x1, cy, u( ImMax( 80.0f, cw - flLabel - 2.0f * s_View.f.px ) ), bDead, pE && pE->Warns() );
 				break;
 			case Kind::Note:
 				break;
