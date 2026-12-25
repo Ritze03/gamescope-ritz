@@ -5898,6 +5898,11 @@ bool vulkan_native_effects_active()
 	return g_nativeEffects.AnyEnabled();
 }
 
+bool vulkan_user_effect_active()
+{
+	return !g_reshade_effect.empty() && !g_nativeEffects.bAllOff;
+}
+
 std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrameInfo, gamescope::Rc<CVulkanTexture> pPipewireTexture, bool partial, gamescope::Rc<CVulkanTexture> pOutputOverride, bool increment, std::unique_ptr<CVulkanCmdBuffer> pInCommandBuffer )
 {
 	// THE CALLER'S FrameInfo_t IS NEVER WRITTEN. The two layer-0 effect
@@ -5985,6 +5990,12 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	{
 		g_pLastReshadeEffect = nullptr;
 		g_reshadeManager.clear();
+	}
+	// Switched off with "Shaders": the compiled pipeline stays, so switching back on does
+	// not compile the file again.
+	else if (!vulkan_user_effect_active())
+	{
+		g_pLastReshadeEffect = nullptr;
 	}
 	// Issue #20 fix: skip re-applying ReShade to a base layer that was
 	// already ReShaded by an earlier vulkan_composite() call this same

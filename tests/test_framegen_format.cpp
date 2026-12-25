@@ -124,14 +124,14 @@ TEST_CASE( "framegen ui: UiProt matches the library's UiProtection value for val
 
 TEST_CASE( "framegen ui: the box size defaults and range", "[framegen_format]" )
 {
-	// The slider's 2.5% default and 0.5%..20% range, in tenths of a percent.
-	CHECK( kUiBoxDefaultTenths == 25 );
-	CHECK( kUiBoxMinTenths == 5 );
-	CHECK( kUiBoxMaxTenths == 200 );
+	// The slider's 2.5% default and 0.5%..20% range, in 1/100000 of the height.
+	CHECK( kUiBoxDefaultE5 == 2500 );
+	CHECK( kUiBoxMinE5 == 500 );
+	CHECK( kUiBoxMaxE5 == 20000 );
 	// The library default must equal the host's: a host that set nothing would
 	// otherwise protect a different box than the slider says.
 	CHECK_THAT( framegen::Settings{}.uiBoxHeightFrac,
-		Catch::Matchers::WithinAbs( double( kUiBoxDefaultTenths ) / 1000.0, 1e-6 ) );
+		Catch::Matchers::WithinAbs( double( kUiBoxDefaultE5 ) / 100000.0, 1e-6 ) );
 }
 
 TEST_CASE( "framegen ui: the box side the slider text and the library share", "[framegen_format]" )
@@ -139,17 +139,26 @@ TEST_CASE( "framegen ui: the box side the slider text and the library share", "[
 	// The library's formula (Interpolator::boxSize, whose .cpp the unit tests do not
 	// link): side = clamp(round(H * frac), 8, min(W, H)). 24 px at 960, 27 at 1080,
 	// 36 at 1440, 54 at 2160 for the default.
-	auto Side = []( uint32_t w, uint32_t h, int nTenths )
+	auto Side = []( uint32_t w, uint32_t h, int nE5 )
 	{
-		const int nSide = int( std::lround( double( h ) * double( nTenths ) / 1000.0 ) );
+		const int nSide = int( std::lround( double( h ) * double( nE5 ) / 100000.0 ) );
 		return std::min( std::max( nSide, 8 ), int( std::min( w, h ) ) );
 	};
-	CHECK( Side( 1280, 960, kUiBoxDefaultTenths ) == 24 );
-	CHECK( Side( 1920, 1080, kUiBoxDefaultTenths ) == 27 );
-	CHECK( Side( 2560, 1440, kUiBoxDefaultTenths ) == 36 );
-	CHECK( Side( 3840, 2160, kUiBoxDefaultTenths ) == 54 );
-	CHECK( Side( 1920, 1080, kUiBoxMinTenths ) == 8 );      // 5.4 px, held at the library's 8 px floor
-	CHECK( Side( 1920, 1080, kUiBoxMaxTenths ) == 216 );
+	CHECK( Side( 1280, 960, kUiBoxDefaultE5 ) == 24 );
+	CHECK( Side( 1920, 1080, kUiBoxDefaultE5 ) == 27 );
+	CHECK( Side( 2560, 1440, kUiBoxDefaultE5 ) == 36 );
+	CHECK( Side( 3840, 2160, kUiBoxDefaultE5 ) == 54 );
+	CHECK( Side( 1920, 1080, kUiBoxMinE5 ) == 8 );      // 5.4 px, held at the library's 8 px floor
+	CHECK( Side( 1920, 1080, kUiBoxMaxE5 ) == 216 );
+	// The slider counts pixels: every one of them survives the way through the config (a
+	// percentage of the height) and this unit.
+	for ( const uint32_t h : { 720u, 1080u, 1440u, 2160u, 4320u } )
+		for ( int px = 8; px <= int( h ) / 5; px++ )
+		{
+			const float flPercent = float( double( px ) * 100.0 / h );
+			const float flStored = float( std::round( double( flPercent ) * 10000.0 ) / 10000.0 );
+			REQUIRE( Side( h * 2, h, int( std::lround( flStored * 1000.0f ) ) ) == px );
+		}
 }
 
 TEST_CASE( "framegen: Pause at refresh rate is ignored in Target mode", "[framegen_format]" )

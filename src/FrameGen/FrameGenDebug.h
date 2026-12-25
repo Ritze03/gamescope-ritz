@@ -7,8 +7,8 @@
 //   bit 1      stats
 //   bits 2-5   view: the Debug view row's index, 0 Off, 1 UI highlighted, 2 UI removed, 3 Motion map, 4 Held areas (kDebugViewKeys order)
 //   bits 6-31  unused, written as 0 and ignored on unpack
-// UI-box word (g_uUiBox): bits 0-7 the crosshair box in tenths of a percent, bit 8 Whole screen V2 (the box then is the whole
-// frame, whatever the tenths say; the tenths stay stored so the slider keeps its value).
+// UI-box word (g_uUiBox): bits 0-16 the crosshair box in 1/100000 of the height, bit 31 Whole screen V2 (the box then is the whole
+// frame, whatever the size says; the size stays stored so the slider keeps its value).
 #pragma once
 
 #include <algorithm>
@@ -86,18 +86,18 @@ namespace fghost
 		return d;
 	}
 
-	constexpr uint32_t kUiWholeFrameBit = 1u << 8;
+	constexpr uint32_t kUiWholeFrameBit = 1u << 31;
 	// Whole screen V2: the library clamps an explicit box side to the frame, so this is the whole picture, non-square.
 	constexpr uint32_t kWholeFrameBoxPx = 16384;
 
-	inline uint32_t PackUiBox( int nTenths, bool bWholeFrame )
+	inline uint32_t PackUiBox( int nE5, bool bWholeFrame )
 	{
-		return uint32_t( std::min( std::max( nTenths, kUiBoxMinTenths ), kUiBoxMaxTenths ) ) | ( bWholeFrame ? kUiWholeFrameBit : 0u );
+		return uint32_t( std::min( std::max( nE5, kUiBoxMinE5 ), kUiBoxMaxE5 ) ) | ( bWholeFrame ? kUiWholeFrameBit : 0u );
 	}
 
-	inline void UnpackUiBox( uint32_t u, int *pnTenths, bool *pbWholeFrame )
+	inline void UnpackUiBox( uint32_t u, int *pnE5, bool *pbWholeFrame )
 	{
-		*pnTenths = std::min( std::max( int( u & 0xFFu ), kUiBoxMinTenths ), kUiBoxMaxTenths );
+		*pnE5 = std::min( std::max( int( u & ~kUiWholeFrameBit ), kUiBoxMinE5 ), kUiBoxMaxE5 );
 		*pbWholeFrame = ( u & kUiWholeFrameBit ) != 0;
 	}
 
@@ -117,9 +117,9 @@ namespace fghost
 
 	// The library's box settings for a mode: the fraction of the height, plus explicit pixel sides (0 = take it from the fraction).
 	// Whole screen V2 = Crosshair V2 with the explicit box at the library's maximum.
-	inline void UiBoxSettings( bool bCrosshairV2, bool bWholeFrame, int nTenths, float *pflFrac, uint32_t *puBoxW, uint32_t *puBoxH )
+	inline void UiBoxSettings( bool bCrosshairV2, bool bWholeFrame, int nE5, float *pflFrac, uint32_t *puBoxW, uint32_t *puBoxH )
 	{
-		*pflFrac = float( nTenths ) / 1000.0f;
+		*pflFrac = float( nE5 / 100000.0 );
 		const bool bWhole = bCrosshairV2 && bWholeFrame;
 		*puBoxW = *puBoxH = bWhole ? kWholeFrameBoxPx : 0u;
 	}

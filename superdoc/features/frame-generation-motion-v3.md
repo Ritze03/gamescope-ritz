@@ -22,7 +22,7 @@ default stays `v1`. Library details: `subprojects/FrameGen/INTEGRATION.md`, "Mot
   main config word (bits 28-29) and the blur word (bits 15-16) already give the motion version,
   so no word grew. Switching at run time is an ordinary `setSettings()` (no GPU wait; the
   library drops its estimate, and the host drops its cached outputs, the same block as for any
-  version switch). The help line: "V3: most fluid; smears where it is unsure; costs about three
+  version switch). The help line: "V3: fills areas that one of the two frames hides and never keeps patches of a real frame; smears where it is unsure; costs about three
   times V1."
 - **Segmented or dropdown.** Both Motion version rows are plain `Choice` rows with no
   `.Segmented()`, so the shell measures them: four short labels may still fit as segments,

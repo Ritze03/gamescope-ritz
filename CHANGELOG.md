@@ -21,6 +21,14 @@ All notable user-facing changes, newest first. Categories:
   Low-latency output save right now, or would save, and why it is nothing if it is nothing.
 - **Clearer causes of delay**: waiting in line, starting early and waiting behind the game
   on the graphics card now have their own numbers.
+- **Shaders switch**: turns all effects off and on together, your own ReShade file
+  included; your choice is kept.
+- **Frame generation**: Artifact safety and Static HUD protection can be switched off
+  and on without losing their level.
+- **Frame generation**: the Crosshair box size is set in pixels of the game.
+
+### Fixed
+- **Frame generation**: the Precision of Learned works without Expert settings.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
@@ -34,6 +42,8 @@ All notable user-facing changes, newest first. Categories:
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 - **Status lines**: what the pages only report is now together in Compatibility >
   Current state.
+- **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing, and
+  fine tuning sits under Expert settings.
 
 ## 2026-12-24
 

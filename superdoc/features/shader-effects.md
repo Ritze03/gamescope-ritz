@@ -32,6 +32,13 @@ it said "of 8" until this date). `Why:` the user found one band of nine switches
 to actually look at" and asked for Pre-Sharpen and Bloom as post-processing and the four
 shadow/adaptive effects as brightness control.
 
+**The page since 2026-12-25.** Two columns: Preview, Colour, Sharpening on the left, Brightness
+(with Bloom) on the right, and a main switch, `image.shaders.enabled` (`reshade.enabled`, absent =
+on). Off means no pass of the page is recorded and the user's own ReShade file does not run
+(`NativeEffectsState_t::bAllOff`, `vulkan_user_effect_active()`); every choice is kept, and the
+file's compiled pipeline too, so switching back on does not compile it again. The area's lamp is
+lit only while an effect works.
+
 **Titles vs. identifiers.** The three multi-word switches were retitled 2026-09-05:
 "Shadow lift" → **Shadow Control**, "Adaptive brightness" → **Adaptive Brightness**,
 "Pre-sharpen" → **Pre-Sharpen**. `Why only the titles moved:` an entry id is what the

@@ -67,7 +67,7 @@ extern gamescope::ConVar<bool> cv_adaptive_sync;
 extern gamescope::ConVar<bool> cv_composite_force;
 extern bool g_bColorSliderInUse;
 extern bool fadingOut;
-extern std::string g_reshade_effect;
+bool vulkan_user_effect_active(); // rendervulkan.hpp
 
 using namespace std::literals;
 
@@ -1386,7 +1386,7 @@ namespace gamescope
             bNeedsFullComposite |= bNeedsCompositeFromFilter;
             bNeedsFullComposite |= g_bColorSliderInUse;
             bNeedsFullComposite |= pFrameInfo->bFadingOut;
-            bNeedsFullComposite |= !g_reshade_effect.empty();
+            bNeedsFullComposite |= vulkan_user_effect_active();
             // The bundled effects (Shaders area) run as a compute pre-pass inside
             // vulkan_composite(), so direct scanout would skip them silently.
             bNeedsFullComposite |= vulkan_native_effects_active();

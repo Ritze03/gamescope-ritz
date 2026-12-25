@@ -3040,7 +3040,7 @@ static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameI
 	if ( frameInfo.blurLayer0 ) p.uWhy |= delayprofile::kBlur;
 	if ( frameInfo.bFadingOut ) p.uWhy |= delayprofile::kFade;
 	if ( g_bColorSliderInUse ) p.uWhy |= delayprofile::kColor;
-	if ( !g_reshade_effect.empty() ) p.uWhy |= delayprofile::kReshade;
+	if ( vulkan_user_effect_active() ) p.uWhy |= delayprofile::kReshade;
 	if ( g_bOutputHDREnabled && g_bHDRItmEnable ) p.uWhy |= delayprofile::kHdr;
 	if ( vulkan_native_effects_active() )
 	{
