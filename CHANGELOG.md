@@ -17,6 +17,14 @@ All notable user-facing changes, newest first. Categories:
   right away.
 - **Short explanations**: every setting has a short line and a short text in plain
   words; the full text is still there.
+- **Shaders switch**: turns all effects off and on together, your own ReShade file
+  included; your choice is kept.
+- **Frame generation**: Artifact safety and Static HUD protection can be switched off
+  and on without losing their level.
+- **Frame generation**: the Crosshair box size is set in pixels of the game.
+
+### Fixed
+- **Frame generation**: the Precision of Learned works without Expert settings.
 
 ### Removed
 - **See the game while adjusting**: the switch is gone; the game shows through while you
@@ -28,6 +36,8 @@ All notable user-facing changes, newest first. Categories:
 - **Project icon**: it now has the same light blue as the menu instead of purple.
 - **Status lines**: what the pages only report is now together in Compatibility >
   Current state.
+- **Frame generation**: Target fps is now called Dynamic, Priority is called Pacing, and
+  fine tuning sits under Expert settings.
 
 ## 2026-12-24
 

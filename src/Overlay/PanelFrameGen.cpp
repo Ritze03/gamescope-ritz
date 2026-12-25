@@ -76,16 +76,23 @@ namespace gamescope
 		// default the schema documents.
 		// The Multiplier row folds the kind of multiplier and its value into one
 		// choice ("up to 8x", "a target FPS mode"): 2..8 = fixed multiplier,
-		// 9 = Target fps (not a multiplier, just the next free id).
+		// 9 = Dynamic: as many as the Target fps needs (not a multiplier, just the next free id).
 		constexpr int kTargetChoice = 9;
 		constexpr ui::Option kModeOptions[] = {
-			{ 2, "2×" }, { 3, "3×" }, { 4, "4×" }, { 5, "5×" },
-			{ 6, "6×" }, { 7, "7×" }, { 8, "8×" }, { kTargetChoice, "Target fps" } };
-		constexpr ui::Option kPriorityOptions[] = { { 0, "Low latency" }, { 1, "Smoothness" } };
+			{ kTargetChoice, "Dynamic" }, { 2, "2×" }, { 3, "3×" }, { 4, "4×" }, { 5, "5×" },
+			{ 6, "6×" }, { 7, "7×" }, { 8, "8×" } };
+		constexpr ui::Option kPriorityOptions[] = {
+			{ 0, "Low latency", "Least delay. Can stutter when the game runs unevenly." },
+			{ 1, "Smoothness", "Evenly spaced. Costs about one game frame of delay." } };
 		constexpr ui::Option kQualityOptions[] = { { 0, "Quality" }, { 1, "Performance" } };
 		// Display order V1, V2, V3, V3 Hybrid, V3.5, V3.5 Hybrid, Learned; the values stay the kMotionKeys indices (a Choice maps a click to
 		// Option::nValue, not to the array position).
-		constexpr ui::Option kMotionOptions[]  = { { 0, "V1" }, { 1, "V2" }, { 3, "V3" }, { 4, "V3 Hybrid" }, { 5, "V3.5" }, { 6, "V3.5 Hybrid" }, { 7, "V4" }, { 8, "V4 Hybrid" }, { 2, "Learned" } };
+		constexpr ui::Option kMotionOptions[]  = {
+			{ 0, "V1", "The standard, runs everywhere" }, { 1, "V2", "Bends the picture, cheapest" },
+			{ 3, "V3", "Fills hidden areas, 3× the cost of V1" }, { 4, "V3 Hybrid", "V3 with a learned blend" },
+			{ 5, "V3.5", "V3 with better motion detection" }, { 6, "V3.5 Hybrid", "V3.5 with a learned blend" },
+			{ 7, "V4", "New search, a third below V3.5" }, { 8, "V4 Hybrid", "V4 with a learned blend" },
+			{ 2, "Learned", "A small neural network, slow" } };
 		// V3 Hybrid's variant (2026-11-23): the ids are blend - 1.
 		// Built from the variant table (fghost/HybridVariants.h); the labels are string literals.
 		const std::array<ui::Option, fghost::kHybridBlendMax> &VariantOptions()
@@ -100,10 +107,13 @@ namespace gamescope
 			return k;
 		}
 		constexpr ui::Option kLearnedPrecOptions[] = { { 0, "Full" }, { 1, "Half" } };
-		constexpr ui::Option kSafetyOptions[]  = { { 3, "Off" }, { 4, "Very low" }, { 0, "Low" }, { 1, "Default" }, { 2, "High" } };
+		constexpr ui::Option kSafetyOptions[]  = { { 4, "Very low" }, { 0, "Low" }, { 1, "Default" }, { 2, "High" } };   // off = the switch (index 3)
 		// Debug view: ids = fghost::kDebugViewKeys indices (FrameGenDebug.h), the row's order.
-		constexpr ui::Option kDebugViewOptions[] = { { 0, "Off" }, { 1, "UI highlighted" }, { 2, "UI removed" }, { 3, "Motion map" }, { 4, "Held areas" } };
-		constexpr ui::Option kHudOptions[]     = { { 0, "Off" }, { 1, "Normal" }, { 2, "Strong" } };
+		constexpr ui::Option kDebugViewOptions[] = {
+			{ 0, "Off", "The normal picture" }, { 1, "UI highlighted", "What counts as UI, in colour" },
+			{ 2, "UI removed", "The picture without the UI" }, { 3, "Motion map", "Where the picture moves" },
+			{ 4, "Held areas", "What Mouse warp keeps still" } };
+		constexpr ui::Option kHudOptions[]     = { { 1, "Normal" }, { 2, "Strong" } };
 		// Motion guard (Motion version 3; 2026-11-20): the ids are fghost::Config::v3Guard's values, the index into kGuardKeys.
 		constexpr ui::Option kGuardOptions[]   = { { 0, "Off" }, { 1, "Guard" }, { 2, "V2 motion" } };
 		// Mouse warp's Dynamic Catch-up (2026-12-23): the ids are fghost::MouseDynamic's values, the index into kMouseDynamicKeys.
@@ -111,7 +121,10 @@ namespace gamescope
 		// The ids are the fghost::UiProt values (= framegen::UiProtection's); the order
 		// here is the GUI's: V2 sits next to V1 so the two can be compared at a glance.
 		// Id 4 = Whole screen V2 (2026-11-23): not a library value; the host runs Crosshair V2 with a full-frame box (ToHostConfig()).
-		constexpr ui::Option kUiOptions[]      = { { 0, "Off" }, { 1, "Crosshair" }, { 3, "Crosshair V2" }, { 2, "Whole screen" }, { 4, "Whole screen V2" } };
+		constexpr ui::Option kUiOptions[]      = {
+			{ 0, "Off", "Nothing is protected" }, { 1, "Crosshair", "A small box in the middle" },
+			{ 3, "Crosshair V2", "The box, newer detection" }, { 2, "Whole screen", "Everything that stands still" },
+			{ 4, "Whole screen V2", "Everywhere, newer detection" } };
 
 		// Motion search reach (2026-11-19). The Choice ids ARE the pyramid's smallest-level sides (flow pixels):
 		// each change re-creates the library's buffers and waits for the GPU, so a short list, not a free slider.
@@ -187,11 +200,11 @@ namespace gamescope
 			return n < 30 ? 30 : ( n > 1000 ? 1000 : n );
 		}
 
-		// The Crosshair box size row is a float percent (0.5..10, step 0.1); the host
-		// takes tenths of a percent.
-		int BoxTenths( float flPercent )
+		// The config keeps the Crosshair box as a percentage of the game's height; the host
+		// takes 1/100000 of the height.
+		int BoxE5( float flPercent )
 		{
-			return std::clamp( (int)std::lround( flPercent * 10.0f ), fghost::kUiBoxMinTenths, fghost::kUiBoxMaxTenths );
+			return std::clamp( (int)std::lround( flPercent * 1000.0f ), fghost::kUiBoxMinE5, fghost::kUiBoxMaxE5 );
 		}
 
 		// The game's frame size for the "px" figure: the renderer's own once it has
@@ -206,16 +219,32 @@ namespace gamescope
 			}
 		}
 
-		// "2.5% . 24 px": the setting and what it comes to for this game. Pure over
-		// its inputs (the live caller below feeds the game size), so the wording is
-		// one place.
-		std::string BoxSizeText( float flPercent, uint32_t uGameW, uint32_t uGameH )
+		// The box in pixels of the game, which is what the row counts, and back. The stored share
+		// keeps the box fitting when the game's resolution changes.
+		int BoxPx( float flPercent )
 		{
-			uint32_t uBoxW = 0, uBoxH = 0;
-			fghost::UiBoxPixels( uGameW, uGameH, BoxTenths( flPercent ), &uBoxW, &uBoxH );
-			char sz[ 64 ];
-			std::snprintf( sz, sizeof( sz ), "%.1f%% · %u px", flPercent, uBoxW );
-			return sz;
+			uint32_t uW = 0, uH = 0, uBoxW = 0, uBoxH = 0;
+			GameSize( &uW, &uH );
+			fghost::UiBoxPixels( uW, uH, BoxE5( flPercent ), &uBoxW, &uBoxH );
+			return (int)uBoxW;
+		}
+		// 20 % of the screen's height, but never more than 20 % of the game's: older builds
+		// that share the config read no more than that.
+		int BoxPxMax()
+		{
+			uint32_t uW = 0, uH = 0;
+			GameSize( &uW, &uH );
+			const uint32_t uOut = g_nOutputHeight > 0 ? (uint32_t)g_nOutputHeight : uH;
+			return std::max( 9, (int)std::min( { ( std::min( uOut, uH ) + 2 ) / 5, uW, uH } ) );
+		}
+		void SetBoxPx( int n )
+		{
+			uint32_t uW = 0, uH = 0;
+			GameSize( &uW, &uH );
+			n = std::clamp( n, 8, BoxPxMax() );
+			// The default stays exactly the default, whatever it comes to in pixels.
+			const float flDefault = config::FrameGenSettings{}.ui_box_height;
+			s_Settings.framegen.ui_box_height = n == BoxPx( flDefault ) ? flDefault : std::clamp( float( n ) * 100.0f / float( uH ), 0.5f, 20.0f );
 		}
 
 		fghost::Config ToHostConfig( const config::FrameGenSettings &f )
@@ -239,7 +268,7 @@ namespace gamescope
 				c.uiWholeFrame = nUi == kUiWholeScreenV2;
 				c.ui = c.uiWholeFrame ? fghost::UiProt::CrosshairV2 : (fghost::UiProt)nUi;
 			}
-			c.uiBoxTenths = BoxTenths( f.ui_box_height );
+			c.uiBoxE5 = BoxE5( f.ui_box_height );
 			{
 				// "v3_hybrid" = Motion::V3 plus the blend (1..2 = Fluidity, Consistency); every other version has blend 0.
 				const fghost::MotionChoice m = fghost::MotionFromKeys( f.motion_version, f.v3_hybrid_variant );
@@ -311,21 +340,8 @@ namespace gamescope
 			return s_Settings.framegen.enabled;
 		}
 
-		// Learned precision / zero-motion test / static guard rows: they matter only while Learned motion is what the
-		// interpolator actually runs. That is Frame generation's Motion version, or Motion blur's
-		// own one while the blur is on and "Use Frame generation's settings" is off (the blur
-		// then borrows these rows -- they are Frame generation's only), and
-		// something has to be switched on (Frame generation or Motion blur).
-		bool LearnedRowsUsable()
-		{
-			EnsureConfigLoaded();
-			const config::Settings &st = s_Settings;
-			const bool bBlurOwn = st.motion_blur.enabled && !st.motion_blur.same_as_framegen;
-			const std::string &sEffective = bBlurOwn ? st.motion_blur.motion_version : st.framegen.motion_version;
-			return ( st.framegen.enabled || st.motion_blur.enabled ) && sEffective == "learned";
-		}
-
-		// The motion version the interpolator actually runs (same rule as LearnedRowsUsable()).
+		// The motion version the interpolator actually runs (Motion blur's own one while the blur is on and
+		// "Use Frame generation's settings" is off: it then borrows these rows).
 		bool EffectiveMotionIsLearned()
 		{
 			const config::Settings &st = s_Settings;
@@ -379,27 +395,6 @@ namespace gamescope
 			return s == "v3_hybrid" || s == "v3_5_hybrid" || s == "v4_hybrid";
 		}
 
-		bool V3RowsUsable()
-		{
-			EnsureConfigLoaded();
-			const config::Settings &st = s_Settings;
-			return ( st.framegen.enabled || st.motion_blur.enabled ) && EffectiveMotionIsV3();
-		}
-
-		bool ColourWindowUsable()
-		{
-			EnsureConfigLoaded();
-			return V3RowsUsable() && !V35InForce();
-		}
-
-		// Expert reach rows: they matter while the interpolator runs (Frame generation or Motion blur on); the search
-		// radii not under Learned motion, which has no search.
-		bool ReachRowsUsable()
-		{
-			EnsureConfigLoaded();
-			return s_Settings.framegen.enabled || s_Settings.motion_blur.enabled;
-		}
-
 		// Under V3 the search settings act only on the Motion guard's V2 search (V3 itself ignores them), so
 		// the rows are usable under V3 while the guard is not Off and greyed while it is Off.
 		bool V3GuardOn()
@@ -421,32 +416,21 @@ namespace gamescope
 			return !EffectiveMotionIsV3() || V3GuardOn();
 		}
 
-		bool RadiusRowsUsable()
-		{
-			return ReachRowsUsable() && RadiusVersionApplies();
-		}
-
-		bool PenaltyRowsUsable()
-		{
-			return ReachRowsUsable() && PenaltyVersionApplies();
-		}
-
-		// Expert settings (2026-11-20): the 13 tuning rows are SHOWN (Entry::ShownWhen, so also absent from keyboard
-		// navigation and the command palette) only while the switch is on and the row acts on the effective motion
-		// version. Not whether frame generation is on: a shown row is greyed by its DisabledUnless() instead.
+		// Expert settings (2026-11-20): the 12 tuning rows are parts of the switch (2026-12-25). A row is
+		// SHOWN while it acts on the effective motion version, and inactive while the switch is off.
 		bool ExpertOn()
 		{
 			EnsureConfigLoaded();
 			return s_Settings.framegen.expert;
 		}
 
-		bool ShowLearnedRows() { return ExpertOn() && EffectiveMotionIsLearned(); }
-		bool ShowV3Rows()      { return ExpertOn() && EffectiveMotionIsV3(); }
+		bool ShowLearnedRows() { EnsureConfigLoaded(); return EffectiveMotionIsLearned(); }
+		bool ShowV3Rows()      { EnsureConfigLoaded(); return EffectiveMotionIsV3(); }
 		bool ShowV3OnlyRows()  { return ShowV3Rows() && !V4InForce(); }   // Colour-weighted matching, Detail from one frame
-		bool ShowRadiusRows()  { return ExpertOn() && RadiusVersionApplies(); }
-		bool ShowPenaltyRows() { return ExpertOn() && PenaltyVersionApplies(); }
+		bool ShowRadiusRows()  { EnsureConfigLoaded(); return RadiusVersionApplies(); }
+		bool ShowPenaltyRows() { EnsureConfigLoaded(); return PenaltyVersionApplies(); }
 
-		// Debug options (2026-11-23): the rows of the "Debug" group are shown only while the switch is on (like ExpertOn()).
+		// Debug options (2026-11-23): its three rows are parts of the switch, inactive while it is off (like ExpertOn()).
 		bool DebugOn()
 		{
 			EnsureConfigLoaded();
@@ -469,36 +453,47 @@ namespace gamescope
 		bool MouseWarpRowUsable()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.framegen.enabled && V4InForce();
+			return V4InForce();
 		}
 
 		bool MouseWarpRuns()
 		{
-			return MouseWarpOn() && MouseWarpRowUsable();
+			return s_Settings.framegen.enabled && MouseWarpOn() && MouseWarpRowUsable();
 		}
 
-		bool UiOn()
+		// The box size row: only the two Crosshair modes have a box. Mouse warp forces Crosshair V2, so
+		// the size counts then too, whatever UI protection says; only Whole screen V2 keeps its own.
+		bool ShowBoxRow()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.framegen.enabled && s_Settings.framegen.ui_protection != "off";
+			const std::string &s = s_Settings.framegen.ui_protection;
+			return s == "crosshair" || s == "crosshair_v2" || ( MouseWarpRuns() && s != "whole_screen_v2" );
 		}
 
-		// The box size row: it means nothing in Whole screen V2, whose box is the whole picture.
-		bool BoxRowUsable()
+		bool SafetyOn() { EnsureConfigLoaded(); return s_Settings.framegen.safety != "off"; }
+		bool HudProtectionOn() { EnsureConfigLoaded(); return s_Settings.framegen.hud_protection != "off"; }
+
+		// The name of the chosen Motion version, as the row shows it.
+		std::string MotionLabel()
 		{
 			EnsureConfigLoaded();
-			// Mouse warp forces Crosshair V2, so the size applies then whatever the UI protection row says; only Whole
-			// screen V2 keeps its whole-frame box.
-			return s_Settings.framegen.ui_protection != "whole_screen_v2" && ( MouseWarpRuns() || UiOn() );
+			const int n = IndexOf( s_Settings.framegen.motion_version, kMotionKeys, 9, 0 );
+			for ( const ui::Option &o : kMotionOptions )
+				if ( o.nValue == n )
+					return o.pszLabel;
+			return {};
 		}
 
-		// Pause at refresh rate: a Target already caps the output at the target
-		// (0 = the refresh), so the switch only governs the fixed multipliers.
-		bool PauseRowUsable()
+		// V3 and V4 find failed spots by themselves and know no levels of Artifact safety.
+		bool HasSafetyLevels()
 		{
 			EnsureConfigLoaded();
-			return s_Settings.framegen.enabled && s_Settings.framegen.mode != "target";
+			return !EffectiveMotionIsV3();
 		}
+
+		// Where the search leads while a row of the fine tuning is hidden: the switch over it, or once
+		// that is on the version that has the row.
+		std::string ExpertGate() { return ExpertOn() ? "framegen.motion_version" : "framegen.expert"; }
 
 		bool TargetMode()
 		{
@@ -603,13 +598,34 @@ namespace gamescope
 		{
 			EnsureConfigLoaded();
 			if ( !s_Settings.framegen.enabled )
-				return std::string( "off" );
-			const int n = ModeChoice( s_Settings.framegen );
-			if ( n == kTargetChoice )
-				return s_Settings.framegen.target_fps > 0
-					? "target " + std::to_string( s_Settings.framegen.target_fps ) : std::string( "target" );
-			return std::to_string( n ) + "×";
+				return std::string( "Only the frames of the game are shown" );
+			const fghost::PacingStatus ps = fghost::GetPacingStatus();
+			if ( ps.valid && ps.activeN >= 2 )
+			{
+				char sz[ 96 ];
+				std::snprintf( sz, sizeof( sz ), "%.0f fps from the game, %.0f fps on your screen", ps.gameFps, ps.presentedFps );
+				return std::string( sz );
+			}
+			return StatusLine( s_Settings.framegen, ps, fghost::GetRenderStatus() );
 		} );
+		a.Tag( []
+		{
+			EnsureConfigLoaded();
+			if ( !s_Settings.framegen.enabled )
+				return std::string();
+			const int n = ModeChoice( s_Settings.framegen );
+			return n == kTargetChoice ? std::string( "fps" ) : std::to_string( n ) + "×";
+		} );
+		a.MainGreysRows();
+
+		a.Card( "Multiplier", { "framegen.mode", "framegen.target_fps" } );
+		a.Card( "Pacing", { "framegen.priority" } );
+		a.Card( "Motion", { "framegen.motion_version", "framegen.quality", "framegen.learned_half" } );
+		a.Card( "Artifact protection", { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection" } );
+		a.Card( "Cost", {}, 1 ).Draws( ui::CardPicture::FrameGenCost );
+		a.Card( "Advanced", { "framegen.expert", "framegen.debug" }, 1 );
+		a.Card( "Pausing and limits", { "framegen.pause_at_refresh", "framegen.pause_when_cursor_visible", "framegen.gpu_limit" }, 1 );
+		a.Card( "Mouse warp (Experimental)", {}, 1 ).Head( "framegen.mouse_warp" ).Caption( "Follows your mouse sooner" );
 
 		using S = config::FrameGenSettings;
 
@@ -645,7 +661,7 @@ namespace gamescope
 			       "capped rate." )
 			.Default( kTargetChoice )
 			.Keywords( "frame generation framegen fg multiplier 2x 3x 4x 5x 6x 7x 8x double triple quadruple target fps dynamic interpolation" )
-			.DisabledUnless( On, "frame generation is off" );
+			.Style( ui::RowStyle::Bar );
 
 		a.Slider( "framegen.target_fps", "Target fps",
 			ui::AnyBind::Of<int>(
@@ -664,9 +680,10 @@ namespace gamescope
 			.ZeroMeans( "Display refresh" )
 			.Default( 0 )
 			.Keywords( "frame generation target fps frame rate dynamic refresh" )
-			.DisabledUnless( TargetMode, "Multiplier is not set to Target fps" );
+			.ShownWhen( TargetMode )
+			.LeadsTo( "framegen.mode" );
 
-		a.Choice( "framegen.priority", "Priority",
+		a.Choice( "framegen.priority", "Pacing",
 			ui::AnyBind::Of<int>(
 				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.priority, kPriorityKeys, 2, 1 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.priority = kPriorityKeys[ ClampIdx( n, 1 ) ]; PersistAndPush(); } ),
@@ -679,7 +696,17 @@ namespace gamescope
 			.Segmented()
 			.Default( 1 )
 			.Keywords( "frame generation priority low latency smoothness input lag jitter pacing" )
-			.DisabledUnless( On, "frame generation is off" );
+			.Style( ui::RowStyle::Tiles )
+			// What it holds back: about one frame of the game, or half of one.
+			.OptionValue( []( int n )
+			{
+				const fghost::PacingStatus ps = fghost::GetPacingStatus();
+				if ( !ps.valid || ps.gameFps < 1.0f )
+					return std::string();
+				char sz[ 32 ];
+				std::snprintf( sz, sizeof( sz ), "%.1f ms", 1000.0f / ps.gameFps * ( n == 1 ? 1.0f : 0.5f ) );
+				return std::string( sz );
+			} );
 
 		a.Choice( "framegen.motion_version", "Motion version",
 			ui::AnyBind::Of<int>(
@@ -716,8 +743,7 @@ namespace gamescope
 			       "fixes most of it. Two identical frames are left alone. If it cannot run the "
 			       "Status line says why and V1 runs." )
 			.Default( 0 )
-			.Keywords( "frame generation motion version v1 v2 v3 v3.5 v4 v4.0 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" )
-			.DisabledUnless( On, "frame generation is off" );
+			.Keywords( "frame generation motion version v1 v2 v3 v3.5 v4 v4.0 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" );
 
 		a.Choice( "framegen.v3_hybrid_variant", "Hybrid variant",
 			ui::AnyBind::Of<int>(
@@ -735,7 +761,8 @@ namespace gamescope
 			.Segmented()
 			.Keywords( "frame generation v3 v4 hybrid variant learned blend fluidity consistency experiment compare" )
 			.ShownWhen( HybridSelected )
-			.DisabledUnless( On, "frame generation is off" );
+			.PartOf( "framegen.motion_version" )
+			.OnRow();
 
 		a.Choice( "framegen.quality", "Quality",
 			ui::AnyBind::Of<int>(
@@ -759,7 +786,27 @@ namespace gamescope
 			.Segmented()
 			.Default( 0 )
 			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode" )
-			.DisabledUnless( On, "frame generation is off" );
+			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.framegen.motion_version != "learned"; } )
+			.LeadsTo( "framegen.motion_version" );
+
+		a.Choice( "framegen.learned_half", "Precision",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.learned_half ? 1 : 0; },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.learned_half = n == 1; PersistAndPush(); } ),
+			kLearnedPrecOptions, std::size( kLearnedPrecOptions ) )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Half costs less" )
+			.Short( "Half uses half the memory and about a quarter less time (1.1 instead of 1.4 ms "
+			        "at 1080p), hardly visible." )
+			.Help( "How Learned motion stores its working data. Full is the exact version. Half "
+			       "uses half the memory and about a quarter less GPU time (1080p: about "
+			       "1.1 ms instead of 1.4) for a tiny, hardly visible difference. Motion blur's "
+			       "Learned borrows this and the rows below: it has no copy of its own. Only used "
+			       "while Motion version is Learned." )
+			.Default( 0 )
+			.Keywords( "frame generation learned precision half full fp16 fp32 float memory experimental" )
+			.ShownWhen( ShowLearnedRows )
+			.LeadsTo( "framegen.motion_version" );
 
 		a.Switch( "framegen.expert", "Expert settings",
 			ui::AnyBind::Of<bool>(
@@ -818,13 +865,26 @@ namespace gamescope
 			.Default( 0 )
 			.Keywords( "frame generation v3 motion guard v2 motion artifacts experiment large artifacts" )
 			.ShownWhen( ShowGuardRow )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.LeadsTo( "framegen.motion_version" );
 
-		a.Choice( "framegen.safety", "Artifact safety",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.safety, kSafetyKeys, 5, 1 ); },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.safety = kSafetyKeys[ ClampIdx( n, 4 ) ]; PersistAndPush(); } ),
-			kSafetyOptions, std::size( kSafetyOptions ) )
+		a.Switch( "framegen.safety", "Artifact safety",
+			ui::AnyBind::Of<bool>(
+				SafetyOn,
+				[]( bool b )
+				{
+					EnsureConfigLoaded();
+					config::FrameGenSettings &f = s_Settings.framegen;
+					if ( b == ( f.safety != "off" ) )
+						return;
+					if ( b )
+						f.safety = f.safety_level;
+					else
+					{
+						f.safety_level = f.safety;
+						f.safety = "off";
+					}
+					PersistAndPush();
+				} ) )
 			.Picture( ui::PictureKind::Ramp )
 			.Brief( "Real frame for bad spots" )
 			.Short( "Where a made frame goes wrong, the real frame shows instead. The level High does "
@@ -838,15 +898,60 @@ namespace gamescope
 			       "scene cuts. The V3 and V4 Motion versions have no mismatch ranges (they have "
 			       "their own Smear and Unsure settings): for them only Off matters, which stops "
 			       "their failed-estimate fallback." )
-			.Default( 1 )
+			.Default( true )
 			.Keywords( "frame generation artifact safety artefacts ghosting trust fallback" )
-			.DisabledUnless( On, "frame generation is off" );
+			.NoEffectWhen( []{ return HasSafetyLevels() ? std::string() : MotionLabel() + " has no levels, only on and off."; } );
 
-		a.Choice( "framegen.hud_protection", "Static HUD protection",
+		// The level behind the switch: the switch keeps it in framegen.safety_level while it is off.
+		a.Choice( "framegen.safety.level", "Level",
 			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.hud_protection, kHudKeys, 3, 2 ); },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.hud_protection = kHudKeys[ ClampIdx( n, 2 ) ]; PersistAndPush(); } ),
-			kHudOptions, std::size( kHudOptions ) )
+				[]
+				{
+					EnsureConfigLoaded();
+					const config::FrameGenSettings &f = s_Settings.framegen;
+					return IndexOf( f.safety != "off" ? f.safety : f.safety_level, kSafetyKeys, 5, 1 );
+				},
+				[]( int n )
+				{
+					EnsureConfigLoaded();
+					config::FrameGenSettings &f = s_Settings.framegen;
+					( f.safety != "off" ? f.safety : f.safety_level ) = kSafetyKeys[ ClampIdx( n, 4 ) ];
+					PersistAndPush();
+				} ),
+			kSafetyOptions, std::size( kSafetyOptions ) )
+			.PartOf( "framegen.safety" )
+			.OnRow()
+			.ShownWhen( HasSafetyLevels )
+			.Picture( ui::PictureKind::Ramp )
+			.Brief( "High switches early, Very low late" )
+			.Short( "High shows the real frame early, Very low late." )
+			.Help( "Decides when a pixel the motion estimate got wrong falls back to the real frame. Each "
+			       "level sets the mismatch range (0-255 levels) between fully interpolated and fully real: "
+			       "High 8-28, Default 12-40, Low 16-56, Very low 40-68 (smoothest ramp, ghosts more where "
+			       "the motion is wrong)." )
+			.Default( 1 )
+			.Key( "framegen.safety_level" )
+			.Keywords( "frame generation artifact safety level strength" )
+			.DisabledUnless( SafetyOn, "Artifact safety is off" );
+
+		a.Switch( "framegen.hud_protection", "Static HUD protection",
+			ui::AnyBind::Of<bool>(
+				HudProtectionOn,
+				[]( bool b )
+				{
+					EnsureConfigLoaded();
+					config::FrameGenSettings &f = s_Settings.framegen;
+					if ( b == ( f.hud_protection != "off" ) )
+						return;
+					if ( b )
+						f.hud_protection = f.hud_protection_level;
+					else
+					{
+						f.hud_protection_level = f.hud_protection;
+						f.hud_protection = "off";
+					}
+					PersistAndPush();
+				} ) )
 			.Picture( ui::PictureKind::UiBox )
 			.Brief( "Keeps fixed text steady" )
 			.Short( "Holds still text, bars and lists steady. The level Strong holds harder, but can "
@@ -861,9 +966,38 @@ namespace gamescope
 			       "little picture quality in busy scenes; it does not fix a radar or minimap "
 			       "whose map itself moves. V4 uses this setting too, in its own way; its effect "
 			       "there is untested." )
-			.Default( 2 )
+			.Default( true )
 			.Keywords( "frame generation static hud protection ui wobble see-through" )
-			.DisabledUnless( On, "frame generation is off" );
+			.NoEffectWhen( []{ EnsureConfigLoaded(); return V4InForce() ? std::string( "Not tested with V4 yet." ) : std::string(); } );
+
+		// The level behind the switch: the switch keeps it in framegen.hud_protection_level while it is off.
+		a.Choice( "framegen.hud_protection.level", "Level",
+			ui::AnyBind::Of<int>(
+				[]
+				{
+					EnsureConfigLoaded();
+					const config::FrameGenSettings &f = s_Settings.framegen;
+					return IndexOf( f.hud_protection != "off" ? f.hud_protection : f.hud_protection_level, kHudKeys, 3, 2 );
+				},
+				[]( int n )
+				{
+					EnsureConfigLoaded();
+					config::FrameGenSettings &f = s_Settings.framegen;
+					( f.hud_protection != "off" ? f.hud_protection : f.hud_protection_level ) = kHudKeys[ ClampIdx( n, 2 ) ];
+					PersistAndPush();
+				} ),
+			kHudOptions, std::size( kHudOptions ) )
+			.PartOf( "framegen.hud_protection" )
+			.OnRow()
+			.Picture( ui::PictureKind::UiBox )
+			.Brief( "Strong holds harder" )
+			.Short( "Strong holds harder, but can keep slow motion near the HUD back." )
+			.Help( "Strong holds overlays harder, but can hold back genuinely slow motion near the HUD and "
+			       "cost a little picture quality in busy scenes." )
+			.Default( 2 )
+			.Key( "framegen.hud_protection_level" )
+			.Keywords( "frame generation static hud protection level strength" )
+			.DisabledUnless( HudProtectionOn, "Static HUD protection is off" );
 
 		a.Choice( "framegen.ui_protection", "UI protection",
 			ui::AnyBind::Of<int>(
@@ -890,38 +1024,27 @@ namespace gamescope
 			       "to see what lies under the box. While Mouse warp is on, Crosshair V2 is used "
 			       "whatever is chosen here (your choice is kept); Whole screen V2 stays as it is." )
 			.Default( 1 )
-			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" )
-			.DisabledUnless( On, "frame generation is off" );
+			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" );
 
 		a.Slider( "framegen.ui_box_height", "Crosshair box size",
-			ui::AnyBind::Of<float>(
-				[]{ EnsureConfigLoaded(); return s_Settings.framegen.ui_box_height; },
-				[]( float fl )
-				{
-					EnsureConfigLoaded();
-					s_Settings.framegen.ui_box_height = std::clamp( std::round( fl * 10.0f ) / 10.0f, 0.5f, fghost::kUiBoxMaxTenths / 10.0f );
-					PersistAndPush();
-				} ) )
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return BoxPx( s_Settings.framegen.ui_box_height ); },
+				[]( int n ) { EnsureConfigLoaded(); SetBoxPx( n ); PersistAndPush(); } ) )
+			.PartOf( "framegen.ui_protection" )
+			.OnRow( " box" )
 			.Picture( ui::PictureKind::UiBox )
 			.Brief( "Where it looks" )
 			.Short( "The square in the middle where the crosshair is looked for, in pixels of the "
 			        "game. It must cover the whole crosshair; a bit more room does no harm." )
-			.Help( "The side of the square in the middle of the screen where frame generation "
-			       "looks for the crosshair, as a share of the game's height. It should cover the "
-			       "crosshair's solid pixels; protection reaches a pixel or two beyond its edge, "
-			       "so the soft rim may stick out, and a bit of extra room is harmless. A box far "
-			       "bigger than the crosshair may protect some still background too. The picture "
-			       "in the Inspector shows the box and the protected area." )
-			.Range( 0.5f, fghost::kUiBoxMaxTenths / 10.0f ).Step( 0.1f )
-			.Default( 2.5f )
-			.ValueText( []( const ui::Value &v )
-			{
-				uint32_t uW = 0, uH = 0;
-				GameSize( &uW, &uH );
-				return BoxSizeText( std::holds_alternative<float>( v ) ? std::get<float>( v ) : 2.5f, uW, uH );
-			} )
+			.Help( "The side of the square in the middle of the screen where frame generation looks for "
+			       "the crosshair, in pixels of the game, up to 20 % of the height of your display. It "
+			       "should cover the crosshair's solid pixels; protection reaches a pixel or two beyond "
+			       "its edge, so the soft rim may stick out, and a bit of extra room is harmless. If the "
+			       "resolution of the game changes, the box changes with it." )
+			.RangeFrom( []{ return ui::Entry::LiveRange{ 8.0f, (float)BoxPxMax(), BoxPx( config::FrameGenSettings{}.ui_box_height ) }; } )
+			.Step( 1.0f ).Unit( "px" )
 			.Keywords( "frame generation ui protection crosshair box size area percent height pixels specks" )
-			.DisabledUnless( BoxRowUsable, "UI protection or frame generation is off, or Whole screen V2 covers the whole picture" );
+			.ShownWhen( ShowBoxRow );
 
 		a.Group( "Pausing and limits" );
 		a.GroupColumn( 1 );
@@ -941,7 +1064,7 @@ namespace gamescope
 			       "real display without tearing it cannot go past the refresh rate." )
 			.Default( true )
 			.Keywords( "frame generation pause refresh rate stop cap limit above uncapped tearing multiplier" )
-			.DisabledUnless( PauseRowUsable, "frame generation is off, or Multiplier is Target fps (the switch has no effect there)" );
+			.NoEffectWhen( []{ return TargetMode() ? std::string( "Changes nothing with Dynamic." ) : std::string(); } );
 
 		a.Switch( "framegen.pause_when_cursor_visible", "Pause while cursor visible",
 			ui::AnyBind::Of<bool>(
@@ -953,8 +1076,7 @@ namespace gamescope
 			       "settings screens do not get interpolation artifacts. Generation resumes by "
 			       "itself when the cursor hides again." )
 			.Default( false )
-			.Keywords( "frame generation pause cursor mouse visible menu settings artifacts" )
-			.DisabledUnless( On, "frame generation is off" );
+			.Keywords( "frame generation pause cursor mouse visible menu settings artifacts" );
 
 		a.Switch( "framegen.gpu_limit", "Limit to GPU speed",
 			ui::AnyBind::Of<bool>(
@@ -967,8 +1089,7 @@ namespace gamescope
 			       "and as a last resort shows only real frames, so the game itself keeps its frame "
 			       "rate. Off: always generate at the chosen rate, even if that slows the game down." )
 			.Default( false )
-			.Keywords( "frame generation limit gpu speed cost guard keep up slow lower output rate pass through" )
-			.DisabledUnless( On, "frame generation is off" );
+			.Keywords( "frame generation limit gpu speed cost guard keep up slow lower output rate pass through" );
 
 		a.GroupColumn( 1 );
 
@@ -993,24 +1114,6 @@ namespace gamescope
 		a.Group( "Learned motion" );
 		a.GroupColumn( 1 );
 
-		a.Choice( "framegen.learned_half", "Learned precision",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.framegen.learned_half ? 1 : 0; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.learned_half = n == 1; PersistAndPush(); } ),
-			kLearnedPrecOptions, std::size( kLearnedPrecOptions ) )
-			.Picture( ui::PictureKind::Cost )
-			.Brief( "Half costs less" )
-			.Short( "Half uses half the memory and about a quarter less time (1.1 instead of 1.4 ms "
-			        "at 1080p), hardly visible." )
-			.Help( "How Learned motion stores its working data. Full is the exact version. Half "
-			       "uses half the memory and about a quarter less GPU time (1080p: about "
-			       "1.1 ms instead of 1.4) for a tiny, hardly visible difference. Motion blur's "
-			       "Learned borrows this and the rows below: it has no copy of its own. Only used "
-			       "while Motion version is Learned." )
-			.Default( 0 )
-			.Keywords( "frame generation learned precision half full fp16 fp32 float memory experimental" )
-			.ShownWhen( ShowLearnedRows )
-			.DisabledUnless( LearnedRowsUsable, "Motion version is not Learned (or nothing that uses it is on)" );
 
 		a.Switch( "framegen.learned_zero_test", "Zero-motion test",
 			ui::AnyBind::Of<bool>(
@@ -1028,7 +1131,9 @@ namespace gamescope
 			.Default( true )
 			.Keywords( "frame generation learned zero motion test still static hud text warp experimental" )
 			.ShownWhen( ShowLearnedRows )
-			.DisabledUnless( LearnedRowsUsable, "Motion version is not Learned (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Switch( "framegen.learned_static_guard", "Static guard",
 			ui::AnyBind::Of<bool>(
@@ -1047,7 +1152,9 @@ namespace gamescope
 			.Default( false )
 			.Keywords( "frame generation learned static guard still blend time mix clean experimental" )
 			.ShownWhen( ShowLearnedRows )
-			.DisabledUnless( LearnedRowsUsable, "Motion version is not Learned (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Group( "Motion version 3 and 4" );
 		a.GroupColumn( 1 );
@@ -1075,7 +1182,9 @@ namespace gamescope
 			.Default( 0.35f )
 			.Keywords( "frame generation v3 v4 v4.0 smear blur unsure motion ghost sharp" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Slider( "framegen.v3_occl_soft", "Occlusion softness",
 			ui::AnyBind::Of<float>(
@@ -1097,7 +1206,9 @@ namespace gamescope
 			.Default( 1.0f )
 			.Keywords( "frame generation v3 v4 v4.0 occlusion softness hidden edge disocclusion" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Slider( "framegen.v3_unsure", "Unsure sensitivity",
 			ui::AnyBind::Of<float>(
@@ -1117,7 +1228,9 @@ namespace gamescope
 			.Default( 1.0f )
 			.Keywords( "frame generation v3 v4 v4.0 unsure sensitivity trust match smear" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Slider( "framegen.v3_scene_cut", "Scene cut threshold",
 			ui::AnyBind::Of<float>(
@@ -1140,7 +1253,9 @@ namespace gamescope
 			.ZeroMeans( "Never" )
 			.Keywords( "frame generation v3 v4 v4.0 scene cut threshold histogram cut transition" )
 			.ShownWhen( ShowV3Rows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 or V4 (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Switch( "framegen.v3_colour_window", "Colour-weighted matching",
 			ui::AnyBind::Of<bool>(
@@ -1155,7 +1270,10 @@ namespace gamescope
 			.Default( false )
 			.Keywords( "frame generation v3 colour color weighted matching window motion search experiment" )
 			.ShownWhen( ShowV3OnlyRows )
-			.DisabledUnless( ColourWindowUsable, "Not used by V3.5 (or Motion version is not V3, or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.AlsoDisabledUnless( []{ EnsureConfigLoaded(); return !V35InForce(); }, "Not used by V3.5" )
+			.LeadsTo( ExpertGate );
 
 		a.Switch( "framegen.v3_detail_split", "Detail from one frame",
 			ui::AnyBind::Of<bool>(
@@ -1170,7 +1288,9 @@ namespace gamescope
 			.Default( false )
 			.Keywords( "frame generation v3 detail split one frame texture text sharp crisp experiment" )
 			.ShownWhen( ShowV3OnlyRows )
-			.DisabledUnless( V3RowsUsable, "Motion version is not V3 (or nothing that uses it is on)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Group( "Motion search" );
 		a.GroupColumn( 1 );
@@ -1193,7 +1313,9 @@ namespace gamescope
 			.Default( 2 )
 			.Keywords( "frame generation expert motion search radius reach fast motion vectors v1 v2" )
 			.ShownWhen( ShowRadiusRows )
-			.DisabledUnless( RadiusRowsUsable, "nothing that uses the motion search is on (or Motion version is Learned, or V3 with Motion guard off)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Slider( "framegen.search_radius_top", "Search radius (coarsest level)",
 			ui::AnyBind::Of<int>(
@@ -1213,7 +1335,9 @@ namespace gamescope
 			.Default( 6 )
 			.Keywords( "frame generation expert motion search radius coarsest top level reach long vectors v1 v2" )
 			.ShownWhen( ShowRadiusRows )
-			.DisabledUnless( RadiusRowsUsable, "nothing that uses the motion search is on (or Motion version is Learned, or V3 with Motion guard off)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Choice( "framegen.pyramid_min_side", "Pyramid smallest level",
 			ui::AnyBind::Of<int>(
@@ -1234,7 +1358,9 @@ namespace gamescope
 			.Default( 48 )
 			.Keywords( "frame generation expert motion search pyramid levels smallest minimum side reach long vectors" )
 			.ShownWhen( ShowPenaltyRows )
-			.DisabledUnless( PenaltyRowsUsable, "frame generation and motion blur are off (or Motion version is V3 with Motion guard off)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		a.Slider( "framegen.search_penalty", "Search penalty",
 			ui::AnyBind::Of<float>(
@@ -1255,17 +1381,16 @@ namespace gamescope
 			.Default( 0.5f )
 			.Keywords( "frame generation expert motion search penalty lambda steady flat repetitive detail v1 v2" )
 			.ShownWhen( ShowPenaltyRows )
-			.DisabledUnless( PenaltyRowsUsable, "frame generation and motion blur are off (or Motion version is V3 with Motion guard off)" );
+			.PartOf( "framegen.expert" )
+			.DisabledUnless( ExpertOn, "Expert settings is off" )
+			.LeadsTo( ExpertGate );
 
 		// Mouse warp (experimental, 2026-12-22; superdoc/features/frame-generation-mouse-warp.md).
-		// Its own group, with every row shown (greyed while unusable); only Catch-up is hidden, while Dynamic Catch-up
-		// replaces its value. `Why:` the user: "it's just sitting in the
-		// middle of nowhere and then it shows more options when it's enabled and that's kind of hard to understand as a
-		// new user".
-		a.Group( "Mouse warp (EXPERIMENTAL)" );
+		// A card headed by its switch; the settings are parts of it.
+		a.Group( "Mouse warp (Experimental)" );
 		a.GroupColumn( 1 );
 
-		const char *pszNeedsV4 = "needs Motion version V4 or V4 Hybrid, with frame generation on";
+		const char *pszNeedsV4 = "Needs Motion version V4 or V4 Hybrid";
 		const char *pszWarpOff = "Mouse warp is off";
 		a.Switch( "framegen.mouse_warp", "Mouse warp",
 			ui::AnyBind::Of<bool>(
@@ -1302,8 +1427,9 @@ namespace gamescope
 			.Segmented()
 			.Default( 0 )
 			.Keywords( "frame generation mouse warp dynamic fade fps frame rate catch up strength" )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
-			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+			.PartOf( "framegen.mouse_warp" )
+			.ShownWhen( []{ return MouseWarpRowUsable(); } )
+			.DisabledUnless( MouseWarpOn, pszWarpOff );
 
 		a.Slider( "framegen.mouse_catch_up", "Catch-up",
 			ui::AnyBind::Of<int>(
@@ -1319,9 +1445,9 @@ namespace gamescope
 			.Range( 0.0f, 100.0f ).Step( 5.0f ).Unit( "%" )
 			.Default( fghost::kMouseCatchUpDefault )
 			.Keywords( "frame generation mouse warp catch up latency delay ahead enemies" )
-			.ShownWhen( MouseDynamicOff )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
-			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+			.PartOf( "framegen.mouse_warp" )
+			.ShownWhen( []{ return MouseWarpRowUsable() && MouseDynamicOff(); } )
+			.DisabledUnless( MouseWarpOn, pszWarpOff );
 
 		a.Slider( "framegen.mouse_fov", "Field of view",
 			ui::AnyBind::Of<int>(
@@ -1336,8 +1462,9 @@ namespace gamescope
 			.Range( float( fghost::kMouseFovMin ), float( fghost::kMouseFovMax ) ).Step( 1.0f )
 			.Default( fghost::kMouseFovDefault )
 			.Keywords( "frame generation mouse warp field of view fov" )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
-			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+			.PartOf( "framegen.mouse_warp" )
+			.ShownWhen( []{ return MouseWarpRowUsable(); } )
+			.DisabledUnless( MouseWarpOn, pszWarpOff );
 
 		a.Facts( "framegen.mouse_warp_status", "Mouse warp status", []
 		{
@@ -1352,8 +1479,9 @@ namespace gamescope
 			.Help( "Whether Mouse warp is turning the picture. While this overlay is open it is paused; "
 			       "\"learned\" means it already knows how the game turns." )
 			.Keywords( "frame generation mouse warp status learning active paused" )
-			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 )
-			.AlsoDisabledUnless( MouseWarpOn, pszWarpOff );
+			.PartOf( "framegen.mouse_warp" )
+			.ShownWhen( []{ return MouseWarpRowUsable(); } )
+			.DisabledUnless( MouseWarpOn, pszWarpOff );
 
 		// Debug options (2026-11-23; superdoc/features/frame-generation-debug.md): last group, shown only while the switch is on.
 		a.Group( "Debug" );
@@ -1380,8 +1508,8 @@ namespace gamescope
 			       "still instead of turning. The game's own frames are not marked." )
 			.Default( 0 )
 			.Keywords( "frame generation debug view ui protection highlighted removed filtered motion map vectors direction test" )
-			.ShownWhen( DebugOn )
-			.DisabledUnless( On, "frame generation is off" );
+			.PartOf( "framegen.debug" )
+			.DisabledUnless( DebugOn, "Debug options is off" );
 
 		a.Switch( "framegen.debug_only_generated", "Only generated frames",
 			ui::AnyBind::Of<bool>(
@@ -1397,8 +1525,10 @@ namespace gamescope
 			       "changes nothing. Shows the game's frames while nothing is being generated." )
 			.Default( false )
 			.Keywords( "frame generation debug only generated frames skip real game frames judge interpolated" )
-			.ShownWhen( DebugOn )
-			.DisabledUnless( On, "frame generation is off" );
+			.PartOf( "framegen.debug" )
+			.DisabledUnless( DebugOn, "Debug options is off" )
+			.NoEffectWhen( []{ EnsureConfigLoaded(); return s_Settings.framegen.priority == "smoothness"
+				? std::string( "Changes nothing with Smoothness: every frame is a made one already." ) : std::string(); } );
 
 		a.Switch( "framegen.debug_stats", "Stats overlay",
 			ui::AnyBind::Of<bool>(
@@ -1411,7 +1541,7 @@ namespace gamescope
 			       "rates, multiplier, delay and GPU time." )
 			.Default( false )
 			.Keywords( "frame generation debug stats statistics overlay readout numbers multiplier delay gpu time" )
-			.ShownWhen( DebugOn )
-			.DisabledUnless( On, "frame generation is off" );
+			.PartOf( "framegen.debug" )
+			.DisabledUnless( DebugOn, "Debug options is off" );
 	}
 }

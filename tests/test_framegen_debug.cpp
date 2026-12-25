@@ -61,23 +61,23 @@ TEST_CASE( "framegen debug: the DebugConfig word round-trips", "[framegen_debug]
     REQUIRE( !UnpackDebug( 0xFFFFFFC0u ).onlyGenerated );   // the unused bits are ignored
 }
 
-TEST_CASE( "framegen debug: the UI-box word carries Whole screen V2 beside the tenths", "[framegen_debug]" )
+TEST_CASE( "framegen debug: the UI-box word carries Whole screen V2 beside the size", "[framegen_debug]" )
 {
     for ( const bool bWhole : { false, true } )
-        for ( const int nTenths : { kUiBoxMinTenths, kUiBoxDefaultTenths, 37, kUiBoxMaxTenths } )
+        for ( const int nE5 : { kUiBoxMinE5, kUiBoxDefaultE5, 3701, kUiBoxMaxE5 } )
         {
             int nOut = -1;
             bool bOut = !bWhole;
-            UnpackUiBox( PackUiBox( nTenths, bWhole ), &nOut, &bOut );
-            REQUIRE( nOut == nTenths );
+            UnpackUiBox( PackUiBox( nE5, bWhole ), &nOut, &bOut );
+            REQUIRE( nOut == nE5 );
             REQUIRE( bOut == bWhole );
         }
-    // The old word (tenths only) reads as not whole-frame; an out-of-range value clamps.
+    // The old word (size only) reads as not whole-frame; an out-of-range value clamps.
     int n = 0; bool b = true;
-    UnpackUiBox( uint32_t( kUiBoxDefaultTenths ), &n, &b );
-    REQUIRE( ( n == kUiBoxDefaultTenths && !b ) );
-    REQUIRE( PackUiBox( 9999, false ) == uint32_t( kUiBoxMaxTenths ) );
-    static_assert( kUiBoxMaxTenths < 256, "the tenths stay below the whole-frame bit" );
+    UnpackUiBox( uint32_t( kUiBoxDefaultE5 ), &n, &b );
+    REQUIRE( ( n == kUiBoxDefaultE5 && !b ) );
+    REQUIRE( PackUiBox( 9999999, false ) == uint32_t( kUiBoxMaxE5 ) );
+    static_assert( uint32_t( kUiBoxMaxE5 ) < kUiWholeFrameBit, "the size stays below the whole-frame bit" );
 }
 
 TEST_CASE( "framegen debug: the UI mode name", "[framegen_debug]" )
@@ -92,12 +92,12 @@ TEST_CASE( "framegen debug: the UI mode name", "[framegen_debug]" )
 TEST_CASE( "framegen debug: Whole screen V2 maps to Crosshair V2 with a full-frame box, nothing else does", "[framegen_debug]" )
 {
     float flFrac = 0.0f; uint32_t w = 1, h = 1;
-    UiBoxSettings( true, true, 25, &flFrac, &w, &h );
+    UiBoxSettings( true, true, 2500, &flFrac, &w, &h );
     REQUIRE( ( w == 16384u && h == 16384u ) );   // the library clamps it to the frame
     REQUIRE( flFrac == 0.025f );                 // the slider's value is still handed over
-    UiBoxSettings( true, false, 25, &flFrac, &w, &h );
+    UiBoxSettings( true, false, 2500, &flFrac, &w, &h );
     REQUIRE( ( w == 0u && h == 0u ) );           // Crosshair V2: the box from the fraction
-    UiBoxSettings( false, true, 25, &flFrac, &w, &h );
+    UiBoxSettings( false, true, 2500, &flFrac, &w, &h );
     REQUIRE( ( w == 0u && h == 0u ) );           // the flag counts only with Crosshair V2
 }
 

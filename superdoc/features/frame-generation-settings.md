@@ -10,7 +10,7 @@ keybind, config section `framegen` (schema stays 5; additive).
 | Key | Values | Meaning |
 | --- | --- | --- |
 | `framegen.enabled` | `false` (default) / `true` | the master switch, the row "Frame generation" (split out of `mode` 2026-10-04) |
-| `framegen.mode` | `fixed` / `target` (default) | which kind of multiplier, the row "Multiplier": 2x..8x / Target fps. Never `off` any more |
+| `framegen.mode` | `fixed` / `target` (default) | which kind of multiplier, the row "Multiplier": Dynamic (`target`) / 2x..8x. Never `off` any more |
 | `framegen.multiplier` | 2..8 (default 2) | fixed mode's multiplier; normalised to 2..8 on load (below 2 -> 2, above 8 -> 8) |
 | `framegen.target_fps` | 0, 30..1000 | target mode: 0 = the display's refresh; below 30 clamps to 30, above 1000 to 1000 |
 | `framegen.priority` | `low_latency` / `smoothness` (default) | what pacing trades under jittery frame times |
@@ -21,11 +21,11 @@ keybind, config section `framegen` (schema stays 5; additive).
 | `framegen.safety` | `off` / `very_low` / `low` / `default` (default since 2026-10-28) / `high` | trust ramp (40,68) / (16,56) / (12,40) / (8,28) in 8-bit levels on the 7x7-averaged mismatch of the two warped frames (below `trustLow` interpolated, above `trustHigh` the nearer real frame, blended between); the help states each level's range plus the 15% whole-frame and scene-cut fallbacks. `off` disables every fallback: trust (254,255), `globalFallback` 1.0, `sceneCutSad` 255 -- never the real frame, not on fast flicks or scene cuts (smoothest, visible smearing and blended cuts). The others keep the library's 0.15 / 30. `very_low` (2026-10-28, packed as safety value 4 with its third bit in bit 30 of the main config word) `Why:` ml-fg measured the ramp with Learned e2v5 + zero test at x2: (12,40) gave 0.16% ghost pixels and 1.3% whole-frame fallbacks; (40,68) gave +0.28 dB on game clips and +0.30 dB on video clips, 0.28% ghost pixels and ~0 fallbacks. A later ramp is smoother and holds the real frame far less often, but ghosts more where the motion is wrong |
 | `framegen.hud_protection` | `off` / `normal` / `strong` (default) | zero-vector bonus 0 / 1 / 2.5 (honoured by V1 and, since 2026-11-19, V3; V2 and Learned ignore it): a soft "prefer still" bias for see-through HUD. It no longer gates anything else (until 2026-10-04 it also switched the crosshair protection on) |
 | `framegen.ui_protection` | `off` / `crosshair` (default) / `crosshair_v2` / `whole_screen` / `whole_screen_v2` (2026-11-23, see [UI protection](frame-generation-ui-protection.md#whole-screen-v2)) | the library's [UI protection](frame-generation-ui-protection.md#ui-protection); additive (schema stays 5), an older config loads `crosshair`, an unknown string keeps it (`crosshair_v2` added 2026-10-05) |
-| `framegen.motion_version` | `v1` (default) / `v2` / `learned` / `v3` / `v3_hybrid` / `v3_5` / `v3_5_hybrid` / `v4` / `v4_hybrid` | the row "Motion version": the library's [Motion version 2](frame-generation-motion-v2.md#motion-version-2) on (any built format, capable GPU) or the original V1; additive, absent loads `v1` (2026-10-22); `learned` = [Learned motion](frame-generation-learned.md#learned-motion) (2026-10-26); `v3` = [Motion version 3](frame-generation-motion-v3.md) (2026-11-19), the most fluid and about three times V1's cost; `v3_hybrid` = [V3 Hybrid](frame-generation-v3-hybrid.md) (2026-11-23), V3 with a learned blend (counts as V3 everywhere); `v3_5` / `v3_5_hybrid` = [V3.5](frame-generation-v3-5.md) (2026-11-25, experimental), V3 with improved motion detection, plain or with the same learned blend (the Hybrid variant row serves both); `v4` / `v4_hybrid` = [V4](frame-generation-v4.md) (2026-12-22, experimental), plain or with the learned blend |
-| `framegen.learned_half` | `false` (default) / `true` | the row "Learned precision" (Full / Half), used only while Learned runs; additive (2026-10-26) |
+| `framegen.motion_version` | `v1` (default) / `v2` / `learned` / `v3` / `v3_hybrid` / `v3_5` / `v3_5_hybrid` / `v4` / `v4_hybrid` | the row "Motion version": the library's [Motion version 2](frame-generation-motion-v2.md#motion-version-2) on (any built format, capable GPU) or the original V1; additive, absent loads `v1` (2026-10-22); `learned` = [Learned motion](frame-generation-learned.md#learned-motion) (2026-10-26); `v3` = [Motion version 3](frame-generation-motion-v3.md) (2026-11-19), fills hidden areas, about three times V1's cost; `v3_hybrid` = [V3 Hybrid](frame-generation-v3-hybrid.md) (2026-11-23), V3 with a learned blend (counts as V3 everywhere); `v3_5` / `v3_5_hybrid` = [V3.5](frame-generation-v3-5.md) (2026-11-25, experimental), V3 with improved motion detection, plain or with the same learned blend (the Hybrid variant row serves both); `v4` / `v4_hybrid` = [V4](frame-generation-v4.md) (2026-12-22, experimental), plain or with the learned blend |
+| `framegen.learned_half` | `false` (default) / `true` | the row "Precision" (Full / Half), used only while Learned runs; additive (2026-10-26) |
 | `framegen.learned_zero_test` | `true` (default) / `false` | the row "Zero-motion test", used only while Learned runs; additive (2026-10-26, round 2) |
 | `framegen.learned_static_guard` | `false` (default) / `true` | the row "Static guard", used only while Learned runs; additive (2026-10-26, round 2) |
-| `framegen.ui_box_height` | float percent of the game's height, `2.5` (default), clamped to 0.5-20 on load | the row "Crosshair box size" ([box size](frame-generation-ui-protection.md#crosshair-v2-and-the-box-size)); additive (schema stays 5), absent loads 2.5; written rounded to 0.1 |
+| `framegen.ui_box_height` | float percent of the game's height, `2.5` (default), clamped to 0.5-20 on load | the row "Crosshair box size" ([box size](frame-generation-ui-protection.md#crosshair-v2-and-the-box-size)); additive (schema stays 5), absent loads 2.5; written with 4 decimals since 2026-12-25; the row counts pixels of the game |
 | `framegen.search_radius` | 1-12 (default 2), clamped on load | the row "Search radius" (whole-number slider, group "Motion search"). Runtime: `setSettings()`, no wait. Motion versions V1 and V2, and V3 while the Motion guard is on; Learned and V3 with the guard off ignore it (the row is hidden then). Additive (2026-11-19), absent loads 2 |
 | `framegen.search_radius_top` | 1-12 (default 6), clamped on load | the row "Search radius (coarsest level)" (whole-number slider). Runtime, like `search_radius`; V1 and V2, and V3 with the Motion guard on; Learned and V3 with the guard off ignore it. Additive (2026-11-19) |
 | `framegen.pyramid_min_side` | 16-256 (default 48), clamped on load | the row "Pyramid smallest level" (dropdown 16 / 24 / 32 / 48 / 64 / 96 / 128 / 256). **Structural**: a change goes through the library's `reconfigure()` (GPU wait, buffers re-created, the estimate is dropped), like a Quality change. Every motion version but V3, which builds its own pyramid, so the row is hidden under V3 with the guard Off (Learned: only its buffer layout). A stored value that is not in the list shows the nearest entry and is not rewritten until the user picks one. Additive (2026-11-19) |
@@ -93,23 +93,41 @@ between two real frames needs a longer search, and only trying it shows what it 
   either is on; the two radii (and, since V3, the pyramid side and the penalty) are hidden under Learned (radii) or V3 with the guard Off (all four), the version the interpolator
   actually runs, Motion blur's own one included).
 
+## The page (2026-12-25)
+
+Cards, left: **Multiplier** (Multiplier, Target fps only with Dynamic), **Pacing** (two tiles with what
+each holds back right now: one frame of the game, or half of one), **Motion** (Motion version with the
+Hybrid variant on its row, Quality, or Precision instead of it under Learned), **Artifact protection**.
+Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each with its rows as parts),
+**Pausing and limits**, **Mouse warp** (the switch heads the card, its rows are parts).
+
+- **Artifact safety** and **Static HUD protection** are switches with a **Level** part
+  (`framegen.safety.level`, `framegen.hud_protection.level`). The keys `framegen.safety` and
+  `framegen.hud_protection` keep their old strings, `off` included; the level that comes back when the
+  switch goes on is `framegen.safety_level` / `framegen.hud_protection_level` (missing: the current value,
+  or the default). `Why two keys:` older builds read the first one as before. V3 and V4 have no levels of
+  Artifact safety, so the level is hidden there and the row says so.
+- **Precision** (`framegen.learned_half`) is no Expert row any more: its stored value always acts.
+- The rows use `Area::MainGreysRows()`: while Frame generation is off all of them are inactive.
+
 ## Expert settings
 
 *2026-11-20.* The row **Expert settings** (`framegen.expert`, a switch, default off, the last row
-of group "Frame generation", never greyed) hides the 13 tuning rows and decides whether their
+of group "Frame generation", never greyed) holds the 12 tuning rows (its parts since 2026-12-25) and decides whether their
 stored values act. Help: *Shows the tuning settings of the selected Motion version. While it is
 off they are hidden and their defaults are used; your own values are kept and apply again when you
 turn it back on.* Keywords make the palette find it under "expert", "advanced" and "tuning".
 
 **Which rows show.** A row shows (`Entry::ShownWhen()`, predicates `ShowLearnedRows()` etc. in
-`PanelFrameGen.cpp`) only while Expert settings is on **and** the row acts on the *effective* motion
+`PanelFrameGen.cpp`) only while the row acts on the *effective* motion
 version (Motion blur's own version when the blur is on with its own settings, else Motion version).
-The version rule only: whether frame generation is on is not asked, a shown row is greyed by its
-`DisabledUnless()` with its reason while Frame generation (and Motion blur) is off.
+The version rule only: while Expert settings is off a shown row is inactive ("Expert settings is
+off"), while Frame generation is off every row of the page is. `Why shown:` the approved design; the
+parts stand under their switch in the right column, so nobody meets them unasked.
 
 | Rows | Shown under the effective version |
 | --- | --- |
-| Learned precision, Zero-motion test, Static guard | Learned |
+| Zero-motion test, Static guard | Learned |
 | Smear, Occlusion softness, Unsure sensitivity, Scene cut threshold | V3, [V4](frame-generation-v4.md) |
 | Colour-weighted matching, Detail from one frame | V3 (not V4; V3.5 greys Colour-weighted matching) |
 | Search radius, Search radius (coarsest level) | V1, V2, and V3 while Motion guard is not Off |
@@ -117,16 +135,16 @@ The version rule only: whether frame generation is on is not asked, a shown row 
 
 The Motion guard row is not an Expert row: it shows under V3 (not V4) with Expert settings on or off.
 
-A hidden row is gone from the sheet (from the frame after the click that hides it, never in the middle of a draw pass), from keyboard navigation and from the command palette: a
-row that does not act must not be findable (searching "smear" finds nothing under V1 or with
-Expert settings off). A group whose rows are all hidden draws no heading and takes no space (the
+A hidden row is gone from the sheet (from the frame after the click that hides it, never in the middle of a draw pass), from keyboard navigation: a
+row that does not act on this version. The search still finds it by name and opens the row that
+decides about it (`LeadsTo( ExpertGate )`: Expert settings, or Motion version once that is on). A group whose rows are all hidden draws no heading and takes no space (the
 Shell builds its bands from the shown rows only). If the selected row becomes hidden at run time
 (Expert switched off, Motion version changed) the Shell selects nothing and the Inspector shows its
 Overview, as for every other `ShownWhen` row; "differs N" and the changed-value markers walk
 the shown rows only, so hidden rows are not counted.
 
 **Defaults in effect while off.** `config::FrameGenEffective( f )` (`Config/ConfigManager.cpp`)
-returns `f` unchanged when `f.expert`, else a copy whose 13 values (`learned_half`,
+returns `f` unchanged when `f.expert`, else a copy whose 12 values (
 `learned_zero_test`, `learned_static_guard`, `v3_smear`, `v3_occl_soft`, `v3_unsure`,
 `v3_scene_cut`, `v3_colour_window`, `v3_detail_split`, `search_radius`,
 `search_radius_top`, `pyramid_min_side`, `search_penalty`) are those of a default-constructed
@@ -208,7 +226,7 @@ version, Quality, Expert settings, Debug options), then "Artifact protection" (M
 protection, UI protection, Crosshair box size). Column 1 (reordered 2026-11-20, see "Expert
 settings" below): "Pausing and limits" (Pause at refresh rate, Pause while cursor visible, Limit to
 GPU speed), "Status", then the three groups that only show with Expert settings on: "Learned
-motion" (Learned precision, Zero-motion test, Static guard), "Motion version 3 and 4" (six rows, four under V4; the Motion guard moved out 2026-11-23) and
+motion" (Precision, Zero-motion test, Static guard), "Motion version 3 and 4" (six rows, four under V4; the Motion guard moved out 2026-11-23) and
 "Motion search" (Search radius, Search radius (coarsest level), Pyramid smallest level, Search
 penalty; 2026-11-19), then "Mouse warp (EXPERIMENTAL)" (Mouse warp, Catch-up, Field of view, Mouse warp
 status), then "Debug". Priority and Quality are `.Segmented()` buttons (as is Motion blur's Measured
@@ -221,7 +239,7 @@ frames. Adds delay, so it is not suited to twitch shooters.*), **Multiplier** (2
 6x / 7x / 8x / Target fps; it sets `mode`, and `multiplier` for a fixed choice, and is keyed to
 `framegen.mode` -- the Shell's overridden-dot follows one key per row), **Target fps** (a slider, 0
 shown as "Display refresh", disabled unless Multiplier is Target fps; a drag into 1..29 snaps to 0
-or 30), **Priority** (Low latency / Smoothness), **Motion version** (V1 / V2 / V3 / Learned; displayed in that order, the option values stay the
+or 30), **Pacing** (Low latency / Smoothness), **Motion version** (V1 / V2 / V3 / Learned; displayed in that order, the option values stay the
 enum and `kMotionKeys` indices 0 / 1 / 3 / 2, so `overlay_e2_set` still means 2 = Learned, 3 = V3), **Quality**.
 **Artifact protection** group: **Motion guard** (while V3 / V3 Hybrid is selected; Off / Guard / V2 motion, default Off), **Artifact safety** (Off / Very low / Low / Default / High),
 **Static HUD protection**, **UI protection** (Off / Crosshair / Crosshair V2 / Whole screen),
