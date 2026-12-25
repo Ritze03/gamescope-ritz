@@ -161,32 +161,6 @@ namespace gamescope
 			return fl < 0 ? "-" : fl > 0.8 ? "as soon as ready" : fl < 0.2 ? "on the refresh" : "mixed";
 		}
 
-		// The graph's frames, copied out of the profiler; the Inspector borrows them.
-		ui::SampleWindow DelayFrames()
-		{
-			static float s_aflFrames[ dp::kFrames ];
-			ui::SampleWindow w;
-			w.pflSamples = s_aflFrames;
-			w.nCount = dp::Global().Frames( s_aflFrames );
-			for ( size_t i = 0; i < w.nCount; i++ )
-				w.flCeiling = std::max( w.flCeiling, s_aflFrames[ i ] );
-			// A fixed axis, so a short stretch of play does not look like a long one.
-			w.nAxisSlots = dp::kFrames;
-			return w;
-		}
-
-		std::string GraphNote()
-		{
-			const ui::SampleWindow w = DelayFrames();
-			if ( !w.nCount )
-				return "No graph yet. Close this menu, play a moment and reopen it.";
-			char sz[ 256 ];
-			snprintf( sz, sizeof( sz ), "Delay of each new game frame, newest on the right (%zu of %zu). "
-				"Top of the graph: %s. Each bar is waiting + drawing + head start.", w.nCount, dp::kFrames,
-				Ms( w.flCeiling ).c_str() );
-			return sz;
-		}
-
 		void RegisterDelayRow( ui::Area &a )
 		{
 			a.Group( "Delay while playing" );
@@ -208,7 +182,6 @@ namespace gamescope
 				           "gpu graphics card shared pass shader effects fsr nis upscaling sharpen hud fps "
 				           "crosshair zoom frame generation motion search motion blur graph spikes" )
 				.Style( ui::RowStyle::Delay )
-				.Samples( []{ return DelayFrames(); } )
 				.ReadoutPage();
 
 			// The page, top to bottom (ReadoutPage(): no value = heading, no label = note).
@@ -220,8 +193,6 @@ namespace gamescope
 			{
 				Row( pszLeaf, pszText, []{ return std::string(); } );
 			};
-
-			Row( "graph", "", []{ return GraphNote(); } );
 
 			Head( "while", "DELAY WHILE PLAYING" );
 			Row( "total", "Total added", []{ return Total(); } );

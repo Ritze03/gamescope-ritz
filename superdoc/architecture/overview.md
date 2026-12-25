@@ -158,8 +158,9 @@ steamcompmgr loop described below.
   `NativeEffectsState_t g_nativeEffects` state (`src/rendervulkan.hpp`) and pre-pass in
   `vulkan_composite()`, panel `src/Overlay/PanelShaders.cpp`
   (`PanelShaders_RegisterArea`), "which limit is binding" `EffectPreview.{h,cpp}`,
-  the menu's pictures `Pane{,Game,Menu}.cpp`, `PaneFx.{h,cpp}` and the older
-  `Pictures{Delay,Timing,Other}.cpp` ([THEME-API](../ui/THEME-API.md) section 8), live game picture
+  the menu's pictures `Pane{,Fx,Game,Menu,Frames,Timing}.cpp`, the added delay
+  `PaneDelay.cpp` (`DelayView.h`) and the older `Pictures{Game,Timing,Other}.cpp`
+  ([THEME-API](../ui/THEME-API.md) section 8), live game picture
   `LiveView.{h,cpp}` with `LiveViewRecord.h` (compositor side) and `LiveViewMath.h`. See
   [shader-effects](../features/shader-effects.md).
 - **Frame limiter and refresh** — `g_nSteamCompMgrTargetFPS` in `src/steamcompmgr.cpp`
