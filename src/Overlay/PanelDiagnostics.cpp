@@ -193,20 +193,13 @@ namespace gamescope
 			a.GroupColumn( 0 );
 
 			ui::Entry &e = a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
-<<<<<<< HEAD
 				.Brief( "What Gamescope-Ritz adds" )
 				.Short( "From a finished game frame until Gamescope-Ritz hands it on, in the last second "
 				        "of play. This menu changes the delay itself." )
-				.Help( "How much delay Gamescope-Ritz adds, from the game's frame being ready to the "
-				       "picture being shown. The values are from the last second of play before this menu "
-				       "opened, because the menu itself changes the delay. To measure again, close it, "
-				       "play a moment and reopen it." )
-=======
 				.Help( "How much delay Gamescope-Ritz adds, from the game's frame being ready to the picture "
 				       "being handed on for its refresh. The values are from the last second of play before this menu opened, "
 				       "because the menu itself changes the delay. To measure again, close it, play a "
 				       "moment and reopen it." )
->>>>>>> dev-ui-rework-delay
 				.Keywords( "delay latency input lag profiler total milliseconds performance while playing "
 				           "savings low-latency head start queue in line without "
 				           "waiting refresh wake-up vblank drawing compositing paint desktop host compositor "
