@@ -4,12 +4,16 @@
 #include "Fonts.h"
 #include "LiveView.h"
 #include "Palette.h"
+#include "gamescope_shared.h"
 #include "PaneViews.h"
 #include "Pictures.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <map>
+
+extern std::atomic<GamescopeAppTextureColorspace> g_eLastBaseLayerColorspace;   // rendervulkan.cpp
 
 namespace gamescope::overlay
 {
@@ -335,6 +339,7 @@ namespace gamescope::overlay
 		return g.Has();
 	}
 	bool Pane::GameLive() const { return Whole_( w, h ).eStatus != LiveStatus::Still; }
+	bool Pane::GameHdr() { return ColorspaceIsHDR( g_eLastBaseLayerColorspace.load( std::memory_order_relaxed ) ); }
 	ImVec2 Pane::GameSize() const { const LivePicture &g = Whole_( w, h ); return ImVec2( (float)std::max( 1, g.nGameWidth ), (float)std::max( 1, g.nGameHeight ) ); }
 	Pane::Cam Pane::Cover() const { return Fit( { 0.5f, 0.5f, std::max( w, h * Aspect( Whole_( w, h ) ) ) } ); }
 	Pane::Cam Pane::Whole() const { return { 0.5f, 0.5f, std::min( w, h * Aspect( Whole_( w, h ) ) ) }; }

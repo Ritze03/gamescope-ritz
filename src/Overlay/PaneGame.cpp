@@ -86,6 +86,12 @@ namespace gamescope::overlay
 		if ( d )
 			kit::SetGlide( ImGui::GetID( "split" ), s_flSplit );
 		const float x = flAt * p.Glide( "split", s_flSplit );
+		if ( p.GameReady() && p.GameHdr() )
+		{
+			p.Game( cam );
+			p.Label( w * 0.5f, 10.0f, "Effects do not run on an HDR game", { .a = A::Center } );
+			return;
+		}
 		if ( !p.GameLive() )
 		{
 			p.Game( cam );      // the last picture there was, in one piece
@@ -127,7 +133,7 @@ namespace gamescope::overlay
 	void View_ScreenSplit( Pane &p )
 	{
 		const Pane::Cam cam = p.Cover();
-		const bool bSplit = config::LiveSettings().reshade.preview_split;
+		const bool bSplit = config::LiveSettings().reshade.preview_split && !p.GameHdr();
 		const float x = p.Glide( "split", bSplit ? p.w * 0.5f : 0.0f );
 		if ( !p.Game( cam, true, x ) )
 			return;
@@ -139,7 +145,7 @@ namespace gamescope::overlay
 			p.Label( p.w - 10.0f, 10.0f, "With effects", { .a = A::Right } );
 		}
 		else
-			p.Label( 10.0f, 10.0f, EffectsOn().empty() ? NoEffect() : "The whole game with effects" );
+			p.Label( 10.0f, 10.0f, p.GameHdr() ? "Effects do not run on an HDR game" : EffectsOn().empty() ? NoEffect() : "The whole game with effects" );
 	}
 
 	// ---- the HUD ---------------------------------------------------------------------

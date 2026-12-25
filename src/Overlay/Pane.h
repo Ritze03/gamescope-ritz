@@ -108,6 +108,7 @@ namespace gamescope::overlay
 		Cam  In( float x, float y, float rw, float rh ) const;
 		bool GameReady( std::string *psWhy = nullptr ) const;
 		bool GameLive() const;                       // false: its last picture, the game gives none now
+		static bool GameHdr();                       // the Shaders effects do not run on it: before and after are the same
 		ImVec2 GameSize() const;                     // game pixels
 		ImVec2 AtPixel( const Cam &c, float x, float y ) const;   // game pixel -> pane
 
