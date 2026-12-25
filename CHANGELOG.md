@@ -31,6 +31,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Fixed
 - **Frame generation**: the Precision of Learned works without Expert settings.
+- **Motion blur**: the Frame generation settings it uses too can be changed while Frame
+  generation is off.
 - **HUD**: your own number colour comes back when you switch Custom colour off and on
   again.
 - **Cursor**: your own outline colour comes back when you switch Custom colour off and

@@ -800,8 +800,7 @@ namespace gamescope
 			        "at 1080p), hardly visible." )
 			.Help( "How Learned motion stores its working data. Full is the exact version. Half "
 			       "uses half the memory and about a quarter less GPU time (1080p: about "
-			       "1.1 ms instead of 1.4) for a tiny, hardly visible difference. Motion blur's "
-			       "Learned borrows this and the rows below: it has no copy of its own. Only used "
+			       "1.1 ms instead of 1.4) for a tiny, hardly visible difference. Only used "
 			       "while Motion version is Learned." )
 			.Default( 0 )
 			.Keywords( "frame generation learned precision half full fp16 fp32 float memory experimental" )
@@ -1543,5 +1542,20 @@ namespace gamescope
 			.Keywords( "frame generation debug stats statistics overlay readout numbers multiplier delay gpu time" )
 			.PartOf( "framegen.debug" )
 			.DisabledUnless( DebugOn, "Debug options is off" );
+
+		// Motion blur runs on the same interpolator, also with Frame generation off: what it reads from
+		// this page stays usable then. The view too, or one left on could not be turned off.
+		a.AlsoUsedBy( []{ EnsureConfigLoaded(); return config::MotionBlurUsesFrameGen( s_Settings.motion_blur ); },
+			"Motion blur uses this too.",
+			{ "framegen.learned_half", "framegen.v3_guard", "framegen.safety", "framegen.safety.level",
+			  "framegen.hud_protection", "framegen.hud_protection.level", "framegen.ui_protection", "framegen.ui_box_height",
+			  "framegen.expert", "framegen.learned_zero_test", "framegen.learned_static_guard", "framegen.v3_smear",
+			  "framegen.v3_occl_soft", "framegen.v3_unsure", "framegen.v3_scene_cut", "framegen.v3_colour_window",
+			  "framegen.v3_detail_split", "framegen.search_radius", "framegen.search_radius_top",
+			  "framegen.pyramid_min_side", "framegen.search_penalty", "framegen.debug", "framegen.debug_view" } );
+		// These three only while Motion blur has no choice of its own.
+		a.AlsoUsedBy( []{ EnsureConfigLoaded(); return config::MotionBlurUsesFrameGenVersion( s_Settings.motion_blur ); },
+			"Motion blur uses this too, unless it has its own settings.",
+			{ "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality" } );
 	}
 }

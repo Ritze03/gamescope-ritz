@@ -517,7 +517,7 @@ namespace gamescope::ui
 
 	std::string Parameter::DisabledReason() const
 	{
-		if ( m_pOwner && m_pOwner->m_pArea && m_pOwner->m_pArea->MainIsOff() && !IsReadOnly( m_eKind ) )
+		if ( m_pOwner && !IsReadOnly( m_eKind ) && m_pOwner->MainGreys() )
 			return MainOffReason( *m_pOwner->m_pArea );
 		if ( !m_Enabled || m_Enabled() )
 			return {};
@@ -738,6 +738,18 @@ namespace gamescope::ui
 	}
 
 	bool Area::MainIsOff() const { return m_bMainGreys && MainEntry() && !MainOn(); }
+
+	Area &Area::AlsoUsedBy( std::function<bool()> fnUsed, const char *pszHelp, std::initializer_list<const char *> ids )
+	{
+		for ( const auto &p : m_Entries )
+			for ( const char *pszId : ids )
+				if ( p->m_sId == pszId )
+				{
+					p->m_UsedElsewhere = fnUsed;
+					p->m_sHelp += std::string( " " ) + pszHelp;
+				}
+		return *this;
+	}
 
 	void Registry::Report( std::function<void( Area & )> fnRegister )
 	{
@@ -999,6 +1011,12 @@ namespace gamescope::ui
 		return IsReadOnly( m_eKind );
 	}
 
+	bool Entry::MainGreys() const
+	{
+		return m_pArea && m_pArea->MainIsOff() && m_pArea->MainEntry() != this
+		    && !( m_UsedElsewhere && m_UsedElsewhere() );
+	}
+
 	std::string Entry::DisabledReason() const
 	{
 		// The launch-option lock wins when both apply: it names an actual
@@ -1008,7 +1026,7 @@ namespace gamescope::ui
 		// useful to show while the real blocker is the launch flag.
 		if ( IsLaunchLocked() )
 			return m_sLaunchLockReason;
-		if ( m_pArea && !ReadOnly() && m_pArea->MainIsOff() && m_pArea->MainEntry() != this )
+		if ( !ReadOnly() && MainGreys() )
 			return MainOffReason( *m_pArea );
 		if ( m_Enabled && !m_Enabled() )
 			return m_sReason;

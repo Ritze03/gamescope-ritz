@@ -541,7 +541,9 @@ the first click the left half says `Appears with your first click`. The texts co
 `truesens::HintLines( target, phase )`.
 
 The live half is drawn by the composite UNDER this layer, so the plate is drawn in four clipped parts around a
-hole for it.
+hole for it. The pair's outer corners are round (8 units): the frozen half by its own rounding, the live half by
+two corner pieces in the plate's colour. `Why not LiveView_Draw(), which can round:` it belongs to the menu's ImGui
+context and only copies while the menu paints; this panel is in the HUD layer, with the menu closed.
 
 **Where it is drawn: the HUD layer, not a notification.** `TrueSens_DrawHud( pDrawList, w, h,
 flYOffset )` in `src/Overlay/TrueSensHud.cpp` is called by `FpsDisplay_AddLayer()` into the HUD
