@@ -396,6 +396,14 @@ which then also works with the right-hand keys. A captured chord that is
 fine. A modifier that *is* the chord is a specific key, and which hand matters
 enormously — a lone `Shift` tap would fire every time the player crouches.
 
+### The keyboard picture (2026-12-25)
+
+`View_Keyboard()` (`src/Overlay/PaneInput.cpp`) draws the session's own layout: the legends come from
+the seat's keymap by key position, never from a table of layouts. ISO or ANSI shape comes from
+`overlay.keyboard_shape`; Automatic guesses it from the layout's country. All chords of the
+actions are lit, the selected action's strongly, and the Reserved chord while Recovery is selected.
+While a chord is recorded the held keys light up (`keybinds::CaptureHeld()`).
+
 ## Live application
 
 A rebind takes effect on the next key event, with no restart. Three paths keep

@@ -118,7 +118,9 @@ namespace gamescope
 			const float v = std::clamp( ( w - fw0 ) / ( flScreenW + 2.0f * M - fw0 ), 0.0f, 1.0f ), vh = std::clamp( ( h - fh0 ) / ( flScreenH + 2.0f * M - fh0 ), 0.0f, 1.0f );
 			const float fx = Lerp( fx0, -M, v ), fy = Lerp( fy0, -M, vh ), r = Lerp( 40.0f * u, 18.0f * k, v ), lw = Lerp( 32.0f * u, 3.0f * k, std::min( 1.0f, o * 1.6f ) );
 
-			const ImU32 cDim = palette::OklchToImU32( 0.13f, 0.012f, SurfaceHue( palette::g_LiveTheme.flAccentHue ), 0.66f * flFade );
+			// The composite blends in linear light, where a dark tone of .66 takes far less away than
+			// the design's; the exponent makes the game as dark as drawn (HudStyles.cpp does the same).
+			const ImU32 cDim = palette::OklchToImU32( 0.13f, 0.012f, SurfaceHue( palette::g_LiveTheme.flAccentHue ), 1.0f - std::pow( 1.0f - 0.66f * flFade, 2.2f ) );
 			if ( o > 0.0f )
 				DimAround( pDl, ev.vScreen, ImVec2( fx, fy ), ImVec2( fx + w, fy + h ), r, cDim );
 			else

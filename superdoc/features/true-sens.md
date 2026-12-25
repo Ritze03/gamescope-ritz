@@ -590,17 +590,20 @@ rings.
 ## Recording hint
 
 While a recording is armed or runs the Shell is closed (D6), so a lasting hint at the top
-centre of the output says what is happening: two lines on a dark plate.
+centre of the output says what is happening (one plate since 2026-12-25). From top to bottom:
 
-- Line 1 (accent colour): `Recording Low sensitivity` / `Recording High sensitivity` /
-  `Recording game sensitivity`.
-- Line 2 (light text colour) by phase: armed, `Aim at a spot you can find again, then left
-  click`; recording, `Turn once around (360°) to the same spot, then left click again`. The
-  plate is as wide as its text, so it changes width at the first click; its height is the same in both
-  phases (two lines, same fonts), so the picture pair under it stays at the same pixels. The lines are built
-  by the pure `truesens::HintLines( target, phase )` (unit-tested without ImGui); the chord
-  parameters of the first flow (the Shell's key, the reserved chord) are gone, since nothing
-  names a key any more.
+- what is recorded, in the accent colour: `Recording your Low sensitivity` / `... High ...` /
+  `Recording this game`;
+- what to do: armed, `Aim at a spot you can find again, then left click`; recording, `Turn around once
+  until both pictures match, then left click again` (without pictures: `Turn around once to the same
+  spot, then left click again`). Both lines are the pure `truesens::HintLines( target, phase, bPair )`,
+  unit-tested without ImGui;
+- the three steps in the words of the menu's picture, the current one filled, done ones ticked;
+- the picture pair (see "Reference picture"), below it `Starting point` and `Now, 12.4 cm moved`
+  (`TrueSens_RecordingNet()` through the mouse DPI). Before the first click the left half says
+  `Appears with your first click`.
+
+`Why one plate:` plate and pair were two boxes with a gap, and nothing said which step comes next.
 
 **Where it is drawn: the HUD layer, not a notification.** `TrueSens_DrawHud( pDrawList, w, h,
 flYOffset )` in `src/Overlay/TrueSensHud.cpp` is called by `FpsDisplay_AddLayer()` into the HUD
@@ -635,17 +638,14 @@ touch it. No second layer, no second ImGui context (layers are limited to 6).
   closes draws the same picture again; the 500 ms timer above keeps running while hidden. The
   Launcher alone (no Shell) keeps the hint and the pair.
 
-**Look and size.** Plate colour `palette::kSurfaceRgb` at ~88 % opacity, 1 px accent border, 8 px
-corner radius (all x scale). Fonts from `Fonts.h`, which the HUD context carries in full:
-`Style::Section` (Sans 500) 22 px for line 1, `Style::Label` (Sans 400) 17 px for line 2. Scale
-= `clamp( output height / 1080, 0.8, 4 )`, so it reads the same at 1080p and 4K; if the text
-would exceed 80 % of the width everything shrinks to fit. Top margin 2.5 % of the height; the plate
-is about 16 % of the width at 1080p while armed and 21 % while recording (measured), far from the centre the player aims at. If the FPS readout is
-anchored top-centre the plate starts below the readout's bottom edge (same formula as the stats
-block's top-left rule); at any other anchor the readout (default top-right) does not meet it.
+**Look and size.** Written for 1080 lines, scale `clamp( output height / 1080, 0.75, 4 )`; if it would
+exceed 94 % of the width everything shrinks. Top margin 2.5 % of the height. The plate has a hole where
+the live half is, because the composite draws that half under this layer; its two round corners are
+drawn over it. If the FPS readout is anchored top-centre the plate starts below the readout's bottom
+edge.
 
-**The reference picture pair** is drawn by the same function into the same draw list, directly
-below the plate (see "Reference picture"). `TrueSens_DrawHud()` returns the plate's bottom edge
+**The reference picture pair** is drawn by the same function into the same draw list, in the
+plate (see "Reference picture"). `TrueSens_DrawHud()` returns the plate's bottom edge
 in px (0 = nothing drawn).
 
 Not checked: a real HDR (PQ) client; a 10-bit SDR client was.
@@ -684,12 +684,11 @@ the live request:
 | Recording | not shown | no | nothing |
 
 Idle and Finished: nothing. `liveFailed` = `g_nPlacedZoomFailure != 0` or Zoom active.
-- *The empty left half* is the hint plate's own fill (same colour and alpha) inside the pair's
-  border, divider at the first column of the right half as always, no centre mark on it (the
-  mark is on the right half). The frozen picture replaces the fill when it arrives; border,
-  divider and the right half stay at exactly the same pixels.
-- *Same pixels across the click:* `ReferencePair()` takes the plate's bottom; the plate has the
-  same height armed and recording (same two-line layout and fonts), so the rectangle is identical.
+- *The empty left half* is slightly lighter than the plate and says `Appears with your first click`,
+  without a centre mark. The frozen picture replaces it when it arrives; everything else stays at
+  exactly the same pixels.
+- *Same pixels across the click:* the pair's top is a fixed distance from the plate's top, so the
+  rectangle is identical armed and recording.
   (Only on an output so narrow that the text-fit shrink differs between the two texts would the
   scale, hence the top, differ; not handled.) The plate's width changes at the click, that is fine.
 - *The live source part while no frozen picture exists* is the crop the capture will have:
@@ -706,14 +705,12 @@ Idle and Finished: nothing. `liveFailed` = `g_nPlacedZoomFailure != 0` or Zoom a
 (`TrueSens.h`, unit-tested), used by the HUD drawing AND by the live request, so the halves can
 never drift apart. All numbers are whole output pixels:
 - S = 25 % of the output height, rounded to an even number (1080p: 270; 720p: 180; 1440p: 360;
-  4K: 540). Picture = 2S x S, centred horizontally, top at the plate's bottom + 8 px x scale
-  (1080p: x 690..1229, y 98..367). Left half = columns `[x, x+S)`, right half = `[x+S, x+2S)`.
+  4K: 540). Picture = 2S x S, centred horizontally, top 93 px x scale below the plate's top
+  (1080p: x 690..1229, y 120..389). Left half = columns `[x, x+S)`, right half = `[x+S, x+2S)`.
 - If the bottom would come closer than 8 % of the height to the screen centre, S shrinks (2:1
   kept, even); wider than the output, S shrinks to fit; below 24 px nothing is drawn.
-- Drawn over it by the HUD layer: a border around the whole 2S x S (1 px accent at
-  `max( 1, scale )`, like the plate's), a divider of the same colour and width at the first
-  column of the right half, and the ring-with-dot centre mark on the centre of EACH half. The
-  border covers the outermost pixel row/column, the divider the first column of the right half.
+- Drawn over it by the HUD layer: a dark divider between the halves and a white ring with a dot and a
+  dark edge on the centre of each. The outer corners are round (8 px x scale).
 
 **What both halves show.** The centre square of the game picture whose side is 12.5 % of the
 picture's HEIGHT (`kReferenceHeightFraction`), shown at S = 25 % of the OUTPUT height: 2x when
@@ -735,12 +732,12 @@ thing, with no relation to the output size to get out of step.
   loop:` that is a capture and an upload every frame; the composite already has the graded
   base layer and builds the zoom layer in a single dispatch, and the layer follows every repaint
   of the game by itself, so nothing in the HUD hash changes per frame. The HUD layer is drawn
-  ABOVE this layer, so the right half is transparent in the HUD: only border, divider and mark.
+  ABOVE this layer, so the right half is transparent in the HUD: only divider, mark and corners.
 - The placed request (new `Zoom_t` fields `bPlaced`, `flPlaceX/Y/W/H`, `flSrcCenterX/Y`,
   `flSrcHeightFrac`) names the projection rectangle in output pixels and the source part as
   fractions of the base texture: centre = the frozen crop's centre (so the half-texel offset of
   an odd-sized crop in an even picture is matched exactly), height = the crop's height fraction.
-  No outline ring (the HUD border and divider are the only edges: no doubled or mismatched edge),
+  No outline ring (the HUD's plate and divider are the only edges),
   no factor, no circle. `bNeedsDestinationBlend` is set only while the live half is requested (armed or recording),
   exactly as Zoom does (the base must be IN the composite).
 - *Frame generation:* the projection is built after the frame-generation substitution, so

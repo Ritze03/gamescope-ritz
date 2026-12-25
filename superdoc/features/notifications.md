@@ -171,10 +171,34 @@ called only from `Shell.cpp` and never observes the notification layer):
   layers in M ms; layers pushed: 0)` -- the count is measured: `pFrameInfo->layers.count()`
   after the whole block minus before it. Anything but `0` there is a bug.
 
-## The "loaded" moment (2026-12-24)
+## The "loaded" moment (2026-12-24, picture of 2026-12-25)
 
-The launch announcement is no longer drawn by `SettingsOverlay.cpp` itself: that file decides when
-(once per launch, after the warm-up, `overlay.startup_announce_enabled`) and hands a painter the
-progress of entrance, hold and exit (`src/Overlay/LoadedEvent.{h,cpp}`). Today's toast is the default
-painter; a design replaces it ([THEME-API.md](../ui/THEME-API.md)). Toasts and announcement follow the
-automatic scale and the Animations setting.
+`SettingsOverlay.cpp` decides when (once per launch, after the warm-up,
+`overlay.startup_announce_enabled`) and calls the painter in `src/Overlay/LoadedEvent.{h,cpp}`, which
+decides how long and how it looks. **The program's icon is a small window, and it opens onto the
+game.** Every value is a function of the time since the start, built from one step that is at rest at
+both ends (`LoadedStep()`): nothing starts hard and a dropped frame changes nothing.
+
+| ms | Animations: Full |
+| --- | --- |
+| 0 to 480 | the game darkens evenly, the icon fades in, in the middle |
+| 520 to 1220 | the icon moves left, the name comes out from behind it as one piece |
+| 1080 to 1420 | below: a line, "Loaded. Open the menu with" and the live shell chord |
+| 1220 to 2960 | the line runs down; what is left of it is the time that is left |
+| 2820 to 3380 | text and line fade, the name goes back behind the icon |
+| 3260 to 4100 | the icon's frame grows past the edges of the screen, inside it is the clear game |
+
+Reduced: everything fades in (260 ms), stands, the line runs down, fades out at 2800. Off: it stands
+for 2.8 s with a full line.
+
+- **Size:** automatic scale x notification scale, less if the window is too narrow for the name.
+- **The dark tone** has the exponent 2.2 in its alpha. `Why:` the composite blends in linear light,
+  where the design's .66 left the game much too bright.
+- **Opening the menu meanwhile** fades the message out at the menu's pace and ends it. The panels'
+  fade is then baked into their vertices, because the layer's opacity cannot carry two fades.
+- **The crosshair** stays away while the icon stands in the middle (`LoadedEvent_CoversMiddle()`,
+  read by `FpsDisplay_AddLayer()`).
+- It asks for its own frames, so it also runs over a game that draws nothing yet.
+- **Glyphs** are baked in the launch warm-up by `WarmGlyphs`, with the real chord.
+- **To look at it:** `gamescopectl overlay_e2_loaded "<ms>"` holds it at that time, `play` runs it
+  once, `off` ends the hold.

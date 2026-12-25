@@ -462,20 +462,22 @@ namespace gamescope::truesens
 		std::string action; // what to do
 	};
 
-	inline HintText HintLines( Target t, Phase phase )
+	// `bPair` = both pictures stand below the text, so it may speak of them.
+	inline HintText HintLines( Target t, Phase phase, bool bPair = true )
 	{
 		HintText h;
 		switch ( t )
 		{
-			case Target::Low: h.title = "Recording Low sensitivity"; break;
-			case Target::High: h.title = "Recording High sensitivity"; break;
-			case Target::Game: h.title = "Recording game sensitivity"; break;
+			case Target::Low: h.title = "Recording your Low sensitivity"; break;
+			case Target::High: h.title = "Recording your High sensitivity"; break;
+			case Target::Game: h.title = "Recording this game"; break;
 			default: return h;
 		}
 		if ( phase == Phase::Armed )
 			h.action = "Aim at a spot you can find again, then left click";
 		else if ( phase == Phase::Recording || phase == Phase::Finished )
-			h.action = "Turn once around (360\xC2\xB0) to the same spot, then left click again";
+			h.action = bPair ? "Turn around once until both pictures match, then left click again"
+			                 : "Turn around once to the same spot, then left click again";
 		else
 			return HintText{};
 		return h;

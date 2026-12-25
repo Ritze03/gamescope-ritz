@@ -184,6 +184,19 @@ void View_MyThing( Pane &p )                          // base units from the pan
   before this one (`Pictures.cpp`), until the kind has its own function. When the last user of a
   `Pictures*.cpp` painter is gone, delete the painter.
 
+Pictures about input, sound and colour (`PaneInput.cpp`, `PaneOther.cpp`):
+
+| Kind | Shows | Note |
+| --- | --- | --- |
+| `Keyboard` | keyboard and mouse, used keys lit, the selected action's keys strong; the held keys while a chord is recorded | [keybinds.md](../features/keybinds.md) |
+| `Autoclicker`, `NullBinds` | one second of clicks; what is pressed and what the game gets | the selected pair (W/S) switches the keys |
+| `TrueSens`, `RecordSteps` | the hand movement of one turn, three bars; the three steps of a recording, animated | |
+| `AudioCurve`, `Envelope` | loudness in and out, with the game's level now as a point; the volume while a loud sound plays | [audio-dynamics.md](../features/audio-dynamics.md) |
+| `HdrCurve`, `Gamut` | brightness in nits; the colour triangle of normal content beside the real one of the screen | the compositor's own colour arithmetic |
+| `Ramp` | from which error on Frame generation shows the real frame, every level thin, the chosen one bold | V3 and V4 have no levels: one line |
+| `About` | icon, name, version | |
+| `ColorPicker` | the picker's field or sliders over the live game | |
+
 The older painters behind `Pictures_Size()` / `Pictures_Draw()` work in any rectangle:
 
 | `PictureKind` | Shows | Data | Works from | Good at |
@@ -224,8 +237,8 @@ Rules they follow, for a new one too:
   write. Never write it back; panels keep using `ResolvedSettings()`.
 - Nothing is computed, copied or allocated for a picture that is not drawn.
 
-To look at them at any size: `gamescopectl overlay_e2_picture "<number>|all <w> <h>"` over the open
-menu (numbers are the enumerators in order, `off` clears).
+To look at them at any size: `gamescopectl overlay_e2_picture "<number>|all <w> <h> [selected row]"`
+over the open menu (numbers are the enumerators in order, `off` clears).
 
 ## 9. The live game picture
 
@@ -247,20 +260,10 @@ Call it in every frame the picture is shown; when the calls stop, so does the co
 
 ## 10. The "loaded" moment
 
-`src/Overlay/LoadedEvent.{h,cpp}`. Once per launch, after the warm-up, if the announcement is on.
-`GetLoadedPainter()` is the one function a theme replaces; today's toast is the default.
-
-```cpp
-static void Paint( ImDrawList *pDl, const LoadedEvent &ev )   // each frame of it
-{
-	const float flIn = 1.0f - powf( 1.0f - ev.flIn, 3.0f ), flAlpha = flIn * ( 1.0f - ev.flOut );
-	DrawMyMark( pDl, ev.vScreen, ev.flScale, ev.bMove ? flIn : 1.0f, flAlpha, ev.pszHotkey );
-}
-const LoadedPainter &GetLoadedPainter() { static const LoadedPainter p{ 0.5f, 2.0f, 0.4f, Paint, Warm }; return p; }
-```
-
-`ev.bMove` is false when nothing may travel. Every (font, size) used must also be drawn in
-`WarmGlyphs`, or the first glyph costs a hitch mid-animation.
+`src/Overlay/LoadedEvent.{h,cpp}`; what it shows and why:
+[notifications.md](../features/notifications.md). `GetLoadedPainter()` returns length, `Paint` and
+`WarmGlyphs`; a theme replaces that file only. `ev.bMove` is false when nothing may travel. Every
+(font, size) `Paint` uses must also be drawn in `WarmGlyphs`, or the first glyph costs a hitch.
 
 ## 11. Search
 

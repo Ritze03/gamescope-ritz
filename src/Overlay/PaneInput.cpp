@@ -315,13 +315,10 @@ namespace gamescope::overlay
 		}
 		for ( int i = 0; i < 2; i++ )
 		{
-			// A quarter of the outline, minus the room of the wheel; the right one is the left one mirrored.
-			const float ro = ww * 0.5f + gp, xe = mid - gp * 0.5f;
-			const float a = std::acos( std::clamp( ( gp * 0.5f ) / r, 0.0f, 1.0f ) ) * 180.0f / IM_PI, b = std::acos( std::clamp( ( gp * 0.5f ) / ro, 0.0f, 1.0f ) ) * 180.0f / IM_PI;
+			// A quarter of the outline; the right one is the left one mirrored. The wheel cuts its room out below.
+			const float xe = mid - gp * 0.5f, a = std::acos( std::clamp( ( gp * 0.5f ) / r, 0.0f, 1.0f ) ) * 180.0f / IM_PI;
 			std::vector<ImVec2> q{ { mx, yb } };
 			Arc( q, mid, my + r, r, 180.0f, 180.0f + a );
-			Arc( q, mid, wy + ww * 0.5f, ro, 180.0f + b, 180.0f );
-			Arc( q, mid, wy + wh - ww * 0.5f, ro, 180.0f, 180.0f - b );
 			q.push_back( { xe, yb } );
 			if ( i )
 				for ( ImVec2 &v : q )
@@ -332,6 +329,7 @@ namespace gamescope::overlay
 				p.Tip( mx + (float)i * mw * 0.5f, my, mw * 0.5f, mh * 0.42f, i ? "Right mouse button" : "Left mouse button", Why( uSym, false ) );
 		}
 		const xkb_keysym_t uWheel = keybinds::ButtonKeysym( BTN_MIDDLE );
+		p.Rect( wx - gp, wy - gp, ww + 2.0f * gp, wh + 2.0f * gp, Col( Role::PaneGround ), ww * 0.5f + gp );
 		p.Rect( wx, wy, ww, wh, State( uWheel ) ? Ground( State( uWheel ) ) : White( 0.17f ), ww * 0.5f );
 		if ( Used( uWheel ) )
 			p.Tip( wx - gp, wy - gp, ww + 2.0f * gp, wh + 2.0f * gp, "Middle mouse button", Why( uWheel, false ) );

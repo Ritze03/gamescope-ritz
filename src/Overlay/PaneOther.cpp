@@ -358,7 +358,7 @@ namespace gamescope::overlay
 
 		// A field with rounded corners whose colour is a function of the place in it (0..1 each way), straight
 		// between the given columns and the lines 0, .5 and 1.
-		void Field( const Pane &p, float x, float y, float rw, float rh, float r, std::vector<float> columns, const std::function<ImU32( float, float )> &fn )
+		void Field( const Pane &p, float x, float y, float rw, float rh, float r, std::vector<float> columns, int nRows, const std::function<ImU32( float, float )> &fn )
 		{
 			r = std::min( { r, rw * 0.5f, rh * 0.5f } );
 			for ( int i = 0; i <= 6; i++ )
@@ -371,18 +371,21 @@ namespace gamescope::overlay
 			ImDrawList *pDl = kit::Dl();
 			const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
 			const int n = (int)columns.size();
-			pDl->PrimReserve( ( n - 1 ) * 12, n * 3 );
+			pDl->PrimReserve( ( n - 1 ) * nRows * 6, n * ( nRows + 1 ) );
 			const ImDrawIdx nBase = (ImDrawIdx)pDl->_VtxCurrentIdx;
 			for ( int i = 0; i < n; i++ )
 			{
 				const float f = columns[ i ], d = std::min( f, 1.0f - f ) * rw, flIn = d < r ? r - std::sqrt( std::max( 0.0f, r * r - ( r - d ) * ( r - d ) ) ) : 0.0f, c = flIn / rh;
-				for ( const float t : { c, 0.5f, 1.0f - c } )
+				for ( int j = 0; j <= nRows; j++ )
+				{
+					const float t = c + ( 1.0f - 2.0f * c ) * (float)j / (float)nRows;
 					pDl->PrimWriteVtx( p.Px( x + f * rw, y + t * rh ), uv, Dim( fn( f, t ), p.flAlpha ) );
+				}
 			}
 			for ( int i = 0; i + 1 < n; i++ )
-				for ( int j = 0; j < 2; j++ )
+				for ( int j = 0; j < nRows; j++ )
 				{
-					const ImDrawIdx a = (ImDrawIdx)( nBase + i * 3 + j ), b = (ImDrawIdx)( a + 3 );
+					const ImDrawIdx a = (ImDrawIdx)( nBase + i * ( nRows + 1 ) + j ), b = (ImDrawIdx)( a + nRows + 1 );
 					for ( const ImDrawIdx k : { a, b, (ImDrawIdx)( b + 1 ), a, (ImDrawIdx)( b + 1 ), (ImDrawIdx)( a + 1 ) } )
 						pDl->PrimWriteIdx( k );
 				}
@@ -406,12 +409,11 @@ namespace gamescope::overlay
 		{
 			// One field with every colour: hue across, black to white down, a strip of greys at the end.
 			const float y = h * 0.13f, hh = h * 0.74f, k = 1.0f - 0.07f;
-			std::vector<float> col = kRainbow;
-			for ( float &f : col )
-				f *= k;
-			col.push_back( k );
+			std::vector<float> col;   // fine enough that no cell shows its two triangles
+			for ( int i = 1; i <= 24; i++ )
+				col.push_back( (float)i / 24.0f * k );
 			col.push_back( k + 1e-5f );
-			Field( p, x, y, W, hh, 10.0f, col, [ & ]( float fx, float fy )
+			Field( p, x, y, W, hh, 10.0f, col, 16, [ & ]( float fx, float fy )
 			{
 				if ( fx > k )
 					return kit::Mix( IM_COL32_BLACK, IM_COL32_WHITE, fy );
@@ -449,7 +451,7 @@ namespace gamescope::overlay
 					f = i == 1 ? s : v;
 					fn = [ &, i ]( float t ) { return i == 1 ? FromHsv( H, t, v ) : FromHsv( H, s, t ); };
 				}
-				Field( p, x, y, W, hh, hh * 0.5f, col, [ & ]( float fx, float ) { return fn( fx ); } );
+				Field( p, x, y, W, hh, hh * 0.5f, col, 2, [ & ]( float fx, float ) { return fn( fx ); } );
 				p.Rect( x + 2.0f + p.Glide( ( std::string( bRgb ? "r" : "h" ) + (char)( '0' + i ) ).c_str(), f ) * ( W - 12.0f ), y - 5.0f, 8.0f, hh + 10.0f, IM_COL32_WHITE, 4.0f );
 			}
 		}

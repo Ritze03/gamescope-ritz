@@ -1038,8 +1038,12 @@ namespace gamescope
 
 		const int nLoadedFrozenMs = LoadedEvent_FrozenMs();   // tests: overlay_e2_loaded
 		const bool bLoadedForced = nLoadedFrozenMs >= 0 || LoadedEvent_TakeReplay();
+		static bool s_bLoadedWasFrozen = false;
 		if ( bLoadedForced )
 			s_bStartupAnnounceStarted = false;
+		else if ( s_bLoadedWasFrozen )
+			s_uStartupAnnounceStartMs -= 60000;   // over, not run to its end
+		s_bLoadedWasFrozen = nLoadedFrozenMs >= 0;
 		if ( ( s_bStartupAnnounceEnabled || bLoadedForced ) && !s_bStartupAnnounceStarted &&
 			g_nOutputWidth != 0 && g_nOutputHeight != 0 )
 		{

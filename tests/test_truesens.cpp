@@ -544,19 +544,22 @@ TEST_CASE( "truesens: text helpers", "[truesens]" )
 TEST_CASE( "truesens: recording hint lines", "[truesens]" )
 {
 	const std::string kArmed = "Aim at a spot you can find again, then left click";
-	const std::string kRunning = "Turn once around (360\xC2\xB0) to the same spot, then left click again";
+	const std::string kRunning = "Turn around once until both pictures match, then left click again";
 
 	HintText h = HintLines( Target::Low, Phase::Armed );
-	CHECK( h.title == "Recording Low sensitivity" );
+	CHECK( h.title == "Recording your Low sensitivity" );
 	CHECK( h.action == kArmed );
 	h = HintLines( Target::Low, Phase::Recording );
-	CHECK( h.title == "Recording Low sensitivity" );
+	CHECK( h.title == "Recording your Low sensitivity" );
 	CHECK( h.action == kRunning );
 	// the one frame between the second click and the tick keeps the recording text
 	CHECK( HintLines( Target::Low, Phase::Finished ).action == kRunning );
 
-	CHECK( HintLines( Target::High, Phase::Armed ).title == "Recording High sensitivity" );
-	CHECK( HintLines( Target::Game, Phase::Recording ).title == "Recording game sensitivity" );
+	CHECK( HintLines( Target::High, Phase::Armed ).title == "Recording your High sensitivity" );
+	CHECK( HintLines( Target::Game, Phase::Recording ).title == "Recording this game" );
+
+	// without the pictures the text does not speak of them
+	CHECK( HintLines( Target::Low, Phase::Recording, false ).action == "Turn around once to the same spot, then left click again" );
 
 	// no recording: nothing to show, whatever the other argument says
 	h = HintLines( Target::Idle, Phase::Armed );
