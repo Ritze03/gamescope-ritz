@@ -39,7 +39,7 @@
 #include "wlr_end.hpp"
 
 #include "rendervulkan.hpp"
-#include "DelayProfile.h"
+#include "DelayMenu.h"
 #include "UpscaleFilterGate.h"
 #include "main.hpp"
 #include "steamcompmgr.hpp"
@@ -496,6 +496,8 @@ bool CVulkanDevice::selectPhysDev(VkSurfaceKHR surface)
 		vk.GetPhysicalDeviceQueueFamilyProperties( m_physDev, &uQueueFamilyCount, queueFamilyProperties.data() );
 		if ( m_queueFamily < uQueueFamilyCount && queueFamilyProperties[ m_queueFamily ].timestampValidBits > 0 )
 			m_bTimestampsSupported = true;
+		m_bGeneralTimestamps = m_bTimestampsSupported && m_generalQueueFamily < uQueueFamilyCount
+			&& queueFamilyProperties[ m_generalQueueFamily ].timestampValidBits > 0;
 	}
 	vk_log.infof( "GPU timestamps: %s (period %.3f ns)", m_bTimestampsSupported ? "supported" : "unsupported", m_flTimestampPeriodNs );
 
@@ -4207,17 +4209,32 @@ static void effects_gpu_timer_collect()
 // Miss = wake to GPU-finished past GetLastLead(); a lower bound of the draw time
 // the timer sees (Present's own tail is not in it). cpu uses the vblank wake time,
 // so a paint not woken by the vblank timer shows a long cpu.
+//
+// Between the composite's start and end stands a timestamp after every stage (paint_mark()): what
+// the delay profiler shows as the parts of drawing. insertBarrier() puts a full barrier before
+// every dispatch, so the stages do not overlap, and a timestamp adds no wait that is not there.
 static constexpr uint32_t kPaintSplitSlots = 4;
+static constexpr uint32_t kPaintSplitMarks = 32, kPaintSplitQueries = 3 + kPaintSplitMarks;
 struct PaintSplitSlot_t
 {
 	bool bBusy = false, bFg = false, bPair = false;
 	bool bStats = false;   // for the status line (else a sample for the delay profiler only)
+	bool bDelay = false;   // for the delay profiler
 	uint64_t ulSeq = 0, ulWake = 0, ulFirstSubmit = 0, ulSubmit = 0, ulDone = 0;
+	std::array<delayprofile::Mark, kPaintSplitMarks> aMark{};
+	uint32_t nMarks = 0;
+	delayprofile::GpuTimes gpu;   // what is known without the queries
+	uint64_t ulMenuDraw = 0;      // SettingsOverlay's own drawing of this paint
+	uint64_t ulPaintStart = 0, ulPaintEnd = 0;   // vulkan_paint_split_painted()
+	double flMenuCpu = 0;
+	bool bMenu = false, bPlayDrawn = false;
 };
 static VkQueryPool s_psPool = VK_NULL_HANDLE;
+static VkCommandBuffer s_psComposite = VK_NULL_HANDLE;   // the composite's buffer while it is timed
 static PaintSplitSlot_t s_psSlot[ kPaintSplitSlots ];
 static uint32_t s_psNext = 0;
 static int s_psCur = -1;   // slot being built this paint
+static int s_psLast = -1;  // ... and once submitted, until vulkan_paint_split_painted()
 static std::mutex s_psMutex;
 static PaintSplitStats_t s_psStats;
 
@@ -4234,19 +4251,40 @@ static void paint_split_collect()
 				S = {};   // finished but never waited on: no sample
 			continue;
 		}
-		uint64_t r[ 4 ] = {};
-		// Without a frame generation buffer only the composite pair was written.
-		const uint32_t uFirst = S.bFg ? 0 : 2;
-		if ( g_device.vk.GetQueryPoolResults( g_device.device(), s_psPool, i * 4 + uFirst, 4 - uFirst, sizeof( r ), r + uFirst, sizeof( uint64_t ), VK_QUERY_RESULT_64_BIT ) != VK_SUCCESS )
+		uint64_t r[ kPaintSplitQueries ] = {};
+		// Without a frame generation buffer only the composite's were written.
+		const uint32_t uFirst = S.bFg ? 0 : 2, uCount = 3 + S.nMarks - uFirst;
+		if ( g_device.vk.GetQueryPoolResults( g_device.device(), s_psPool, i * kPaintSplitQueries + uFirst, uCount, uCount * sizeof( uint64_t ), r + uFirst, sizeof( uint64_t ), VK_QUERY_RESULT_64_BIT ) != VK_SUCCESS )
 			continue;   // not ready yet: try next paint
-		const double flNs = double( g_device.timestampPeriodNs() );
-		const double flExec = ( double( r[ 3 ] - r[ 2 ] ) + ( S.bFg ? double( r[ 1 ] - r[ 0 ] ) : 0.0 ) ) * flNs / 1e6;
+		const auto Span = []( uint64_t a, uint64_t b ) { return b > a ? double( b - a ) * double( g_device.timestampPeriodNs() ) / 1e6 : 0.0; };
+		const double flFg = S.bFg ? Span( r[ 0 ], r[ 1 ] ) : 0.0, flComposite = Span( r[ 2 ], r[ 2 + S.nMarks ] );
+		const double flExec = flComposite + flFg;
 		const double flCpu = double( S.ulSubmit - S.ulWake ) / 1e6;
 		const double flWait = std::max( 0.0, double( S.ulDone - S.ulFirstSubmit ) / 1e6 - flExec );
-		if ( flExec >= 0.0 && flExec < 1000.0 )
+		if ( flExec < 1000.0 )
 		{
-			delayprofile::Global().Gpu( S.ulSubmit, get_time_in_nanos(), flExec,
-				S.bFg && S.bPair ? double( r[ 1 ] - r[ 0 ] ) * flNs / 1e6 : -1.0, flWait );
+			if ( S.bDelay && S.ulPaintStart )
+			{
+				delayprofile::GpuTimes &g = S.gpu;
+				for ( uint32_t n = 0; n < S.nMarks; n++ )
+				{
+					g.aMs[ (size_t)S.aMark[ n ] ] += Span( r[ 2 + n ], r[ 3 + n ] );
+					g.bPlay |= S.aMark[ n ] == delayprofile::Mark::PlayFull;
+					g.bHudApart |= S.aMark[ n ] == delayprofile::Mark::PlayBare;
+				}
+				g.flFrameGen = flFg;
+				g.flExec = flComposite;
+				g.ulSubmit = S.ulSubmit;
+				g.ulDone = S.ulDone;
+				const uint64_t ulNow = get_time_in_nanos();
+				if ( S.bMenu )
+				{
+					g.flMenuLate = gamescope::SettingsOverlay_DrawnAfter( S.ulMenuDraw, S.ulSubmit );
+					delayprofile::InMenu().Stages( S.ulPaintStart, S.ulPaintEnd, ulNow, g, S.flMenuCpu, S.bPlayDrawn );
+				}
+				else
+					delayprofile::Global().Stages( S.ulPaintStart, ulNow, delayprofile::StagesOf( S.ulPaintStart, S.ulPaintEnd, g ) );
+			}
 			if ( !S.bStats )
 			{
 				S = {};
@@ -4272,7 +4310,7 @@ static bool paint_split_open( CVulkanCmdBuffer *pCmd, uint32_t uFirstQuery, uint
 		return false;
 	if ( s_psPool == VK_NULL_HANDLE )
 	{
-		VkQueryPoolCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = kPaintSplitSlots * 4 };
+		VkQueryPoolCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = kPaintSplitSlots * kPaintSplitQueries };
 		if ( g_device.vk.CreateQueryPool( g_device.device(), &ci, nullptr, &s_psPool ) != VK_SUCCESS )
 		{
 			s_psPool = VK_NULL_HANDLE;
@@ -4292,9 +4330,35 @@ static bool paint_split_open( CVulkanCmdBuffer *pCmd, uint32_t uFirstQuery, uint
 		s_psSlot[ i ].ulWake = g_SteamCompMgrVBlankTime.ulWakeupTime;
 		s_psCur = int( i );
 	}
-	g_device.vk.CmdResetQueryPool( pCmd->rawBuffer(), s_psPool, s_psCur * 4 + uFirstQuery, uCount );
-	g_device.vk.CmdWriteTimestamp( pCmd->rawBuffer(), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, s_psPool, s_psCur * 4 + uFirstQuery );
+	g_device.vk.CmdResetQueryPool( pCmd->rawBuffer(), s_psPool, s_psCur * kPaintSplitQueries + uFirstQuery, uCount );
+	g_device.vk.CmdWriteTimestamp( pCmd->rawBuffer(), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, s_psPool, s_psCur * kPaintSplitQueries + uFirstQuery );
 	return true;
+}
+
+// What was recorded since the last mark (or the start of the composite) belongs to eMark.
+static void paint_mark( CVulkanCmdBuffer *pCmd, delayprofile::Mark eMark )
+{
+	if ( s_psCur < 0 || pCmd->rawBuffer() != s_psComposite )
+		return;
+	PaintSplitSlot_t &S = s_psSlot[ s_psCur ];
+	if ( S.nMarks >= kPaintSplitMarks )
+		return;
+	S.aMark[ S.nMarks++ ] = eMark;
+	g_device.vk.CmdWriteTimestamp( pCmd->rawBuffer(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, s_psPool, s_psCur * kPaintSplitQueries + 2 + S.nMarks );
+}
+static void paint_mark( CVulkanCmdBuffer *pCmd, delayprofile::Stage eStage ) { paint_mark( pCmd, delayprofile::At( eStage ) ); }
+
+void vulkan_paint_split_painted( uint64_t ulStart, uint64_t ulEnd, bool bMenu, double flMenuCpu, bool bPlayDrawn )
+{
+	const int n = std::exchange( s_psLast, -1 );
+	if ( n < 0 || !s_psSlot[ n ].bBusy )
+		return;
+	PaintSplitSlot_t &S = s_psSlot[ n ];
+	S.ulPaintStart = ulStart;
+	S.ulPaintEnd = ulEnd;
+	S.bMenu = bMenu;
+	S.flMenuCpu = flMenuCpu;
+	S.bPlayDrawn = bPlayDrawn;
 }
 
 void vulkan_paint_split_begin( CVulkanCmdBuffer *pCmd )
@@ -4307,7 +4371,7 @@ void vulkan_paint_split_end( CVulkanCmdBuffer *pCmd )
 {
 	if ( s_psCur < 0 || !s_psSlot[ s_psCur ].bFg )
 		return;
-	g_device.vk.CmdWriteTimestamp( pCmd->rawBuffer(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, s_psPool, s_psCur * 4 + 1 );
+	g_device.vk.CmdWriteTimestamp( pCmd->rawBuffer(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, s_psPool, s_psCur * kPaintSplitQueries + 1 );
 	s_psSlot[ s_psCur ].ulFirstSubmit = get_time_in_nanos();
 }
 
@@ -4719,16 +4783,17 @@ static bool update_effects_preview_images()
 // and the effects_t block is already uploaded, so this adds no state of its
 // own beyond the pipeline and the target, both of which the caller rebinds
 // immediately after.
-static void effects_preview_record( CVulkanCmdBuffer *cmdBuffer )
+// Returns whether it recorded anything.
+static bool effects_preview_record( CVulkanCmdBuffer *cmdBuffer )
 {
 	if ( !s_bAbPreviewArmed.load( std::memory_order_relaxed ) )
-		return;
+		return false;
 	if ( !update_effects_preview_images() )
 	{
 		// Allocation failed: disarm rather than retry every composite. The
 		// overlay keeps showing its placeholder.
 		s_bAbPreviewArmed.store( false, std::memory_order_relaxed );
-		return;
+		return false;
 	}
 	s_bAbPreviewArmed.store( false, std::memory_order_relaxed );
 
@@ -4742,6 +4807,7 @@ static void effects_preview_record( CVulkanCmdBuffer *cmdBuffer )
 	cmdBuffer->copyImage( g_output.effectsPreview, g_output.effectsPreviewStaging );
 	cmdBuffer->copyImage( g_output.effectsHistory, g_output.effectsPreviewHistory );
 	s_bAbPreviewPending = true;
+	return true;
 }
 
 // Waits for the composite that carried the copies and publishes the frame.
@@ -5781,6 +5847,7 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 {
 	const uint32_t uWidth = pSrc->width(), uHeight = pSrc->height();
 	const bool bHaveHistory = pHistory != nullptr, bBloom = state.bBloom, bV2 = state.bAdaptiveV2, bV2Clarity = bV2 && state.flV2Clarity > 0.0f;
+	const auto Mark = [ & ]( delayprofile::Stage e ) { if ( bShown ) paint_mark( pCmd, e ); };
 
 	// One upload for every dispatch this block records: the
 	// measure pass and the per-pixel pass (and, on the frames
@@ -5882,6 +5949,7 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_MEASURE ) );
 		pCmd->bindTarget( pHistory );
 		pCmd->dispatch( 1, 1, 1 );
+		Mark( delayprofile::Stage::Measure );
 
 		// The Inspector's before/after strip, when it has
 		// asked for a frame. Here and not elsewhere because
@@ -5899,8 +5967,8 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 		// pixels directly (EffectPreviewMath.h), so it does
 		// not need NeedsStatistics()'s "Scene mode only"
 		// gate the way the GPU pass's history dependency does.
-		if ( bShown && ( state.NeedsStatistics() || state.bAdaptiveV2 ) )
-			effects_preview_record( pCmd );
+		if ( bShown && ( state.NeedsStatistics() || state.bAdaptiveV2 ) && effects_preview_record( pCmd ) )
+			paint_mark( pCmd, delayprofile::Mark::Menu );
 	}
 
 	// BLOOM'S THREE DISPATCHES. Bloom is the only effect in
@@ -5963,6 +6031,7 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_BLURV ) );
 		pCmd->bindTarget( g_output.effectsBloomA );
 		pCmd->dispatch( uGroupsX, uGroupsY );
+		Mark( delayprofile::Stage::Bloom );
 
 		// ... and leave the finished glow bound for the
 		// per-pixel pass below.
@@ -6046,6 +6115,8 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 			pCmd->dispatch( uGroupsX, uGroupsY );
 		}
 
+		Mark( delayprofile::Stage::Contrast );
+
 		// ... and leave the finished coefficients bound for
 		// the per-pixel pass below: the coarse pair on its
 		// usual slot, the fine pair (if built this frame) on
@@ -6075,6 +6146,7 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_SHARP_EDGES ) );
 		pCmd->bindTarget( g_output.effectsSharp );
 		pCmd->dispatch( div_roundup( uWidth, 8u ), div_roundup( uHeight, 8u ) );
+		Mark( delayprofile::Stage::Sharpener );
 		pCmd->setSamplerUnnormalized( 0, true );
 
 		pCmd->bindTexture( VKR_EFFECTS_SHARP_SLOT, g_output.effectsSharp );
@@ -6088,6 +6160,7 @@ static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanT
 
 	const int nPixelsPerGroup = 8;
 	pCmd->dispatch( div_roundup( uWidth, nPixelsPerGroup ), div_roundup( uHeight, nPixelsPerGroup ) );
+	Mark( delayprofile::Stage::Effects );
 
 	// GPU TIMESTAMP (NEW 2026-09-14, Stage 0): the other
 	// half of the pair opened above.
@@ -6145,6 +6218,219 @@ static gamescope::Rc<CVulkanTexture> record_menu_effects( CVulkanCmdBuffer *pCmd
 	return pOut;
 }
 
+// ---- the last passes of a composite ---------------------------------------------------------------
+// DOWNSCALING UNDER FSR/NIS (superdoc/features/scaling-filters.md). Neither
+// EASU nor NIS can scale down, so the downscaled axes of layer 0 are first
+// area-averaged to the output size; record_filtered() then sees a layer at
+// native size (or still upscaled on the other axis). After the effects and
+// zoom, which both want the source-resolution picture. SDR RGB only, which
+// the callers that set the flags guarantee (FilterPassApplies()).
+static bool filter_shrinks( const FrameInfo_t &f )
+{
+	return ( f.useFSRLayer0 || f.useNISLayer0 )
+		&& ( FilterAxisDownscales( f.layers.get( 0 ).scale.x ) || FilterAxisDownscales( f.layers.get( 0 ).scale.y ) );
+}
+
+// Layer 0 of f becomes the shrunk picture. Returns whether EASU still has something to do.
+static bool record_downscale( CVulkanCmdBuffer *pCmd, FrameInfo_t &f )
+{
+	FrameInfo_t::Layer_t &base = f.layers.get( 0 );
+	const vec2_t scale = base.scale;
+	const uint32_t uSrcW = base.tex->width();
+	const uint32_t uSrcH = base.tex->height();
+	const uint32_t uDstW = FilterShrunkSize( uSrcW, scale.x );
+	const uint32_t uDstH = FilterShrunkSize( uSrcH, scale.y );
+	if ( !update_downscale_image( uDstW, uDstH ) )
+	{
+		// No scratch image: the plain blit, rather than a filter fed a downscale.
+		f.useFSRLayer0 = f.useNISLayer0 = false;
+		return true;
+	}
+	pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_DOWNSCALE ) );
+	pCmd->bindTarget( g_output.downscaleOutput );
+	pCmd->bindTexture( 0, base.tex );
+	pCmd->setTextureSrgb( 0, true );
+	pCmd->setSamplerUnnormalized( 0, true );
+	pCmd->setSamplerNearest( 0, true );
+	pCmd->uploadConstants<DownscalePushData_t>( uSrcW, uSrcH, uDstW, uDstH );
+	pCmd->dispatch( div_roundup( uDstW, 8 ), div_roundup( uDstH, 8 ) );
+
+	base.tex = g_output.downscaleOutput;
+	// An axis that is not upscaled is now exactly at output size.
+	if ( !FilterAxisUpscales( scale.x ) )
+		base.scale.x = 1.0f;
+	if ( !FilterAxisUpscales( scale.y ) )
+		base.scale.y = 1.0f;
+	return FilterNeedsEasu( scale.x, scale.y );
+}
+
+// Every layer over the other, in the output's colours.
+static void record_blend( CVulkanCmdBuffer *pCmd, const FrameInfo_t &f, EOTF outputTF, uint32_t uRotation, const gamescope::Rc<CVulkanTexture> &pTarget )
+{
+	pCmd->bindPipeline( g_device.pipeline(SHADER_TYPE_BLIT, f.layers.count(), f.ycbcrMask(), 0u, f.colorspaceMask(), outputTF ));
+	bind_all_layers(pCmd, &f);
+	pCmd->bindTarget(pTarget);
+	pCmd->uploadConstants<BlitPushData_t>(&f, uRotation);
+
+	const int pixelsPerGroup = 8;
+
+	pCmd->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
+}
+
+// FSR or NIS: layer 0 scaled into pScaled (at its size on the screen), then everything into pTarget.
+static void record_filtered( CVulkanCmdBuffer *pCmd, const FrameInfo_t &f, EOTF outputTF, uint32_t uRotation, bool bEasu,
+	const gamescope::Rc<CVulkanTexture> &pScaled, const gamescope::Rc<CVulkanTexture> &pTarget, delayprofile::Mark eScaled, delayprofile::Mark eFinal )
+{
+	const FrameInfo_t::Layer_t &base = f.layers.get( 0 );
+	const uint32_t inputX = base.tex->width(), inputY = base.tex->height();
+	const uint32_t tempX = base.integerWidth(), tempY = base.integerHeight();
+	if ( f.useFSRLayer0 )
+	{
+		// Without EASU the shrunk image is already what RCAS reads.
+		if ( bEasu )
+		{
+			pCmd->bindPipeline(g_device.pipeline(SHADER_TYPE_EASU));
+			pCmd->bindTarget(pScaled);
+			pCmd->bindTexture(0, base.tex);
+			pCmd->setTextureSrgb(0, true);
+			pCmd->setSamplerUnnormalized(0, false);
+			pCmd->setSamplerNearest(0, false);
+			pCmd->uploadConstants<EasuPushData_t>(inputX, inputY, tempX, tempY);
+
+			pCmd->dispatch(div_roundup(tempX, 16), div_roundup(tempY, 16));
+			paint_mark( pCmd, eScaled );
+		}
+
+		int pixelsPerGroup = 16;
+
+		pCmd->bindPipeline(g_device.pipeline(SHADER_TYPE_RCAS, f.layers.count(), f.ycbcrMask() & ~1, 0u, f.colorspaceMask(), outputTF ));
+		bind_all_layers(pCmd, &f);
+		pCmd->bindTexture(0, bEasu ? pScaled : base.tex);
+		pCmd->setTextureSrgb(0, true);
+		pCmd->setSamplerUnnormalized(0, false);
+		pCmd->setSamplerNearest(0, false);
+		pCmd->bindTarget(pTarget);
+		pCmd->uploadConstants<RcasPushData_t>(&f, g_upscaleFilterSharpness / 10.0f, uRotation);
+
+		pCmd->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
+	}
+	else
+	{
+		float nisSharpness = (20 - g_upscaleFilterSharpness) / 20.0f;
+
+		pCmd->bindPipeline(g_device.pipeline(SHADER_TYPE_NIS));
+		pCmd->bindTarget(pScaled);
+		pCmd->bindTexture(0, base.tex);
+		pCmd->setTextureSrgb(0, true);
+		pCmd->setSamplerUnnormalized(0, false);
+		pCmd->setSamplerNearest(0, false);
+		pCmd->bindTexture(VKR_NIS_COEF_SCALER_SLOT, g_output.nisScalerImage);
+		pCmd->setSamplerUnnormalized(VKR_NIS_COEF_SCALER_SLOT, false);
+		pCmd->setSamplerNearest(VKR_NIS_COEF_SCALER_SLOT, false);
+		pCmd->bindTexture(VKR_NIS_COEF_USM_SLOT, g_output.nisUsmImage);
+		pCmd->setSamplerUnnormalized(VKR_NIS_COEF_USM_SLOT, false);
+		pCmd->setSamplerNearest(VKR_NIS_COEF_USM_SLOT, false);
+		pCmd->uploadConstants<NisPushData_t>(inputX, inputY, tempX, tempY, nisSharpness);
+
+		int pixelsPerGroupX = 32;
+		int pixelsPerGroupY = 24;
+
+		pCmd->dispatch(div_roundup(tempX, pixelsPerGroupX), div_roundup(tempY, pixelsPerGroupY));
+		paint_mark( pCmd, eScaled );
+
+		struct FrameInfo_t nisFrameInfo = f;
+		nisFrameInfo.layers.get( 0 ).tex = pScaled;
+		nisFrameInfo.layers.get( 0 ).scale.x = 1.0f;
+		nisFrameInfo.layers.get( 0 ).scale.y = 1.0f;
+		record_blend( pCmd, nisFrameInfo, outputTF, uRotation, pTarget );
+	}
+	paint_mark( pCmd, eFinal );
+}
+
+// The last passes as play has them, into images of their own, a few times a second while the menu is
+// open: scaling, everything put together, and that again without HUD and crosshair, whose share is
+// the difference. pBase: this frame after the effects. The big pipelines are never compiled here:
+// until they are there it does nothing.
+static void record_play_passes( CVulkanCmdBuffer *pCmd, const FrameInfo_t &play, const gamescope::Rc<CVulkanTexture> &pBase, EOTF outputTF, uint32_t uRotation, uint64_t ulNow )
+{
+	static uint64_t s_ulLast = 0;
+	if ( !pBase || !play.layers.count() || ulNow - s_ulLast < delayprofile::kGpuEvery )
+		return;
+
+	FrameInfo_t full = play;
+	full.layers.get( 0 ).tex = pBase;
+	int nHud = -1;
+	for ( int i = 1; i < full.layers.count(); i++ )
+		if ( full.layers.get( i ).zpos == g_zposFpsDisplay )
+			nHud = i;
+	const auto WithoutHud = [ & ]( FrameInfo_t f )
+	{
+		for ( int i = nHud; i + 1 < f.layers.count(); i++ )
+			f.layers.get( i ) = f.layers.get( i + 1 );
+		f.layers.pop();
+		return f;
+	};
+	const auto Key = [ & ]( const FrameInfo_t &f ) -> PipelineInfo_t
+	{
+		const bool bFsr = f.useFSRLayer0;
+		const uint32_t uYcbcr = f.ycbcrMask() & ( bFsr || f.useNISLayer0 ? ~1u : ~0u );
+		return { bFsr ? SHADER_TYPE_RCAS : SHADER_TYPE_BLIT, (uint32_t)f.layers.count(), uYcbcr, 0u, 0u, f.colorspaceMask(), outputTF, false };
+	};
+	std::vector<PipelineInfo_t> keys{ Key( full ) };
+	if ( nHud > 0 )
+		keys.push_back( Key( WithoutHud( full ) ) );
+	if ( !g_device.compiled( keys ) )
+	{
+		if ( !g_device.compilesLater() )
+			g_device.compileLater( std::move( keys ) );
+		return;
+	}
+
+	const auto Image = []( gamescope::OwningRc<CVulkanTexture> &p, uint32_t uWidth, uint32_t uHeight, uint32_t uFormat )
+	{
+		if ( p && p->width() == uWidth && p->height() == uHeight && p->drmFormat() == uFormat )
+			return true;
+		CVulkanTexture::createFlags flags;
+		flags.bSampled = flags.bStorage = true;
+		p = new CVulkanTexture();
+		if ( !p->BInit( uWidth, uHeight, 1u, uFormat, flags, nullptr ) )
+			p = nullptr;
+		return p != nullptr;
+	};
+	if ( !Image( g_output.playOutput, currentOutputWidth, currentOutputHeight, effects_storage_format( g_output.uOutputFormat ) ) )
+		return;
+	s_ulLast = ulNow;
+
+	using delayprofile::Mark;
+	paint_mark( pCmd, Mark::Menu );
+	bool bEasu = true;
+	if ( filter_shrinks( full ) )
+	{
+		bEasu = record_downscale( pCmd, full );
+		paint_mark( pCmd, Mark::PlayUpscale );
+	}
+	const bool bFiltered = full.useFSRLayer0 || full.useNISLayer0;
+	if ( bFiltered && !Image( g_output.playScaled, full.layers.get( 0 ).integerWidth(), full.layers.get( 0 ).integerHeight(), DRM_FORMAT_ARGB8888 ) )
+		return;
+	if ( bFiltered )
+		record_filtered( pCmd, full, outputTF, uRotation, bEasu, g_output.playScaled, g_output.playOutput, Mark::PlayUpscale, Mark::PlayFull );
+	else
+	{
+		record_blend( pCmd, full, outputTF, uRotation, g_output.playOutput );
+		paint_mark( pCmd, Mark::PlayFull );
+	}
+	if ( nHud <= 0 )
+		return;
+	const FrameInfo_t bare = WithoutHud( full );
+	if ( bFiltered )   // the scaling once more: it is the menu's cost
+		record_filtered( pCmd, bare, outputTF, uRotation, bEasu, g_output.playScaled, g_output.playOutput, Mark::Menu, Mark::PlayBare );
+	else
+	{
+		record_blend( pCmd, bare, outputTF, uRotation, g_output.playOutput );
+		paint_mark( pCmd, Mark::PlayBare );
+	}
+}
+
 std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrameInfo, gamescope::Rc<CVulkanTexture> pPipewireTexture, bool partial, gamescope::Rc<CVulkanTexture> pOutputOverride, bool increment, std::unique_ptr<CVulkanCmdBuffer> pInCommandBuffer )
 {
 	// THE CALLER'S FrameInfo_t IS NEVER WRITTEN. The two layer-0 effect
@@ -6178,6 +6464,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	// ran on, at source resolution, when it was built. That is a fact about
 	// the texture in the struct, set by the code that put it there; nothing
 	// here sets it.
+	const uint64_t ulPsRecord = get_time_in_nanos();
 	const FrameInfo_t *frameInfo = pCallerFrameInfo;
 	FrameInfo_t effectsFrameInfo{};
 	auto SubstituteLayer0 = [&]( gamescope::Rc<CVulkanTexture> pTex )
@@ -6223,6 +6510,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			SubstituteLayer0( std::move( pGenerated ) );
 	}
 
+	double flPsReShade = 0;
 	EOTF outputTF = frameInfo->outputEncodingEOTF;
 	if (!frameInfo->applyOutputColorMgmt)
 		outputTF = EOTF_Count; //Disable blending stuff.
@@ -6279,8 +6567,10 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 				// showed under the in-place swap). Same-size input, same key,
 				// so the manager's cached pipeline is reused, not rebuilt.
 				gamescope::Rc<CVulkanTexture> pReshadeOutput = frameInfo->layers.get( 0 ).tex;
+				const uint64_t ulFrom = get_time_in_nanos();
 				uint64_t seq = pipeline->execute(frameInfo->layers.get( 0 ).tex, &pReshadeOutput);
 				g_device.wait(seq);
+				flPsReShade = double( get_time_in_nanos() - ulFrom ) / 1e6;
 				SubstituteLayer0( std::move( pReshadeOutput ) );
 			}
 		}
@@ -6299,11 +6589,15 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	const bool bPaintSplitEligible = !bPreemptiveUpscale;
 	auto cmdBuffer = pInCommandBuffer ? std::move( pInCommandBuffer ) : g_device.commandBuffer();
 
-	// Diagnostic paint split: the presented composite, every one while Frame generation
-	// renders, else one now and then for the delay profiler.
-	const bool bPaintSplit = bPaintSplitEligible && pOutputOverride == nullptr && increment
-		&& ( fghost::RenderWanted() || delayprofile::Global().GpuDue( get_time_in_nanos() ) )
-		&& paint_split_open( cmdBuffer.get(), 2, 2 );
+	// Diagnostic paint split: the presented composite, every one while Frame generation renders or
+	// the menu is open, else one now and then for the delay profiler.
+	const bool bPsShown = bPaintSplitEligible && pOutputOverride == nullptr && increment;
+	const FrameInfo_t *pPlay = bPsShown ? pCallerFrameInfo->pPlay : nullptr;
+	const bool bPsDelay = bPsShown && ( pPlay || delayprofile::Global().GpuDue( get_time_in_nanos() ) );
+	const bool bPaintSplit = bPsShown && ( bPsDelay || fghost::RenderWanted() )
+		&& paint_split_open( cmdBuffer.get(), 2, 1 + kPaintSplitMarks );
+	s_psComposite = bPaintSplit ? cmdBuffer->rawBuffer() : VK_NULL_HANDLE;
+	uint64_t ulPsMenuCpu = 0;
 
 	// Cross-queue sync point: if the settings overlay drew a new frame on the
 	// general queue this vblank, make this (compute-queue) submission wait on
@@ -6504,6 +6798,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	// screenshot's or a pre-emptive upscale's. Costs one comparison while no picture is wanted.
 	if ( !partial && !pOutputOverride && gamescope::overlay::LiveView_Wanted() )
 	{
+		const uint64_t ulFrom = get_time_in_nanos();
 		gamescope::overlay::LiveViewInput in;
 		if ( pBeforeEffects && !frameInfo->bBaseLayerEffectsApplied )
 		{
@@ -6524,9 +6819,13 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			in.bMade = bFgSubstituted && fghost::ShowsMadeFrame();
 		}
 		gamescope::overlay::LiveView_Record( cmdBuffer.get(), in );
+		paint_mark( cmdBuffer.get(), delayprofile::Mark::Menu );
+		ulPsMenuCpu += get_time_in_nanos() - ulFrom;
 	}
 	else if ( !partial && !pOutputOverride && g_output.effectsMenuOutput )
 		g_output.effectsMenuOutput = nullptr;
+
+	const gamescope::Rc<CVulkanTexture> pProcessed = frameInfo->layers.get( 0 ).tex;   // for the play passes below
 
 	// THE ZOOM (2026-09-14, FrameInfo_t::Zoom_t, superdoc/features/zoom.md).
 	// After the effects pre-pass, so the picture inside it is the graded
@@ -6608,6 +6907,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 				cmdBuffer->setSamplerNearest( 0, false );
 				cmdBuffer->bindTarget( g_output.zoomOutput );
 				cmdBuffer->dispatch( div_roundup( uW, 8 ), div_roundup( uH, 8 ) );
+				paint_mark( cmdBuffer.get(), delayprofile::Stage::Zoom );
 
 				if ( frameInfo != &effectsFrameInfo )
 				{
@@ -6643,132 +6943,26 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			force_repaint();
 	}
 
-	// DOWNSCALING UNDER FSR/NIS (superdoc/features/scaling-filters.md). Neither
-	// EASU nor NIS can scale down, so the downscaled axes of layer 0 are first
-	// area-averaged to the output size; the branches below then see a layer at
-	// native size (or still upscaled on the other axis). After the effects and
-	// zoom, which both want the source-resolution picture. SDR RGB only, which
-	// the callers that set the flags guarantee (FilterPassApplies()).
+	// With the menu in the picture its last passes are not the ones play has: those are timed below.
+	const delayprofile::Mark eScaled = pPlay ? delayprofile::Mark::Menu : delayprofile::At( delayprofile::Stage::Upscale );
+	const delayprofile::Mark eFinal = pPlay ? delayprofile::Mark::Menu : delayprofile::At( delayprofile::Stage::Output );
+
 	bool bEasu = true;
-	if ( ( frameInfo->useFSRLayer0 || frameInfo->useNISLayer0 )
-		&& ( FilterAxisDownscales( frameInfo->layers.get( 0 ).scale.x ) || FilterAxisDownscales( frameInfo->layers.get( 0 ).scale.y ) ) )
+	if ( filter_shrinks( *frameInfo ) )
 	{
-		const FrameInfo_t::Layer_t &base = frameInfo->layers.get( 0 );
-		const vec2_t scale = base.scale;
-		const uint32_t uSrcW = base.tex->width();
-		const uint32_t uSrcH = base.tex->height();
-		const uint32_t uDstW = FilterShrunkSize( uSrcW, scale.x );
-		const uint32_t uDstH = FilterShrunkSize( uSrcH, scale.y );
-		if ( update_downscale_image( uDstW, uDstH ) )
+		if ( frameInfo != &effectsFrameInfo )
 		{
-			cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_DOWNSCALE ) );
-			cmdBuffer->bindTarget( g_output.downscaleOutput );
-			cmdBuffer->bindTexture( 0, base.tex );
-			cmdBuffer->setTextureSrgb( 0, true );
-			cmdBuffer->setSamplerUnnormalized( 0, true );
-			cmdBuffer->setSamplerNearest( 0, true );
-			cmdBuffer->uploadConstants<DownscalePushData_t>( uSrcW, uSrcH, uDstW, uDstH );
-			cmdBuffer->dispatch( div_roundup( uDstW, 8 ), div_roundup( uDstH, 8 ) );
-
-			SubstituteLayer0( g_output.downscaleOutput );
-			// An axis that is not upscaled is now exactly at output size.
-			vec2_t &newScale = effectsFrameInfo.layers.get( 0 ).scale;
-			if ( !FilterAxisUpscales( scale.x ) )
-				newScale.x = 1.0f;
-			if ( !FilterAxisUpscales( scale.y ) )
-				newScale.y = 1.0f;
-			bEasu = FilterNeedsEasu( scale.x, scale.y );
+			effectsFrameInfo = *pCallerFrameInfo;
+			frameInfo = &effectsFrameInfo;
 		}
-		else
-		{
-			// No scratch image: the plain blit, rather than a filter fed a downscale.
-			SubstituteLayer0( base.tex );
-			effectsFrameInfo.useFSRLayer0 = false;
-			effectsFrameInfo.useNISLayer0 = false;
-		}
+		bEasu = record_downscale( cmdBuffer.get(), effectsFrameInfo );
+		paint_mark( cmdBuffer.get(), eScaled );
 	}
-
-	if ( frameInfo->useFSRLayer0 )
+	if ( frameInfo->useFSRLayer0 || frameInfo->useNISLayer0 )
 	{
-		uint32_t inputX = frameInfo->layers.get( 0 ).tex->width();
-		uint32_t inputY = frameInfo->layers.get( 0 ).tex->height();
-
-		uint32_t tempX = frameInfo->layers.get( 0 ).integerWidth();
-		uint32_t tempY = frameInfo->layers.get( 0 ).integerHeight();
-
-		// Without EASU the shrunk image is already what RCAS reads.
-		if ( bEasu )
-		{
-			update_tmp_images(tempX, tempY);
-
-			cmdBuffer->bindPipeline(g_device.pipeline(SHADER_TYPE_EASU));
-			cmdBuffer->bindTarget(g_output.tmpOutput);
-			cmdBuffer->bindTexture(0, frameInfo->layers.get( 0 ).tex);
-			cmdBuffer->setTextureSrgb(0, true);
-			cmdBuffer->setSamplerUnnormalized(0, false);
-			cmdBuffer->setSamplerNearest(0, false);
-			cmdBuffer->uploadConstants<EasuPushData_t>(inputX, inputY, tempX, tempY);
-
-			cmdBuffer->dispatch(div_roundup(tempX, 16), div_roundup(tempY, 16));
-		}
-
-		int pixelsPerGroup = 16;
-
-		cmdBuffer->bindPipeline(g_device.pipeline(SHADER_TYPE_RCAS, frameInfo->layers.count(), frameInfo->ycbcrMask() & ~1, 0u, frameInfo->colorspaceMask(), outputTF ));
-		bind_all_layers(cmdBuffer.get(), frameInfo);
-		cmdBuffer->bindTexture(0, bEasu ? gamescope::Rc<CVulkanTexture>{ g_output.tmpOutput } : frameInfo->layers.get( 0 ).tex);
-		cmdBuffer->setTextureSrgb(0, true);
-		cmdBuffer->setSamplerUnnormalized(0, false);
-		cmdBuffer->setSamplerNearest(0, false);
-		cmdBuffer->bindTarget(compositeImage);
-		cmdBuffer->uploadConstants<RcasPushData_t>(frameInfo, g_upscaleFilterSharpness / 10.0f, uOutputRotation);
-
-		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
-	}
-	else if ( frameInfo->useNISLayer0 )
-	{
-		uint32_t inputX = frameInfo->layers.get( 0 ).tex->width();
-		uint32_t inputY = frameInfo->layers.get( 0 ).tex->height();
-
-		uint32_t tempX = frameInfo->layers.get( 0 ).integerWidth();
-		uint32_t tempY = frameInfo->layers.get( 0 ).integerHeight();
-
-		update_tmp_images(tempX, tempY);
-
-		float nisSharpness = (20 - g_upscaleFilterSharpness) / 20.0f;
-
-		cmdBuffer->bindPipeline(g_device.pipeline(SHADER_TYPE_NIS));
-		cmdBuffer->bindTarget(g_output.tmpOutput);
-		cmdBuffer->bindTexture(0, frameInfo->layers.get( 0 ).tex);
-		cmdBuffer->setTextureSrgb(0, true);
-		cmdBuffer->setSamplerUnnormalized(0, false);
-		cmdBuffer->setSamplerNearest(0, false);
-		cmdBuffer->bindTexture(VKR_NIS_COEF_SCALER_SLOT, g_output.nisScalerImage);
-		cmdBuffer->setSamplerUnnormalized(VKR_NIS_COEF_SCALER_SLOT, false);
-		cmdBuffer->setSamplerNearest(VKR_NIS_COEF_SCALER_SLOT, false);
-		cmdBuffer->bindTexture(VKR_NIS_COEF_USM_SLOT, g_output.nisUsmImage);
-		cmdBuffer->setSamplerUnnormalized(VKR_NIS_COEF_USM_SLOT, false);
-		cmdBuffer->setSamplerNearest(VKR_NIS_COEF_USM_SLOT, false);
-		cmdBuffer->uploadConstants<NisPushData_t>(inputX, inputY, tempX, tempY, nisSharpness);
-
-		int pixelsPerGroupX = 32;
-		int pixelsPerGroupY = 24;
-
-		cmdBuffer->dispatch(div_roundup(tempX, pixelsPerGroupX), div_roundup(tempY, pixelsPerGroupY));
-
-		struct FrameInfo_t nisFrameInfo = *frameInfo;
-		nisFrameInfo.layers.get( 0 ).tex = g_output.tmpOutput;
-		nisFrameInfo.layers.get( 0 ).scale.x = 1.0f;
-		nisFrameInfo.layers.get( 0 ).scale.y = 1.0f;
-
-		cmdBuffer->bindPipeline( g_device.pipeline(SHADER_TYPE_BLIT, nisFrameInfo.layers.count(), nisFrameInfo.ycbcrMask(), 0u, nisFrameInfo.colorspaceMask(), outputTF ));
-		bind_all_layers(cmdBuffer.get(), &nisFrameInfo);
-		cmdBuffer->bindTarget(compositeImage);
-		cmdBuffer->uploadConstants<BlitPushData_t>(&nisFrameInfo, uOutputRotation);
-
-		int pixelsPerGroup = 8;
-
-		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
+		if ( frameInfo->useNISLayer0 || bEasu )
+			update_tmp_images( frameInfo->layers.get( 0 ).integerWidth(), frameInfo->layers.get( 0 ).integerHeight() );
+		record_filtered( cmdBuffer.get(), *frameInfo, outputTF, uOutputRotation, bEasu, g_output.tmpOutput, compositeImage, eScaled, eFinal );
 	}
 
 	// Under FSR and NIS a blur comes only around a window (FrameInfo_t::blurWindow): over what they drew.
@@ -6837,6 +7031,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		BindBlurred( pBlurred );
 
 		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
+		paint_mark( cmdBuffer.get(), eFinal );
 	}
 	else if ( !bFiltered )
 	{
@@ -6846,15 +7041,19 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			s_bBlurImages = false;
 			g_output.blurA = g_output.blurB = g_output.tmpOutput = nullptr;
 		}
-		cmdBuffer->bindPipeline( g_device.pipeline(SHADER_TYPE_BLIT, frameInfo->layers.count(), frameInfo->ycbcrMask(), 0u, frameInfo->colorspaceMask(), outputTF ));
-		bind_all_layers(cmdBuffer.get(), frameInfo);
-		cmdBuffer->bindTarget(compositeImage);
-		cmdBuffer->uploadConstants<BlitPushData_t>(frameInfo, uOutputRotation);
-
-		const int pixelsPerGroup = 8;
-
-		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
+		record_blend( cmdBuffer.get(), *frameInfo, outputTF, uOutputRotation, compositeImage );
+		paint_mark( cmdBuffer.get(), eFinal );
 	}
+
+	if ( pPlay && bPaintSplit )
+	{
+		const uint64_t ulFrom = get_time_in_nanos();
+		if ( pCallerFrameInfo->bPlayDrawn )
+			record_play_passes( cmdBuffer.get(), *pPlay, pProcessed, outputTF, uOutputRotation, ulFrom );
+		ulPsMenuCpu += get_time_in_nanos() - ulFrom;
+	}
+	else if ( bPsShown && g_output.playOutput )
+		g_output.playScaled = g_output.playOutput = nullptr;
 
 	if ( pPipewireTexture != nullptr )
 	{
@@ -6901,10 +7100,10 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 			cmdBuffer->dispatch(div_roundup(pPipewireTexture->width(), dispatchSize), div_roundup(pPipewireTexture->height(), dispatchSize));
 		}
+		paint_mark( cmdBuffer.get(), delayprofile::Stage::Capture );
 	}
 
-	if ( bPaintSplit )
-		g_device.vk.CmdWriteTimestamp( cmdBuffer->rawBuffer(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, s_psPool, s_psCur * 4 + 3 );
+	s_psComposite = VK_NULL_HANDLE;
 	const uint64_t ulPsSubmit = bPaintSplit ? get_time_in_nanos() : 0;
 	uint64_t sequence = g_device.submit(std::move(cmdBuffer));
 	if ( bPaintSplit )
@@ -6914,7 +7113,12 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		S.ulSubmit = ulPsSubmit;
 		if ( !S.ulFirstSubmit )
 			S.ulFirstSubmit = ulPsSubmit;
-		s_psCur = -1;
+		S.bDelay = bPsDelay;
+		S.gpu.ulRecord = ulPsRecord;
+		S.gpu.flReShade = flPsReShade;
+		S.gpu.flMenuCpu = double( ulPsMenuCpu ) / 1e6;
+		S.ulMenuDraw = pPlay ? gamescope::SettingsOverlay_LastDraw() : 0;
+		s_psLast = std::exchange( s_psCur, -1 );
 	}
 
 	effects_ab_log_flush( sequence, abLogState, flAbLogDt, uAbLogWidth, uAbLogHeight );

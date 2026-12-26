@@ -83,6 +83,7 @@ namespace delaysave
 		bool bWakeOn = true, bOutputOn = true;   // the two switches during this paint
 		bool bVrr = false;
 		bool bFrameGen = false, bBlur = false;   // switched on (they pace the paints, generating or not)
+		bool bGenerating = false;                // frame generation chose the moment this picture shows
 		bool bWasComposited = false;             // the last paint was a full composite: what the paint path is decided by
 		bool bTearing = false;                   // Allow tearing on, and the backend can
 		bool bNested = false;                    // nested Wayland
@@ -135,6 +136,8 @@ namespace delaysave
 				s.eWake = Why::Vrr;
 			else if ( f.eCause == Cause::Extra )
 				s.eWake = f.bFrameGen ? Why::FrameGen : Why::Blur;
+			else if ( f.bGenerating )
+				s.eWake = Why::FrameGen;   // the picture is made for its refresh, whenever drawing starts
 			else if ( f.bTorn )
 				s.eWake = Why::AtOnce;
 			else if ( f.eCause == Cause::Arrival )

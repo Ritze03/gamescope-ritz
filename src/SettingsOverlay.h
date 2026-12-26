@@ -106,6 +106,13 @@ namespace gamescope
 	// pending -- it is then a no-op.
 	void SettingsOverlay_CommitReads();
 
+	// For the delay profiler, which takes the menu's own work out of the delay. LastDraw(): when the
+	// menu's drawing of this paint was handed to the graphics card, 0 = it drew nothing; the next call
+	// returns 0. DrawnAfter(): how many ms after ulWhen a drawing handed over at ulDraw is finished,
+	// worked out with how long the last one took.
+	uint64_t SettingsOverlay_LastDraw();
+	double SettingsOverlay_DrawnAfter( uint64_t ulDraw, uint64_t ulWhen );
+
 	// ------------------------------------------------------------------
 	// M2: input capture and release.
 	//
@@ -127,6 +134,7 @@ namespace gamescope
 	// 0 to 1: how far the menu hides what this program draws over the game (HUD, crosshair).
 	// Follows the menu's own fade. Render thread.
 	float SettingsOverlay_Covers();
+	bool SettingsOverlay_Shows();   // open, opening or closing
 
 	// D22. Show/hide without toggling. The palette shortcut needs "make sure
 	// it is open" -- the palette is drawn inside the overlay, so opening it

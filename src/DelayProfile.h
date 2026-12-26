@@ -1,17 +1,23 @@
-// The delay profiler's smoothing and splitting (Compatibility area). Pure (every time comes
+// The delay profiler's smoothing and splitting (Delay profiler area). Pure (every time comes
 // in with the call, no globals but Global()), tests/test_delay_profile.cpp.
 // What is measured and what is estimated: superdoc/features/delay-profiler.md.
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <iterator>
 #include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "DelaySavings.h"
+#include "DelayStages.h"
 
 namespace delayprofile
 {
@@ -25,19 +31,42 @@ namespace delayprofile
 		kReadout = 1u << 14, kCrosshair = 1u << 15,
 	};
 
+	// The effects of the Shaders page, as bits, in the order their names are listed.
+	inline constexpr const char *kFxNames[] = { "Saturation", "Vibrancy", "Color Boost", "Shadow Control", "Pre-Sharpen",
+		"Sharpener", "Bloom", "Adaptive Brightness", "Adaptive Gamma", "Adaptive Brightness V2" };
+	inline constexpr const char *kFxRows[] = { "image.shaders.saturation", "image.shaders.vibrancy", "image.shaders.color_boost",
+		"image.shaders.shadow_lift", "image.shaders.presharpen", "image.shaders.sharpener", "image.shaders.bloom",
+		"image.shaders.adaptive_brightness", "image.shaders.adaptive_gamma", "image.shaders.adaptive_brightness_v2" };
+	enum Fx : uint32_t { kFxSharpener = 1u << 5, kFxBloom = 1u << 6, kFxAdaptive = 1u << 7, kFxGamma = 1u << 8, kFxV2 = 1u << 9 };
+
 	constexpr uint64_t kWindow = 1'000'000'000ull;      // smoothing window
 	constexpr uint64_t kOverlayHold = 500'000'000ull;   // after the menu closed: still not play
 	constexpr uint64_t kStale = 3'000'000'000ull;       // older than the last play paint by this: gone
 	constexpr uint64_t kGpuEvery = 100'000'000ull;      // GPU timestamps at most this often
-	constexpr size_t kFrames = 240;                     // new game frames the graph holds
+	constexpr size_t kFrames = 240;                     // pictures the highest is taken from
 	constexpr double kLateShare = 0.10;                 // more pictures than this a refresh late: no wake-up saving
 
-	// Mean of the last complete window of samples.
+	// How samples become a number: the mean of the last complete window (what was played), one that
+	// glides with the samples (live), or the mean of everything since Drop() (who reads it says when).
+	enum class Smooth : uint8_t { Window, Glide, SinceDrop };
+
 	class Mean
 	{
 	public:
+		Mean( Smooth e = Smooth::Window ) : m_e( e ) {}
 		void Add( double v, uint64_t ulNow )
 		{
+			if ( m_e != Smooth::Window )
+			{
+				// Also after Drop() the glide starts with a plain mean, so that one odd first sample does not stay.
+				const double flTime = m_ulAt && ulNow > m_ulAt ? 1.0 - std::exp( -double( ulNow - m_ulAt ) / 0.7e9 ) : 1.0;
+				const double flMean = 1.0 / double( ++m_n );
+				if ( m_n == 1 )
+					m_flValue = 0.0;
+				m_flValue += ( v - m_flValue ) * ( m_e == Smooth::Glide ? std::max( flTime, flMean ) : flMean );
+				m_ulAt = ulNow;
+				return;
+			}
 			if ( !m_n )
 				m_ulStart = ulNow;
 			m_flSum += v;
@@ -58,6 +87,7 @@ namespace delayprofile
 		}
 
 	private:
+		Smooth m_e;
 		double m_flSum = 0.0, m_flValue = 0.0;
 		uint32_t m_n = 0;
 		uint64_t m_ulStart = 0, m_ulAt = 0;
@@ -69,12 +99,14 @@ namespace delayprofile
 	{
 	public:
 		using Why = delaysave::Why;
+		Reasons( Smooth e = Smooth::Window ) : m_e( e ) {}
 		void Add( Why e, bool bSaves, uint64_t ulNow )
 		{
 			if ( !m_n++ )
 				m_ulStart = ulNow;
 			m_aun[ bSaves ][ (size_t)e ]++;
-			if ( ulNow - m_ulStart >= kWindow || !m_ulAt || ulNow > m_ulAt + kStale )
+			const bool bDone = ulNow - m_ulStart >= kWindow || !m_ulAt || ulNow > m_ulAt + kStale;
+			if ( bDone || m_e == Smooth::SinceDrop )
 			{
 				for ( int b = 0; b < 2; b++ )
 				{
@@ -82,7 +114,8 @@ namespace delayprofile
 					m_ae[ b ] = *pMax ? Why( pMax - m_aun[ b ] ) : Why::NoData;
 				}
 				m_ulAt = ulNow;
-				Drop();
+				if ( m_e != Smooth::SinceDrop )
+					Drop();
 			}
 		}
 		void Drop()
@@ -95,26 +128,31 @@ namespace delayprofile
 	private:
 		uint32_t m_aun[ 2 ][ (size_t)Why::Count ] = {};
 		Why m_ae[ 2 ] = { Why::NoData, Why::NoData };
+		Smooth m_e;
 		uint32_t m_n = 0;
 		uint64_t m_ulStart = 0, m_ulAt = 0;
 	};
 
-	// One paint that reached the screen with a new game frame.
+	// One paint that put a new picture on the screen: a new game frame, or one that Frame generation
+	// or Motion blur made.
 	struct Paint
 	{
-		uint64_t ulReady = 0;    // the game frame's fence signalled
+		// The game frame's fence signalled. bPaced: the moment the picture shows instead, which for a
+		// made one lies between two game frames (at t of the way from one's arrival to the other's).
+		uint64_t ulReady = 0;
 		uint64_t ulStart = 0;    // paint_all() began
 		uint64_t ulEnd = 0;      // Present() returned
 		bool bComposited = false;
 		bool bOnArrival = false;
+		bool bPaced = false;
+		// bPaced: the first picture since a new game frame arrived, which had waited this long: the
+		// wait it would have had without being held back. -1 = no new game frame since the last one.
+		float flOwnWaitMs = -1.0f;
 		uint32_t uWhy = 0;
-		uint32_t nEffects = 0;          // how many Shaders effects are on
-		bool bHoldHalf = false;         // frame generation's Pacing is Low latency
+		uint32_t uEffects = 0;          // the Shaders effects that are on (Fx)
 		bool bDesktop = true;           // a desktop shows our picture (not DRM)
 		float flLeadMs = -1.0f;         // the wake-up lead in use
-		float flEffectsGpuMs = -1.0f;   // the effects pre-pass's own GPU timer
-		float flHoldMs = -1.0f;         // frame generation's hold (pacer)
-		float flBlurMs = -1.0f;         // motion blur: half its window
+		float flBlurMs = -1.0f;         // motion blur: half of what this picture mixes
 		delaysave::FrameFacts facts;    // for the parts and the savings
 	};
 
@@ -123,21 +161,29 @@ namespace delayprofile
 	{
 		bool bPlayed = false;
 		bool bComposited = false;
-		uint32_t uWhy = 0;
-		uint32_t nEffects = 0;
-		bool bVrr = false, bHoldHalf = false, bDesktop = true;
-		// Consecutive, together the total: in line, waiting (with missed refreshes), drawing, head start.
-		double flLine = -1, flWait = -1, flDraw = -1, flHead = -1, flTotal = -1;
+		uint32_t uWhy = 0, uEffects = 0;
+		// Drawing, stage by stage, together flDraw. bHudApart: Stage::Hud is known; else HUD and
+		// crosshair are in Stage::Output.
+		bool bStages = false, bHudApart = false;
+		StageTimes stages;
+		bool bVrr = false, bDesktop = true;
+		bool bGoesAtOnce = false;                    // a picture that is only passed on would not wait for a refresh
+		// Consecutive, together the total: in line, held back by frame generation, waiting (with
+		// missed refreshes), drawing, head start; and how much older motion blur makes the picture.
+		double flLine = -1, flHold = -1, flWait = -1, flDraw = -1, flHead = -1, flBlur = -1, flTotal = -1;
 		double flHost = -1;                          // the desktop's own time: NOT in the total
 		double flMissed = -1;                        // of flWait: refreshes the picture came too late for
 		double flArrivalShare = -1, flExtraShare = -1, flLateShare = -1, flVsyncShare = -1;
-		double flGpu = -1, flMotionSearch = -1, flEffects = -1, flBehind = -1, flHold = -1, flBlur = -1;
 		double flLead = -1;
 		// The switches during play, and what each saves (on) or would save (off). Wake-up signed.
 		delaysave::Shown eShown = delaysave::Shown::OnRefresh;   // Unknown: the host reports nothing one can rely on
 		bool bWakeOn = true, bOutputOn = true, bOutputAtLeast = false;
 		double flWakeSaves = 0, flOutputSaves = 0;
 		delaysave::Why eWake = delaysave::Why::NoData, eOutput = delaysave::Why::NoData;
+		// Worked out while the menu is open (DelayMenu.h).
+		bool   bMenu = false;
+		bool   bPausedByMenu = false;                // frame generation is as it was while playing
+		double flMenu = -1;                          // what the open menu adds to drawing: in no sum
 	};
 
 	// ---- one line per module -------------------------------------------------
@@ -146,42 +192,27 @@ namespace delayprofile
 	enum class Kind : uint8_t
 	{
 		NoData,        // nothing played yet
-		Measured,      // a consecutive span; the only kind that adds up to the total
-		PartOf,        // measured, but contained in `eParent`: never add it
-		Estimate,      // on top of the total, not a measured span
-		SharedPass,    // on, inside the one GPU pass: no time of its own
-		NotMeasured,   // on, but nothing measures it here
+		Added,         // one part of the total; they follow each other and add up to it
 		Off,
 		Outside,       // measured, but not added by gamescope: beside every sum (the desktop)
 	};
-	enum class Id : uint8_t
-	{
-		Wait, Draw, Host,                       // Host is Outside, the other two are in the total
-		Gpu, Effects, MotionSearch,             // parts
-		Upscale, Hud, Zoom,                     // shared pass
-		FrameGen, MotionBlur,                   // estimates
-		Line, HeadStart,                        // in the total
-		Behind, DrawRest,                       // parts of Draw
-		Count,
-	};
-	// The total's causes in the order in time. One below delaysave::kShown is left out of a picture.
-	inline constexpr Id kCauses[] = { Id::Line, Id::Wait, Id::Draw, Id::HeadStart };
+	enum class Id : uint8_t { Line, FrameGen, MotionBlur, Wait, Draw, HeadStart, Host, Count };   // Host is Outside, the rest is in the total
+	// The total's causes in the order of a bar. One below delaysave::kShown is left out of a picture.
+	inline constexpr Id kCauses[] = { Id::Line, Id::FrameGen, Id::MotionBlur, Id::Wait, Id::Draw, Id::HeadStart };
 
 	struct Entry
 	{
 		Id eId;
 		const char *pszLabel;
 		Kind eKind = Kind::NoData;
-		double flMs = -1;                       // Measured, Outside, PartOf and Estimate only
-		Id eParent = Id::Count;                 // PartOf: inside which entry
-		const char *pszArea = "";               // the area that sets it; "" = none
+		double flMs = -1;                       // Added and Outside only
 		const char *pszNote = "";               // what the value reads instead of a number
 		// For a picture: what to print in tenths of a ms (the causes' add up to nTotal exactly, which
 		// separately rounded numbers do not), a word for inside a bar, one line of what happens
 		// there, the row or area that changes it with its name, and a sentence for a tooltip.
 		int nTenths = 0;
 		const char *pszShort = "";
-		char szText[ 80 ] = "";
+		char szText[ 96 ] = "";
 		const char *pszGo = "", *pszGoLabel = "";
 		const char *pszTip = "";
 	};
@@ -216,9 +247,8 @@ namespace delayprofile
 	struct Breakdown
 	{
 		Entry aEntries[ (size_t)Id::Count ];    // indexed by Id
-		double flTotal = -1;                    // the Measured ones added; -1 = play first
+		double flTotal = -1;                    // the Added ones together; -1 = play first
 		bool bHostMissing = false;              // there is a desktop, but it does not report its time
-		double flEstimates = 0;                 // comes on top; say so when you show it
 		// Low-latency wake-up, Low-latency output. flTotal already contains what they save:
 		// flTotal + flSaved = flWithout, in tenths too.
 		Saving aSavings[ 2 ] = { { "Low-latency wake-up", "display.low_latency_wakeup" }, { "Low-latency output", "display.low_latency_output" } };
@@ -231,8 +261,9 @@ namespace delayprofile
 	};
 
 	// What a redrawn picture was redrawn for: "new frames, 2 effects and more".
-	inline void DrawnFor( uint32_t uWhy, uint32_t nEffects, char *psz, size_t cb )
+	inline void DrawnFor( uint32_t uWhy, uint32_t uEffects, char *psz, size_t cb )
 	{
+		const uint32_t nEffects = (uint32_t)std::popcount( uEffects );
 		char szEffects[ 24 ];
 		snprintf( szEffects, sizeof( szEffects ), nEffects > 1 ? "%u effects" : "an effect", nEffects );
 		const bool bOnlyLayer = ( uWhy & kHud ) && !( uWhy & ( kReadout | kCrosshair ) );
@@ -256,8 +287,6 @@ namespace delayprofile
 		else
 			snprintf( psz, cb, n == 2 ? "%s and %s" : "%s, %s and more", apsz[ 0 ], apsz[ 1 ] );
 	}
-
-	constexpr const char *HoldText( bool bHalf ) { return bHalf ? "holds back half a game frame" : "holds back one game frame"; }
 
 	namespace detail
 	{
@@ -302,34 +331,26 @@ namespace delayprofile
 	{
 		using delaysave::kShown;
 		constexpr const char *kTipWait = "The picture of the game is ready, but the screen can only take a new one at its next refresh.";
-		constexpr const char *kTipDraw = "Gamescope-Ritz puts effects, HUD, crosshair and new frames into the picture.";
+		constexpr const char *kTipDraw = "Gamescope-Ritz puts effects, HUD and crosshair into the picture and scales it to your screen.";
 		constexpr const char *kTipHead = "It starts a little before the refresh, so it is done in time. What is left over is waiting time.";
 		constexpr const char *kTipHost = "Your desktop puts the picture on the screen. It does that for every window, so it does not count as added by Gamescope-Ritz.";
-		constexpr const char *kTipHold = "A frame in between can only be made once the next real frame is there. So every picture is held back this long.";
+		constexpr const char *kTipHold = "A picture between two of the game's can only be made once the second one is there. Its delay counts from the moment it shows.";
 		constexpr const char *kTipBlur = "Every picture contains earlier moments, so on average it is a little older.";
 		constexpr const char *kTipLine = "The game is faster than its pictures are taken, so finished ones wait behind older ones.";
 		Breakdown b{ {
+			{ .eId = Id::Line, .pszLabel = "Frames in line", .pszShort = "in line",
+			  .pszGo = "display.fps_limit", .pszGoLabel = "FPS limit", .pszTip = kTipLine },
+			{ .eId = Id::FrameGen, .pszLabel = "Frame generation", .pszShort = "new frames",
+			  .pszGo = "framegen.priority", .pszGoLabel = "Pacing", .pszTip = kTipHold },
+			{ .eId = Id::MotionBlur, .pszLabel = "Motion blur", .pszShort = "blur",
+			  .pszGo = "motion_blur.amount", .pszGoLabel = "Blur amount", .pszTip = kTipBlur },
 			{ .eId = Id::Wait, .pszLabel = "Waiting for the screen", .pszShort = "waiting",
 			  .pszGo = "display.adaptive_sync", .pszGoLabel = "Adaptive sync", .pszTip = kTipWait },
 			{ .eId = Id::Draw, .pszLabel = "Drawing", .pszShort = "drawing", .pszTip = kTipDraw },
-			{ .eId = Id::Host, .pszLabel = "Your desktop", .pszShort = "desktop",
-			  .pszGo = "display.block_direct_scanout", .pszGoLabel = "Direct scanout", .pszTip = kTipHost },
-			{ Id::Gpu, "Graphics card work" },
-			{ .eId = Id::Effects, .pszLabel = "Shader effects", .pszArea = "image.shaders" },
-			{ .eId = Id::MotionSearch, .pszLabel = "Motion search", .pszArea = "image.framegen" },
-			{ .eId = Id::Upscale, .pszLabel = "FSR / NIS", .pszArea = "display.upscaling" },
-			{ .eId = Id::Hud, .pszLabel = "HUD and crosshair", .pszArea = "system.hud" },
-			{ .eId = Id::Zoom, .pszLabel = "Zoom", .pszArea = "system.zoom" },
-			{ .eId = Id::FrameGen, .pszLabel = "Frame generation", .pszArea = "image.framegen",
-			  .pszGo = "framegen.priority", .pszGoLabel = "Pacing", .pszTip = kTipHold },
-			{ .eId = Id::MotionBlur, .pszLabel = "Motion blur", .pszArea = "image.motionblur",
-			  .pszGo = "motion_blur.amount", .pszGoLabel = "Blur amount", .pszTip = kTipBlur },
-			{ .eId = Id::Line, .pszLabel = "Frames in line", .pszShort = "in line",
-			  .pszGo = "display.fps_limit", .pszGoLabel = "FPS limit", .pszTip = kTipLine },
 			{ .eId = Id::HeadStart, .pszLabel = "Head start", .pszShort = "head start",
 			  .pszGo = "display.low_latency_wakeup", .pszGoLabel = "Low-latency wake-up", .pszTip = kTipHead },
-			{ Id::Behind, "Behind the game on the graphics card" },
-			{ Id::DrawRest, "HUD and the rest" },
+			{ .eId = Id::Host, .pszLabel = "Your desktop", .pszShort = "desktop",
+			  .pszGo = "display.block_direct_scanout", .pszGoLabel = "Direct scanout", .pszTip = kTipHost },
 		} };
 		b.aSavings[ 0 ].bOn = now.bWake;
 		b.aSavings[ 1 ].bOn = now.bOutput;
@@ -346,6 +367,11 @@ namespace delayprofile
 		Saving &wake = b.aSavings[ 0 ], &output = b.aSavings[ 1 ];
 		detail::Explain( s, wake, output );
 		double flLine = std::max( 0.0, s.flLine ), flWait = s.flWait, flDraw = s.flDraw, flHead = std::max( 0.0, s.flHead );
+		// The work on made pictures belongs to what makes them.
+		const bool bFg = s.uWhy & kFrameGen, bBlur = s.uWhy & kMotionBlur;
+		const double flMaking = s.bStages && ( bFg || bBlur ) ? std::min( s.stages[ Stage::FrameGen ], std::max( 0.0, flDraw ) ) : 0.0;
+		if ( flDraw >= 0 )
+			flDraw -= flMaking;
 		b.flTotal = s.flTotal;
 		if ( b.flTotal >= 0 )
 		{
@@ -376,45 +402,25 @@ namespace delayprofile
 
 		// ---- the entries
 		const auto At = [ & ]( Id e ) -> Entry & { return b.aEntries[ (size_t)e ]; };
-		const auto Set = [ & ]( Id e, bool bOn, double fl, Kind eKind, const char *pszNone, Id eParent = Id::Count )
+		const auto Set = [ & ]( Id e, bool bOn, double fl, const char *pszNone )
 		{
 			Entry &x = At( e );
-			x.eKind = !bOn ? Kind::Off : fl < 0 ? Kind::NotMeasured : eKind;
+			x.eKind = !bOn ? Kind::Off : fl < 0 ? Kind::NoData : e == Id::Host ? Kind::Outside : Kind::Added;
 			x.flMs = bOn ? fl : -1;
 			x.nTenths = detail::Tenths( x.flMs );
-			x.eParent = eParent;
 			x.pszNote = !bOn ? "off" : fl < 0 ? pszNone : "";
 		};
-		const auto Shared = [ & ]( Id e, uint32_t uBits )
-		{
-			Entry &x = At( e );
-			x.eKind = s.uWhy & uBits ? Kind::SharedPass : Kind::Off;
-			x.pszNote = s.uWhy & uBits ? "in the shared pass" : "off";
-		};
 		const auto Text = [ & ]( Id e, const char *psz ) { snprintf( At( e ).szText, sizeof( At( e ).szText ), "%s", psz ); };
-		Set( Id::Line, true, flLine, Kind::Measured, "-" );
-		Set( Id::Wait, true, flWait, Kind::Measured, "-" );
-		Set( Id::Draw, true, flDraw, Kind::Measured, "-" );
-		Set( Id::HeadStart, true, flHead, Kind::Measured, "-" );
-		Set( Id::Host, s.bDesktop, s.flHost, Kind::Outside, "not reported" );
+		Set( Id::Line, true, flLine, "-" );
+		Set( Id::FrameGen, bFg, std::max( 0.0, s.flHold ) + flMaking, "-" );
+		Set( Id::MotionBlur, bBlur, std::max( 0.0, s.flBlur ) + ( bFg ? 0.0 : flMaking ), "-" );
+		Set( Id::Wait, true, flWait, "-" );
+		Set( Id::Draw, true, flDraw, "-" );
+		Set( Id::HeadStart, true, flHead, "-" );
+		Set( Id::Host, s.bDesktop, s.flHost, "not reported" );
 		if ( !s.bDesktop )
 			At( Id::Host ).pszNote = "none";
-		Set( Id::Gpu, s.bComposited, s.flGpu, Kind::PartOf, "not measured", Id::Draw );
-		if ( !s.bComposited )
-			At( Id::Gpu ).pszNote = "none";   // passed straight through
-		Set( Id::Effects, s.uWhy & kEffects, s.flEffects, Kind::PartOf, "not measured", Id::Gpu );
-		Set( Id::MotionSearch, s.uWhy & kFrameGen, s.flMotionSearch, Kind::PartOf, "not measured", Id::Gpu );
-		Set( Id::Behind, s.bComposited, s.flBehind, Kind::PartOf, "not measured", Id::Draw );
-		Set( Id::DrawRest, true, flDraw < 0 ? -1.0 : std::max( 0.0, flDraw - std::max( 0.0, At( Id::Effects ).flMs ) - std::max( 0.0, At( Id::MotionSearch ).flMs ) ), Kind::PartOf, "-", Id::Draw );
-		Shared( Id::Upscale, kFsr | kNis );
-		Shared( Id::Hud, kHud );
-		Shared( Id::Zoom, kZoom );
-		Set( Id::FrameGen, s.uWhy & kFrameGen, s.flHold, Kind::Estimate, "not generating" );
-		Set( Id::MotionBlur, s.uWhy & kMotionBlur, s.flBlur, Kind::Estimate, "not applied" );
 		b.bHostMissing = s.bDesktop && s.flTotal >= 0 && s.flHost < 0;
-		for ( const Entry &e : b.aEntries )
-			if ( e.eKind == Kind::Estimate )
-				b.flEstimates += e.flMs;
 
 		// ---- words
 		b.bOnArrival = s.flArrivalShare > 0.5 || s.bVrr;
@@ -428,18 +434,15 @@ namespace delayprofile
 			snprintf( At( Id::Wait ).szText, sizeof( Entry::szText ), "%d %% of pictures miss their refresh", (int)std::lround( s.flLateShare * 100.0 ) );
 		if ( s.bComposited )
 		{
-			char sz[ 64 ];
-			DrawnFor( s.uWhy, s.nEffects, sz, sizeof( sz ) );
+			char sz[ 72 ];
+			DrawnFor( s.uWhy, s.uEffects, sz, sizeof( sz ) );
 			snprintf( At( Id::Draw ).szText, sizeof( Entry::szText ), "for %s", sz );
 		}
 		else
 			Text( Id::Draw, "nothing is drawn over the game" );
-		const bool bHudFirst = !( s.uWhy & kEffects ) && ( s.uWhy & kHud );
-		At( Id::Draw ).pszGo = bHudFirst ? "system.hud" : "image.shaders";
-		At( Id::Draw ).pszGoLabel = bHudFirst ? "HUD" : "Shaders";
 		Text( Id::HeadStart, "begins early, to be ready in time" );
 		Text( Id::Host, "also without Gamescope-Ritz" );
-		Text( Id::FrameGen, HoldText( s.bHoldHalf ) );
+		Text( Id::FrameGen, s.flHold < 0 ? "the game is fast enough alone" : s.bPausedByMenu ? "as it was while you played, paused in this menu" : "pictures wait for the game's next one" );
 		Text( Id::MotionBlur, "mixes in earlier moments" );
 
 		// ---- sums, in ms and in the tenths that are printed
@@ -455,60 +458,181 @@ namespace delayprofile
 		if ( b.flTotal < 0 )
 			return b;
 		b.flWithout = b.flTotal + b.flSaved;
-		// The causes rounded so that they add up: down first, the missing tenths to the largest remainders.
-		int nDown = 0;
-		for ( Id e : kCauses )
-			nDown += At( e ).nTenths = (int)std::floor( std::max( 0.0, At( e ).flMs ) * 10.0 + 1e-6 );
-		b.nTotal = std::max( detail::Tenths( b.flTotal ), nDown );
+		b.nTotal = detail::Tenths( b.flTotal );
 		b.nWithout = b.nTotal + b.nSaved;
-		int nLeft = b.nTotal - nDown;
-		for ( ; nLeft > 0; nLeft-- )
-		{
-			Entry *pMost = nullptr;
-			for ( Id e : kCauses )
-				if ( !pMost || At( e ).flMs * 10.0 - At( e ).nTenths > pMost->flMs * 10.0 - pMost->nTenths )
-					pMost = &At( e );
-			pMost->nTenths++;
-		}
+		RoundTo( b.nTotal, std::size( kCauses ), [ & ]( size_t i ) { return At( kCauses[ i ] ).flMs; }, [ & ]( size_t i, int n ) { At( kCauses[ i ] ).nTenths = n; } );
 		return b;
 	}
 	inline Breakdown Explain( const Snapshot &s ) { return Explain( s, Switches{ s.bWakeOn, s.bOutputOn } ); }
 
-	// The "Details" under the breakdown, ready to print. flHighest: the largest of Profiler::Frames().
-	struct Detail
+	// ---- what is inside a cause ----------------------------------------------------------------
+	// Its stages in the order they run. The printed tenths add up to the cause's.
+	struct Step
 	{
-		const char *pszLabel;
-		char szValue[ 40 ];
+		char szLabel[ 48 ] = "";
+		char szText[ 128 ] = "";                // one line of what happens there
+		const char *pszGo = "", *pszGoLabel = "";
+		const char *pszGroup = "";              // the word for a summary: "Shaders"
+		double flMs = 0, flAt = 0;              // flAt: ms after the first one began
+		int nTenths = 0;
 	};
-	constexpr size_t kDetails = 8;
-	inline void Details( const Breakdown &b, const Snapshot &s, double flHighest, Detail ( &aOut )[ kDetails ] )
+	constexpr size_t kSteps = kStages + 1;
+	inline size_t Steps( const Breakdown &b, const Snapshot &s, Id eCause, Step ( &aOut )[ kSteps ] )
 	{
-		const auto Put = [ & ]( size_t i, const char *pszLabel, double fl, const char *pszNone )
+		size_t n = 0;
+		const auto Put = [ & ]( double fl, const char *pszLabel, const char *pszText, const char *pszGo = "", const char *pszGoLabel = "", const char *pszGroup = "" )
 		{
-			aOut[ i ].pszLabel = pszLabel;
-			if ( fl >= 0 )
-				snprintf( aOut[ i ].szValue, sizeof( aOut[ i ].szValue ), "%.1f ms", fl );
-			else
-				snprintf( aOut[ i ].szValue, sizeof( aOut[ i ].szValue ), "%s", pszNone );
+			Step &x = aOut[ n++ ];
+			x = {};
+			snprintf( x.szLabel, sizeof( x.szLabel ), "%s", pszLabel );
+			snprintf( x.szText, sizeof( x.szText ), "%s", pszText );
+			x.pszGo = pszGo;
+			x.pszGoLabel = pszGoLabel;
+			x.pszGroup = pszGroup;
+			x.flMs = std::max( 0.0, fl );
 		};
-		const auto PutEntry = [ & ]( size_t i, const char *pszLabel, Id e )
+		const Entry &e = b[ eCause ];
+		if ( e.eKind != Kind::Added )
+			return 0;
+		const StageTimes &t = s.stages;
+		const bool bMade = s.bStages && t[ Stage::FrameGen ] > 0;
+		if ( eCause == Id::Wait && s.flMissed >= delaysave::kShown )
 		{
-			// Off costs nothing, which is a number; not measured is not.
-			Put( i, pszLabel, b[ e ].eKind == Kind::Off ? 0.0 : b[ e ].flMs, b[ e ].pszNote );
-		};
-		PutEntry( 0, "Drawing: effects", Id::Effects );
-		Put( 1, "Highest of the last 240 pictures", flHighest > 0 ? flHighest : -1.0, "-" );
-		PutEntry( 2, "Drawing: search for motion", Id::MotionSearch );
-		PutEntry( 3, "Work of the graphics card", Id::Gpu );
-		PutEntry( 4, "Drawing: HUD and the rest", Id::DrawRest );
-		PutEntry( 5, "Behind the game on the graphics card", Id::Behind );
-		Put( 6, "Wake-up lead", s.flLead, "-" );
-		Put( 7, "New pictures go out", -1.0, s.bPlayed ? b.pszGoOut : "-" );
+			char sz[ 80 ];
+			snprintf( sz, sizeof( sz ), "%d %% of pictures come too late for theirs and wait for the next", (int)std::lround( std::max( 0.0, s.flLateShare ) * 100.0 ) );
+			Put( e.flMs - s.flMissed, "Until the refresh", "the picture is there before the screen can take it", "display.adaptive_sync", "Adaptive sync" );
+			Put( s.flMissed, "Missed refreshes", sz, "display.low_latency_wakeup", "Low-latency wake-up" );
+		}
+		else if ( eCause == Id::FrameGen && s.flHold >= 0 )
+		{
+			Put( s.flHold, "Holding back", "until the game's next picture is there", "framegen.priority", "Pacing" );
+			if ( bMade )
+				Put( t[ Stage::FrameGen ], "Making the new pictures", ( s.uWhy & kMotionBlur ) ? "the graphics card, with the blur in the same work" : "work of the graphics card", "framegen.motion_version", "Motion version" );
+		}
+		else if ( eCause == Id::MotionBlur && bMade && !( s.uWhy & kFrameGen ) )
+		{
+			Put( s.flBlur, "Older moments", "mixed into every picture", "motion_blur.amount", "Blur amount" );
+			Put( t[ Stage::FrameGen ], "Making the blur", "work of the graphics card", "motion_blur.samples", "Quality" );
+		}
+		else if ( eCause == Id::Draw && s.bStages )
+		{
+			const auto At = [ & ]( Stage x ) { return t[ x ]; };
+			Put( At( Stage::Prepare ), "Getting ready", "the processor collects everything for the picture", "", "", "getting ready" );
+			if ( s.bComposited )
+			{
+				if ( At( Stage::Behind ) > 0 )
+					Put( At( Stage::Behind ), "Waiting for the graphics card", "it is still busy with the game; an FPS limit below its best helps", "display.fps_limit", "FPS limit", "busy graphics card" );
+				if ( s.uWhy & kReshade )
+					Put( At( Stage::ReShade ), "Your own ReShade file", "with the wait for it", "image.shaders", "Shaders", "Shaders" );
+				// The effects: one alone is one stage, whatever it is made of.
+				if ( const uint32_t u = s.uEffects; ( s.uWhy & kEffects ) && std::has_single_bit( u ) )
+				{
+					const int i = std::countr_zero( u );
+					Put( At( Stage::Measure ) + At( Stage::Bloom ) + At( Stage::Contrast ) + At( Stage::Sharpener ) + At( Stage::Effects ),
+						kFxNames[ i ], "an effect from Shaders", kFxRows[ i ], kFxNames[ i ], "Shaders" );
+				}
+				else if ( s.uWhy & kEffects )
+				{
+					const auto Fx = [ & ]( Stage x, uint32_t uFx, const char *pszText )
+					{
+						const int i = std::countr_zero( uFx & u );
+						if ( At( x ) > 0 && ( uFx & u ) )
+							Put( At( x ), kFxNames[ i ], pszText, kFxRows[ i ], kFxNames[ i ], "Shaders" );
+					};
+					Fx( Stage::Measure, kFxAdaptive | kFxGamma | kFxV2, "measures how bright the picture is" );
+					Fx( Stage::Bloom, kFxBloom, "makes the glow" );
+					Fx( Stage::Contrast, kFxV2, "finds bright and dark areas" );
+					Fx( Stage::Sharpener, kFxSharpener, "looks for edges" );
+					std::string sNames;
+					for ( size_t i = 0; i < std::size( kFxNames ); i++ )
+						if ( u & ( 1u << i ) )
+							sNames += ( sNames.empty() ? "" : ", " ) + std::string( kFxNames[ i ] );
+					Put( At( Stage::Effects ), "All effects in one go", sNames.c_str(), "image.shaders", "Shaders", "Shaders" );
+				}
+				if ( s.uWhy & kZoom )
+					Put( At( Stage::Zoom ), "Zoom", "while you hold it", "system.zoom", "Zoom", "Zoom" );
+				if ( At( Stage::Upscale ) > 0 )
+					Put( At( Stage::Upscale ), "Upscaling", s.uWhy & kNis ? "NIS" : "FSR", "display.upscaling", "Upscaling", "Upscaling" );
+				const bool bCross = s.uWhy & kCrosshair, bHud = ( s.uWhy & kReadout ) || !bCross;
+				const char *pszHud = bHud && bCross ? "HUD and crosshair" : bHud ? "HUD" : "Crosshair";
+				const char *pszFinal = s.uWhy & kFsr ? "sharpened by FSR, in your screen's colours" : "in your screen's size and colours";
+				if ( ( s.uWhy & kHud ) && s.bHudApart )
+				{
+					Put( At( Stage::Hud ), pszHud, "laid over the picture", bHud ? "system.hud" : "system.crosshair", bHud ? "HUD" : "Crosshair", pszHud );
+					Put( At( Stage::Output ), "Final picture", pszFinal, "", "", "final picture" );
+				}
+				else if ( s.uWhy & kHud )
+					Put( At( Stage::Output ), "Final picture with the HUD", "one go: the HUD's share shows while this menu is open", "system.hud", "HUD", "final picture" );
+				else
+					Put( At( Stage::Output ), "Final picture", pszFinal, "", "", "final picture" );
+				if ( At( Stage::Capture ) > 0 )
+					Put( At( Stage::Capture ), "Copy for a recording", "something records the picture", "", "", "recording" );
+			}
+			Put( At( Stage::HandOver ), "Handing it on", s.bDesktop ? "to your desktop" : "to the screen", "", "", "getting ready" );
+		}
+		if ( n < 2 )
+			return 0;
+		RoundTo( e.nTenths, n, [ & ]( size_t i ) { return aOut[ i ].flMs; }, [ & ]( size_t i, int nT ) { aOut[ i ].nTenths = nT; } );
+		double flAt = 0;
+		for ( size_t i = 0; i < n; i++ )
+		{
+			aOut[ i ].flAt = flAt;
+			flAt += aOut[ i ].flMs;
+		}
+		return n;
+	}
+
+	// "Upscaling 0.6, Shaders 0.3, HUD 0.1": what a cause is made of, largest first. "" = nothing to tell.
+	inline std::string Summary( const Step *pSteps, size_t nSteps, size_t nMost = 3 )
+	{
+		struct Sum { std::string_view sGroup; int n; };
+		std::vector<Sum> v;
+		for ( size_t i = 0; i < nSteps; i++ )
+		{
+			const Step &x = pSteps[ i ];
+			const std::string_view sGroup = *x.pszGroup ? x.pszGroup : x.szLabel;
+			auto it = std::ranges::find( v, sGroup, &Sum::sGroup );
+			if ( it == v.end() )
+				it = v.insert( v.end(), { sGroup, 0 } );
+			it->n += x.nTenths;
+		}
+		std::ranges::stable_sort( v, std::greater{}, &Sum::n );
+		std::string s;
+		for ( const Sum &x : v )
+		{
+			if ( !x.n || !nMost-- )
+				break;
+			s += ( s.empty() ? "" : ", " ) + std::string( x.sGroup ) + " " + std::to_string( x.n / 10 ) + "." + std::to_string( x.n % 10 );
+		}
+		return s;
+	}
+
+	// What Ultra low latency would take off the total right now: nothing is drawn over the game, and a
+	// picture that is only passed on goes out as soon as the output allows. < 0 = not known.
+	inline double UltraSaves( const Snapshot &s )
+	{
+		if ( s.flTotal < 0 || ( s.bComposited && !s.bStages ) )
+			return -1;
+		constexpr uint32_t kHeldOff = kEffects | kReshade | kHud | kReadout | kCrosshair | kFrameGen | kMotionBlur;
+		const bool bStillDrawn = s.bComposited && ( s.uWhy & ~kHeldOff );
+		StageTimes t = s.stages;
+		for ( Stage e : { Stage::FrameGen, Stage::ReShade, Stage::Measure, Stage::Bloom, Stage::Contrast, Stage::Sharpener, Stage::Effects, Stage::Hud } )
+			t[ e ] = 0;
+		if ( !bStillDrawn )
+			t[ Stage::Behind ] = t[ Stage::Upscale ] = t[ Stage::Output ] = 0;
+		const double flDraw = s.bComposited ? t.Sum() : s.flDraw;
+		double flWait = std::max( 0.0, s.flWait ), flHead = std::max( 0.0, s.flHead );
+		if ( s.bGoesAtOnce && !bStillDrawn )
+			flWait = flHead = 0;
+		else if ( flHead > 0 )   // on a refresh: the wake-up is as early as drawing needs, CVBlankTimer::MeasuredLead()
+			flHead = std::max( 0.0, std::min( s.flDraw + flHead, std::max( flDraw, 0.75 ) + 0.75 ) - flDraw );
+		return std::max( 0.0, s.flTotal - std::max( 0.0, s.flLine ) - flWait - flDraw - flHead );
 	}
 
 	// ---- frame generation's hold, live ----------------------------------------
-	// The one value that goes on while the menu is open: the pacer runs behind it. Smoothed with
-	// a time constant of 0.7 s; the printed number changes at most four times a second.
+	// How far the pacer runs behind the game (its own number; what frame generation adds to the delay
+	// is Id::FrameGen). It runs behind the open menu too. Smoothed with a time constant of 0.7 s; the
+	// printed number changes at most four times a second.
 	class LiveHold
 	{
 	public:
@@ -552,7 +676,9 @@ namespace delayprofile
 	class Profiler
 	{
 	public:
-		// The menu or launcher is in the picture being painted: values freeze.
+		Profiler( Smooth e = Smooth::Window ) : m_e( e ) { for ( Mean *p : All() ) *p = Mean( e ); m_WakeWhy = m_OutputWhy = Reasons( e ); }
+
+		// The menu or launcher is in the picture being painted: values freeze (DelayMenu.h goes on).
 		// True on the first menu paint after play: the values are now what the picture keeps.
 		bool Overlay( uint64_t ulNow )
 		{
@@ -560,12 +686,16 @@ namespace delayprofile
 			m_ulFrozenUntil = ulNow + kOverlayHold;
 			const bool bFirst = !m_bNewStretch;
 			m_bNewStretch = true;
-			for ( Mean *p : { &m_Line, &m_Wait, &m_Draw, &m_Head, &m_Host, &m_Missed, &m_Late, &m_Vsync, &m_Arrival, &m_Extra, &m_Lead,
-			                  &m_WakeSaves, &m_OutputSaves, &m_AtLeast, &m_Gpu, &m_Search, &m_Behind, &m_Effects, &m_Hold, &m_Blur } )
-				p->Drop();
-			m_WakeWhy.Drop();
-			m_OutputWhy.Drop();
+			DropAll();
 			return bFirst;
+		}
+
+		// From here on only new samples count.
+		void Restart()
+		{
+			std::scoped_lock lock( m_Mutex );
+			DropAll();
+			m_bStages = m_bPlayed = false;
 		}
 
 		void Note( const Paint &p )
@@ -575,7 +705,7 @@ namespace delayprofile
 				return;
 			const Saved saved = Of( p.facts, p.ulReady, p.ulStart );
 			const double flWait = delaysave::Ms( p.ulStart - p.ulReady );
-			const double flLine = std::min( InLineMs( p.facts ), flWait ), flHead = HeadStartMs( p.facts, p.ulEnd );
+			const double flLine = p.bPaced ? 0.0 : std::min( InLineMs( p.facts ), flWait ), flHead = HeadStartMs( p.facts, p.ulEnd );
 			std::scoped_lock lock( m_Mutex );
 			if ( p.ulStart < m_ulFrozenUntil )
 				return;
@@ -583,11 +713,17 @@ namespace delayprofile
 			m_ulPlayedUntil = p.ulEnd;
 			m_Last = p;
 			if ( !p.bComposited )
-				m_Last.uWhy = 0;
+				m_Last.uWhy &= kFrameGen | kMotionBlur;
 			m_Line.Add( flLine, p.ulEnd );
-			m_Wait.Add( flWait - flLine, p.ulEnd );
+			// How long this picture waited, and how long the game's own did: the difference is what
+			// holding back adds.
+			m_Age.Add( flWait - flLine, p.ulEnd );
+			if ( !p.bPaced || p.flOwnWaitMs >= 0 )
+				m_Wait.Add( p.bPaced ? p.flOwnWaitMs : flWait - flLine, p.ulEnd );
+			m_Paced.Add( p.bPaced ? 1.0 : 0.0, p.ulEnd );
 			m_Draw.Add( Ms( p.ulEnd - p.ulStart ), p.ulEnd );
 			m_Head.Add( flHead, p.ulEnd );
+			m_Blur.Add( std::max( 0.0f, p.flBlurMs ), p.ulEnd );
 			m_Arrival.Add( p.bOnArrival ? 1.0 : 0.0, p.ulEnd );
 			m_Extra.Add( p.facts.eCause == Cause::Extra ? 1.0 : 0.0, p.ulEnd );
 			m_WakeSaves.Add( saved.flWake, p.ulEnd );
@@ -596,23 +732,20 @@ namespace delayprofile
 			m_OutputWhy.Add( saved.eOutput, saved.flOutput >= kShown, p.ulEnd );
 			if ( saved.flOutput > 0 )
 				m_AtLeast.Add( saved.bAtLeast ? 1.0 : 0.0, p.ulEnd );
-			// The graph: only the stretch of play since the menu was last open. The desktop is not
+			// The highest: only the stretch of play since the menu was last open. The desktop is not
 			// in it, nor is a missed refresh, which only the desktop's later report tells.
 			if ( m_bNewStretch )
 			{
 				m_bNewStretch = false;
 				m_uFrames = m_uNext = 0;
 			}
-			m_aflFrames[ m_uNext ] = float( flWait + Ms( p.ulEnd - p.ulStart ) + flHead * Vsync( p.ulEnd ) );
+			m_aflFrames[ m_uNext ] = float( flWait + Ms( p.ulEnd - p.ulStart ) + flHead * Vsync( p.ulEnd ) + std::max( 0.0f, p.flBlurMs ) );
 			m_uNext = ( m_uNext + 1 ) % kFrames;
 			if ( m_uFrames < kFrames ) m_uFrames++;
 			if ( p.flLeadMs >= 0 ) m_Lead.Add( p.flLeadMs, p.ulEnd );
-			if ( p.flEffectsGpuMs >= 0 ) m_Effects.Add( p.flEffectsGpuMs, p.ulEnd );
-			if ( p.flHoldMs >= 0 ) m_Hold.Add( p.flHoldMs, p.ulEnd );
-			if ( p.flBlurMs >= 0 ) m_Blur.Add( p.flBlurMs, p.ulEnd );
 		}
 
-		// A new game frame's commit to the host, when its presentation feedback says "shown".
+		// A new picture's commit to the host, when its presentation feedback says "shown".
 		// ulTarget: the refresh it was painted for, 0 = none; eShown: how it says so.
 		void Host( uint64_t ulCommit, uint64_t ulPresented, uint64_t ulTarget = 0, uint64_t ulRefresh = 0, delaysave::Shown eShown = delaysave::Shown::OnRefresh )
 		{
@@ -629,7 +762,7 @@ namespace delayprofile
 				m_Vsync.Add( eShown == delaysave::Shown::OnRefresh ? 1.0 : 0.0, ulPresented );
 		}
 
-		// True at most every kGpuEvery during play: time this composite on the GPU.
+		// True at most every kGpuEvery during play: time this composite stage by stage.
 		bool GpuDue( uint64_t ulNow )
 		{
 			std::scoped_lock lock( m_Mutex );
@@ -639,36 +772,28 @@ namespace delayprofile
 			return true;
 		}
 
-		// GPU time of one composite submitted at ulSubmit; flSearchMs < 0: no motion search in it;
-		// flBehindMs: what it waited for the graphics card before that (the game's work, mostly).
-		void Gpu( uint64_t ulSubmit, uint64_t ulNow, double flMs, double flSearchMs, double flBehindMs = -1.0 )
+		// The stages of a composited paint that began at ulStart. bHudApart: Stage::Hud is its own.
+		void Stages( uint64_t ulStart, uint64_t ulNow, const StageTimes &t, bool bHudApart = false )
 		{
 			std::scoped_lock lock( m_Mutex );
-			if ( ulSubmit < m_ulFrozenUntil )
+			if ( ulStart < m_ulFrozenUntil )
 				return;
-			m_Gpu.Add( flMs, ulNow );
-			if ( flSearchMs >= 0 ) m_Search.Add( flSearchMs, ulNow );
-			if ( flBehindMs >= 0 ) m_Behind.Add( flBehindMs, ulNow );
+			for ( size_t i = 0; i < kStages; i++ )
+				m_aStage[ i ].Add( t.aMs[ i ], ulNow );
+			m_Menu.Add( t.flMenu, ulNow );
+			m_bStages = true;
+			m_bHudApart = bHudApart;
 		}
 
-		// The delay of the last new game frames in ms, oldest first; returns how many.
-		size_t Frames( float ( &aflOut )[ kFrames ] ) const
-		{
-			std::scoped_lock lock( m_Mutex );
-			const size_t uFirst = m_uFrames < kFrames ? 0 : m_uNext;
-			for ( size_t i = 0; i < m_uFrames; i++ )
-				aflOut[ i ] = m_aflFrames[ ( uFirst + i ) % kFrames ];
-			return m_uFrames;
-		}
-
-		// The largest of them, 0 = none.
+		// The largest of the last kFrames pictures, 0 = none.
 		double Highest() const
 		{
 			std::scoped_lock lock( m_Mutex );
 			return m_uFrames ? *std::max_element( m_aflFrames, m_aflFrames + m_uFrames ) : 0.0;
 		}
 
-		Snapshot Read() const
+		// pPlay: what only play can tell (the desktop's reports), for a profiler of a menu's pictures.
+		Snapshot Read( const Snapshot *pPlay = nullptr ) const
 		{
 			using delaysave::Why;
 			using delaysave::Shown;
@@ -678,40 +803,44 @@ namespace delayprofile
 			s.bPlayed = m_bPlayed;
 			if ( !m_bPlayed )
 				return s;
+			const delaysave::FrameFacts &f = m_Last.facts;
 			s.bComposited = m_Last.bComposited;
 			s.uWhy = m_Last.uWhy;
-			s.nEffects = m_Last.nEffects;
-			s.bVrr = m_Last.facts.bVrr;
-			s.bHoldHalf = m_Last.bHoldHalf;
+			s.uEffects = m_Last.uEffects;
+			s.bVrr = f.bVrr;
+			s.bGoesAtOnce = f.bVrr || ( f.bTearing && f.bAsyncGame && !f.bOverlayUp );
 			s.bDesktop = m_Last.bDesktop;
-			s.bWakeOn = m_Last.facts.bWakeOn;
-			s.bOutputOn = m_Last.facts.bOutputOn;
+			s.bWakeOn = f.bWakeOn;
+			s.bOutputOn = f.bOutputOn;
 			s.flLine = m_Line.Get( t );
-			s.flWait = m_Wait.Get( t );
 			s.flDraw = m_Draw.Get( t );
-			s.flHost = m_Host.Get( t );
-			s.flMissed = m_Missed.Get( t );
-			s.flLateShare = m_Late.Get( t );
-			s.flVsyncShare = m_Vsync.Get( t );
+			s.flHost = pPlay ? pPlay->flHost : m_Host.Get( t );
+			s.flMissed = pPlay ? pPlay->flMissed : m_Missed.Get( t );
+			s.flLateShare = pPlay ? pPlay->flLateShare : m_Late.Get( t );
+			s.flVsyncShare = pPlay ? pPlay->flVsyncShare : m_Vsync.Get( t );
 			s.flArrivalShare = m_Arrival.Get( t );
 			s.flExtraShare = m_Extra.Get( t );
 			s.flLead = m_Lead.Get( t );
-			s.flGpu = s.bComposited ? m_Gpu.Get( t ) : -1.0;
-			s.flBehind = s.bComposited ? m_Behind.Get( t ) : -1.0;
-			s.flMotionSearch = s.uWhy & kFrameGen ? m_Search.Get( t ) : -1.0;
-			s.flEffects = s.uWhy & kEffects ? m_Effects.Get( t ) : -1.0;
-			s.flHold = s.uWhy & kFrameGen ? m_Hold.Get( t ) : -1.0;
-			s.flBlur = s.uWhy & kMotionBlur ? m_Blur.Get( t ) : -1.0;
+			s.flBlur = s.uWhy & kMotionBlur ? std::max( 0.0, m_Blur.Get( t ) ) : -1.0;
+
+			// What frame generation holds back is what its pictures are older than the wait the game's
+			// own would have had; where that is not more, nothing is held back.
+			const double flAge = m_Age.Get( t );
+			s.flWait = m_Wait.Get( t );
+			if ( flAge >= 0 && ( s.flWait < 0 || s.flWait > flAge || !( s.uWhy & kFrameGen ) ) )
+				s.flWait = flAge;
+			if ( ( s.uWhy & kFrameGen ) && flAge >= 0 && m_Paced.Get( t ) > 0.01 )
+				s.flHold = flAge - s.flWait;
 
 			// A picture shown without waiting for a refresh has no head start, and an earlier or
 			// later wake-up does not move it: both count for the share that did wait.
-			const double flVsync = Vsync( t );
+			const double flVsync = s.flVsyncShare < 0 ? 1.0 : s.flVsyncShare;
 			const double flHead = m_Head.Get( t ), flWake = m_WakeSaves.Get( t, kNone ), flOutput = m_OutputSaves.Get( t );
 			s.flHead = flHead >= 0 ? flHead * flVsync : -1.0;
 			s.flWakeSaves = flWake == kNone ? 0.0 : flWake * flVsync;
 			s.eWake = m_WakeWhy.Get( s.flWakeSaves >= delaysave::kShown );
 			// How the host shows pictures: told by its reports, and on DRM by us being the one.
-			s.eShown = !s.bDesktop ? ( m_Last.facts.bTorn ? Shown::AtOnce : Shown::OnRefresh )
+			s.eShown = !s.bDesktop ? ( f.bTorn ? Shown::AtOnce : Shown::OnRefresh )
 				: s.flVsyncShare < 0 ? Shown::Unknown : s.flVsyncShare < 0.5 ? Shown::AtOnce : Shown::OnRefresh;
 			const bool bTicks = s.eWake == Why::LateStart || s.eWake == Why::DrawLong || s.eWake == Why::SlowPicture;
 			if ( s.eShown == Shown::Unknown && bTicks )
@@ -729,7 +858,16 @@ namespace delayprofile
 			if ( s.flWait >= 0 && s.flDraw >= 0 )
 			{
 				s.flWait += std::max( 0.0, s.flMissed );
-				s.flTotal = std::max( 0.0, s.flLine ) + s.flWait + s.flDraw + std::max( 0.0, s.flHead );
+				s.flTotal = std::max( 0.0, s.flLine ) + std::max( 0.0, s.flHold ) + std::max( 0.0, s.flBlur ) + s.flWait + s.flDraw + std::max( 0.0, s.flHead );
+			}
+			s.bStages = m_bStages && s.flDraw >= 0;
+			if ( s.bStages )
+			{
+				for ( size_t i = 0; i < kStages; i++ )
+					s.stages.aMs[ i ] = std::max( 0.0, m_aStage[ i ].Get( t ) );
+				s.bHudApart = m_bHudApart;
+				FitTo( s.stages, s.flDraw );
+				s.flMenu = m_Menu.Get( t );
 			}
 			return s;
 		}
@@ -739,13 +877,29 @@ namespace delayprofile
 		static double Ms( uint64_t ulNs ) { return delaysave::Ms( ulNs ); }
 		// The share of pictures the host showed on a refresh; without its feedback all of them.
 		double Vsync( uint64_t t ) const { const double fl = m_Vsync.Get( t ); return fl < 0 ? 1.0 : fl; }
+		std::vector<Mean *> All()
+		{
+			std::vector<Mean *> v{ &m_Line, &m_Age, &m_Wait, &m_Paced, &m_Draw, &m_Head, &m_Host, &m_Missed, &m_Late, &m_Vsync, &m_Arrival, &m_Extra, &m_Lead,
+			                       &m_WakeSaves, &m_OutputSaves, &m_AtLeast, &m_Blur, &m_Menu };
+			for ( Mean &m : m_aStage )
+				v.push_back( &m );
+			return v;
+		}
+		void DropAll()
+		{
+			for ( Mean *p : All() )
+				p->Drop();
+			m_WakeWhy.Drop();
+			m_OutputWhy.Drop();
+		}
 
+		Smooth m_e;
 		mutable std::mutex m_Mutex;
-		Mean m_Line, m_Wait, m_Draw, m_Head, m_Host, m_Missed, m_Late, m_Vsync, m_Arrival, m_Extra, m_Lead;
-		Mean m_WakeSaves, m_OutputSaves, m_AtLeast, m_Gpu, m_Search, m_Behind, m_Effects, m_Hold, m_Blur;
+		Mean m_Line, m_Age, m_Wait, m_Paced, m_Draw, m_Head, m_Host, m_Missed, m_Late, m_Vsync, m_Arrival, m_Extra, m_Lead;
+		Mean m_WakeSaves, m_OutputSaves, m_AtLeast, m_Blur, m_Menu, m_aStage[ kStages ];
 		Reasons m_WakeWhy, m_OutputWhy;
 		uint64_t m_ulFrozenUntil = 0, m_ulPlayedUntil = 0, m_ulGpuDue = 0;
-		bool m_bPlayed = false, m_bNewStretch = false;
+		bool m_bPlayed = false, m_bNewStretch = false, m_bStages = false, m_bHudApart = false;
 		float m_aflFrames[ kFrames ] = {};
 		size_t m_uNext = 0, m_uFrames = 0;
 		Paint m_Last;

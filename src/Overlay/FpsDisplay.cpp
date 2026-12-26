@@ -677,6 +677,9 @@ namespace gamescope
 	// general queue while there is one.
 	static OverlayRotation<> s_Rotation;
 	static int s_nPushedSlot = -1;   // the slot this paint's layer samples
+	static FrameInfo_t::Layer_t s_PlayLayer;   // ... as it is without the menu
+	static bool s_bPlayInvert = false;
+	static vec2_t s_vPlayInvertAt = {};
 	static int s_nReadingSlot = -1;  // the slot the composite being recorded samples
 	static uint64_t s_ulElements = 0; // which HUD elements the pictures hold
 	static uint64_t s_ulDrawnHash = 0;   // what the newest picture holds (HashDrawData()); 0 = needs a draw
@@ -1656,6 +1659,17 @@ namespace gamescope
 		// The open menu hides it (cut by the window's edge it only disturbs), and shows it again
 		// whenever it makes way for the game.
 		const float flLeft = 1.0f - SettingsOverlay_Covers();
+		s_nPushedSlot = nShown;
+		s_PlayLayer = {};
+		s_PlayLayer.tex = s_pOverlayTextures[ nShown ];
+		s_PlayLayer.zpos = g_zposFpsDisplay;
+		s_PlayLayer.scale = { 1.0f, 1.0f };
+		s_PlayLayer.opacity = 1.0f;
+		s_PlayLayer.filter = GamescopeUpscaleFilter::LINEAR;
+		s_PlayLayer.colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
+		s_PlayLayer.eAlphaBlendingMode = bInvertedMode ? ALPHA_BLENDING_MODE_INVERT : ALPHA_BLENDING_MODE_COVERAGE;
+		s_bPlayInvert = bInvertedMode;
+		s_vPlayInvertAt = { readout.vCentre.x, readout.vCentre.y };
 		if ( flLeft <= 0.0f )
 			return;
 		FrameInfo_t::Layer_t *layer = pFrameInfo->layers.push();
@@ -1674,18 +1688,8 @@ namespace gamescope
 		// g_zposSettingsOverlay, steamcompmgr.hpp) since the 2026-09-03
 		// reorder -- the user wants the settings panel drawn over the HUD,
 		// not the other way round.
-		s_nPushedSlot = nShown;
-		layer->tex = s_pOverlayTextures[ nShown ];
-		layer->zpos = g_zposFpsDisplay;
-		layer->offset = { 0.0f, 0.0f };
-		layer->scale = { 1.0f, 1.0f };
+		*layer = s_PlayLayer;
 		layer->opacity = flLeft;
-		layer->filter = GamescopeUpscaleFilter::LINEAR;
-		layer->blackBorder = false;
-		layer->applyColorMgmt = false;
-		layer->ctm = nullptr;
-		layer->hdr_metadata_blob = nullptr;
-		layer->colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
 
 		if ( bInvertedMode )
 		{
@@ -1706,19 +1710,34 @@ namespace gamescope
 			// HUD's own dark pixels and the digits came out a constant
 			// near-white no matter what the game was showing. Keep this in
 			// one layer.
-			layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_INVERT;
 			// A single sample of layer 0 still only happens inside a real
 			// compute-composite dispatch, so the frame MUST go through the
 			// full path -- see bNeedsDestinationBlend's own comment in
 			// rendervulkan.hpp (its name predates the 2026-09-27 redesign;
 			// its job -- force full composite -- did not change).
 			pFrameInfo->bNeedsDestinationBlend = true;
-			pFrameInfo->invertSamplePos = { readout.vCentre.x, readout.vCentre.y };
+			pFrameInfo->invertSamplePos = s_vPlayInvertAt;
 		}
-		else
-		{
-			layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_COVERAGE; // straight (non-premultiplied) alpha, same reasoning as SettingsOverlay's own layer
-		}
+		// Else ALPHA_BLENDING_MODE_COVERAGE: straight (non-premultiplied) alpha, same reasoning as
+		// SettingsOverlay's own layer.
+	}
+
+	bool FpsDisplay_AddPlayLayer( FrameInfo_t *pFrameInfo )
+	{
+		if ( s_nPushedSlot < 0 )
+			return false;
+		FrameInfo_t::Layer_t *layer = nullptr;
+		for ( int i = 1; i < pFrameInfo->layers.count(); i++ )
+			if ( pFrameInfo->layers.get( i ).zpos == g_zposFpsDisplay )
+				layer = &pFrameInfo->layers.get( i );   // fading: there, but not at its full strength
+		if ( !layer )
+			layer = pFrameInfo->layers.push();
+		if ( !layer )
+			return false;
+		*layer = s_PlayLayer;
+		pFrameInfo->bNeedsDestinationBlend = s_bPlayInvert;
+		pFrameInfo->invertSamplePos = s_vPlayInvertAt;
+		return true;
 	}
 
 	// See FpsDisplay.h. Mirrors FpsDisplay_AddLayer()'s setup half exactly

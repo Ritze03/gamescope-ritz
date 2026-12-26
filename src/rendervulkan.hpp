@@ -456,6 +456,13 @@ struct FrameInfo_t
 	gamescope::Rc<CVulkanTexture> shaperLut[EOTF_Count];
 	gamescope::Rc<CVulkanTexture> lut3D[EOTF_Count];
 
+	// While the menu is open: this picture as it would be without the menu, and whether anything
+	// would be drawn for it then. vulkan_composite() draws its last passes beside the real ones now
+	// and then and times them (the delay profiler, DelayMenu.h). Layer 0's texture is not used: the
+	// processed one of this frame is.
+	const FrameInfo_t *pPlay = nullptr;
+	bool bPlayDrawn = false;
+
 	bool allowVRR;
 	bool applyOutputColorMgmt; // drm only
 	EOTF outputEncodingEOTF;
@@ -814,10 +821,14 @@ struct NativeEffectsState_t
 			|| bAdaptiveBrightness || bAdaptiveGamma || bAdaptiveV2;
 	}
 	// How many (the delay profiler's "for 2 effects").
-	uint32_t CountEnabled() const
+	uint32_t CountEnabled() const { return (uint32_t)std::popcount( Bits() ); }
+	// Which are on, in delayprofile::Fx's order.
+	uint32_t Bits() const
 	{
-		return bShadowLift + bSaturation + bVibrancy + bColorBoost + bPreSharpen + bSharpener + bBloom
-			+ bAdaptiveBrightness + bAdaptiveGamma + bAdaptiveV2;
+		uint32_t u = 0, i = 0;
+		for ( bool b : { bSaturation, bVibrancy, bColorBoost, bShadowLift, bPreSharpen, bSharpener, bBloom, bAdaptiveBrightness, bAdaptiveGamma, bAdaptiveV2 } )
+			u |= uint32_t( b ) << i++;
+		return u;
 	}
 };
 extern NativeEffectsState_t g_nativeEffects;
@@ -902,6 +913,9 @@ void vulkan_paint_split_begin( CVulkanCmdBuffer *pCmd );   // frame generation's
 void vulkan_paint_split_end( CVulkanCmdBuffer *pCmd );     // ... and just before its submit
 void vulkan_paint_split_mark_pair();                       // this paint consumed a new real frame
 void vulkan_paint_split_take( PaintSplitStats_t *pOut );   // copy and reset the aggregate
+// After Present(): the paint the last timed composite was made in, for the delay profiler. bMenu: the
+// menu is in it, which took flMenuCpu ms before the composite; bPlayDrawn: FrameInfo_t's.
+void vulkan_paint_split_painted( uint64_t ulStart, uint64_t ulEnd, bool bMenu, double flMenuCpu, bool bPlayDrawn );
 // Launch-time warm-up for the overlay layers -- called once from
 // SettingsOverlay.cpp's launch block. Synchronously compiles the final-pass
 // composite pipeline vulkan_composite() would select for *pFrameInfo with
@@ -1079,6 +1093,8 @@ struct VulkanOutput_t
 	// The same two for the menu's picture without one effect (record_menu_effects()); the output only
 	// lives while such a picture is asked for.
 	gamescope::OwningRc<CVulkanTexture> effectsMenuOutput, effectsMenuHistory;
+	// The last passes as they would be without the menu, drawn to be timed; only while it is open.
+	gamescope::OwningRc<CVulkanTexture> playScaled, playOutput;
 	// Host-mappable staging for the `effects_ab_log` debug readback: a copy
 	// of the history, and one probe pixel of effectsOutput. Created on the
 	// first logged frame, kept; only touched while a log is armed.
@@ -1457,6 +1473,7 @@ public:
 	// else in the codebase when false, per the plan's own "no-op if
 	// unsupported" instruction.
 	inline bool supportsTimestamps() {return m_bTimestampsSupported;}
+	inline bool supportsGeneralTimestamps() {return m_bGeneralTimestamps;}   // on the general queue
 	inline float timestampPeriodNs() {return m_flTimestampPeriodNs;}
 	// The highest submission sequence number the GPU has finished (the timeline
 	// semaphore's counter), read without waiting. A submission whose sequence
@@ -1535,7 +1552,7 @@ protected:
 	bool m_bInitialized = false;
 
 	// GPU timestamps (NEW 2026-09-14) -- see supportsTimestamps() above.
-	bool  m_bTimestampsSupported = false;
+	bool  m_bTimestampsSupported = false, m_bGeneralTimestamps = false;
 	float m_flTimestampPeriodNs = 0.0f;
 
 

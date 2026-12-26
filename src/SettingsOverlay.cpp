@@ -223,6 +223,7 @@ namespace gamescope
 
 	static float s_flCurrentAlpha = 0.0f;   // the menu's fade, 0 to 1
 	float SettingsOverlay_Covers() { return ui::shell::Covers( s_flCurrentAlpha ); }
+	bool SettingsOverlay_Shows() { return s_flCurrentAlpha > 0.0f || cv_settings_overlay_visible; }
 
 	void SettingsOverlay_ToggleVisible()
 	{
@@ -700,6 +701,41 @@ namespace gamescope
 		}
 	}
 
+	// How long the graphics card draws the menu: two timestamps around it, read before the next one.
+	static VkQueryPool s_DrawTimer = VK_NULL_HANDLE;
+	static bool s_bDrawTimed = false;
+	static double s_flDrawMs = 0.0;
+	static uint64_t s_ulDrawAt = 0;
+
+	static void ReadDrawTimer()
+	{
+		uint64_t r[ 2 ] = {};
+		if ( std::exchange( s_bDrawTimed, false ) && g_device.vk.GetQueryPoolResults( g_device.device(), s_DrawTimer, 0, 2, sizeof( r ), r, sizeof( uint64_t ), VK_QUERY_RESULT_64_BIT ) == VK_SUCCESS && r[ 1 ] > r[ 0 ] )
+			s_flDrawMs = double( r[ 1 ] - r[ 0 ] ) * double( g_device.timestampPeriodNs() ) / 1e6;
+	}
+	static void MarkDraw( VkCommandBuffer cmd, bool bEnd )
+	{
+		if ( !bEnd )
+		{
+			if ( s_DrawTimer == VK_NULL_HANDLE && g_device.supportsGeneralTimestamps() )
+			{
+				const VkQueryPoolCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 2 };
+				if ( g_device.vk.CreateQueryPool( g_device.device(), &ci, nullptr, &s_DrawTimer ) != VK_SUCCESS )
+					s_DrawTimer = VK_NULL_HANDLE;
+			}
+			if ( s_DrawTimer != VK_NULL_HANDLE )
+				g_device.vk.CmdResetQueryPool( cmd, s_DrawTimer, 0, 2 );
+		}
+		if ( s_DrawTimer != VK_NULL_HANDLE )
+			g_device.vk.CmdWriteTimestamp( cmd, bEnd ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, s_DrawTimer, bEnd );
+		s_bDrawTimed = bEnd && s_DrawTimer != VK_NULL_HANDLE;
+	}
+	uint64_t SettingsOverlay_LastDraw() { return std::exchange( s_ulDrawAt, 0 ); }
+	double SettingsOverlay_DrawnAfter( uint64_t ulDraw, uint64_t ulWhen )
+	{
+		return ulDraw ? std::max( 0.0, s_flDrawMs - ( double( ulWhen ) - double( ulDraw ) ) / 1e6 ) : 0.0;
+	}
+
 	// Records the ImGui draw into s_pOverlayTexture on the general queue and
 	// submits it, signaling s_pTimelineSemaphore at the returned point on
 	// success. Returns false (nothing submitted) on failure.
@@ -710,6 +746,7 @@ namespace gamescope
 		// s_pReadDoneSemaphore dependency added below -- GPU-side, so it does
 		// not stall the CPU. Expected to return immediately.
 		DrainPrevSubmission();
+		ReadDrawTimer();
 
 		if ( !g_device.vk.CmdBeginRendering || !g_device.vk.CmdEndRendering )
 		{
@@ -733,6 +770,7 @@ namespace gamescope
 			cmdBuffer->AddDependency( s_pReadDoneSemaphore, s_ulRegisteredReadDonePoint );
 
 		VkCommandBuffer rawCmdBuffer = cmdBuffer->rawBuffer();
+		MarkDraw( rawCmdBuffer, false );
 
 		if ( s_bTextureNeedsInitialBarrier )
 		{
@@ -786,6 +824,8 @@ namespace gamescope
 		g_device.vk.CmdBeginRendering( rawCmdBuffer, &renderingInfo );
 		ImGui_ImplVulkan_RenderDrawData( ImGui::GetDrawData(), rawCmdBuffer );
 		g_device.vk.CmdEndRendering( rawCmdBuffer );
+		MarkDraw( rawCmdBuffer, true );
+		s_ulDrawAt = get_time_in_nanos();
 
 		const uint64_t ulSignalPoint = ++s_ulSignalCounter;
 		cmdBuffer->AddSignal( s_pTimelineSemaphore, ulSignalPoint );

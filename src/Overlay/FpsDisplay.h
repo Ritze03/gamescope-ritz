@@ -422,6 +422,9 @@ namespace gamescope
 	// into its own offscreen texture and appends a Layer_t for it to
 	// *pFrameInfo. A no-op when disabled.
 	void FpsDisplay_AddLayer( FrameInfo_t *pFrameInfo );
+	// Adds the layer of this paint also where the open menu hides it: to pFrameInfo, the picture as it
+	// would be without the menu, which the delay profiler times. After FpsDisplay_AddLayer(). Returns whether there is one.
+	bool FpsDisplay_AddPlayLayer( FrameInfo_t *pFrameInfo );
 	// Whether the readout itself is on (the layer also exists for the crosshair alone).
 	bool FpsDisplay_ReadoutEnabled();
 

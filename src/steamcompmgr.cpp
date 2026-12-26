@@ -29,7 +29,7 @@
  *   says above. Not that I can really do anything about it
  */
 
-#include "DelayProfile.h"
+#include "DelayMenu.h"
 #include "backend.h"
 #include "ForceGrab.h"
 #include "Clipboard/ClipboardSync.h"
@@ -1017,6 +1017,9 @@ static uint64_t g_ulCurrentBasePlanePresentNs = 0;
 // set, the paint's content time is the base plane's above.
 static bool s_bFGPaintContentSet = false;
 static uint64_t s_ulFGPaintContentNs = 0;
+// ... for the delay profiler: it is a new picture, and motion blur mixes in twice this much before it.
+static bool s_bFGPaintNew = false;
+static float s_flFGPaintBlurMs = -1.0f;
 // The `status:` line's counters over its interval (ConVar ritz_status, StatusLine_Tick()).
 struct StatusCounters_t
 {
@@ -3032,54 +3035,71 @@ gamescope::ConVar<bool> cv_paint_external_overlay_plane{ "paint_external_overlay
 gamescope::ConVar<bool> cv_paint_cursor_plane{ "paint_cursor_plane", true };
 gamescope::ConVar<bool> cv_paint_mura_plane{ "paint_mura_plane", true };
 
-// The rest of a delay profiler sample, after Present() (superdoc/features/delay-profiler.md).
-static void DelayProfile_Note( delayprofile::Paint &p, const FrameInfo_t &frameInfo )
+// Why a picture is drawn and not passed on: the conditions of the backends' Present(). Not the HUD,
+// which paint_all() knows.
+static uint32_t DelayProfile_Why( const FrameInfo_t &frameInfo )
 {
-	p.ulReady = s_DelayArrivals.Take( g_ulCurrentBasePlanePresentNs );
-	p.ulEnd = get_time_in_nanos();
-	p.bComposited = GetVBlankTimer().WasCompositing();
+	uint32_t uWhy = 0;
+	const FrameInfo_t::Layer_t &base = frameInfo.layers.get( 0 );
+	const bool bScaled = !close_enough( base.scale.x, 1.0f ) || !close_enough( base.scale.y, 1.0f );
+	if ( frameInfo.useFSRLayer0 ) uWhy |= delayprofile::kFsr;
+	if ( frameInfo.useNISLayer0 ) uWhy |= delayprofile::kNis;
+	if ( ( g_upscaleFilter == GamescopeUpscaleFilter::NEAREST || g_upscaleFilter == GamescopeUpscaleFilter::PIXEL ) && bScaled )
+		uWhy |= delayprofile::kFilter;
+	if ( frameInfo.zoom.bActive && !frameInfo.zoom.bPlaced ) uWhy |= delayprofile::kZoom;
+	if ( frameInfo.blurLayer0 ) uWhy |= delayprofile::kBlur;
+	if ( frameInfo.bFadingOut ) uWhy |= delayprofile::kFade;
+	if ( g_bColorSliderInUse ) uWhy |= delayprofile::kColor;
+	if ( vulkan_user_effect_active() ) uWhy |= delayprofile::kReshade;
+	if ( g_bOutputHDREnabled && g_bHDRItmEnable ) uWhy |= delayprofile::kHdr;
+	if ( vulkan_native_effects_active() ) uWhy |= delayprofile::kEffects;
+	if ( fghost::RenderWanted() && fghost::GetConfig().enabled ) uWhy |= delayprofile::kFrameGen;
+	if ( fghost::RenderWanted() && fghost::GetBlurConfig().enabled ) uWhy |= delayprofile::kMotionBlur;
+	return uWhy;
+}
+
+// Whether anything would be drawn for this picture, or the game's own go to the output: the rule of
+// the nested Wayland and the DRM backend's Present(). frameInfo: without the menu.
+static bool DelayProfile_Drawn( uint32_t uWhy, const FrameInfo_t &frameInfo )
+{
+	if ( uWhy || cv_composite_force || frameInfo.bNeedsDestinationBlend || GetBackend()->UsesVulkanSwapchain()
+		|| ( g_uCompositeDebug & CompositeDebugFlag::Heatmap ) || ( GetBackend()->IsSessionBased() && g_uOutputRotation != 0 ) )
+		return true;
+	for ( int i = 0; i < frameInfo.layers.count(); i++ )
+	{
+		const FrameInfo_t::Layer_t &layer = frameInfo.layers.get( i );
+		if ( !layer.tex || !layer.tex->GetBackendFb() )
+			return true;
+	}
+	return false;
+}
+
+// The rest of a delay profiler sample, after Present() (superdoc/features/delay-profiler.md).
+// ulContent: the moment frame generation or motion blur made the picture for, 0 = a game frame as it
+// is. bMenu: the menu was in it, bPlayDrawn: without it something would be drawn all the same.
+static void DelayProfile_Note( delayprofile::Paint &p, bool bNewGameFrame, uint64_t ulContent, bool bMenu, bool bPlayDrawn )
+{
+	const uint64_t ulArrived = bNewGameFrame ? s_DelayArrivals.Take( g_ulCurrentBasePlanePresentNs ) : 0;
+	p.bPaced = ulContent != 0;
+	p.ulReady = p.bPaced ? ulContent : ulArrived;
+	if ( p.bPaced && ulArrived && ulArrived <= p.ulStart )
+		p.flOwnWaitMs = float( ( p.ulStart - ulArrived ) / 1e6 );
 	p.bOnArrival = s_ePaintCause == PaintCause_t::Other;
 	p.bDesktop = !GetBackend()->IsSessionBased();
 	p.flLeadMs = float( GetVBlankTimer().GetLastLead() / 1e6 );
 	p.facts = s_DelayFacts;
 
-	// Why it was composited: the conditions of the backends' Present().
-	const FrameInfo_t::Layer_t &base = frameInfo.layers.get( 0 );
-	const bool bScaled = !close_enough( base.scale.x, 1.0f ) || !close_enough( base.scale.y, 1.0f );
-	if ( frameInfo.useFSRLayer0 ) p.uWhy |= delayprofile::kFsr;
-	if ( frameInfo.useNISLayer0 ) p.uWhy |= delayprofile::kNis;
-	if ( ( g_upscaleFilter == GamescopeUpscaleFilter::NEAREST || g_upscaleFilter == GamescopeUpscaleFilter::PIXEL ) && bScaled )
-		p.uWhy |= delayprofile::kFilter;
-	if ( frameInfo.zoom.bActive && !frameInfo.zoom.bPlaced ) p.uWhy |= delayprofile::kZoom;
-	if ( frameInfo.blurLayer0 ) p.uWhy |= delayprofile::kBlur;
-	if ( frameInfo.bFadingOut ) p.uWhy |= delayprofile::kFade;
-	if ( g_bColorSliderInUse ) p.uWhy |= delayprofile::kColor;
-	if ( vulkan_user_effect_active() ) p.uWhy |= delayprofile::kReshade;
-	if ( g_bOutputHDREnabled && g_bHDRItmEnable ) p.uWhy |= delayprofile::kHdr;
-	if ( vulkan_native_effects_active() )
+	p.uEffects = p.uWhy & delayprofile::kEffects ? g_nativeEffects.Bits() : 0;
+	if ( p.uWhy & delayprofile::kMotionBlur )
+		p.flBlurMs = p.bPaced ? s_flFGPaintBlurMs : 0.0f;
+	p.facts.bGenerating = p.bPaced && ( p.uWhy & delayprofile::kFrameGen );
+	if ( bMenu )
 	{
-		p.uWhy |= delayprofile::kEffects;
-		p.nEffects = g_nativeEffects.CountEnabled();
-		const float flUs = vulkan_effects_gpu_us();
-		p.flEffectsGpuMs = flUs < 0 ? -1.0f : flUs / 1000.0f;
+		p.bComposited = bPlayDrawn;
+		delayprofile::InMenu().Note( p, delayprofile::Global().Read() );
+		return;
 	}
-	if ( fghost::RenderWanted() )
-	{
-		const fghost::PacingStatus status = fghost::GetPacingStatus();
-		if ( const fghost::Config cfg = fghost::GetConfig(); cfg.enabled )
-		{
-			p.uWhy |= delayprofile::kFrameGen;
-			p.bHoldHalf = cfg.priority == fghost::Priority::LowLatency;
-			if ( status.valid && status.fgActive )
-				p.flHoldMs = status.delayMs;
-		}
-		if ( fghost::GetBlurConfig().enabled )
-		{
-			p.uWhy |= delayprofile::kMotionBlur;
-			if ( status.valid && status.blurActive )
-				p.flBlurMs = status.blurWindowMs / 2.0f;
-		}
-	}
+	p.bComposited = GetVBlankTimer().WasCompositing();
 	// Taken in the pass that imported it and painted at once: what that saved shows when the
 	// loop wakes next.
 	if ( p.facts.bReadySamePass && p.facts.eCause == delaysave::Cause::Arrival )
@@ -3110,6 +3130,8 @@ paint_all( global_focus_t *pFocus, bool async )
 	// The delay profiler (DelayProfile.h).
 	delayprofile::Paint profile;
 	profile.ulStart = get_time_in_nanos();
+	std::optional<FrameInfo_t> oPlay;   // while the menu is open: this picture without it
+	double flMenuCpu = 0;
 
 	update_color_mgmt();
 
@@ -3569,12 +3591,14 @@ paint_all( global_focus_t *pFocus, bool async )
 		// enabled, whether or not the settings panel itself is open.
 		const int nLayersBeforeHud = frameInfo.layers.count();
 		gamescope::FpsDisplay_AddLayer( &frameInfo );
-		if ( frameInfo.layers.count() > nLayersBeforeHud )
+		const auto NoteHud = [ & ]
 		{
 			profile.uWhy |= delayprofile::kHud;
 			if ( gamescope::FpsDisplay_ReadoutEnabled() ) profile.uWhy |= delayprofile::kReadout;
 			if ( gamescope::Crosshair_IsEnabled() ) profile.uWhy |= delayprofile::kCrosshair;
-		}
+		};
+		if ( frameInfo.layers.count() > nLayersBeforeHud )
+			NoteHud();
 
 		// The zoom (Overlay/Zoom.h): not a layer pushed here but a request
 		// vulkan_composite() turns into layer 1 itself -- the picture in it
@@ -3614,11 +3638,24 @@ paint_all( global_focus_t *pFocus, bool async )
 		// M1 settings overlay: composites above every layer built above
 		// (including the cursor and the FPS HUD).
 		const int nLayersBeforeMenu = frameInfo.layers.count();
+		if ( gamescope::SettingsOverlay_Shows() )
+			oPlay = frameInfo;   // the picture without the menu, for the delay profiler
+		const uint64_t ulMenuFrom = get_time_in_nanos();
 		gamescope::SettingsOverlay_AddLayer( &frameInfo );
 		if ( frameInfo.layers.count() > nLayersBeforeMenu )
 		{
+			flMenuCpu = double( get_time_in_nanos() - ulMenuFrom ) / 1e6;
 			if ( delayprofile::Global().Overlay( profile.ulStart ) )
 				gamescope::overlay::Pictures_PlayEnded();
+			if ( oPlay )
+			{
+				// The pointer is the menu's; the HUD is hidden by it.
+				if ( const int n = oPlay->layers.count(); n > 1 && oPlay->layers.get( n - 1 ).zpos == g_zposCursor )
+					oPlay->layers.pop();
+				if ( gamescope::FpsDisplay_AddPlayLayer( &*oPlay ) )
+					NoteHud();
+				frameInfo.pPlay = &*oPlay;
+			}
 		}
 
 		// Toast notifications: same independent-lifetime reasoning as the FPS
@@ -3641,13 +3678,24 @@ paint_all( global_focus_t *pFocus, bool async )
 
 	// The judder measure's content time travels with this commit to its presentation
 	// feedback (Wayland backend; HostShown.h). Diagnostic only.
-	fghostshown::Get().ulPaintContentNs = s_bFGPaintContentSet ? s_ulFGPaintContentNs : g_ulCurrentBasePlanePresentNs;
-	s_bFGPaintContentSet = false;
+	const bool bPaced = std::exchange( s_bFGPaintContentSet, false );
+	fghostshown::Get().ulPaintContentNs = bPaced ? s_ulFGPaintContentNs : g_ulCurrentBasePlanePresentNs;
 
-	// The delay profiler: only paints that put a new game frame on the screen.
+	// The delay profiler: only paints that put a new picture on the screen, a game frame or one that
+	// was made.
 	static uint64_t s_ulProfiledCommitId = 0;
 	const bool bNewGameFrame = g_ulCurrentBasePlanePresentNs && g_uCurrentBasePlaneCommitID != s_ulProfiledCommitId;
-	fghostshown::Get().bPaintNewFrame = bNewGameFrame;
+	const bool bNewPicture = bPaced ? s_bFGPaintNew && s_ulFGPaintContentNs : bNewGameFrame;
+	fghostshown::Get().bPaintNewFrame = bNewPicture;
+	if ( frameInfo.pPlay )
+	{
+		for ( uint32_t i = 0; i < EOTF_Count; i++ )
+		{
+			oPlay->shaperLut[ i ] = frameInfo.shaperLut[ i ];
+			oPlay->lut3D[ i ] = frameInfo.lut3D[ i ];
+		}
+		frameInfo.bPlayDrawn = DelayProfile_Drawn( DelayProfile_Why( *oPlay ), *oPlay );
+	}
 	fghostshown::Get().ulPaintTargetNs = s_DelayFacts.ulTarget;
 
 	if ( pConnector && pConnector->Present( &frameInfo, async ) != 0 )
@@ -3655,11 +3703,15 @@ paint_all( global_focus_t *pFocus, bool async )
 		return;
 	}
 
-	if ( bNewGameFrame )
+	profile.ulEnd = get_time_in_nanos();
+	vulkan_paint_split_painted( bNewPicture ? profile.ulStart : 0, profile.ulEnd, frameInfo.pPlay != nullptr, flMenuCpu, frameInfo.bPlayDrawn );
+	if ( bNewPicture )
 	{
-		s_ulProfiledCommitId = g_uCurrentBasePlaneCommitID;
-		DelayProfile_Note( profile, frameInfo );
+		profile.uWhy |= DelayProfile_Why( oPlay && frameInfo.pPlay ? *oPlay : frameInfo );
+		DelayProfile_Note( profile, bNewGameFrame, bPaced ? s_ulFGPaintContentNs : 0, frameInfo.pPlay != nullptr, frameInfo.bPlayDrawn );
 	}
+	if ( bNewGameFrame )
+		s_ulProfiledCommitId = g_uCurrentBasePlaneCommitID;
 
 	// The `status:` line (StatusLine_Tick()): paints that reached the backend.
 	s_Status.ulPaints++;
@@ -8925,22 +8977,33 @@ static void StatusLine_Tick()
 			R( C.ulArrivalsNew ), R( C.ulArrivalsRecommit ), R( C.ulArrivalsSameBuf ),
 			int( bool( gamescope::cv_ritz_timer_draw_per_tick ) ), int( gamescope::cv_ritz_timer_feedback_anchor ),
 			int( gamescope::cv_ritz_timer_grid_tolerance ), int( bool( gamescope::cv_ritz_timer_one_per_vblank ) ) );
-		// The delay profiler's numbers, which the menu shows but which opening the menu freezes.
-		// "-1" = no value. superdoc/features/delay-profiler.md, "Checking it".
-		const delayprofile::Snapshot D = delayprofile::Global().Read();
-		const delayprofile::Breakdown B = delayprofile::Explain( D );
-		if ( D.bPlayed )
+		// The delay profiler's numbers as the menu shows them: of play, and while the menu is open those
+		// worked out for play. "-1" = no value. superdoc/features/delay-profiler.md, "Checking it".
+		const delayprofile::Snapshot Play = delayprofile::Global().Read();
+		const auto Report = [ & ]( const char *pszWhat, const delayprofile::Snapshot &D )
 		{
+			using delayprofile::Id;
+			if ( !D.bPlayed )
+				return;
+			const delayprofile::Breakdown B = delayprofile::Explain( D );
 			const fghost::PacingStatus P = fghost::GetPacingStatus();
 			const auto &W = B.aSavings[ 0 ], &O = B.aSavings[ 1 ];
-			fg_log.infof( "status: delay now %.2f line %.2f wait %.2f draw %.2f head %.2f ms | without %.2f | desktop %.2f | lead %.2f"
-				" | wake-up %s %+.2f (%s) | output %s %.2f%s (%s) | late %.0f%% vsync %.0f%% arrival %.0f%% | hold now %.1f play %.1f",
-				B.flTotal, B[ delayprofile::Id::Line ].flMs, B[ delayprofile::Id::Wait ].flMs, B[ delayprofile::Id::Draw ].flMs, B[ delayprofile::Id::HeadStart ].flMs,
-				B.flWithout, D.flHost, D.flLead,
+			std::string sSteps;
+			delayprofile::Step aSteps[ delayprofile::kSteps ];
+			const size_t nSteps = delayprofile::Steps( B, D, Id::Draw, aSteps );
+			for ( size_t n = 0; n < nSteps; n++ )
+				sSteps += ( n ? ", " : "" ) + std::string( aSteps[ n ].szLabel ) + " " + std::to_string( aSteps[ n ].flMs ).substr( 0, 5 );
+			fg_log.infof( "status: %s now %.2f line %.2f framegen %.2f blur %.2f wait %.2f draw %.2f head %.2f ms | without %.2f | ultra saves %.2f | desktop %.2f | lead %.2f"
+				" | wake-up %s %+.2f (%s) | output %s %.2f%s (%s) | late %.0f%% vsync %.0f%% arrival %.0f%% | hold %.2f, pacer %.2f | menu %.2f | drawing: %s",
+				pszWhat, B.flTotal, B[ Id::Line ].flMs, B[ Id::FrameGen ].flMs, B[ Id::MotionBlur ].flMs, B[ Id::Wait ].flMs, B[ Id::Draw ].flMs, B[ Id::HeadStart ].flMs,
+				B.flWithout, delayprofile::UltraSaves( D ), D.flHost, D.flLead,
 				W.bOn ? "on" : "off", D.flWakeSaves, W.szWhy, O.bOn ? "on" : "off", D.flOutputSaves, O.bAtLeast ? "+" : "", O.szWhy,
 				D.flLateShare * 100.0, D.flVsyncShare * 100.0, D.flArrivalShare * 100.0,
-				P.valid && P.fgActive ? P.delayMs : -1.0f, D.flHold );
-		}
+				D.flHold, P.valid && P.fgActive ? P.delayMs : -1.0f, D.flMenu, sSteps.c_str() );
+		};
+		Report( "delay", Play );
+		if ( gamescope::SettingsOverlay_Shows() )
+			Report( "delay behind the menu", delayprofile::InMenu().Live( Play ) );
 	}
 }
 
@@ -9226,6 +9289,8 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 	// The content time this decision shows, for the judder measure (paint_all()): a pair at t
 	// between its two arrivals, else the real frame shown. Inert = layer 0 (the native time).
 	// An id no longer in the capture's arrival table = unknown (0).
+	s_bFGPaintNew = !d.inert && d.newOutput;
+	s_flFGPaintBlurMs = 0.0f;
 	if ( !d.inert )
 	{
 		auto Arrival = []( uint64_t ulId ) -> int64_t { return ulId ? fghost::capture::Arrivals().Find( ulId ) : -1; };
@@ -9235,6 +9300,7 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 			const int64_t nPrev = Arrival( d.prevId ), nCurr = Arrival( d.currId );
 			if ( nPrev > 0 && nCurr > 0 )
 				nContent = nPrev + int64_t( double( nCurr - nPrev ) * double( d.t ) );
+			s_flFGPaintBlurMs = float( double( nCurr - nPrev ) * double( d.t1 - d.t0 ) / 2e6 );
 		}
 		else
 			nContent = Arrival( d.showId ? d.showId : d.newestId );
