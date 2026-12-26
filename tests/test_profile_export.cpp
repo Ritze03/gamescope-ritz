@@ -762,3 +762,33 @@ TEST_CASE( "import: into the session profile, around a panel's own saves", "[pro
             CHECK( got->gamescope.force_grab_fullscreen_only );
     }
 }
+
+// Quality travels with the key older builds read, in both groups (2026-12-26).
+TEST_CASE( "import: Quality and Learned's precision are one setting", "[profile_export][quality]" )
+{
+    TempHome home;
+    Settings s;
+    s.framegen.motion_version = "learned";
+    s.framegen.quality = "performance";
+    MakeGeneral( "A", s );
+    MakeGeneral( "B", Settings{} );
+    const pe::GroupSet motion = { "motion.framegen", "motion.blur_interpolation" };
+    const pe::ExportResult e = pe::ExportSettings( "A", motion, true );
+    REQUIRE( e.ok );
+    REQUIRE( pe::ApplyImport( pe::ParseExport( e.text ), "B", false, motion ).success );
+    REQUIRE( LoadProfile( "B" )->framegen.quality == "performance" );
+
+    // An export of an older build: Learned ran at full precision whatever Quality said, and the
+    // blur's own Learned with Frame generation's precision.
+    const auto Import = [ & ]( const char *pszSettings )
+    {
+        MakeGeneral( "B", Settings{} );
+        REQUIRE( pe::ApplyImport( pe::ParseExport( std::string( R"({ "gamescope_ritz_export": 1, "settings": )" ) + pszSettings + " }" ), "B", false, motion ).success );
+        return *LoadProfile( "B" );
+    };
+    REQUIRE( Import( R"({ "framegen": { "motion_version": "learned", "quality": "performance", "learned_half": false } })" ).framegen.quality == "quality" );
+    const Settings b = Import( R"({ "framegen": { "motion_version": "v1", "quality": "quality", "learned_half": true },
+        "motion_blur": { "same_as_framegen": false, "motion_version": "learned", "quality": "quality" } })" );
+    REQUIRE( b.framegen.quality == "quality" );
+    REQUIRE( b.motion_blur.quality == "performance" );
+}

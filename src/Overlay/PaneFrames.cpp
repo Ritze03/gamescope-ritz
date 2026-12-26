@@ -30,17 +30,19 @@ namespace gamescope::overlay
 		// ---- the motion versions ------------------------------------------------------------
 		// In the order the page lists them. The cost is measured (superdoc/features/frame-generation-*.md):
 		// graphics card time per frame of the game, 1080p, one new frame in between, Radeon RX 7900 XTX.
-		struct Version { const char *pszKey, *pszName; int nOption; float flMs; const char *pszNote; };
+		// flPerf: the same with Quality on Performance. V1's and V2's come from another measurement
+		// (the library's INTEGRATION.md), so they are shown as "about".
+		struct Version { const char *pszKey, *pszName; int nOption; float flMs, flPerf; const char *pszNote; };
 		constexpr Version kVersions[] = {
-			{ "v1",          "V1",          0, 0.36f, "The standard, runs everywhere" },
-			{ "v2",          "V2",          1, 0.34f, "Bends the picture, cheapest" },
-			{ "v3",          "V3",          3, 1.13f, "Fills hidden areas, 3x the cost of V1" },
-			{ "v3_hybrid",   "V3 Hybrid",   4, 1.20f, "V3 with a learned blend" },
-			{ "v3_5",        "V3.5",        5, 1.48f, "V3 with better motion detection" },
-			{ "v3_5_hybrid", "V3.5 Hybrid", 6, 1.56f, "V3.5 with a learned blend" },
-			{ "v4",          "V4",          7, 1.00f, "New search, a third below V3.5" },
-			{ "v4_hybrid",   "V4 Hybrid",   8, 1.08f, "V4 with a learned blend" },
-			{ "learned",     "Learned",     2, 1.40f, "A small neural network, slow" },
+			{ "v1",          "V1",          0, 0.36f, 0.19f, "The standard, runs everywhere" },
+			{ "v2",          "V2",          1, 0.34f, 0.19f, "Bends the picture, cheapest" },
+			{ "v3",          "V3",          3, 1.13f, 0.60f, "Fills hidden areas, 3x the cost of V1" },
+			{ "v3_hybrid",   "V3 Hybrid",   4, 1.20f, 0.67f, "V3 with a learned blend" },
+			{ "v3_5",        "V3.5",        5, 1.48f, 0.82f, "V3 with better motion detection" },
+			{ "v3_5_hybrid", "V3.5 Hybrid", 6, 1.56f, 0.89f, "V3.5 with a learned blend" },
+			{ "v4",          "V4",          7, 1.00f, 0.64f, "New search, a third below V3.5" },
+			{ "v4_hybrid",   "V4 Hybrid",   8, 1.08f, 0.73f, "V4 with a learned blend" },
+			{ "learned",     "Learned",     2, 1.40f, 1.10f, "A small neural network, slow" },
 		};
 		const Version &VersionOf( const std::string &sKey )
 		{
@@ -49,12 +51,7 @@ namespace gamescope::overlay
 					return v;
 			return kVersions[ 0 ];
 		}
-		float CostOf( const Version &v, bool bPerformance )
-		{
-			if ( Is( v.pszKey, "learned" ) )
-				return config::LiveSettings().framegen.learned_half ? 1.10f : v.flMs;
-			return v.flMs * ( bPerformance ? 0.55f : 1.0f );
-		}
+		float CostOf( const Version &v, bool bPerformance ) { return bPerformance ? v.flPerf : v.flMs; }
 		float GuardCost( const Version &v )
 		{
 			const std::string &s = config::LiveSettings().framegen.v3_guard;
@@ -329,14 +326,14 @@ namespace gamescope::overlay
 			nw = std::max( nw, p.TextW( v->pszName, { .s = fs, .bBold = true } ) );
 		const float x0 = P + nw + 14.0f, rx = w - P - ( lo ? 16.0f : 0.0f ), x1 = rx - 58.0f, k = ( x1 - x0 ) / 1.95f;
 		p.Text( P, y0 - ( lo ? 12.0f : 20.0f ), "Work for the graphics card" );
-		p.Text( w - P, y0 - ( lo ? 12.0f : 20.0f ), Is( cur.pszKey, "learned" ) ? c.framegen.learned_half ? "Half precision" : "Full precision" : perf ? "Performance" : "Quality",
+		p.Text( w - P, y0 - ( lo ? 12.0f : 20.0f ), perf ? "Performance" : "Quality",
 			{ .c = Col( Role::OnPane ), .a = Align::Right, .bBold = true } );
 		const fghost::RenderStatus st = fghost::GetRenderStatus();
 		for ( size_t i = 0; i < list.size(); i++ )
 		{
 			const Version &v = *list[ i ];
 			const float y = y0 + (float)i * rh, m = y + rh * 0.5f, cost = CostOf( v, perf ), x = mb ? 0.0f : GuardCost( v );
-			const bool sel = &v == &cur, bRough = perf && !Is( v.pszKey, "learned" );
+			const bool sel = &v == &cur, bRough = perf && v.nOption <= 1;
 			const float W = p.Glide( Id( "co", v.nOption ).c_str(), cost ) * k * p.Seg( (float)i * 0.05f, (float)i * 0.05f + 0.6f );
 			bool bHover = false;
 			if ( ( !mb || own ) && p.Click( Id( "v", v.nOption ).c_str(), P - 6.0f, y, w - 2.0f * P + 12.0f, rh, &bHover ) )
@@ -347,9 +344,9 @@ namespace gamescope::overlay
 			p.Rect( x0, m - 4.0f, W, 8.0f, sel ? Accent( 1.0f ) : palette::White( 0.34f ), 2.0f );
 			if ( x > 0.0f )
 				p.Rect( x0 + W + 2.0f, m - 4.0f, x * k * p.p, 8.0f, sel ? Col( Role::DelayDraw ) : palette::White( 0.20f ), 2.0f );
-			p.Text( rx, m + 4.5f, Fmt( bRough ? "~%.1f ms" : "%.2f ms", cost + x ), { .s = fs, .c = Col( sel ? Role::OnPane : Role::OnPane2 ), .a = Align::Right, .bEven = true } );
+			p.Text( rx, m + 4.5f, Fmt( bRough ? "~%.2f ms" : "%.2f ms", cost + x ), { .s = fs, .c = Col( sel ? Role::OnPane : Role::OnPane2 ), .a = Align::Right, .bEven = true } );
 			std::string s = std::string( v.pszNote ) + "." + ( x > 0.0f ? " The second part is Motion guard." : "" )
-				+ " Time per frame of the game at 1080p and 2x, on a Radeon RX 7900 XTX." + ( bRough ? " Performance: about half." : "" );
+				+ " Time per frame of the game at 1080p and 2x, on a Radeon RX 7900 XTX." + ( bRough ? " Measured at another time than the others." : "" );
 			if ( sel && st.lastPairGpuMs > 0.0f )
 				s += Fmt( " On your graphics card, right now: %.2f ms.", st.lastPairGpuMs );
 			p.Tip( x0, y + 1.0f, w - P - x0, rh - 2.0f, v.pszName, s );

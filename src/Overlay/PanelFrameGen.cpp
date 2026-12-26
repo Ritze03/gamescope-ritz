@@ -108,7 +108,6 @@ namespace gamescope
 			}();
 			return k;
 		}
-		constexpr ui::Option kLearnedPrecOptions[] = { { 0, "Full" }, { 1, "Half" } };
 		constexpr ui::Option kSafetyOptions[]  = { { 4, "Very low" }, { 0, "Low" }, { 1, "Default" }, { 2, "High" } };   // off = the switch (index 3)
 		// Debug view: ids = fghost::kDebugViewKeys indices (FrameGenDebug.h), the row's order.
 		constexpr ui::Option kDebugViewOptions[] = {
@@ -283,7 +282,6 @@ namespace gamescope
 			c.mouseCatchUp = f.mouse_catch_up;
 			c.mouseFov = f.mouse_fov;
 			c.mouseDynamic = (fghost::MouseDynamic)IndexOf( f.mouse_dynamic, kMouseDynamicKeys, 3, 0 );
-			c.learnedHalf = f.learned_half;
 			c.learnedZeroTest = f.learned_zero_test;
 			c.learnedStaticGuard = f.learned_static_guard;
 			c.searchRadius = f.search_radius;   // SetConfig() clamps all four to the library's ranges
@@ -618,7 +616,7 @@ namespace gamescope
 
 		a.Card( "Multiplier", { "framegen.mode", "framegen.target_fps" } );
 		a.Card( "Pacing", { "framegen.priority" } );
-		a.Card( "Motion", { "framegen.motion_version", "framegen.quality", "framegen.learned_half" } );
+		a.Card( "Motion", { "framegen.motion_version", "framegen.quality" } );
 		a.Card( "Artifact protection", { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection" } );
 		a.Card( "Cost", {}, 1 ).Draws( ui::CardPicture::FrameGenCost );
 		a.Card( "Advanced", { "framegen.expert", "framegen.debug" }, 1 );
@@ -733,8 +731,8 @@ namespace gamescope
 			       "instead and the Status line says so. Learned is an experimental, opt-in "
 			       "estimator: a small neural network finds the motion instead of V1's search, then "
 			       "V1 makes the picture. It costs several times V1's GPU time (1080p 2x on an RX "
-			       "7900 XTX: about 1.4 ms, V1 0.3 ms) and always works at Quality's resolution, so "
-			       "the Quality row's Performance is ignored. Static HUD text over moving scenery can "
+			       "7900 XTX: about 1.4 ms, V1 0.3 ms) ; the Quality row's "
+			       "Performance takes about a quarter off that. Static HUD text over moving scenery can "
 			       "still get a little torn; the Zero-motion test (shown with Expert settings on) "
 			       "fixes most of it. Two identical frames are left alone. If it cannot run the "
 			       "Status line says why and V1 runs." )
@@ -769,6 +767,10 @@ namespace gamescope
 			.Brief( "Performance is cheaper" )
 			.Short( "Performance costs roughly half and is a little less clean; thin, fast detail can "
 			        "get lost." )
+			.TextsWhen( []{ EnsureConfigLoaded(); return s_Settings.framegen.motion_version == "learned"; },
+				"Performance uses half precision",
+				"Performance runs the network at half precision: about a quarter less time (1.1 "
+				"instead of 1.4 ms at 1080p) and half the memory, hardly visible." )
 			.Help( "Quality is the default look; Performance is cheaper on the GPU and a little "
 			       "less clean. Motion version V1: Performance estimates motion at a quarter "
 			       "resolution and can miss thin, fast detail (roughly 35-50% cheaper; 1440p 2x: "
@@ -778,30 +780,13 @@ namespace gamescope
 			       "is a simpler warp, a little less clean around moving edges (1080p 2x, RX 7900 "
 			       "XTX: V1 0.30, V2 Quality 0.24, V2 Performance 0.14 ms per game frame); "
 			       "switching does not interrupt the picture. Motion versions V3 and V4: Performance "
-			       "estimates motion at a quarter resolution instead of half." )
+			       "estimates motion at a quarter resolution instead of half. Learned: Quality runs "
+			       "the network at full precision, Performance at half precision: half the memory "
+			       "and about a quarter less GPU time (1080p 2x: about 1.1 ms instead of 1.4) for a "
+			       "tiny, hardly visible difference; the resolution stays the same." )
 			.Segmented()
 			.Default( 0 )
-			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode" )
-			.ShownWhen( []{ EnsureConfigLoaded(); return s_Settings.framegen.motion_version != "learned"; } )
-			.LeadsTo( "framegen.motion_version" );
-
-		a.Choice( "framegen.learned_half", "Precision",
-			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return s_Settings.framegen.learned_half ? 1 : 0; },
-				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.learned_half = n == 1; PersistAndPush(); } ),
-			kLearnedPrecOptions, std::size( kLearnedPrecOptions ) )
-			.Picture( ui::PictureKind::Cost )
-			.Brief( "Half costs less" )
-			.Short( "Half uses half the memory and about a quarter less time (1.1 instead of 1.4 ms "
-			        "at 1080p), hardly visible." )
-			.Help( "How Learned motion stores its working data. Full is the exact version. Half "
-			       "uses half the memory and about a quarter less GPU time (1080p: about "
-			       "1.1 ms instead of 1.4) for a tiny, hardly visible difference. Only used "
-			       "while Motion version is Learned." )
-			.Default( 0 )
-			.Keywords( "frame generation learned precision half full fp16 fp32 float memory experimental" )
-			.ShownWhen( ShowLearnedRows )
-			.LeadsTo( "framegen.motion_version" );
+			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode learned precision half full fp16 fp32 float memory" );
 
 		a.Switch( "framegen.expert", "Expert settings",
 			ui::AnyBind::Of<bool>(
@@ -1553,7 +1538,7 @@ namespace gamescope
 		// this page stays usable then. The view too, or one left on could not be turned off.
 		a.AlsoUsedBy( []{ EnsureConfigLoaded(); return config::MotionBlurUsesFrameGen( s_Settings.motion_blur ); },
 			"Motion blur uses this too.",
-			{ "framegen.learned_half", "framegen.v3_guard", "framegen.safety", "framegen.safety.level",
+			{ "framegen.v3_guard", "framegen.safety", "framegen.safety.level",
 			  "framegen.hud_protection", "framegen.hud_protection.level", "framegen.ui_protection", "framegen.ui_box_height",
 			  "framegen.expert", "framegen.learned_zero_test", "framegen.learned_static_guard", "framegen.v3_smear",
 			  "framegen.v3_occl_soft", "framegen.v3_unsure", "framegen.v3_scene_cut", "framegen.v3_colour_window",

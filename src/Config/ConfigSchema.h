@@ -590,7 +590,9 @@ namespace gamescope::config
         // real frames through. false (default, the user's call). ADDITIVE: absent
         // loads false, schema stays 5.
         bool gpu_limit = false;
-        // "quality" | "performance"
+        // "quality" | "performance", for every motion_version. With "learned" performance is the
+        // half precision net (2026-12-26). Stored in step with it: the older key `learned_half`,
+        // which older builds read; which of the two wins on load: ConfigManager.cpp.
         std::string quality = "quality";
         // Artifact safety: "off" | "very_low" | "low" | "default" | "high". Default "default"
         // (trust ramp 12,40; 2026-10-28, was "off" since 2026-10-04: off never falls back to
@@ -620,16 +622,14 @@ namespace gamescope::config
         // interpolator), as is `quality` above, which on V2 picks its mode.
         std::string motion_version = "v1";
         // Learned motion (2026-10-26, experimental): "learned" is a third motion_version.
-        // It needs the library's flowScale 2, so `quality` = "performance" is ignored while
-        // it runs. `learned_half` (activations stored as half) only
-        // matter then, and so do `learned_zero_test` (default on: fixes most of the warped
+        // It needs the library's flowScale 2, so `quality` = "performance" changes only how its
+        // activations are stored (half). `learned_zero_test` (default on: fixes most of the warped
         // static HUD, ~0.006 ms at 1080p) and `learned_static_guard` (default off: ~0.05 ms
         // per generated frame at 1080p). ADDITIVE: absent loads the defaults; an unknown
         // string keeps the default. Learned has one network (the library's e2v5; the former
         // `learned_net` choice was removed 2026-11-25): a stored `learned_net` key is
         // ignored on load and gone after the next save. Motion blur's own motion_version =
-        // "learned" borrows these three (no copy of its own).
-        bool learned_half = false;
+        // "learned" borrows these two (no copy of its own).
         bool learned_zero_test = true;
         bool learned_static_guard = false;
         // Motion search reach (2026-11-19, the library's Settings::searchRadius / searchRadiusTop /
@@ -709,7 +709,8 @@ namespace gamescope::config
         // "Use Frame generation's settings" (2026-10-22): on (default), the blur uses
         // Frame generation's motion_version / quality; off, it uses its own two below.
         // ADDITIVE: absent loads on / "v1" / "quality"; an unknown string keeps the default.
-        // motion_version may be "learned" or "v3" too (net and precision come from framegen.learned_*).
+        // motion_version may be "learned" or "v3" too. `quality` is stored with its own
+        // `motion_blur.learned_half` (2026-12-26), like framegen.quality.
         bool same_as_framegen = true;
         std::string motion_version = "v1";
         std::string quality = "quality";
