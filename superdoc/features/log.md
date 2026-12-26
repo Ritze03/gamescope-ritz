@@ -51,9 +51,10 @@ facts) or the separate Diagnostics area (checks of the setup around gamescope; s
   appended. The Shell gets the list by reference with a version (`Area::LiveContent`). A steady stream is
   taken in 30 times a second; the glide of the list hides the steps.
   Measured offline, 1500 lines a second with 8000 held, share of one core: 0.13 to 0.2 % (copying and
-  sorting everything each time: 1.8 %). Drawing the page: about 0.13 ms of CPU a frame. The whole program
-  was at 106 % in one live reading before this change, so most of that comes from neither; it has not been
-  found out what from.
+  sorting everything each time: 1.8 %). Live, the whole program at 1920x1080: about 5 % with the page open,
+  0 % with the log still, with another page or with the menu closed. Measure later than 10 s after a start:
+  with an empty driver cache, as in the test kit, the `gamescope-shdr` thread compiles shaders until then and
+  takes a whole core (a reading of 106 % was that).
 - **Severity of game lines.** Raw process output has no priority, so stdout is tagged
   `LOG_INFO` and stderr `LOG_ERROR` purely so the existing colouring and severity filter
   work. This means a game that prints normal messages on stderr shows them as errors.
