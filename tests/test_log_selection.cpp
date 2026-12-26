@@ -105,6 +105,8 @@ TEST_CASE( "log copy: time and level, in order, no colour codes", "[log_selectio
 	LogSelection sel;
 	sel.sel = { 1, 3 };
 	REQUIRE( LogCopyText( lines, &sel ) == a + " warn xwm: head\tof it\ninfo cut \n" );
+	REQUIRE( LogPlain( "\x1b[33m[5] slow\x1b[0m" ) == "[5] slow" );
+	REQUIRE( LogPlain( "plain" ) == "plain" );
 }
 
 TEST_CASE( "log: 20000 lines, dragged over and copied through a pipe", "[log_selection]" )

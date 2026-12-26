@@ -1,6 +1,8 @@
 // See LogCapture.h. No ImGui here -- PanelLog.cpp owns the drawing.
 #include "LogCapture.h"
 
+#include "steamcompmgr.hpp"   // force_repaint()
+
 #include <atomic>
 #include <ctime>
 #include <deque>
@@ -44,6 +46,8 @@ namespace gamescope::LogCapture
 			return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)( ts.tv_nsec / 1000000 );
 		}
 
+		std::atomic<bool> s_bWake{ false };
+
 		class RingBuffer
 		{
 		public:
@@ -56,12 +60,16 @@ namespace gamescope::LogCapture
 				const uint64_t ulSeq = s_ulNextSeq.fetch_add( 1, std::memory_order_relaxed );
 				const uint64_t ulNow = NowMs();
 
-				std::lock_guard<std::mutex> lock( m_Mutex );
-				m_Lines.push_back( Line{ ePriority, std::string( svScope ), std::string( svText ),
-					ulSeq, ulNow } );
-				if ( m_Lines.size() > kMaxLines )
-					m_Lines.pop_front();
-				m_ulGeneration++;
+				{
+					std::lock_guard<std::mutex> lock( m_Mutex );
+					m_Lines.push_back( Line{ ePriority, std::string( svScope ), std::string( svText ),
+						ulSeq, ulNow } );
+					if ( m_Lines.size() > kMaxLines )
+						m_Lines.pop_front();
+					m_ulGeneration++;
+				}
+				if ( s_bWake.load( std::memory_order_relaxed ) && s_bWake.exchange( false ) )
+					force_repaint();
 			}
 
 			// Splits on '\n' so every buffered Line is exactly one visual
@@ -255,6 +263,8 @@ namespace gamescope::LogCapture
 	{
 		return GameRing().GetSnapshot();
 	}
+
+	void WakeOnNextLine() { s_bWake.store( true ); }
 
 	uint64_t GetGameLogGeneration()
 	{

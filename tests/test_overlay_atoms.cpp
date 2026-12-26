@@ -2266,3 +2266,38 @@ TEST_CASE( "kit: what slides moves by less than a pixel, and what stands is draw
 	REQUIRE( s.Rest().y == 0.0f );
 	REQUIRE( flHop < 0.2f );
 }
+
+TEST_CASE( "slide: a letter shows nothing of its neighbour in the atlas", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	for ( const TypeRole e : { TypeRole::Body, TypeRole::Label, TypeRole::Meta, TypeRole::Key, TypeRole::Control } )
+	{
+		std::vector<ImVec2> uv[ 2 ];
+		ImVec2 texel;
+		Session t( [ & ]
+		{
+			for ( int n = 0; n < 2; n++ )
+			{
+				ImDrawList *pDl = kit::Dl();
+				const int nFrom = pDl->VtxBuffer.Size;
+				{
+					const kit::Slide slide( ImVec2( 0.0f, n ? 0.25f : 0.0f ) );
+					DrawText( ImRect( 100, 100, 900, 130 ), e, IM_COL32_WHITE, "from /game/assets" );
+				}
+				uv[ n ].clear();
+				for ( int i = nFrom; i < pDl->VtxBuffer.Size; i++ )
+					uv[ n ].push_back( pDl->VtxBuffer[ i ].uv );
+			}
+			texel = ImGui::GetIO().Fonts->TexUvScale;
+		} );
+		t.Frame( 3 );
+		REQUIRE( uv[ 0 ].size() == uv[ 1 ].size() );
+		REQUIRE( uv[ 0 ].size() > 40 );
+		for ( size_t i = 0; i < uv[ 0 ].size(); i++ )
+		{
+			REQUIRE( std::fabs( uv[ 0 ][ i ].x - uv[ 1 ][ i ].x ) <= 0.51f * texel.x );
+			REQUIRE( std::fabs( uv[ 0 ][ i ].y - uv[ 1 ][ i ].y ) <= 0.51f * texel.y );
+		}
+	}
+}

@@ -128,6 +128,10 @@ namespace gamescope::LogCapture
 	Snapshot GetGameLog();
 	uint64_t GetGameLogGeneration();
 
+	// The next line of either ring asks for one frame. Whoever shows the lines says it again in
+	// every frame, so nothing is woken while no log is on screen.
+	void WakeOnNextLine();
+
 	// True once StartGameCapture() has been called for this process --
 	// lets the panel tell "never captured" (older gamescope invocation
 	// this session didn't request it, or pipe creation failed) apart from

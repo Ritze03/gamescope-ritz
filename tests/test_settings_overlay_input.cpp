@@ -55,3 +55,12 @@ TEST_CASE( "SettingsOverlay_IsSaneMotionDelta rejects the live #65 sentinel", "[
 	CHECK_FALSE( SettingsOverlay_IsSaneMotionDelta( std::numeric_limits<double>::quiet_NaN(), 0.0 ) );
 	CHECK_FALSE( SettingsOverlay_IsSaneMotionDelta( 0.0, std::numeric_limits<double>::infinity() ) );
 }
+
+TEST_CASE( "a drag may leave the window, the garbage value stays out", "[settings_overlay_input]" )
+{
+	CHECK( SettingsOverlay_IsSaneDraggedCoord( -0.4 ) );
+	CHECK( SettingsOverlay_IsSaneDraggedCoord( 1.8 ) );
+	CHECK_FALSE( SettingsOverlay_IsSaneDraggedCoord( -1.0 ) );
+	CHECK_FALSE( SettingsOverlay_IsSaneDraggedCoord( -32768.0 ) );
+	CHECK_FALSE( SettingsOverlay_IsSaneDraggedCoord( std::numeric_limits<double>::quiet_NaN() ) );
+}

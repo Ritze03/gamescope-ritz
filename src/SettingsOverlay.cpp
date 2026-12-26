@@ -1773,8 +1773,13 @@ namespace gamescope
 			io.AddInputCharactersUTF8( sUtf8Text.c_str() );
 	}
 
+	// The host's pointer; relative motion adds up here and must not leave the picture.
+	static bool s_bCursorIsAbsolute = false;
+
 	static void ClampCursorToTexture()
 	{
+		if ( s_bCursorIsAbsolute && ImGui::IsAnyMouseDown() )
+			return;   // dragged out of the window, see SettingsOverlay_IsSaneDraggedCoord()
 		s_flCursorX = std::clamp( s_flCursorX, 0.0, double( s_uTextureWidth > 0 ? s_uTextureWidth - 1 : 0 ) );
 		s_flCursorY = std::clamp( s_flCursorY, 0.0, double( s_uTextureHeight > 0 ? s_uTextureHeight - 1 : 0 ) );
 	}
@@ -1927,6 +1932,7 @@ namespace gamescope
 				case QueuedInputEvent::Kind::MouseMotionDelta:
 					if ( SettingsOverlay_IsSaneMotionDelta( ev.x, ev.y ) )
 					{
+						s_bCursorIsAbsolute = false;
 						s_flCursorX += ev.x;
 						s_flCursorY += ev.y;
 						bCursorMoved = true;
@@ -1938,8 +1944,10 @@ namespace gamescope
 					break;
 
 				case QueuedInputEvent::Kind::MouseMotionAbsolute:
-					if ( SettingsOverlay_IsSaneNormalizedCoord( ev.x ) && SettingsOverlay_IsSaneNormalizedCoord( ev.y ) )
+					if ( ( SettingsOverlay_IsSaneNormalizedCoord( ev.x ) && SettingsOverlay_IsSaneNormalizedCoord( ev.y ) ) ||
+						( ImGui::IsAnyMouseDown() && SettingsOverlay_IsSaneDraggedCoord( ev.x ) && SettingsOverlay_IsSaneDraggedCoord( ev.y ) ) )
 					{
+						s_bCursorIsAbsolute = true;
 						s_flCursorX = ev.x * s_uTextureWidth;
 						s_flCursorY = ev.y * s_uTextureHeight;
 						bCursorMoved = true;

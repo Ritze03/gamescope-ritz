@@ -983,16 +983,21 @@ namespace gamescope::ui::shell
 			Fill( rcTop, Col( Role::Card ), 12.0f );
 			kit::Rim( rcTop, u( 12.0f ), Col( Role::Rim ) );
 			// The chips stand closer together where they would run into the switch.
-			float flWide = 0.0f;
+			float flWide = 0.0f, flSaved = 0.0f;
 			for ( size_t i = 0; i < area.EntryCount(); i++ )
 				if ( const Entry &e = area.EntryAt( i ); e.GetKind() == Kind::Bank )
+				{
 					flWide += ChipsWidth( &e, kChipsApart ) + ur( 32.0f );
+					flSaved += ChipsWidth( &e, kChipsApart ) - ChipsWidth( &e, 0.0f ) + ur( 14.0f );
+				}
 				else if ( e.GetKind() == Kind::Switch )
 					flWide += W( TypeRole::Label, e.Title().c_str() ) + u( 14.0f + 46.0f );
 				else if ( e.GetKind() == Kind::Action && !bNarrow )
 					flWide += ur( ButtonWidth( e.Verb().c_str() ) ) + u( 14.0f );
 			const bool bTight = flWide > rcTop.GetWidth() - 2.0f * P;
 			const float flChips = bTight ? 0.0f : kChipsApart;
+			// And where even that is too much, the switch and the shorter button change places.
+			const bool bSwap = bNarrow && flWide - flSaved > rcTop.GetWidth() - 2.0f * P;
 			const float cy1 = rcTop.Min.y + ur( 14.0f ) + hC * 0.5f, cy2 = cy1 + hC + g;
 			float x = rcTop.Min.x + P, x1 = rcTop.Max.x - P, xb = x1;
 			for ( size_t i = area.EntryCount(); i-- > 0; )
@@ -1003,14 +1008,16 @@ namespace gamescope::ui::shell
 				at.bFocus = HasFocus( e );
 				if ( e.GetKind() == Kind::Action )
 				{
-					float &xx = bNarrow ? xb : x1;
-					xx = Control( &e, xx, bNarrow ? cy2 : cy1, at, false ) - u( 14.0f );
+					const bool bBelow = bNarrow && !bSwap;
+					float &xx = bBelow ? xb : x1;
+					xx = Control( &e, xx, bBelow ? cy2 : cy1, at, false ) - u( 14.0f );
 				}
 				else if ( e.GetKind() == Kind::Switch )
 				{
-					const float xl = Control( &e, x1, cy1, at, false ), w = W( TypeRole::Label, e.Title().c_str() );
-					DrawText( ImRect( xl - u( 14.0f ) - w - 1.0f, cy1 - hC, xl - u( 14.0f ) + 1.0f, cy1 + hC ), TypeRole::Label, Col( Role::TextBody ), e.Title().c_str(), TextAlign::Right );
-					x1 = xl - u( 28.0f ) - w;
+					float &xx = bSwap ? xb : x1;
+					const float cy = bSwap ? cy2 : cy1, xl = Control( &e, xx, cy, at, false ), w = W( TypeRole::Label, e.Title().c_str() );
+					DrawText( ImRect( xl - u( 14.0f ) - w - 1.0f, cy - hC, xl - u( 14.0f ) + 1.0f, cy + hC ), TypeRole::Label, Col( Role::TextBody ), e.Title().c_str(), TextAlign::Right );
+					xx = xl - u( 28.0f ) - w;
 				}
 			}
 			const std::vector<ContentLine> &lines = LogLines( area );
@@ -1103,7 +1110,9 @@ namespace gamescope::ui::shell
 				Select( nullptr );
 				if ( const int n = LineAt( io.MousePos.y ); n >= 0 && n < (int)lines.size() )
 				{
+					s_Log.flSaidAt = -10.0;   // "Copied ..." was about the last selection
 					s_LogSel.Press( s_Log.shown, s_Log.shown[ (size_t)n ], io.KeyCtrl, io.KeyShift );
+					s_Scroll.flPos = s_Scroll.flGoal = s_Scroll.Pos();   // what was pressed does not glide away
 					s_Log.bDrag = true;
 					s_Log.flDragY = io.MousePos.y;
 				}

@@ -31,6 +31,10 @@ All notable user-facing changes, newest first. Categories:
   itself costs, and Frame generation and Motion blur are part of the one number now.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
+- **Log over a still game**: new lines arrive there as well, and a game's colour codes no
+  longer show as odd characters.
+- **Dragging out of the window**: the menu keeps following the mouse when you drag
+  beyond the edge of the window.
 - **Export and import**: their windows are much larger, so you see more of the groups,
   the text and the changes at once.
 - **Scroll bars**: can be dragged and clicked on every page, in the log, in the search

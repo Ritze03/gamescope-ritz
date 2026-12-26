@@ -38,6 +38,14 @@ namespace gamescope
 		return std::isfinite( v ) && v > -0.05 && v < 1.05;
 	}
 
+	// While a button is held the host goes on sending the pointer outside our
+	// window, and a drag needs that place: the Log scrolls on while a selection
+	// is dragged beyond it. The garbage value is exactly -1.0, so that one stays out.
+	inline bool SettingsOverlay_IsSaneDraggedCoord( double v )
+	{
+		return std::isfinite( v ) && v != -1.0 && v > -8.0 && v < 9.0;
+	}
+
 	// No single relative-motion event a real mouse produces between two
 	// Wayland events comes remotely close to this bound -- it exists
 	// purely to reject the -32768px sentinel (and anything of similar

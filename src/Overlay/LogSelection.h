@@ -141,6 +141,16 @@ namespace gamescope
 		}
 	}
 
+	// A line as it is read: a game's colour codes are for a terminal.
+	inline std::string LogPlain( const std::string &s )
+	{
+		if ( s.find( '\x1b' ) == std::string::npos )
+			return s;
+		std::string sOut;
+		AppendPlain( sOut, s );
+		return sOut;
+	}
+
 	// "12:34:56.789 warn xwm: text", one line each, in order. pSel: only those of it; null: all.
 	inline std::string LogCopyText( const std::vector<ui::ContentLine> &lines, const LogSelection *pSel = nullptr )
 	{

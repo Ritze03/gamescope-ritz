@@ -277,7 +277,7 @@ namespace gamescope::ui::shell
 		const auto Layout = [ & ]
 		{
 			const float flUser = palette::g_LiveTheme.flDisplayScale;
-			const bool bSelected = SelectedEntry() || s_LogSel.Any();
+			const bool bSelected = SelectedEntry();   // not a Log line: the column would lie over the list it is picked from
 			s_View.f = Frame::For( io.DisplaySize.x, io.DisplaySize.y, Scale(), flUser, palette::g_LiveTheme.flOutsideMargin, Host(), bSelected );
 			s_View.o = ImVec2( s_View.f.x, s_View.f.y );
 			SetCompact( s_View.f.bCompact );

@@ -157,10 +157,14 @@ namespace gamescope::ui
 				if ( !g || !g->Visible )
 					return true;
 				const float k = flSize / pBaked->Size, flAscent = std::round( pBaked->Ascent );
-				// In a Slide the letter reaches half a pixel over its cell, or its last row would be cut off.
-				const float e = s_nSlides ? 0.5f : 0.0f, eu = e * ( g->U1 - g->U0 ) / ( g->X1 - g->X0 ), ev = e * ( g->V1 - g->V0 ) / ( g->Y1 - g->Y0 );
+				// In a Slide the letter reaches half a pixel over its cell, or its last row would be cut off. But
+				// only half a TEXEL: there is one empty one between two letters, and sideways a pixel has up to
+				// four of them (OversampleH), so a whole half pixel would show a piece of the next letter.
+				const ImTextureData *pTex = pFont->OwnerAtlas->TexData;
+				const float eu = s_nSlides ? 0.5f / (float)pTex->Width : 0.0f, ev = s_nSlides ? 0.5f / (float)pTex->Height : 0.0f;
+				const float ex = eu * ( g->X1 - g->X0 ) / ( g->U1 - g->U0 ), ey = ev * ( g->Y1 - g->Y0 ) / ( g->V1 - g->V0 );
 				pDl->PrimReserve( 6, 4 );
-				pDl->PrimRectUV( ImVec2( pos.x + x + ( g->X0 - e ) * k, pos.y + ( g->Y0 - e - flAscent ) * k ), ImVec2( pos.x + x + ( g->X1 + e ) * k, pos.y + ( g->Y1 + e - flAscent ) * k ),
+				pDl->PrimRectUV( ImVec2( pos.x + x + ( g->X0 - ex ) * k, pos.y + ( g->Y0 - ey - flAscent ) * k ), ImVec2( pos.x + x + ( g->X1 + ex ) * k, pos.y + ( g->Y1 + ey - flAscent ) * k ),
 				                 ImVec2( g->U0 - eu, g->V0 - ev ), ImVec2( g->U1 + eu, g->V1 + ev ), col );
 				return true;
 			} );
