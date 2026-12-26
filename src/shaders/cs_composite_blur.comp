@@ -22,6 +22,22 @@ vec4 sampleLayer(uint layerIdx, vec2 uv) {
     return sampleLayer(s_samplers[layerIdx], layerIdx, uv, true);
 }
 
+// How much of the blur is gone at a point: BlurWindow_t.
+float blurGone(vec2 p) {
+    vec2 h = (u_blurWindow.zw - u_blurWindow.xy) * 0.5f;
+    vec2 q = abs(p - (u_blurWindow.xy + h)) - h + u_blurWindowRound;
+    float d = length(max(q, vec2(0.0f))) + min(max(q.x, q.y), 0.0f) - u_blurWindowRound;
+    return clamp(0.5f - d, 0.0f, 1.0f) * u_blurWindowAmount;
+}
+
+// The layers under the menu as they are without the blur.
+vec3 sharpLayers(vec2 uv) {
+    vec3 v = sampleLayer(0, uv).rgb * u_opacity[0];
+    for (int i = 1; i < c_blur_layer_count; i++)
+        v = BlendLayer(i, v, sampleLayer(i, uv), u_opacity[i]);
+    return v;
+}
+
 void main() {
     uvec2 coord = uvec2(gl_GlobalInvocationID.x, gl_GlobalInvocationID.y);
     uvec2 outSize = outputLogicalSize(u_rotation);
@@ -31,12 +47,19 @@ void main() {
 
     vec2 uv = vec2(coord);
     vec3 outputValue = vec3(0.0f);
+    float gone = u_blurWindowAmount > 0.0f ? blurGone(uv + 0.5f) : 0.0f;
+    if (u_blurAround != 0u && gone >= 1.0f)
+        return;
 
     if (checkDebugFlag(compositedebug_PlaneBorders))
         outputValue = vec3(1.0f, 0.0f, 0.0f);
 
-    if (c_layerCount > 0)
-        outputValue = gaussian_blur(s_samplers[VKR_BLUR_EXTRA_SLOT], 0, vec2(coord), u_blur_radius, true, true).rgb;
+    if (c_layerCount > 0) {
+        if (gone < 1.0f)
+            outputValue = gaussian_blur(s_samplers[VKR_BLUR_EXTRA_SLOT], 0, vec2(coord), u_blur_radius, true, true).rgb;
+        if (gone > 0.0f)
+            outputValue = mix(outputValue, sharpLayers(uv), gone);
+    }
 
     // The FPS HUD's single-sample Inverted colour mode (alphamode.h's
     // g_hudInvertColor). Under a blur composite the visible "layer 0" the
@@ -46,6 +69,8 @@ void main() {
     // redo the same work for the same answer).
     if (c_layerCount > 0 && u_hasInvertSample != 0u) {
         vec3 invertSample = clamp(textureLod(s_samplers[VKR_BLUR_EXTRA_SLOT], u_blur_radius > c_wideBlurRadius ? u_invertSamplePos / c_wideBlurShrink : u_invertSamplePos, 0.0f).rgb, 0.0f, 1.0f);
+        if (u_blurWindowAmount > 0.0f)
+            invertSample = mix(invertSample, clamp(sharpLayers(u_invertSamplePos), 0.0f, 1.0f), blurGone(u_invertSamplePos));
         g_hudInvertColor = InvertEncodedSample(invertSample);
     }
 

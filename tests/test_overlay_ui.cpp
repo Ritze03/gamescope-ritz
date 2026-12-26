@@ -133,6 +133,38 @@ TEST_CASE( "loaded: every movement starts and ends at rest", "[overlay_ui]" )
 	REQUIRE( LoadedStep( 1213.0f, 520.0f, 1220.0f ) > 0.9999f );
 }
 
+TEST_CASE( "loaded: the window grows from the icon's frame past the screen", "[overlay_ui]" )
+{
+	using gamescope::LoadedWindowAt;
+	for ( const ImVec2 v : { ImVec2( 1280, 720 ), ImVec2( 1920, 1080 ), ImVec2( 3840, 2160 ), ImVec2( 5120, 1440 ), ImVec2( 600, 1200 ) } )
+	{
+		const float k = std::min( v.y / 1080.0f, v.x * 0.94f / 700.0f ), q = 100.0f * k;
+		const ImVec2 icon( v.x * 0.5f - q * 0.5f, v.y * 0.46f - q * 0.5f );
+		const auto At = [ & ]( float ms ) { return LoadedWindowAt( ms, v, k, icon, q ); };
+		REQUIRE( ( At( 0.0f ).flBlur == 0.0f && At( 420.0f ).flBlur == 1.0f && At( 3200.0f ).flClear == 0.0f ) );
+		// Quite clear before it is seen to grow.
+		REQUIRE( At( 3340.0f ).flClear == 1.0f );
+		REQUIRE( At( 3340.0f ).b.x - At( 3260.0f ).b.x < 4.0f * k );
+		REQUIRE_THAT( At( 3260.0f ).a.x, WithinAbs( icon.x + 16.0f * q / 304.0f, 0.01f ) );
+		// It only ever grows, and the blur goes in one step, when it has nothing left to cover.
+		bool bWhole = false;
+		for ( float ms = 3260.0f; ms < 4100.0f; ms += 4.0f )
+		{
+			const auto w = At( ms ), n = At( ms + 4.0f );
+			REQUIRE( ( n.a.x <= w.a.x + 0.01f && n.a.y <= w.a.y + 0.01f && n.b.x >= w.b.x - 0.01f && n.b.y >= w.b.y - 0.01f ) );
+			REQUIRE( w.flBlur == ( w.bWhole ? 0.0f : 1.0f ) );
+			REQUIRE( ( !bWhole || w.bWhole ) );
+			bWhole = w.bWhole;
+			if ( bWhole )   // the corner pixel lies inside the rounding
+			{
+				const float x = w.a.x + w.flRound - 0.5f, y = w.a.y + w.flRound - 0.5f;
+				REQUIRE( ( x <= 0.0f || y <= 0.0f || x * x + y * y <= w.flRound * w.flRound ) );
+			}
+		}
+		REQUIRE( At( 4060.0f ).bWhole );   // some frames before the end
+	}
+}
+
 TEST_CASE( "loaded event: in, hold, out, over", "[overlay_ui]" )
 {
 	using gamescope::LoadedEvent;

@@ -1414,6 +1414,9 @@ void CVulkanDevice::compileLater( std::vector<PipelineInfo_t> keys )
 {
 	for ( PipelineInfo_t &key : keys )
 		key.compositeDebug = g_uCompositeDebug;
+	m_bWarmRuns = false;
+	m_warmThread = {};   // the last one ends first
+	m_bWarmRuns = true;
 	m_warmThread = std::jthread( [ this, keys = std::move( keys ) ]( std::stop_token st )
 	{
 		pthread_setname_np( pthread_self(), "gamescope-shdr" );
@@ -1433,7 +1436,14 @@ void CVulkanDevice::compileLater( std::vector<PipelineInfo_t> keys )
 				vk.DestroyPipeline( device(), newPipeline, nullptr );
 		}
 		vulkan_free_compiler_memory();
+		m_bWarmRuns = false;
 	} );
+}
+
+bool CVulkanDevice::compiled( std::vector<PipelineInfo_t> keys )
+{
+	std::lock_guard<std::mutex> lock( m_pipelineMutex );
+	return std::ranges::all_of( keys, [ this ]( PipelineInfo_t key ) { key.compositeDebug = g_uCompositeDebug; return m_pipelineMap.contains( key ); } );
 }
 
 VkPipeline CVulkanDevice::pipeline(ShaderType type, uint32_t layerCount, uint32_t ycbcrMask, uint32_t blur_layers, uint32_t colorspace_mask, uint32_t output_eotf, bool itm_enable)
@@ -5084,8 +5094,12 @@ struct BlitPushData_t
 	vec2_t u_invertSamplePos;
 	uint32_t u_hasInvertSample;
 
+	BlurWindow_t blurWindow;
+	uint32_t u_blurAround = 0;
+
 	explicit BlitPushData_t(const struct FrameInfo_t *frameInfo, uint32_t rotation = 0)
 	{
+		blurWindow = frameInfo->blurWindow;
 		u_shaderFilter = 0;
 		u_alphaMode = 0;
 		u_rotation = rotation;
@@ -5747,6 +5761,15 @@ bool vulkan_user_effect_active()
 static uint32_t blur_colorspace_mask( const FrameInfo_t *pFrameInfo, uint32_t uLayers )
 {
 	return pFrameInfo->colorspaceMask() & ( ( 1u << ( 3u * uLayers ) ) - 1u );   // descriptor_set.h's colorspace_max_bits
+}
+
+// The pipelines of a blur without the last pass, which depends on what lies on top.
+static std::vector<PipelineInfo_t> blur_first_keys( const FrameInfo_t *pFrameInfo, EOTF outputTF )
+{
+	const uint32_t uLayers = pFrameInfo->layers.count() >= 2 && pFrameInfo->layers.get( 1 ).zpos == g_zposOverride ? 2 : 1;
+	const uint32_t uMask = blur_colorspace_mask( pFrameInfo, 1 );
+	return { { SHADER_TYPE_BLUR_FIRST_PASS, uLayers, pFrameInfo->ycbcrMask() & ( ( 1u << uLayers ) - 1u ), 0, 0, blur_colorspace_mask( pFrameInfo, uLayers ), outputTF, false },
+		{ SHADER_TYPE_BLUR_SMALL, 1, 0, 1, 0, uMask, outputTF, false }, { SHADER_TYPE_BLUR_SMALL, 1, 0, 2, 0, uMask, outputTF, false } };
 }
 
 // Records the pre-pass: every dispatch of the effects that are on in `state`, over pSrc, into pOut.
@@ -6747,8 +6770,13 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
 	}
-	else if ( frameInfo->blurLayer0 )
+
+	// Under FSR and NIS a blur comes only around a window (FrameInfo_t::blurWindow): over what they drew.
+	const bool bFiltered = frameInfo->useFSRLayer0 || frameInfo->useNISLayer0;
+	static bool s_bBlurImages = false;
+	if ( frameInfo->blurLayer0 && ( !bFiltered || frameInfo->blurWindow.flAmount >= 1.0f ) )
 	{
+		s_bBlurImages = true;
 		// A wide blur works on a quarter of the width and height (blur.h, wide_blur()).
 		const bool bWide = frameInfo->blurRadius > (int)kMaxBlurRadius
 			&& update_effects_scratch_pair( g_output.blurA, g_output.blurB,
@@ -6774,6 +6802,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			cmdBuffer->setSamplerNearest(i, false);
 		}
 		BlitPushData_t constants( frameInfo, uOutputRotation );
+		constants.u_blurAround = bFiltered ? 1 : 0;
 		if ( !bWide )
 			constants.blurRadius = std::min( constants.blurRadius, kMaxBlurRadius * 2 - 1 );
 		cmdBuffer->uploadConstants<BlitPushData_t>( constants );
@@ -6809,8 +6838,14 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 		cmdBuffer->dispatch(div_roundup(currentOutputWidth, pixelsPerGroup), div_roundup(currentOutputHeight, pixelsPerGroup));
 	}
-	else
+	else if ( !bFiltered )
 	{
+		if ( s_bBlurImages && !partial && !pOutputOverride )
+		{
+			// The blur is over: full-size images that nothing else may need for hours.
+			s_bBlurImages = false;
+			g_output.blurA = g_output.blurB = g_output.tmpOutput = nullptr;
+		}
 		cmdBuffer->bindPipeline( g_device.pipeline(SHADER_TYPE_BLIT, frameInfo->layers.count(), frameInfo->ycbcrMask(), 0u, frameInfo->colorspaceMask(), outputTF ));
 		bind_all_layers(cmdBuffer.get(), frameInfo);
 		cmdBuffer->bindTarget(compositeImage);
@@ -6948,12 +6983,7 @@ void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameIn
 	// is not among them while the menu is open). In the background: nothing needs them for a while yet.
 	std::vector<PipelineInfo_t> later;
 	if ( !warm.blurLayer0 )
-	{
-		const uint32_t uMask = blur_colorspace_mask( &warm, 1 );
-		later.push_back( { SHADER_TYPE_BLUR_FIRST_PASS, 1, warm.ycbcrMask() & 1u, 0, 0, uMask, outputTF, false } );
-		later.push_back( { SHADER_TYPE_BLUR_SMALL, 1, 0, 1, 0, uMask, outputTF, false } );
-		later.push_back( { SHADER_TYPE_BLUR_SMALL, 1, 0, 2, 0, uMask, outputTF, false } );
-	}
+		later = blur_first_keys( &warm, outputTF );
 	const auto BlurLater = [ & ]
 	{
 		if ( !warm.blurLayer0 )
@@ -7000,6 +7030,32 @@ void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameIn
 		}
 	}
 	g_device.compileLater( std::move( later ) );
+}
+
+bool vulkan_blur_ready( const FrameInfo_t *pFrameInfo )
+{
+	const EOTF outputTF = pFrameInfo->applyOutputColorMgmt ? pFrameInfo->outputEncodingEOTF : EOTF_Count;   // same rule as vulkan_composite()
+	std::vector<PipelineInfo_t> keys = blur_first_keys( pFrameInfo, outputTF );
+	const uint32_t uLayers = pFrameInfo->layers.count(), uBlurred = keys.front().layerCount;
+	const auto Last = [ & ]( const FrameInfo_t &f ) { return PipelineInfo_t{ SHADER_TYPE_BLUR, (uint32_t)f.layers.count(), f.ycbcrMask(), uBlurred, 0, f.colorspaceMask(), outputTF, false }; };
+	keys.push_back( Last( *pFrameInfo ) );
+	if ( g_device.compiled( keys ) )
+		return true;
+	if ( g_device.compilesLater() )
+		return false;
+	// A cursor or a message may come on top meanwhile.
+	FrameInfo_t more = *pFrameInfo;
+	for ( uint32_t i = 0; i < 2 && uLayers + i < (uint32_t)k_nMaxLayers; i++ )
+	{
+		FrameInfo_t::Layer_t *pLayer = more.layers.push();
+		if ( !pLayer )
+			break;
+		*pLayer = {};
+		pLayer->colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
+		keys.push_back( Last( more ) );
+	}
+	g_device.compileLater( std::move( keys ) );
+	return false;
 }
 
 void vulkan_wait( uint64_t ulSeqNo, bool bReset )

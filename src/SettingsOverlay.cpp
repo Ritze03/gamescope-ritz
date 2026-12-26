@@ -1288,16 +1288,47 @@ namespace gamescope
 		// Peek takes the blur and the darkening away with the menu, so that FSR/NIS come
 		// back and the picture is the game's own (UI/Peek.h).
 		const float flBackdrop = ui::shell::LauncherAlone() ? 0.0f : s_flCurrentAlpha * ( 1.0f - ui::peek::Amount() );
+
+		// The "loaded" animation blurs the game too, and its window wipes that away (LoadedEvent.h). An
+		// opening menu takes over at its own pace: what the window has cleared blurs again.
+		LoadedWindow win = LoadedEvent_Window();
+		static bool s_bMenuTakesOver = false;
+		if ( !bDrawPanels || s_flCurrentAlpha >= 1.0f )
+			s_bMenuTakesOver = false;
+		else if ( win.flClear > 0.0f )
+			s_bMenuTakesOver = true;
+		if ( s_bMenuTakesOver && ( win.bWhole || !bStartupAnnounceActive ) )   // cleared up to the edges: stays so
+			win = { .flBlur = 1.0f, .flClear = 1.0f, .a = ImVec2( -1.0f, -1.0f ), .b = ImVec2( s_uTextureWidth + 1.0f, s_uTextureHeight + 1.0f ) };
+		// Only over a game. The first blur may have to be compiled; until then the animation goes without.
+		static bool s_bLoadedBlurs = false;
+		static uint64_t s_ulLoadedBlurSince = 0;
+		if ( win.flBlur <= 0.0f || pFrameInfo->layers.get( 0 ).zpos != g_zposBase || pFrameInfo->blurLayer0 )
+			s_bLoadedBlurs = false;
+		else if ( !s_bLoadedBlurs && vulkan_blur_ready( pFrameInfo ) )
+		{
+			s_bLoadedBlurs = true;
+			s_ulLoadedBlurSince = nLoadedFrozenMs >= 0 ? 0 : get_time_in_nanos();
+		}
+		const float flLoadedBlur = !s_bLoadedBlurs ? 0.0f
+			: std::min( win.flBlur, LoadedStep( ( get_time_in_nanos() - s_ulLoadedBlurSince ) / 1e6f, 0.0f, 420.0f ) ) * ( 1.0f - s_flCurrentAlpha );
+		const float flLoadedClear = win.flClear * ( 1.0f - s_flCurrentAlpha );
+
 		const int nOverlayBlurRadius = std::clamp(
-			(int)std::lround( k_nMaxOverlayBlurRadius * g_BackgroundLiveTheme.flBlur * flBackdrop ),
+			(int)std::lround( k_nMaxOverlayBlurRadius * g_BackgroundLiveTheme.flBlur * std::min( 1.0f, flBackdrop + flLoadedBlur ) ),
 			0, k_nMaxOverlayBlurRadius );
 
 		if ( nOverlayBlurRadius > 0 )
 		{
 			pFrameInfo->blurLayer0 = std::max( pFrameInfo->blurLayer0, BLUR_MODE_ALWAYS );
 			pFrameInfo->blurRadius = std::max( pFrameInfo->blurRadius, nOverlayBlurRadius );
-			pFrameInfo->useFSRLayer0 = false;
-			pFrameInfo->useNISLayer0 = false;
+			if ( s_bLoadedBlurs )
+				pFrameInfo->blurWindow = { win.a.x, win.a.y, win.b.x, win.b.y, win.flRound, flLoadedClear };
+			// Inside the "loaded" animation's open window the game is as it will be afterwards.
+			if ( pFrameInfo->blurWindow.flAmount < 1.0f )
+			{
+				pFrameInfo->useFSRLayer0 = false;
+				pFrameInfo->useNISLayer0 = false;
+			}
 		}
 
 		// background_darkening (General tab, g_BackgroundLiveTheme.flDarkening):

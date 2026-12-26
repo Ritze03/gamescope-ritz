@@ -6,6 +6,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace gamescope
 {
@@ -57,6 +58,44 @@ namespace gamescope
 		const float x = std::clamp( ( t - a ) / ( b - a ), 0.0f, 1.0f );
 		return x * x * x * ( x * ( 6.0f * x - 15.0f ) + 10.0f );
 	}
+
+	// The icon's screen as a window onto the game: its outline, and how blurred the game is around it
+	// and how clear inside. Drawn and masked (rendervulkan.hpp, BlurWindow_t) from the same numbers.
+	struct LoadedWindow
+	{
+		float  flBlur  = 0.0f;   // outside, 0..1 of the menu's blur
+		float  flClear = 0.0f;   // inside, 0 = as blurred as outside, 1 = the game itself
+		float  flOpen  = 0.0f;   // how far it has grown
+		ImVec2 a, b;
+		float  flRound = 0.0f, flLine = 0.0f;
+		bool   bWhole  = false;  // nothing of the screen is outside any more
+	};
+
+	// Animations: Full, at ms. k: the size of everything, vIcon and q: where the icon is and its width.
+	inline LoadedWindow LoadedWindowAt( float ms, ImVec2 vScreen, float k, ImVec2 vIcon, float q )
+	{
+		LoadedWindow win;
+		// Clear just before it visibly grows: the first of its movement is less than a pixel.
+		win.flClear = LoadedStep( ms, 3200.0f, 3340.0f );
+		win.flOpen  = LoadedStep( ms, 3260.0f, 4100.0f );
+		const float o = win.flOpen, u = q / 304.0f, M = 24.0f * k, fx0 = vIcon.x + 16.0f * u, fy0 = vIcon.y + 56.0f * u, fw0 = 272.0f * u, fh0 = 192.0f * u;
+		const auto Lerp = []( float v, float z, float t ) { return v + ( z - v ) * t; };
+		const auto Grow = [ & ]( float v, float z ) { return std::exp( Lerp( std::log( v ), std::log( z ), o ) ); };   // even to the eye
+		const float w = Grow( fw0, vScreen.x + 2.0f * M ), h = Grow( fh0, vScreen.y + 2.0f * M );
+		const float v = std::clamp( ( w - fw0 ) / ( vScreen.x + 2.0f * M - fw0 ), 0.0f, 1.0f ), vh = std::clamp( ( h - fh0 ) / ( vScreen.y + 2.0f * M - fh0 ), 0.0f, 1.0f );
+		win.a = ImVec2( Lerp( fx0, -M, v ), Lerp( fy0, -M, vh ) );
+		win.b = ImVec2( win.a.x + w, win.a.y + h );
+		win.flRound = Lerp( 40.0f * u, 18.0f * k, v );
+		win.flLine  = Lerp( 32.0f * u, 3.0f * k, std::min( 1.0f, o * 1.6f ) );
+		// The part of a corner that the rounding takes away: ( 1 - 1/sqrt 2 ) of the radius each way.
+		const float flIn = 0.3f * win.flRound + 0.5f;
+		win.bWhole = win.a.x + flIn <= 0.0f && win.a.y + flIn <= 0.0f && win.b.x - flIn >= vScreen.x && win.b.y - flIn >= vScreen.y;
+		win.flBlur = win.bWhole ? 0.0f : LoadedStep( ms, 0.0f, 420.0f );
+		return win;
+	}
+
+	// The one of the frame that was painted last.
+	const LoadedWindow &LoadedEvent_Window();
 
 	// Fills the three progress values for `flSeconds`; false once it is over.
 	inline bool LoadedEventAt( float flSeconds, float flIn, float flHold, float flOut, LoadedEvent *pEv )

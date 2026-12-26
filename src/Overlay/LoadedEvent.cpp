@@ -3,8 +3,8 @@
 // One idea: the program's icon is a small window, and it opens onto the game. The icon fades in, moves
 // aside, and the name comes out from behind it as one piece. The line below runs down over exactly the
 // time the message stands. Then the name goes back and the frame of the icon grows past the edges of
-// the screen. Only the icon, the name and at the end the frame ever move. Reduced: it fades, the line
-// runs down all the same. Off: it stands still, with a full line.
+// the screen, wiping away the blur and the dark tone that lie on the game. Only the icon, the name and at
+// the end the frame ever move. Reduced: all of it fades, the line runs down all the same. Off: it stands still, with a full line.
 #include "LoadedEvent.h"
 
 #include "Config/ConfigManager.h"
@@ -31,6 +31,7 @@ namespace gamescope
 
 		std::atomic<int>  s_nFrozenMs{ -1 };
 		std::atomic<bool> s_bReplay{ false }, s_bCovers{ false };
+		LoadedWindow s_Window;
 
 		ConCommand cc_overlay_e2_loaded( "overlay_e2_loaded",
 			"Tests: the loaded animation. overlay_e2_loaded \"<ms>\" holds it at that time, \"play\" runs it once, \"off\" ends the hold.",
@@ -111,22 +112,24 @@ namespace gamescope
 			const float s = 76.0f * k, q = 100.0f * k, flGap = 26.0f * k, nw = Width( name, kName ), W = q + flGap + nw;
 			const float cx = flScreenW * 0.5f, cy = flScreenH * 0.46f, x1 = cx - W * 0.5f;
 			const float flFade = bFull ? LoadedStep( m, 0, 420 ) : bOff ? 1.0f : LoadedStep( m, 0, 260 ) * ( 1.0f - LoadedStep( m, 2520, 2800 ) );
-			// a: how far the name is out. o: how far the window is open.
-			const float a = bFull ? LoadedStep( m, 520, 1220 ) * ( 1.0f - LoadedStep( m, 2960, 3380 ) ) : 1.0f, o = bFull ? LoadedStep( m, 3260, 4100 ) : 0.0f;
+			// How far the name is out.
+			const float a = bFull ? LoadedStep( m, 520, 1220 ) * ( 1.0f - LoadedStep( m, 2960, 3380 ) ) : 1.0f;
 			s_bCovers = !bFull || m <= 3300.0f;
 
-			const float X = Lerp( cx - q * 0.5f, x1, a ), Y = cy - q * 0.5f, u = q / 304.0f, M = 24.0f * k;
-			const float fx0 = X + 16.0f * u, fy0 = Y + 56.0f * u, fw0 = 272.0f * u, fh0 = 192.0f * u;   // the icon's frame
-			const auto Grow = [ o ]( float v, float z ) { return std::exp( Lerp( std::log( v ), std::log( z ), o ) ); };   // even to the eye
-			const float w = Grow( fw0, flScreenW + 2.0f * M ), h = Grow( fh0, flScreenH + 2.0f * M );
-			const float v = std::clamp( ( w - fw0 ) / ( flScreenW + 2.0f * M - fw0 ), 0.0f, 1.0f ), vh = std::clamp( ( h - fh0 ) / ( flScreenH + 2.0f * M - fh0 ), 0.0f, 1.0f );
-			const float fx = Lerp( fx0, -M, v ), fy = Lerp( fy0, -M, vh ), r = Lerp( 40.0f * u, 18.0f * k, v ), lw = Lerp( 32.0f * u, 3.0f * k, std::min( 1.0f, o * 1.6f ) );
+			const float X = Lerp( cx - q * 0.5f, x1, a ), Y = cy - q * 0.5f;
+			s_Window = bFull ? LoadedWindowAt( m, ev.vScreen, k, ImVec2( X, Y ), q ) : LoadedWindow{ .flBlur = bOff ? 0.0f : flFade };
+			const LoadedWindow &win = s_Window;
+			const float o = win.flOpen;
 
 			// The composite blends in linear light, where a dark tone of .66 takes far less away than
 			// the design's; the exponent makes the game as dark as drawn (HudStyles.cpp does the same).
 			const ImU32 cDim = palette::OklchToImU32( 0.13f, 0.012f, SurfaceHue( palette::g_LiveTheme.flAccentHue ), 1.0f - std::pow( 1.0f - 0.66f * flFade, 2.2f ) );
-			if ( o > 0.0f )
-				DimAround( pDl, ev.vScreen, ImVec2( fx, fy ), ImVec2( fx + w, fy + h ), r, cDim );
+			if ( win.flClear > 0.0f )
+			{
+				DimAround( pDl, ev.vScreen, win.a, win.b, win.flRound, cDim );
+				if ( win.flClear < 1.0f )
+					pDl->AddRectFilled( win.a, win.b, Dim( cDim, 1.0f - win.flClear ), win.flRound );
+			}
 			else
 				pDl->AddRectFilled( ImVec2( 0.0f, 0.0f ), ev.vScreen, cDim );
 
@@ -140,7 +143,7 @@ namespace gamescope
 			if ( o > 0.0f )
 			{
 				DrawProgramIcon( pDl, ImVec2( X, Y ), q, 0.0f, flIcon * ( 1.0f - std::min( 1.0f, o * 3.2f ) ) );
-				Stroke( pDl, ImVec2( fx, fy ), ImVec2( fx + w, fy + h ), r, Accent( 1.0f ), lw );
+				Stroke( pDl, win.a, win.b, win.flRound, Accent( 1.0f ), win.flLine );
 			}
 			else
 				DrawProgramIcon( pDl, ImVec2( X, Y ), q, flIcon, flIcon );
@@ -189,5 +192,6 @@ namespace gamescope
 	int  LoadedEvent_FrozenMs()     { return s_nFrozenMs; }
 	bool LoadedEvent_TakeReplay()   { return s_bReplay.exchange( false ); }
 	bool LoadedEvent_CoversMiddle() { return s_bCovers; }
-	void LoadedEvent_Over()         { s_bCovers = false; }
+	void LoadedEvent_Over()         { s_bCovers = false; s_Window = {}; }
+	const LoadedWindow &LoadedEvent_Window() { return s_Window; }
 }

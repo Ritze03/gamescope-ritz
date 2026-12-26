@@ -324,6 +324,13 @@ enum AlphaBlendingMode_t
 //#define DRM_MODE_BLEND_COVERAGE		1
 //#define DRM_MODE_BLEND_PIXEL_NONE	2
 
+// A blurred game with a window in it that shows the game itself: inside the rounded outline (output
+// pixels) flAmount of the blur is gone. The "loaded" animation's; 0 = there is none.
+struct BlurWindow_t
+{
+	float flLeft = 0.0f, flTop = 0.0f, flRight = 0.0f, flBottom = 0.0f, flRound = 0.0f, flAmount = 0.0f;
+};
+
 struct FrameInfo_t
 {
 	bool useFSRLayer0;
@@ -331,6 +338,9 @@ struct FrameInfo_t
 	bool bFadingOut;
 	BlurMode blurLayer0;
 	int blurRadius;   // up to kMaxBlurRadius from the shader's tables, above that blur.h's wide_blur(): sigma about 2/3 of it, px
+	// With a full window useFSRLayer0/useNISLayer0 may stay on: the whole picture is then drawn as ever,
+	// and the blur is laid around the window. Without one a blur needs them off.
+	BlurWindow_t blurWindow;
 
 	// Set whenever a layer this frame uses ALPHA_BLENDING_MODE_INVERT (the
 	// FPS HUD's Inverted colour mode). REDESIGNED 2026-09-27
@@ -901,6 +911,9 @@ void vulkan_paint_split_take( PaintSplitStats_t *pOut );   // copy and reset the
 // modified. See the definition for why compileAllPipelines()' background pass
 // never covers these keys.
 void vulkan_warm_overlay_composite_pipelines( const struct FrameInfo_t *pFrameInfo, uint32_t nExtraLayers );
+
+// Whether this frame could be blurred without compiling anything first. If not, that starts in the background.
+bool vulkan_blur_ready( const struct FrameInfo_t *pFrameInfo );
 
 // At the end of a thread that compiled pipelines: the compiler works in tens of MB, which the C
 // library would keep for that thread's arena for ever.
@@ -1491,7 +1504,9 @@ protected:
 	VkPipeline compilePipeline(uint32_t layerCount, uint32_t ycbcrMask, ShaderType type, uint32_t blur_layer_count, uint32_t composite_debug, uint32_t colorspace_mask, uint32_t output_eotf, bool itm_enable);
 	void compileAllPipelines(std::stop_token st);
 public:
-	void compileLater( std::vector<PipelineInfo_t> keys );   // once, on a thread of its own
+	void compileLater( std::vector<PipelineInfo_t> keys );   // on a thread of its own; waits for the one before
+	bool compiled( std::vector<PipelineInfo_t> keys );
+	bool compilesLater() const { return m_bWarmRuns; }
 protected:
 
 	VkDevice m_device = nullptr;
@@ -1554,6 +1569,7 @@ protected:
 private:
 	std::vector<VkExtensionProperties> m_supportedExts;
 	std::jthread m_pipelineThread;
+	std::atomic<bool> m_bWarmRuns{ false };
 	std::jthread m_warmThread;   // compileLater()
 };
 

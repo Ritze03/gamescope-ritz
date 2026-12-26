@@ -9,6 +9,9 @@ All notable user-facing changes, newest first. Categories:
 
 ## 2026-12-26
 
+### Added
+- **Start animation**: blurs the game, and its opening window wipes the blur away.
+
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.

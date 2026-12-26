@@ -27,5 +27,11 @@ uniform layers_t {
     // case u_invertSamplePos is unused.
     vec2 u_invertSamplePos;
     uint u_hasInvertSample;
+
+    // cs_composite_blur.comp: BlurWindow_t. u_blurAround: the picture without the blur is in dst already.
+    vec4 u_blurWindow;
+    float u_blurWindowRound;
+    float u_blurWindowAmount;
+    uint u_blurAround;
 };
 

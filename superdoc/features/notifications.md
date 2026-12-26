@@ -186,21 +186,33 @@ both ends (`LoadedStep()`): nothing starts hard and a dropped frame changes noth
 
 | ms | Animations: Full |
 | --- | --- |
-| 0 to 480 | the game darkens evenly, the icon fades in, in the middle |
+| 0 to 480 | the game darkens and blurs evenly, the icon fades in, in the middle |
 | 520 to 1220 | the icon moves left, the name comes out from behind it as one piece |
 | 1080 to 1420 | below: a line, "Loaded. Open the menu with" and the live shell chord |
 | 1220 to 2960 | the line runs down; what is left of it is the time that is left |
 | 2820 to 3380 | text and line fade, the name goes back behind the icon |
-| 3260 to 4100 | the icon's frame grows past the edges of the screen, inside it is the clear game |
+| 3200 to 3340 | the inside of the icon's frame clears: no dark tone, no blur |
+| 3260 to 4100 | the frame grows past the edges of the screen and wipes both away |
 
-Reduced: everything fades in (260 ms), stands, the line runs down, fades out at 2800. Off: it stands
-for 2.8 s with a full line.
+Reduced: everything fades in (260 ms), the blur too, stands, the line runs down, fades out at 2800. Off:
+it stands for 2.8 s with a full line, without blur.
 
+- **The blur** (2026-12-26) is the menu's own, at the strength of its setting (`overlay.background_blur`;
+  0 = none here either). `Why:` the owner: the expanding window "basically takes away the blur".
+  `LoadedWindowAt()` gives the outline to the painter and, as `FrameInfo_t::blurWindow`, to
+  `cs_composite_blur.comp`, so the line lies on the border in every frame. With FSR or NIS the picture is
+  first drawn as ever and the blur laid around the window: what the window shows is what stays.
+- It ends when nothing of the screen is outside any more, some frames before the animation. The next
+  composite gives the blur's images back; after the animation direct scanout is possible again.
+- **It waits for its pipelines**, which the launch warm-up compiles in the background
+  (`vulkan_blur_ready()`), and for a game picture, and then fades in. The game never waits for it.
+- **Cost** while it runs, per composite: @@COST@@
 - **Size:** automatic scale x notification scale, less if the window is too narrow for the name.
 - **The dark tone** has the exponent 2.2 in its alpha. `Why:` the composite blends in linear light,
   where the design's .66 left the game much too bright.
 - **Opening the menu meanwhile** fades the message out at the menu's pace and ends it. The panels'
-  fade is then baked into their vertices, because the layer's opacity cannot carry two fades.
+  fade is then baked into their vertices, because the layer's opacity cannot carry two fades. What the
+  window has cleared blurs again at that pace.
 - **The crosshair** stays away while the icon stands in the middle (`LoadedEvent_CoversMiddle()`,
   read by `FpsDisplay_AddLayer()`).
 - It asks for its own frames, so it also runs over a game that draws nothing yet.
