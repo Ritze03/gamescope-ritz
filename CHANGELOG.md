@@ -39,6 +39,8 @@ All notable user-facing changes, newest first. Categories:
   itself costs, and Frame generation and Motion blur are part of the one number now.
 - **Start animation**: the edge of its opening window no longer tears while Allow tearing
   is on; the game itself runs as before.
+- **Closing the game**: Gamescope-Ritz ends properly after Autoclicker or Null binds was
+  used, instead of staying behind unseen.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
 - **Log over a still game**: new lines arrive there as well, and a game's colour codes no

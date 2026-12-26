@@ -46,8 +46,9 @@ namespace gamescope
 		// the worker takes s_Mutex and wlserver_lock() at disjoint times,
 		// never nested -- Emit() is called with s_Mutex released. So
 		// wlserver_lock -> s_Mutex is the only nesting that ever happens.
-		std::mutex s_Mutex;
-		std::condition_variable s_Cv;
+		// Never destroyed: exit() would wait forever for the detached thread that waits on it.
+		std::mutex &s_Mutex = *new std::mutex;
+		std::condition_variable &s_Cv = *new std::condition_variable;
 		bool s_bWanted = false;   // guarded by s_Mutex
 
 		void Mirror()

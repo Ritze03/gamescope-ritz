@@ -25,8 +25,9 @@ namespace gamescope
 
 		std::atomic<pid_t> s_nGamePid{ 0 };
 
-		std::mutex s_Mutex;
-		std::condition_variable s_Cv;
+		// Never destroyed: exit() would wait forever for the detached thread that waits on it.
+		std::mutex &s_Mutex = *new std::mutex;
+		std::condition_variable &s_Cv = *new std::condition_variable;
 		forcequit::HoldGate s_Gate;
 		uint64_t s_ulGeneration = 0;   // one per press; a stale worker sees it moved on
 

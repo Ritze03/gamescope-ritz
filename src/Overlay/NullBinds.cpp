@@ -69,8 +69,9 @@ namespace gamescope
 		// times, never nested: release s_Mutex before ever calling
 		// wlserver_lock()/wlserver_key(). So wlserver_lock -> s_Mutex is the
 		// only nesting that ever happens, from either direction.
-		std::mutex s_Mutex;
-		std::condition_variable s_Cv;
+		// Never destroyed: exit() would wait forever for the detached thread that waits on it.
+		std::mutex &s_Mutex = *new std::mutex;
+		std::condition_variable &s_Cv = *new std::condition_variable;
 		nullbinds::Engine s_Engine;           // guarded by s_Mutex
 		bool s_bHasDeadline = false;          // guarded by s_Mutex
 		uint64_t s_ulDeadlineMs = 0;           // guarded by s_Mutex
