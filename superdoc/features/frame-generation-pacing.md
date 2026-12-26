@@ -569,6 +569,14 @@ means, -1.0 torn and +4.9 ms waiting, are not comparable, see the reported time 
 already holds back about a game frame (~18 ms at 55 fps); who wants the least delay has **Low latency**,
 where nothing changed but the pace above. The delay profiler counts the wait.
 
+**The hint is only a wish: a host window rule can overrule it.** Hyprland's `immediate` rule makes the window
+tear whatever it asks for (as soon as the hardware pointer is hidden, there after 3 s without a move). On such
+a host the wait above does nothing. Measured 2026-12-26 on a real 280 Hz VRR screen, a 57 fps game at 90 %
+GPU load, Smoothness, hint `vsync` for the whole run: 0 to 8 gaps/s in the spells without tearing, 49 to 52 with
+(296 of 296 pictures torn), the same before and after this change. Nothing in gamescope can fix that: without the rule the hint decides,
+and Low latency still tears. Low latency's pace below the refresh, torn: 253 pictures/s, 64 to 68 gaps/s in
+one short run, so no better by that count than the surplus's 49.
+
 `Why the host changes between the two by itself`, with the hint async all along (Hyprland 0.57 source): it does not
 tear while its hardware pointer is visible (`TC_HW_CURSOR`), nor while anything lies over the window. In the
 journal the picture stayed zero-copy during those spells, which rules the second out, so it was the pointer.

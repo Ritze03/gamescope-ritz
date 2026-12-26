@@ -78,7 +78,7 @@
 #                            a translucent crosshair
 #   layer-budget           -- `layer_budget_stats` high-water mark with the
 #                            Inverted HUD and the crosshair both on from
-#                            startup: exactly the count one shared HUD layer
+#                            startup: no more than one shared HUD layer
 #                            gives (the split mode's second layer is gone)
 #   fixed                 -- Fixed text-colour mode paints the configured
 #                            colour exactly
@@ -302,15 +302,14 @@ CH_ALPHA_TOL=3                 # task spec: +/-3
 CH_ALPHA_TEXEL_BITS=16         # Inverted + crosshair share a 16-bit texture (FpsDisplay.cpp ResolveTextureFormat)
 
 # Layer budget (layer-budget): `layer_budget_stats`' high-water mark is global
-# since startup, and on this harness the startup itself peaks at 3 layers
-# plus whatever the HUD pushes (measured 2026-09-06: 4 with the readout alone,
-# on every build) -- so the readout AND the crosshair must be on FROM THE
-# CONFIG FILE for the mark to include the HUD's crosshair handling at all.
-# With both on at startup, the last split-mode build (two HUD layers) measured
-# 5 (build-release/verify-shots/split-retire/hwm2/gs-true.log) and the
-# single-layer build measures 4. Asserted as an exact value: a 5 here means a
-# second HUD layer is back.
-EXPECTED_LAYER_HWM=4
+# since startup, so the readout AND the crosshair must be on FROM THE CONFIG
+# FILE for it to include the HUD's crosshair handling. It is the game, the HUD
+# and the start animation, and the pointer if it is still drawn when the HUD's
+# first picture is finished: 3 or 4, by the timing of the start. A 5 means a
+# second HUD layer is back (the last split-mode build measured it). Until
+# 2026-12-26 it was always 4: the first paint waited for the HUD's picture.
+MAX_LAYER_HWM=4
+MIN_LAYER_HWM=3
 # Safe sample windows along each arm's own axis, offset from centre in px.
 # Measured directly off a real capture (crosshair.md's outline is "strictly
 # outside the fill", on EVERY side -- including the side facing the centre,
@@ -688,7 +687,7 @@ start_sway() {
 # Config file this script writes and owns -- never the user's real one.
 #
 # The crosshair starts ON (with the Inverted readout) so that layer-budget
-# sees the HUD's startup layer count -- see EXPECTED_LAYER_HWM; every check
+# sees the HUD's startup layer count -- see MAX_LAYER_HWM; every check
 # that wants it off switches it off first (run section below).
 # ---------------------------------------------------------------------------
 write_config() {
@@ -1006,7 +1005,7 @@ check_inversion_crosshair_alpha() {
 
 # Layer budget: with the Inverted readout and the crosshair both on from
 # startup (write_config), `layer_budget_stats`' high-water mark must be
-# exactly EXPECTED_LAYER_HWM. Runs FIRST on the dark instance, before any
+# MIN_ to MAX_LAYER_HWM. Runs FIRST on the dark instance, before any
 # other check changes what is on screen.
 check_layer_budget() {
 	should_run layer-budget || { skip_check layer-budget "--only excluded it"; return; }
@@ -1017,10 +1016,10 @@ check_layer_budget() {
 		record_line "FAIL	layer-budget	layer_budget_stats gave no high-water mark (output: ${out//$'\n'/ | })"
 		return
 	fi
-	if [[ "$hwm" -eq "$EXPECTED_LAYER_HWM" ]]; then
-		record_line "PASS	layer-budget	high-water mark $hwm / 6 with Inverted readout + crosshair from startup (expected $EXPECTED_LAYER_HWM; the split-mode build measured 5)"
+	if (( hwm >= MIN_LAYER_HWM && hwm <= MAX_LAYER_HWM )); then
+		record_line "PASS	layer-budget	high-water mark $hwm / 6 with Inverted readout + crosshair from startup (expected $MIN_LAYER_HWM to $MAX_LAYER_HWM)"
 	else
-		record_line "FAIL	layer-budget	high-water mark $hwm / 6, expected exactly $EXPECTED_LAYER_HWM (the split-mode build measured 5: a second HUD layer is back, or the startup layer set changed)"
+		record_line "FAIL	layer-budget	high-water mark $hwm / 6, expected $MIN_LAYER_HWM to $MAX_LAYER_HWM (more: a second HUD layer is back, or the startup layer set changed)"
 	fi
 }
 

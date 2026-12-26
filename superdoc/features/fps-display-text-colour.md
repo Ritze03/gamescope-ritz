@@ -344,7 +344,7 @@ predicate. See
 > the output height). That was one of the six layer slots spent on a HUD:
 > measured with both on from startup, the frame's high-water mark was 5
 > layers on the split build and is 4 now (`scripts/pixel-regression.sh`'s
-> `layer-budget` check pins the 4). The marker above made it unnecessary.
+> `layer-budget` check allows 3 or 4). The marker above made it unnecessary.
 
 **Interaction with the outline.** None, now. The outline is black, the
 selector leaves black alone, and every digit pixel takes the single sampled

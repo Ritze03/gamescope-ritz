@@ -52,6 +52,10 @@ The rest:
 - A changed picture appears when its draw has finished: normally the next paint, on a full card after the
   game's job. **Until the first one is finished there is none**: the layer is missing for that long after
   switching it on or a resize. If the set of elements changes, the old picture stays for as long.
+- **Measured** (2026-12-26, a Vulkan game at 57 fps and 90 % GPU load, 9x Frame generation, 280 Hz, old build
+  against new, one after the other): paints more than 8 ms apart, HUD on: 0.5 to 1.2 a second (longest 16 ms) → 0;
+  menu open: 58 a second, 117 paints a second → 0 to 0.2, 293. The game must be Vulkan with real passes: beside a GL
+  load every paint waits and both builds look alike.
 - **While the game delivers no frame** (no commit for 100 ms) a paint waits for what it has just drawn, so a
   changed setting over a still game is current. `Why:` the pixel regression caught a screenshot with
   the outline that had just been switched off. The wait ends after 4 ms (twice at most: the draw before, the new
