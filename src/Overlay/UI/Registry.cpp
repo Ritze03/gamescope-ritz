@@ -415,6 +415,8 @@ namespace gamescope::ui
 	// ---- texts, parts, cards (2026-12-25) ---------------------------------------
 	std::string Entry::BriefText() const
 	{
+		if ( HasOther() )
+			return m_sOtherBrief;
 		if ( !m_sBrief.empty() )
 			return m_sBrief;
 		// The first sentence of the help. The caller leaves it out if it does not fit.

@@ -509,7 +509,15 @@ namespace gamescope::ui
 		Entry &Short( const char *psz ) { m_sShort = psz ? psz : ""; return *this; }
 		const std::string &DeclaredBrief() const { return m_sBrief; }
 		std::string BriefText() const;
-		const std::string &ShortText() const { return m_sShort.empty() ? m_sHelp : m_sShort; }
+		const std::string &ShortText() const { return HasOther() ? m_sOtherShort : m_sShort.empty() ? m_sHelp : m_sShort; }
+		// Other words for both while fn() is true: a row that means something slightly
+		// different with another row's value.
+		Entry &TextsWhen( std::function<bool()> fn, const char *pszBrief, const char *pszShort )
+		{
+			m_OtherWhen = std::move( fn ); m_sOtherBrief = pszBrief; m_sOtherShort = pszShort;
+			return *this;
+		}
+		bool HasOther() const { return m_OtherWhen && m_OtherWhen(); }
 
 		// PartOf( id ): this row belongs to another row of the same area. It is not on the
 		// page but under that row in the right column (Entry::Parts()), and keeps
@@ -981,6 +989,8 @@ namespace gamescope::ui
 		                     const Option *pOptions, size_t nOptions );
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
+		std::function<bool()> m_OtherWhen;
+		std::string m_sOtherBrief, m_sOtherShort;
 		std::string m_sBrief, m_sShort, m_sPartOf, m_sRowSuffix, m_sAlpha;
 		bool        m_bOnRow = false, m_bBigSlider = false;
 		RowStyle    m_eRowStyle = RowStyle::Plain;

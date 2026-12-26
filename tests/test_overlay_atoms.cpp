@@ -296,6 +296,7 @@ namespace
 	std::vector<ui::ContentLine> s_LogLines;
 	uint64_t s_ulLogVersion = 1, s_ulLogFirst = 1;
 	std::string s_sLogFilter;
+	struct List { bool bShown = false; int nNow = 0, nWrites = 0; std::vector<gamescope::ui::ListItem> lines; } s_list;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
 {
@@ -382,6 +383,9 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 		.fnHas = []( uint64_t ul ) { return ul >= s_ulLogFirst; } } );
 	lg.FollowsTail( []{ return true; } );
 	lg.RowsInInspector();
+	// The list the top bar opens; only for its own test.
+	reg.Add( "t.profiles", "Profiles", Section::Setup ).AvailableWhen( []{ return s_list.bShown; } ).Composite( "profiles.list", "Profiles", CompositeKind::List,
+		AnyBind::Of<int>( []{ return s_list.nNow; }, []( int n ) { s_list.nNow = n; s_list.nWrites++; } ) ).Items( []{ return s_list.lines; } ).ShownWhen( []{ return s_list.bShown; } );
 
 	// Pages for the left column, under the ids it knows.
 	for ( const char *psz : { "display.general", "display.resolution", "display.upscaling", "image.framegen", "image.motionblur", "system.hud", "system.crosshair", "system.zoom" } )
@@ -2072,4 +2076,80 @@ TEST_CASE( "log: select, drag with scrolling, copy, and follow new lines", "[ove
 	controls::SetClipboardHooks( nullptr, nullptr );
 	shell::s_LogSel.Clear();
 	shell::Select( nullptr );
+}
+
+TEST_CASE( "top bar: the right button on the profile opens the Profiles page's list", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	auto &[ bShown, nNow, nWrites, lines ] = s_list;
+	bShown = true;
+	nNow = 1;
+	nWrites = 0;
+	lines.clear();
+	for ( int i = 0; i < 40; i++ )
+		lines.push_back( { "Profile " + std::to_string( i ), i & 1 ? "[Game]" : "", i & 1 ? "inherits a profile with a very long name, much too long to be read in one line" : "" } );
+	const auto viewWas = shell::s_View;
+	shell::s_View.f = Frame::For( 1200.0f, 900.0f, 1.0f, 1.0f, 0.0f, SideHost::Always, false );
+	shell::s_View.o = ImVec2( 0.0f, 0.0f );
+	const std::string sArea = shell::s_sSelectedArea, sRow = shell::s_sSelectedEntry;
+
+	Session t( [ & ]
+	{
+		shell::DropKeyboard();
+		shell::s_bInput = !shell::DropOpen();
+		shell::DrawTopBar();
+		shell::DrawDrop();
+		shell::s_bInput = true;
+	} );
+	const auto Find = []( const char *psz ) { std::vector<ImRect> out; for ( const kit::Item &i : kit::Items() ) if ( i.sName.ends_with( psz ) && i.bSeen ) out.push_back( i.rc ); return out; };
+	const bool bIdsWere = std::exchange( kit::s_bCheckIds, true );   // then it says what stands where
+	t.Frame( 2 );
+	const std::vector<ImRect> button = Find( "profile" );
+	REQUIRE( button.size() == 1 );
+	const auto Open = [ & ] { t.To( button[ 0 ].GetCenter() ); t.Down( 1 ); t.Up( 1 ); };
+	Open();
+	REQUIRE( shell::DropOpen() );
+	t.Frame( 60 );
+	const std::vector<ImRect> rows = Find( "pick" );
+	REQUIRE( rows.size() > 10 );
+	REQUIRE( rows.size() < 40 );                                // it scrolls
+	REQUIRE( rows[ 0 ].Min.y >= button[ 0 ].Max.y );
+	REQUIRE( std::fabs( rows[ 0 ].Max.x - button[ 0 ].Max.x ) < 8.0f );
+	REQUIRE( rows.back().GetCenter().y < ImGui::GetIO().DisplaySize.y );
+
+	// The right button again, and one beside it, close it; Esc closes only the list.
+	Open();
+	REQUIRE_FALSE( shell::DropOpen() );
+	Open();
+	t.Key( ImGuiKey_Escape );
+	REQUIRE_FALSE( shell::DropOpen() );
+	REQUIRE( nWrites == 0 );
+
+	// The one that is chosen, then the next but one by keyboard.
+	Open();
+	t.Key( ImGuiKey_DownArrow );
+	t.Key( ImGuiKey_UpArrow );
+	t.Key( ImGuiKey_DownArrow );
+	t.Key( ImGuiKey_Enter );
+	REQUIRE( nWrites == 1 );
+	REQUIRE( nNow == 2 );
+	Open();
+	t.Frame( 60 );
+	t.Click( Find( "pick" )[ 5 ].GetCenter() );
+	REQUIRE( nWrites == 2 );
+	REQUIRE( nNow == 5 );
+
+	// A profile is gone while the list is open: no pick by a wrong number.
+	Open();
+	REQUIRE( shell::DropOpen() );
+	lines.erase( lines.begin() );
+	t.Key( ImGuiKey_DownArrow );
+	REQUIRE_FALSE( shell::DropOpen() );
+	REQUIRE( nWrites == 2 );
+	REQUIRE( ( shell::s_sSelectedArea == sArea && shell::s_sSelectedEntry == sRow ) );   // the page stays
+	t.Frame( 60 );
+	kit::s_bCheckIds = bIdsWere;
+	shell::s_View = viewWas;
+	bShown = false;
 }

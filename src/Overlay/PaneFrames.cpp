@@ -5,7 +5,7 @@
 
 #include "Config/ConfigManager.h"
 #include "CursorArt.h"
-#include "DelayLive.h"
+#include "FpsDisplay.h"
 #include "FrameGen/FrameGenHost.h"
 #include "FrameGen/MouseWarp.h"
 #include "LiveView.h"
@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <mutex>
 
 namespace gamescope::overlay
 {
@@ -28,19 +29,18 @@ namespace gamescope::overlay
 		std::string Id( const char *psz, int n ) { return psz + std::to_string( n ); }
 
 		// ---- the motion versions ------------------------------------------------------------
-		// In the order the page lists them. The cost is measured (superdoc/features/frame-generation-*.md):
-		// graphics card time per frame of the game, 1080p, one new frame in between, Radeon RX 7900 XTX.
-		struct Version { const char *pszKey, *pszName; int nOption; float flMs; const char *pszNote; };
+		// In the order the page lists them; their cost: pictures::kMotionCost.
+		struct Version { const char *pszKey, *pszName; int nOption; const char *pszNote; };
 		constexpr Version kVersions[] = {
-			{ "v1",          "V1",          0, 0.36f, "The standard, runs everywhere" },
-			{ "v2",          "V2",          1, 0.34f, "Bends the picture, cheapest" },
-			{ "v3",          "V3",          3, 1.13f, "Fills hidden areas, 3x the cost of V1" },
-			{ "v3_hybrid",   "V3 Hybrid",   4, 1.20f, "V3 with a learned blend" },
-			{ "v3_5",        "V3.5",        5, 1.48f, "V3 with better motion detection" },
-			{ "v3_5_hybrid", "V3.5 Hybrid", 6, 1.56f, "V3.5 with a learned blend" },
-			{ "v4",          "V4",          7, 1.00f, "New search, a third below V3.5" },
-			{ "v4_hybrid",   "V4 Hybrid",   8, 1.08f, "V4 with a learned blend" },
-			{ "learned",     "Learned",     2, 1.40f, "A small neural network, slow" },
+			{ "v1",          "V1",          0, "The standard, runs everywhere" },
+			{ "v2",          "V2",          1, "Bends the picture, cheapest" },
+			{ "v3",          "V3",          3, "Fills hidden areas, 3x the cost of V1" },
+			{ "v3_hybrid",   "V3 Hybrid",   4, "V3 with a learned blend" },
+			{ "v3_5",        "V3.5",        5, "V3 with better motion detection" },
+			{ "v3_5_hybrid", "V3.5 Hybrid", 6, "V3.5 with a learned blend" },
+			{ "v4",          "V4",          7, "New search, a third below V3.5" },
+			{ "v4_hybrid",   "V4 Hybrid",   8, "V4 with a learned blend" },
+			{ "learned",     "Learned",     2, "A small neural network, slow" },
 		};
 		const Version &VersionOf( const std::string &sKey )
 		{
@@ -48,12 +48,6 @@ namespace gamescope::overlay
 				if ( sKey == v.pszKey )
 					return v;
 			return kVersions[ 0 ];
-		}
-		float CostOf( const Version &v, bool bPerformance )
-		{
-			if ( Is( v.pszKey, "learned" ) )
-				return config::LiveSettings().framegen.learned_half ? 1.10f : v.flMs;
-			return v.flMs * ( bPerformance ? 0.55f : 1.0f );
 		}
 		float GuardCost( const Version &v )
 		{
@@ -107,12 +101,62 @@ namespace gamescope::overlay
 	{
 		FrameGenView FrameGenNow()
 		{
-			const config::FrameGenSettings &c = config::LiveSettings().framegen;
+			static std::mutex s_mut;   // overlay_e2_dump_keys asks from the server's thread
+			static fpsmath::SmoothNumber s_Game, s_Out, s_Cost;
+			static float s_flRatio = 0.0f;
+			const std::lock_guard l( s_mut );
+
+			const config::Settings &all = config::LiveSettings();
+			const config::FrameGenSettings &c = all.framegen;
 			const Flow f = FlowNow();
-			const Version &v = VersionOf( c.motion_version );
-			// Each further new frame adds about a fifth.
-			const float flCost = CostOf( v, Is( c.quality, "performance" ) ) * ( 1.0f + 0.22f * (float)( std::max( 2, f.m ) - 2 ) ) + GuardCost( v );
-			return { c.enabled ? f.flOut : f.game.flFps, flCost, f.game.bMeasured, c.enabled && f.game.bMeasured && f.m == 1 };
+			const uint64_t ulNow = get_time_in_nanos();
+			const fghost::PacingStatus ps = fghost::GetPacingStatus();
+			FrameGenView v;
+			v.bMeasured = f.game.bMeasured;
+			// An old status means that nothing drives the pacer (FrameGenHost.h, publishedNs).
+			v.bLive = c.enabled && ps.valid && ps.fgActive && ulNow - ps.publishedNs < 1'000'000'000ull && ps.presentedFps > 0.0f && f.game.bMeasured;
+			v.flGame = v.bMeasured ? s_Game.Step( ulNow, f.game.flFps ) : s_Game.Set( f.game.flFps );
+			// Counted while it works. The settings alone do not know what the pacer decides near the
+			// screen's rate, nor that it goes past it with Pause at refresh rate off.
+			v.flOut = v.bLive ? s_Out.Step( ulNow, ps.presentedFps ) : s_Out.Set( c.enabled ? f.flOut : f.game.flFps );
+			v.bIdle = c.enabled && f.game.bMeasured && f.m == 1 && !v.bLive;
+			s_flRatio = pictures::CalmRatio( s_flRatio, std::max( 1.0f, s_Out.Target() / std::max( 1.0f, s_Game.Target() ) ) );
+			v.flRatio = s_flRatio;
+
+			// Measured as long as there is a reading; while it does not work, the last one.
+			const fghost::RenderStatus rs = fghost::GetRenderStatus();
+			v.bCostMeasured = c.enabled && rs.lastPairGpuMs > 0.0f;
+			if ( v.bCostMeasured )
+				v.flCost = s_Cost.Step( ulNow, rs.lastPairGpuMs );
+			else
+			{
+				const bool bOwn = all.motion_blur.enabled && !all.motion_blur.same_as_framegen;
+				const Version &ver = VersionOf( bOwn ? all.motion_blur.motion_version : c.motion_version );
+				const float r = f.m == 1 ? 2.0f : f.Ratio();
+				v.flCost = s_Cost.Set( pictures::MotionCostMs( ver.nOption, Is( bOwn ? all.motion_blur.quality : c.quality, "performance" ), f.bSmooth ? r : r - 1.0f ) + GuardCost( ver ) );
+			}
+			v.bGliding = s_Game.Gliding() || s_Out.Gliding() || s_Cost.Gliding();
+			return v;
+		}
+		HeldView HeldNow()
+		{
+			static fpsmath::SmoothNumber s_Held;
+			HeldView v;
+			const delayprofile::LiveHold::Out h = delayprofile::HoldNow();
+			v.eState = h.eState;
+			if ( v.eState == delayprofile::LiveHold::State::Off )
+				return v;
+			v.flMs = v.eState == delayprofile::LiveHold::State::Live ? s_Held.Step( get_time_in_nanos(), (float)h.flMs ) : s_Held.Set( (float)h.flMs );
+			v.flTo = s_Held.Target();
+			if ( s_Held.Gliding() )
+				kit::NoteMoving();
+			return v;
+		}
+		float SteadyHoldMs( bool bSmoothness )
+		{
+			const FrameGenView v = FrameGenNow();
+			const float G = 1000.0f / std::max( 1.0f, v.flGame );
+			return pictures::SteadyHold( G, G / std::max( 1.0f, v.bIdle ? 1.0f : v.flRatio ), bSmoothness );
 		}
 		void SetRow( const char *pszId, int nValue )
 		{
@@ -132,11 +176,14 @@ namespace gamescope::overlay
 		const bool cur = Has( p, "pause_when_cursor" ), pr = Has( p, "pause_at_refresh" ), gl = Has( p, "gpu_limit" );
 		const bool only = c.debug && c.debug_only_generated;
 		const Flow f = FlowNow();
+		const FrameGenView now = FrameGenNow();
+		if ( now.bGliding )
+			kit::NoteMoving();
 		const bool ll = !f.bSmooth;
 		// The selected row's own case; its rates are examples unless the game is really there.
-		const float gIn = pr ? flHz : gl && !c.gpu_limit ? std::round( f.game.flFps * 0.8f ) : f.game.flFps;
+		const float gIn = pr ? flHz : gl && !c.gpu_limit ? std::round( f.game.flFps * 0.8f ) : now.flGame;
 		const bool bExample = !f.game.bMeasured || ( gl && !c.gpu_limit );
-		int m = f.m;
+		int m = now.bLive ? std::max( 2, f.m ) : f.m;
 		std::string note;
 		if ( run && cur )
 		{
@@ -162,35 +209,30 @@ namespace gamescope::overlay
 		}
 
 		// Pictures on the screen for one of the game.
-		const float r = m == 1 ? 1.0f : pr ? (float)m : gl ? std::max( 1.0f, std::min( (float)m, flHz / gIn ) ) : f.Ratio();
+		const float r = m == 1 ? 1.0f : pr ? (float)m : gl ? std::max( 1.0f, std::min( (float)m, flHz / gIn ) ) : std::max( now.flRatio, 1.0f );
 
 		constexpr int n = 4;
 		const float P = lo ? 12.0f : 18.0f, x0 = P, x1 = w - P, lb = lo ? 17.0f : 24.0f, ft = lo ? 18.0f : 26.0f, gap = lo ? 6.0f : 14.0f;
 		const float rh = ( h - P - 2.0f * lb - gap - 8.0f - ft ) * 0.5f, ya = P * 0.6f + lb - 3.0f, yb = ya + rh + gap + lb;
 		const float T1w = ( x1 - x0 + 4.0f ) / n, z = T1w * 2.6f, gp = r > 4.5f ? 2.0f : 4.0f, fs = lo ? 12.5f : 13.5f;
-		// How far everything is held back, in frames of the game: without its jitter share, like the row of tiles.
-		const float flHoldShare = m > 1 ? ( ll ? 1.0f - 1.0f / r : 1.0f ) : 0.0f;
-		const float off = p.Glide( "fgo", flHoldShare * T1w );
+		// What the pacing really does right now; not for a case that is only an example.
+		const HeldView hold = HeldNow();
+		const bool bLive = now.bLive && hold.eState == delayprofile::LiveHold::State::Live && !gl && !pr && !cur;
+		const float G = 1000.0f / gIn, flHeld = bLive ? hold.flMs : pictures::SteadyHold( G, G / r, !ll );
+		// The box is as wide as the hold is long. It and the row behind it glide to a new value.
+		const float offTo = m > 1 ? std::min( 1.8f, ( bLive ? hold.flTo : flHeld ) / G ) * T1w : 0.0f;
+		const float off = p.Glide( "fgo", offTo ), rDraw = p.Glide( "fgr", r );
 
 		const ImVec2 vGame = p.GameSize();
 		const float zh = z * vGame.y / vGame.x;
-		// What the pacing really does right now; not for a case that is only an example.
-		const delayprofile::LiveHold::Out hold = delayprofile::HoldNow();
-		const bool bLive = hold.eState == delayprofile::LiveHold::State::Live && !gl && !pr && !cur;
 		const auto [aFrames, aShown] = Moments( n + 1, ImVec2( Px( z ), Px( zh ) ), run );
-		// With Dynamic often no picture on the screen is one of the game's own.
-		// A second without one: the few there are must not make the tiles blink.
-		static double s_flRealAt = 0.0;
-		if ( (int)aShown.size() < kLiveFramesMax || !std::all_of( aShown.begin(), aShown.end(), []( const Moment &o ) { return o.bMade; } ) )
-			s_flRealAt = ImGui::GetTime();
-		const bool bAllMade = bLive && m > 1 && ImGui::GetTime() - s_flRealAt > 1.0;
 		// The picture that was on the screen for game frame i and a share after it, if it is among the last six.
 		const auto Shown = [ & ]( int i, float tau, bool made ) -> const Moment *
 		{
 			if ( !bLive || i + 1 >= (int)aFrames.size() )
 				return nullptr;
 			const double t0 = (double)aFrames[ i ].ulNs, dt = (double)aFrames[ i + 1 ].ulNs - t0;
-			const double t = t0 + dt * tau + hold.flShown * 1e6;
+			const double t = t0 + dt * tau + (double)hold.flMs * 1e6;
 			const Moment *pBest = nullptr;
 			double flBest = dt * 0.5 / (double)r;
 			for ( const Moment &o : aShown )
@@ -250,8 +292,6 @@ namespace gamescope::overlay
 			p.Line( x0 + 0.75f, yb + 2.0f, x0 + 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			p.Line( x0 + W - 0.75f, yb + 2.0f, x0 + W - 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			// What the pacing really holds back, live, where it is known; worked out otherwise.
-			const float G = 1000.0f / gIn;
-			const float flHeld = bLive ? (float)hold.flShown : pictures::SteadyHold( G, G / r, !ll );
 			std::string s = "~" + Ms( flHeld );
 			p.Tip( x0, yb, W, rh, "Held back", std::string( "A frame in between needs the next real frame first. So you see everything this much later." )
 				+ ( bLive ? "" : " Worked out from the rate of the game." ) );
@@ -268,43 +308,56 @@ namespace gamescope::overlay
 					p.Text( x0 + W * 0.5f, yb + rh * 0.5f + 17.0f, "held back", { .s = 12.5f, .a = Align::Center } );
 			}
 		}
-		// Low latency shows a frame as soon as it is there: the steps are not quite even.
-		const float step = T1w / r;
-		const int nTiles = (int)std::ceil( (float)n * r - 0.02f );
-		const auto Jit = [ & ]( int i ) { static constexpr float k[] = { 0.16f, -0.14f, 0.10f, -0.18f }; return ll && m > 1 && i ? k[ i % 4 ] * step : 0.0f; };
-		for ( int j = 0; j < nTiles; j++ )
+		// Which picture is made and which is the game's own: pictures::ShownAt(), for the tint, the
+		// line below, the texts and the sentence alike.
+		const float step = T1w / rDraw;
+		const auto Seen = [ & ]( float flOff, float flStep, int j ) { return std::min( x1, x0 + flOff + (float)( j + 1 ) * flStep ) - ( x0 + flOff + (float)j * flStep ) - gp >= 2.0f; };
+		const std::string sWhy = !ll ? Fmt( "The steps are even: a new picture every %.1f ms. For that each one is made for its own moment between two frames of the game, also when a frame of the game lies very close to it.", G / r )
+			: "Every frame of the game is shown once, as the game drew it: in the last picture before the next frame comes. The others are made. When the frame rate is uneven it is a few less.";
+		for ( int j = 0; Seen( off, step, j ); j++ )
 		{
-			const float at = (float)j / r, tau = std::max( 0.0f, at - std::floor( at + 0.02f ) );
-			const bool made = tau > 0.02f || bAllMade;
-			const float d0 = (float)j / (float)nTiles * 0.3f, e = made ? p.Seg( 0.4f + d0, 0.7f + d0 ) : p.Seg( 0.25f + d0, 0.6f + d0 );
-			const float X = x0 + off + (float)j * step + Jit( j ), W = std::min( x1, x0 + off + (float)( j + 1 ) * step + Jit( j + 1 ) ) - X - ( j + 1 == nTiles ? 0.0f : gp );
-			if ( W < 2.0f )
-				continue;
+			const auto [ nFrame, tau, made ] = m > 1 ? pictures::ShownAt( j, r, !ll ) : pictures::ShownPicture{ .nFrame = j };
+			const float d0 = std::min( 0.3f, (float)j / ( (float)n * r ) * 0.3f ), e = made ? p.Seg( 0.4f + d0, 0.7f + d0 ) : p.Seg( 0.25f + d0, 0.6f + d0 );
+			const float X = x0 + off + (float)j * step, W = std::min( x1 + ( Seen( off, step, j + 1 ) ? 0.0f : gp ), X + step ) - X - gp;
 			if ( only && run && ll && !made )
 			{
 				p.Box( X + 0.75f, yb + 0.75f, W - 1.5f, rh - 1.5f, palette::White( 0.28f ), 1.25f, 4.0f );
 				p.Tip( X, yb, W, rh, "Left out", "A frame of the game, hidden by Only generated frames." );
 				continue;
 			}
-			Tile( X, yb, W, (int)std::floor( at + 0.02f ), tau, made, e );
-			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", made ? bAllMade ? "No picture falls exactly on a frame of the game now, so every one is made from the two real frames around it." : "Worked out from the two real frames around it." : ll && !f.bTarget ? "Shown as the game drew it." : "Shown as the game drew it. With Smoothness or a target, every picture can be a made one." );
+			Tile( X, yb, W, nFrame, tau, made, e );
+			p.Tip( X, yb, W, rh, made ? "A made frame" : "A frame of the game", ( made ? "Worked out from the two real frames around it. " : "Shown as the game drew it. " ) + ( m > 1 ? sWhy : std::string() ) );
 			if ( made )
 				p.Rect( X, yb + rh + 4.0f, W, 3.0f, Accent( e ), 1.5f );
 		}
+		// Counted in the row as it stands when nothing glides any more.
+		int nSeen = 0, nOwn = 0;
+		for ( ; m > 1 && Seen( offTo, T1w / r, nSeen ); nSeen++ )
+			nOwn += !pictures::ShownAt( nSeen, r, !ll ).bMade;
 		if ( cur )
 		{
 			const ImVec2 v = p.Px( x0 + T1w * 2.1f, ya + rh * 0.45f );
 			CursorArt_Draw( kit::Dl(), v.x, v.y, Px( lo ? 0.9f : 1.2f ) );
 		}
-		const float flOut = only && run && ll && m > 1 && !bAllMade ? gIn * ( r - 1.0f ) : gIn * r;
+		const float flAll = bLive || ( !gl && !pr && !cur ) ? now.flOut : gIn * r, flOut = only && run && ll && m > 1 ? std::max( 0.0f, flAll - gIn ) : m > 1 ? flAll : gIn;
 		const auto Fps = [ & ]( float v ) { return Fmt( bExample ? "e.g. %.0f fps" : "%.0f fps", v ); };
 		p.Text( x0, ya - 8.0f, "The game draws", { .s = fs } );
 		p.Text( x1, ya - 8.0f, Fps( gIn ), { .s = fs, .c = Col( Role::OnPane ), .a = Align::Right, .bBold = true, .bEven = true } );
 		p.Text( x0, yb - 8.0f, "You see", { .s = fs } );
 		p.Text( x1, yb - 8.0f, Fps( flOut ), { .s = fs, .c = m > 1 ? Accent( 1.0f ) : Col( Role::OnPane ), .a = Align::Right, .bBold = true, .bEven = true } );
 		p.flAlpha = p.Seg( 0.6f, 1.0f );
-		p.Text( x0, h - ( lo ? 6.0f : 11.0f ), !note.empty() ? note : !run ? "Frame generation is off" : m == 1 ? "Nothing is made in between" : bAllMade ? "Every picture is a made one" : ll ? "Sooner, but not quite even" : "Evenly spaced",
-			{ .s = fs, .c = Col( Role::OnPane ), .bBold = true } );
+		const Pane::Style say{ .s = fs, .c = Col( Role::OnPane ), .bBold = true };
+		std::string sSay = !note.empty() ? note : !run ? "Frame generation is off" : m == 1 ? "Nothing is made in between" : std::string();
+		if ( sSay.empty() )
+		{
+			const std::string sShort = ll ? Fmt( "%d of these %d are the game's own", nOwn, nSeen ) : std::string( "Every picture is a made one" );
+			sSay = ( ll ? "Sooner, but not quite even: " : "Evenly spaced: " ) + sShort;
+			sSay[ sSay.find( ": " ) + 2 ] = (char)std::tolower( sSay[ sSay.find( ": " ) + 2 ] );
+			if ( p.TextW( sSay, say ) > x1 - x0 - 30.0f )   // the "?" is in the corner
+				sSay = sShort;
+			p.Tip( x0, h - ( lo ? 22.0f : 27.0f ), p.TextW( sSay, say ), lo ? 20.0f : 24.0f, ll ? "The game's own frames" : "Every picture is a made one", sWhy );
+		}
+		p.Text( x0, h - ( lo ? 6.0f : 11.0f ), sSay, say );
 		p.flAlpha = 1.0f;
 	}
 
@@ -329,14 +382,14 @@ namespace gamescope::overlay
 			nw = std::max( nw, p.TextW( v->pszName, { .s = fs, .bBold = true } ) );
 		const float x0 = P + nw + 14.0f, rx = w - P - ( lo ? 16.0f : 0.0f ), x1 = rx - 58.0f, k = ( x1 - x0 ) / 1.95f;
 		p.Text( P, y0 - ( lo ? 12.0f : 20.0f ), "Work for the graphics card" );
-		p.Text( w - P, y0 - ( lo ? 12.0f : 20.0f ), Is( cur.pszKey, "learned" ) ? c.framegen.learned_half ? "Half precision" : "Full precision" : perf ? "Performance" : "Quality",
+		p.Text( w - P, y0 - ( lo ? 12.0f : 20.0f ), perf ? "Performance" : "Quality",
 			{ .c = Col( Role::OnPane ), .a = Align::Right, .bBold = true } );
-		const fghost::RenderStatus st = fghost::GetRenderStatus();
+		const FrameGenView now = FrameGenNow();
 		for ( size_t i = 0; i < list.size(); i++ )
 		{
 			const Version &v = *list[ i ];
-			const float y = y0 + (float)i * rh, m = y + rh * 0.5f, cost = CostOf( v, perf ), x = mb ? 0.0f : GuardCost( v );
-			const bool sel = &v == &cur, bRough = perf && !Is( v.pszKey, "learned" );
+			const float y = y0 + (float)i * rh, m = y + rh * 0.5f, cost = pictures::MotionCostMs( v.nOption, perf ), x = mb ? 0.0f : GuardCost( v );
+			const bool sel = &v == &cur, bRough = perf && pictures::kMotionCost[ v.nOption ].bRough;
 			const float W = p.Glide( Id( "co", v.nOption ).c_str(), cost ) * k * p.Seg( (float)i * 0.05f, (float)i * 0.05f + 0.6f );
 			bool bHover = false;
 			if ( ( !mb || own ) && p.Click( Id( "v", v.nOption ).c_str(), P - 6.0f, y, w - 2.0f * P + 12.0f, rh, &bHover ) )
@@ -347,11 +400,11 @@ namespace gamescope::overlay
 			p.Rect( x0, m - 4.0f, W, 8.0f, sel ? Accent( 1.0f ) : palette::White( 0.34f ), 2.0f );
 			if ( x > 0.0f )
 				p.Rect( x0 + W + 2.0f, m - 4.0f, x * k * p.p, 8.0f, sel ? Col( Role::DelayDraw ) : palette::White( 0.20f ), 2.0f );
-			p.Text( rx, m + 4.5f, Fmt( bRough ? "~%.1f ms" : "%.2f ms", cost + x ), { .s = fs, .c = Col( sel ? Role::OnPane : Role::OnPane2 ), .a = Align::Right, .bEven = true } );
+			p.Text( rx, m + 4.5f, Fmt( bRough ? "~%.2f ms" : "%.2f ms", cost + x ), { .s = fs, .c = Col( sel ? Role::OnPane : Role::OnPane2 ), .a = Align::Right, .bEven = true } );
 			std::string s = std::string( v.pszNote ) + "." + ( x > 0.0f ? " The second part is Motion guard." : "" )
-				+ " Time per frame of the game at 1080p and 2x, on a Radeon RX 7900 XTX." + ( bRough ? " Performance: about half." : "" );
-			if ( sel && st.lastPairGpuMs > 0.0f )
-				s += Fmt( " On your graphics card, right now: %.2f ms.", st.lastPairGpuMs );
+				+ " Time per frame of the game at 1080p and 2x, on a Radeon RX 7900 XTX." + ( bRough ? " Measured at another time than the others." : "" );
+			if ( sel && now.bCostMeasured )
+				s += Fmt( " On your graphics card, right now: %.2f ms.", now.flCost );
 			p.Tip( x0, y + 1.0f, w - P - x0, rh - 2.0f, v.pszName, s );
 		}
 	}
@@ -416,11 +469,10 @@ namespace gamescope::overlay
 		}
 		if ( st )
 		{
-			const Flow f = FlowNow();
-			const fghost::RenderStatus r = fghost::GetRenderStatus();
-			const delayprofile::LiveHold::Out hold = delayprofile::HoldNow();
-			const std::string a = Fmt( "%s  %.0f > %.0f fps  %.2gx", VersionOf( c.motion_version ).pszName, f.game.flFps, f.flOut, f.Ratio() ),
-				b = ( hold.eState == delayprofile::LiveHold::State::Live ? Fmt( "delay %.1f ms", hold.flShown ) : std::string( "delay -" ) ) + ( r.lastPairGpuMs > 0.0f ? Fmt( "  gpu %.2f ms", r.lastPairGpuMs ) : std::string( "  gpu -" ) );
+			const FrameGenView f = FrameGenNow();
+			const HeldView hold = HeldNow();
+			const std::string a = Fmt( "%s  %.0f > %.0f fps  %.2gx", VersionOf( c.motion_version ).pszName, f.flGame, f.flOut, f.flRatio ),
+				b = ( hold.eState == delayprofile::LiveHold::State::Live ? Fmt( "delay %.1f ms", hold.flMs ) : std::string( "delay -" ) ) + ( f.bCostMeasured ? Fmt( "  gpu %.2f ms", f.flCost ) : std::string( "  gpu -" ) );
 			const Pane::Style o{ .s = 12.0f, .c = Col( Role::OnPane ), .bMono = true };
 			const float W = std::max( { 210.0f, p.TextW( a, o ) + 16.0f, p.TextW( b, o ) + 16.0f } );
 			p.Rect( 10.0f, 10.0f, W, 40.0f, palette::Black( 0.72f ), 4.0f );

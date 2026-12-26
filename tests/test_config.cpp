@@ -2180,15 +2180,14 @@ TEST_CASE( "framegen: motion_version round-trips, defaults when absent, invalid 
     REQUIRE( l.framegen.motion_version == "v1" );
 }
 
-// Learned motion (2026-10-26): a third motion_version plus three additive keys (precision,
-// the zero-motion test and the static guard). Its net choice (`learned_net`) was removed
+// Learned motion (2026-10-26): a third motion_version plus three additive keys (precision, one
+// setting with Quality since 2026-12-26; the zero-motion test and the static guard). Its net choice (`learned_net`) was removed
 // 2026-11-25: Learned has one network.
 TEST_CASE( "framegen: learned motion, precision, zero test and guard round-trip, default when absent", "[config]" )
 {
     TempConfigHome home;
     std::filesystem::create_directories( ConfigRoot() + "/profiles" );
 
-    REQUIRE( Settings{}.framegen.learned_half == false );
     REQUIRE( Settings{}.framegen.learned_zero_test == true );
     REQUIRE( Settings{}.framegen.learned_static_guard == false );
 
@@ -2198,20 +2197,20 @@ TEST_CASE( "framegen: learned motion, precision, zero test and guard round-trip,
     })";
     Settings l = LoadSections();
     REQUIRE( l.framegen.motion_version == "v1" );
-    REQUIRE( l.framegen.learned_half == false );
+    REQUIRE( l.framegen.quality == "performance" );
     REQUIRE( l.framegen.learned_zero_test == true );
     REQUIRE( l.framegen.learned_static_guard == false );
 
     Settings s{};
     s.framegen.motion_version = "learned";
-    s.framegen.learned_half = true;
+    s.framegen.quality = "performance";
     s.framegen.learned_zero_test = false;
     s.framegen.learned_static_guard = true;
     s.motion_blur.motion_version = "learned";
     REQUIRE( SaveSections( s ) );
     l = LoadSections();
     REQUIRE( l.framegen.motion_version == "learned" );
-    REQUIRE( l.framegen.learned_half == true );
+    REQUIRE( l.framegen.quality == "performance" );
     REQUIRE( l.framegen.learned_zero_test == false );
     REQUIRE( l.framegen.learned_static_guard == true );
     REQUIRE( l.motion_blur.motion_version == "learned" );
@@ -2236,7 +2235,7 @@ TEST_CASE( "framegen: a stored learned_net of any value is ignored and gone afte
             << ", \"learned_half\": true } }" << std::flush;
         const Settings l = LoadSections();
         REQUIRE( l.framegen.motion_version == "learned" );
-        REQUIRE( l.framegen.learned_half == true );
+        REQUIRE( l.framegen.quality == "performance" );
         REQUIRE( l.framegen.learned_zero_test == true );
         REQUIRE( SaveSections( l ) );
         std::ifstream in( ProfilePath( "T" ) );
@@ -2244,6 +2243,114 @@ TEST_CASE( "framegen: a stored learned_net of any value is ignored and gone afte
         REQUIRE( sWritten.find( "learned_net" ) == std::string::npos );
         REQUIRE( sWritten.find( "learned_half" ) != std::string::npos );
     }
+}
+
+// Quality and Learned's precision are one setting in two keys (2026-12-26). Older builds could set
+// them apart: with Learned selected learned_half wins, otherwise quality. Both are written in step.
+TEST_CASE( "quality: which of the two stored keys wins, and both are written in step", "[config][quality]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    const auto Half = []( const char *psz ) { return psz ? std::string( ", \"learned_half\": " ) + psz : std::string(); };
+    for ( const char *pszVersion : { "v1", "v2", "v3", "v3_5_hybrid", "v4", "learned" } )
+        for ( const bool bPerf : { false, true } )
+            for ( const char *pszHalf : { (const char *)nullptr, "false", "true" } )
+            {
+                std::ofstream( ProfilePath( "T" ) ) << "{ \"schema_version\": 5, \"name\": \"T\", \"kind\": \"general\", \"framegen\": { "
+                    "\"motion_version\": \"" << pszVersion << "\", \"quality\": \"" << ( bPerf ? "performance" : "quality" ) << "\"" << Half( pszHalf ) << " } }" << std::flush;
+                INFO( pszVersion << " " << bPerf << " " << ( pszHalf ? pszHalf : "none" ) );
+                const bool bWant = std::string( pszVersion ) == "learned" && pszHalf ? std::string( pszHalf ) == "true" : bPerf;
+                const Settings l = LoadSections();
+                REQUIRE( l.framegen.quality == ( bWant ? "performance" : "quality" ) );
+                REQUIRE( SaveSections( l ) );
+                std::ifstream in( ProfilePath( "T" ) );
+                const nlohmann::json j = nlohmann::json::parse( in );
+                REQUIRE( j[ "framegen" ][ "quality" ] == ( bWant ? "performance" : "quality" ) );
+                REQUIRE( j[ "framegen" ][ "learned_half" ] == bWant );
+                ResetSessionRoutingForTests();
+                REQUIRE( LoadSections().framegen.quality == l.framegen.quality );
+            }
+}
+
+// Motion blur's own pair. An older build has no motion_blur.learned_half: the blur's own Learned
+// then ran with Frame generation's precision, and keeps it.
+TEST_CASE( "quality: Motion blur has its own, and the two may differ", "[config][quality]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    const auto Load = []( const std::string &sFrameGen, const std::string &sBlur )
+    {
+        ResetSessionRoutingForTests();
+        std::ofstream( ProfilePath( "T" ) ) << R"({ "schema_version": 5, "name": "T", "kind": "general", "framegen": )" << sFrameGen << ", \"motion_blur\": " << sBlur << " }" << std::flush;
+        const Settings s = LoadSections();
+        return std::pair( s.framegen.quality, s.motion_blur.quality );
+    };
+    const std::string sQ = "quality", sP = "performance";
+    REQUIRE( Load( R"({ "motion_version": "v1", "quality": "quality", "learned_half": true })", R"({ "motion_version": "learned", "quality": "quality" })" ) == std::pair( sQ, sP ) );
+    REQUIRE( Load( R"({ "motion_version": "v1", "quality": "performance", "learned_half": false })", R"({ "motion_version": "learned", "quality": "performance" })" ) == std::pair( sP, sQ ) );
+    REQUIRE( Load( R"({ "motion_version": "learned", "quality": "quality", "learned_half": true })", R"({ "motion_version": "v2", "quality": "quality" })" ) == std::pair( sP, sQ ) );
+    REQUIRE( Load( "{}", R"({ "motion_version": "learned", "quality": "performance" })" ) == std::pair( sQ, sP ) );
+
+    Settings s{};
+    s.framegen.motion_version = s.motion_blur.motion_version = "learned";
+    s.motion_blur.same_as_framegen = false;
+    s.motion_blur.quality = "performance";
+    REQUIRE( SaveSections( s ) );
+    ResetSessionRoutingForTests();
+    REQUIRE( LoadSections().framegen.quality == "quality" );
+    REQUIRE( LoadSections().motion_blur.quality == "performance" );
+}
+
+// A game profile stores only what differs. Files of an older build, whose parent holds two keys that
+// disagree, are put in step at the start; what a game showed there stays.
+TEST_CASE( "quality: game profiles that inherit keep what they showed", "[config][quality]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    const auto Child = []( const char *pszName, const char *pszSections )
+    {
+        std::ofstream( ProfilePath( pszName ) ) << "{ \"schema_version\": 5, \"name\": \"" << pszName << "\", \"kind\": \"game\", \"app_id\": \"" << pszName
+            << "\", \"game_name\": \"" << pszName << "\", \"inherits\": \"P\"" << pszSections << " }" << std::flush;
+    };
+    std::ofstream( ProfilePath( "P" ) ) << R"({ "schema_version": 5, "name": "P", "kind": "general",
+        "framegen": { "motion_version": "v1", "quality": "performance", "learned_half": false },
+        "motion_blur": { "motion_version": "v1", "quality": "quality" } })" << std::flush;
+    Child( "Full", R"(, "framegen": { "motion_version": "learned" })" );
+    Child( "Plain", "" );
+    Child( "Blur", R"(, "framegen": { "learned_half": true }, "motion_blur": { "same_as_framegen": false, "motion_version": "learned" })" );
+    ResetSessionRoutingForTests();
+
+    const auto Check = []
+    {
+        REQUIRE( LoadProfile( "Full" )->framegen.quality == "quality" );
+        REQUIRE( LoadProfile( "Plain" )->framegen.quality == "performance" );
+        REQUIRE( LoadProfile( "Blur" )->motion_blur.quality == "performance" );
+    };
+    Check();
+    const auto Read = []( const char *psz ) { std::ifstream in( ProfilePath( psz ) ); return nlohmann::json::parse( in ); };
+    REQUIRE( Read( "P" )[ "framegen" ][ "learned_half" ] == true );
+    REQUIRE( !Read( "Plain" ).contains( "framegen" ) );
+    // The parent is saved by this build: nobody below it changes.
+    REQUIRE( SaveProfile( *LoadProfileMeta( "P" ), *LoadProfile( "P" ) ) );
+    ResetSessionRoutingForTests();
+    Check();
+
+    // The user picks Performance for the game: the same as the parent has, so nothing is stored, and it holds.
+    Settings s = *LoadProfile( "Full" );
+    s.framegen.quality = "performance";
+    REQUIRE( SaveProfile( *LoadProfileMeta( "Full" ), s ) );
+    REQUIRE( !Read( "Full" )[ "framegen" ].contains( "quality" ) );
+    ResetSessionRoutingForTests();
+    REQUIRE( LoadProfile( "Full" )->framegen.quality == "performance" );
+    // And back: both keys are stored.
+    s.framegen.quality = "quality";
+    REQUIRE( SaveProfile( *LoadProfileMeta( "Full" ), s ) );
+    REQUIRE( Read( "Full" )[ "framegen" ][ "quality" ] == "quality" );
+    REQUIRE( Read( "Full" )[ "framegen" ][ "learned_half" ] == false );
+    ResetSessionRoutingForTests();
+    REQUIRE( LoadProfile( "Full" )->framegen.quality == "quality" );
+    // Resetting the row takes both keys.
+    REQUIRE( KeysStoredWith( "framegen.quality" ) == std::vector<std::string>{ "framegen.quality", "framegen.learned_half" } );
 }
 
 TEST_CASE( "framegen: a stale multiplier is normalised and an unknown enum string keeps its default on load", "[config]" )
@@ -5273,7 +5380,6 @@ TEST_CASE( "framegen: FrameGenEffective with expert off puts the 13 tuning value
 {
     FrameGenSettings in;
     in.expert = false;
-    in.learned_half = true;
     in.learned_zero_test = false;
     in.learned_static_guard = true;
     in.v3_smear = 0.9f;
@@ -5298,7 +5404,6 @@ TEST_CASE( "framegen: FrameGenEffective with expert off puts the 13 tuning value
 
     const FrameGenSettings out = FrameGenEffective( in );
     const FrameGenSettings d;
-    REQUIRE( out.learned_half == in.learned_half );   // no Expert row since 2026-12-25
     REQUIRE( out.learned_zero_test == d.learned_zero_test );
     REQUIRE( out.learned_static_guard == d.learned_static_guard );
     REQUIRE( out.v3_smear == d.v3_smear );

@@ -22,7 +22,7 @@ keybind, config section `framegen` (schema stays 5; additive).
 | `framegen.hud_protection` | `off` / `normal` / `strong` (default) | zero-vector bonus 0 / 1 / 2.5 (honoured by V1 and, since 2026-11-19, V3; V2 and Learned ignore it): a soft "prefer still" bias for see-through HUD. It no longer gates anything else (until 2026-10-04 it also switched the crosshair protection on) |
 | `framegen.ui_protection` | `off` / `crosshair` (default) / `crosshair_v2` / `whole_screen` / `whole_screen_v2` (2026-11-23, see [UI protection](frame-generation-ui-protection.md#whole-screen-v2)) | the library's [UI protection](frame-generation-ui-protection.md#ui-protection); additive (schema stays 5), an older config loads `crosshair`, an unknown string keeps it (`crosshair_v2` added 2026-10-05) |
 | `framegen.motion_version` | `v1` (default) / `v2` / `learned` / `v3` / `v3_hybrid` / `v3_5` / `v3_5_hybrid` / `v4` / `v4_hybrid` | the row "Motion version": the library's [Motion version 2](frame-generation-motion-v2.md#motion-version-2) on (any built format, capable GPU) or the original V1; additive, absent loads `v1` (2026-10-22); `learned` = [Learned motion](frame-generation-learned.md#learned-motion) (2026-10-26); `v3` = [Motion version 3](frame-generation-motion-v3.md) (2026-11-19), fills hidden areas, about three times V1's cost; `v3_hybrid` = [V3 Hybrid](frame-generation-v3-hybrid.md) (2026-11-23), V3 with a learned blend (counts as V3 everywhere); `v3_5` / `v3_5_hybrid` = [V3.5](frame-generation-v3-5.md) (2026-11-25, experimental), V3 with improved motion detection, plain or with the same learned blend (the Hybrid variant row serves both); `v4` / `v4_hybrid` = [V4](frame-generation-v4.md) (2026-12-22, experimental), plain or with the learned blend |
-| `framegen.learned_half` | `false` (default) / `true` | the row "Precision" (Full / Half), used only while Learned runs; additive (2026-10-26) |
+| `framegen.learned_half` | `false` (default) / `true` | no row of its own since 2026-12-26: the same setting as `framegen.quality`, written in step for older builds ([Quality is the precision](frame-generation-learned.md#quality-is-the-precision)) |
 | `framegen.learned_zero_test` | `true` (default) / `false` | the row "Zero-motion test", used only while Learned runs; additive (2026-10-26, round 2) |
 | `framegen.learned_static_guard` | `false` (default) / `true` | the row "Static guard", used only while Learned runs; additive (2026-10-26, round 2) |
 | `framegen.ui_box_height` | float percent of the game's height, `2.5` (default), clamped to 0.5-20 on load | the row "Crosshair box size" ([box size](frame-generation-ui-protection.md#crosshair-v2-and-the-box-size)); additive (schema stays 5), absent loads 2.5; written with 4 decimals since 2026-12-25; the row counts pixels of the game |
@@ -97,7 +97,7 @@ between two real frames needs a longer search, and only trying it shows what it 
 
 Cards, left: **Multiplier** (Multiplier, Target fps only with Dynamic), **Pacing** (two tiles with what
 each holds back right now: one frame of the game, or half of one), **Motion** (Motion version with the
-Hybrid variant on its row, Quality, or Precision instead of it under Learned), **Artifact protection**.
+Hybrid variant on its row, Quality for every version), **Artifact protection**.
 Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each with its rows as parts),
 **Pausing and limits**, **Mouse warp** (the switch heads the card, its rows are parts).
 
@@ -107,13 +107,35 @@ Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each 
   switch goes on is `framegen.safety_level` / `framegen.hud_protection_level` (missing: the current value,
   or the default). `Why two keys:` older builds read the first one as before. V3 and V4 have no levels of
   Artifact safety, so the level is hidden there and the row says so.
-- **Precision** (`framegen.learned_half`) is no Expert row any more: its stored value always acts.
 - The rows use `Area::MainGreysRows()`: while Frame generation is off all of them are inactive, except
   what Motion blur uses while it is on (`Area::AlsoUsedBy()` at the end of `PanelFrameGen_RegisterArea()`):
-  the Artifact protection rows, Precision, Expert settings and its rows, Debug options and Debug view;
+  the Artifact protection rows, Expert settings and its rows, Debug options and Debug view;
   Motion version, Hybrid variant and Quality only while Motion blur follows Frame generation. Their help
   says so. `Why:` the blur runs on the same interpolator and has no copy of these settings, so they act
   and have to be settable. Debug view is among them because one left on could not be turned off.
+
+- **Which pictures are the game's own** (2026-12-26): the tiles, their tint and line, the sentence and
+  the "?" texts of the picture all ask `pictures::ShownAt()` (`PictureMath.h`), which says what the pacer
+  does with a steady game. `tests/test_framegen_pacing.cpp` runs the real pacer against it at six rates.
+  **Smoothness:** every picture is made, at any rate: the hold is longer than one game frame, so the
+  content never reaches the newest frame, and an older pair is clamped to 0.02..0.98
+  (`gpu/pacing.h`, `kTMin`, `kRealSnapT`) instead of showing its frame. **Low latency:** each game frame is
+  shown once, 3 of 7 pictures at 120 to 280; with an uneven game fewer (about 30 % at 15 % jitter).
+  `Why a rule and not the live flags:` the picture used to mark a tile as real when its moment met a
+  game frame exactly (1 of 7), while its sentence came from the live flags and said that all are made.
+  The row keeps still while the rates only wobble (`pictures::CalmRatio()`, 3 %).
+- **Numbers** (2026-12-26): one source, `panetime::FrameGenNow()` and `HeldNow()`, for the picture, the
+  Pacing tiles, the Cost card, the subtitle and the Debug view picture. They move like the HUD's number in
+  its Smoothing mode, with the same code (`fpsmath::RateWindows` in `FpsDisplay.h`, wrapped by
+  `SmoothNumber`): a mean over one second, then a glide. Only what a click changes is there at once. The
+  held-back box and the tiles glide with the menu's own easing (Reduced and Off respected).
+- **What the Cost card shows.** *More delay*: `delayprofile::HoldNow()`, the same as the added delay.
+  *Graphics card*: the last pair's GPU timestamps (`RenderStatus::lastPairGpuMs`), averaged, because a
+  pair gets now one and now two or three made pictures; "last play" when nothing is made right now,
+  "example" from the table `pictures::kMotionCost` before the first reading. *Fps on your screen*: counted
+  by the pacer (`presentedFps`) while it works, else worked out from the settings. `Why counted:` near the
+  screen's rate the pacer decides with its own hysteresis, and with Pause at refresh rate off it goes past
+  the screen's rate, so the worked-out number was wrong in both cases.
 
 ## Expert settings
 
@@ -231,7 +253,7 @@ version, Quality, Expert settings, Debug options), then "Artifact protection" (M
 protection, UI protection, Crosshair box size). Column 1 (reordered 2026-11-20, see "Expert
 settings" below): "Pausing and limits" (Pause at refresh rate, Pause while cursor visible, Limit to
 GPU speed), "Status", then the three groups that only show with Expert settings on: "Learned
-motion" (Precision, Zero-motion test, Static guard), "Motion version 3 and 4" (six rows, four under V4; the Motion guard moved out 2026-11-23) and
+motion" (Zero-motion test, Static guard), "Motion version 3 and 4" (six rows, four under V4; the Motion guard moved out 2026-11-23) and
 "Motion search" (Search radius, Search radius (coarsest level), Pyramid smallest level, Search
 penalty; 2026-11-19), then "Mouse warp (EXPERIMENTAL)" (Mouse warp, Catch-up, Field of view, Mouse warp
 status), then "Debug". Priority and Quality are `.Segmented()` buttons (as is Motion blur's Measured
@@ -251,8 +273,7 @@ enum and `kMotionKeys` indices 0 / 1 / 3 / 2, so `overlay_e2_set` still means 2 
 **Crosshair box size** (a slider, `2.5% · 24 px`, disabled while UI protection is Off). Column 1,
 **Pausing and limits** group: **Pause at refresh rate** (a switch; help: stops at the
 refresh rate or the Target fps, whichever is lower), **Pause while cursor visible**, **Limit to GPU
-speed**. **Status** group: the status line. Then **Learned motion** (**Learned
-precision**, **Zero-motion test**, **Static guard**), **Motion version 3** and **Motion search**,
+speed**. **Status** group: the status line. Then **Learned motion** (**Zero-motion test**, **Static guard**), **Motion version 3** and **Motion search**,
 which only show under Expert settings. Then
 **Mouse warp (EXPERIMENTAL)**: [its four rows](frame-generation-mouse-warp.md#settings). Multiplier and the rows after it are disabled while the
 switch is off. The rail summary reads "off", "N×" or "target N". Priority help: *Low latency adds the least

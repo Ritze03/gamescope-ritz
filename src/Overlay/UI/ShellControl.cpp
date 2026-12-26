@@ -723,15 +723,29 @@ namespace gamescope::ui::shell
 			ImRect rcAnchor;               // its button, noted while that is drawn
 			int    nSeen = -9;
 			std::vector<Option> opts;
+			std::vector<ListItem> items;   // of a List: what opts names, with its tag and second text
 			int    nValue = 0, nFocus = -1;
 			ImRect rc;
 			bool   bUp = false, bPlaced = false;
 			kit::Scroll scroll;
 		} s_Drop;
 
+		// The lines may change under the open list (a profile deleted elsewhere): a pick goes by number.
+		bool DropStale( const Drop &d, const Ref &r )
+		{
+			if ( d.items.empty() )
+				return r.Options().empty();
+			const std::vector<ListItem> now = r.pE ? r.pE->ListItems() : std::vector<ListItem>{};
+			return !std::equal( now.begin(), now.end(), d.items.begin(), d.items.end(), []( const ListItem &a, const ListItem &b ) { return a.sLabel == b.sLabel; } );
+		}
+
 		float DropWidth( const Drop &d )
 		{
 			float w = 0.0f, n = 0.0f;
+			for ( const ListItem &i : d.items )
+				w = ImMax( w, W( TypeRole::ControlStrong, i.sLabel.c_str() ) + u( 12.0f ) + TagAt( 0.0f, 0.0f, i.sTag, false ) + W( TypeRole::Control, i.sSecondary.c_str() ) );
+			if ( !d.items.empty() )
+				return ImMax( ImMin( u( 54.0f ) + w, u( 460.0f ) ), d.rcAnchor.GetWidth() );
 			bool bNotes = false;
 			for ( const Option &o : d.opts )
 			{
@@ -764,7 +778,16 @@ namespace gamescope::ui::shell
 		s_Drop.flAt = ImGui::GetTime();
 		s_Drop.nSeen = ImGui::GetFrameCount();
 		s_Drop.opts = r.Options();
+		if ( r.pE && s_Drop.opts.empty() )
+			s_Drop.items = r.pE->ListItems();
+		for ( const ListItem &i : s_Drop.items )
+			s_Drop.opts.push_back( { (int)s_Drop.opts.size(), i.sLabel.c_str() } );
 		s_Drop.nValue = AsInt( r.Bind().Get() );
+	}
+	void HangDrop( const ImRect &rc )
+	{
+		s_Drop.rcAnchor = rc;
+		s_Drop.nSeen = ImGui::GetFrameCount();
 	}
 
 	bool DropKeyboard()
@@ -772,7 +795,7 @@ namespace gamescope::ui::shell
 		if ( !s_Drop.bOpen )
 			return false;
 		const Ref r = FindRef( s_Drop.sId );
-		if ( !r || r.Options().empty() || ImGui::GetFrameCount() - s_Drop.nSeen > 2 )
+		if ( !r || DropStale( s_Drop, r ) || ImGui::GetFrameCount() - s_Drop.nSeen > 2 )
 		{
 			CloseDrop();
 			return false;
@@ -791,7 +814,8 @@ namespace gamescope::ui::shell
 		}
 		else if ( ImGui::IsKeyPressed( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed( ImGuiKey_KeypadEnter, false ) || ImGui::IsKeyPressed( ImGuiKey_Space, false ) )
 		{
-			if ( s_Drop.nFocus >= 0 && s_Drop.nFocus < nCount && r.Reason().empty() )
+			// Not the one that is chosen already: selecting it does nothing on its page either.
+			if ( s_Drop.nFocus >= 0 && s_Drop.nFocus < nCount && r.Reason().empty() && ( s_Drop.items.empty() || s_Drop.opts[ s_Drop.nFocus ].nValue != s_Drop.nValue ) )
 				Commit( r, Value{ s_Drop.opts[ s_Drop.nFocus ].nValue } );
 			CloseDrop();
 		}
@@ -887,7 +911,16 @@ namespace gamescope::ui::shell
 					Fill( rcRow, Col( Role::Field1 ), 8.0f );
 				kit::Radio( ImVec2( rcRow.Min.x + u( 16.0f ), rcRow.GetCenter().y ), 12.0f, bOn );
 				const float x = rcRow.Min.x + u( 34.0f );
-				DrawText( ImRect( x, rcRow.Min.y, rcRow.Max.x - u( 8.0f ), rcRow.Max.y ), TypeRole::ControlStrong, Col( Role::TextPrimary ), o.pszLabel );
+				const float flTag = d.items.empty() ? 0.0f : TagAt( 0.0f, 0.0f, d.items[ i ].sTag, false );
+				DrawText( ImRect( x, rcRow.Min.y, rcRow.Max.x - u( 8.0f ) - flTag, rcRow.Max.y ), TypeRole::ControlStrong, Col( Role::TextPrimary ), o.pszLabel );
+				if ( !d.items.empty() )
+				{
+					// As on the page: the name, what it is, what it takes the rest from.
+					float x2 = ImMin( x + W( TypeRole::ControlStrong, o.pszLabel ) + u( 12.0f ), rcRow.Max.x + u( 4.0f ) - flTag );
+					x2 += TagAt( x2, rcRow.GetCenter().y, d.items[ i ].sTag );
+					if ( rcRow.Max.x - x2 > u( 48.0f ) )
+						DrawText( ImRect( x2, rcRow.Min.y, rcRow.Max.x - u( 8.0f ), rcRow.Max.y ), TypeRole::Control, Col( Role::TextBody ), d.items[ i ].sSecondary.c_str() );
+				}
 				if ( o.pszNote && *o.pszNote )
 					DrawText( ImRect( x + flName + u( 18.0f ), rcRow.Min.y, rcRow.Max.x - u( 8.0f ), rcRow.Max.y ), TypeRole::Control, Col( Role::TextBody ), o.pszNote );
 				if ( bOver && ImGui::IsMouseClicked( 0 ) )
@@ -904,7 +937,7 @@ namespace gamescope::ui::shell
 					Commit( r, Value{ d.nValue } );
 				CloseDrop();
 			}
-			else if ( d.bOpen && ( ClickBeside( d.rc, d.flAt ) || ( ImGui::GetIO().MouseWheel != 0.0f && !d.rc.Contains( m ) ) ) )
+			else if ( d.bOpen && ( ClickBeside( d.rc, d.flAt ) || ( ImGui::IsMouseClicked( 1 ) && flNow > d.flAt && !d.rc.Contains( m ) ) || ( ImGui::GetIO().MouseWheel != 0.0f && !d.rc.Contains( m ) ) ) )
 				CloseDrop();
 		}
 		ImGui::End();
@@ -932,10 +965,7 @@ namespace gamescope::ui::shell
 				Soft( bText ? kit::Mix( Col( Role::TextBody ), Col( Role::TextPrimary ), hv ) : Col( Role::TextPrimary ), bDead, bText ? kDeadText : kDeadControl ), sText.c_str() );
 			kit::ChevronDown( ImVec2( rc.Max.x - flPad - u( 5.0f ), rc.GetCenter().y ), Soft( Col( Role::TextMeta ), bDead ), 180.0f * kit::Glide( h.id ^ 7u, bOpen ? 1.0f : 0.0f, tok::kDurRegion ) );
 			if ( bOpen )
-			{
-				s_Drop.rcAnchor = rc;
-				s_Drop.nSeen = ImGui::GetFrameCount();
-			}
+				HangDrop( rc );
 			if ( h.bPressed )
 			{
 				Picked( r, at );

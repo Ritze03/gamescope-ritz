@@ -93,16 +93,15 @@ namespace fghost
 		}
 
 		// Learned motion's runtime settings, their own word: bits 0-3 are FREE (they held the net
-		// choice until 2026-11-25, when Learned kept only its default network; written as 0,
-		// ignored on read; the other fields did not move), 4 half precision, 5 zero-motion test,
+		// choice until 2026-11-25, when Learned kept only its default network), and so is bit 4 (its
+		// precision, which is Quality since 2026-12-26); written as 0, ignored on read; 5 zero-motion test,
 		// 6 static guard (mask 0x7F).
 		// Round 1 had the net and precision in bits 30-31 of the main word; round 2 needs two
 		// more bits and the main word is full, so all four moved here (the main word's
 		// defaults still pack to what they did: bits 28-31 are 0 for V1).
 		uint32_t PackLearned( const Config &c )
 		{
-			return ( uint32_t( c.learnedHalf ? 1 : 0 ) << 4 )
-				| ( uint32_t( c.learnedZeroTest ? 1 : 0 ) << 5 )
+			return ( uint32_t( c.learnedZeroTest ? 1 : 0 ) << 5 )
 				| ( uint32_t( c.learnedStaticGuard ? 1 : 0 ) << 6 );
 		}
 
@@ -144,7 +143,6 @@ namespace fghost
 			c.motion = Motion( ( u >> 28 ) & 0x3u );
 			if ( c.motion > Motion::V3 )
 				c.motion = Motion::V1;
-			c.learnedHalf = ( ( uLearned >> 4 ) & 1u ) != 0;
 			c.learnedZeroTest = ( ( uLearned >> 5 ) & 1u ) != 0;
 			c.learnedStaticGuard = ( ( uLearned >> 6 ) & 1u ) != 0;
 			return c;
@@ -586,11 +584,11 @@ namespace fghost
 			s.motionVersion = c.motion == Motion::V2 ? framegen::MotionVersion::V2
 				: c.motion == Motion::Learned ? framegen::MotionVersion::Learned
 				: c.motion == Motion::V3 ? ( c.v4 ? framegen::MotionVersion::V4 : framegen::MotionVersion::V3 ) : framegen::MotionVersion::V1;
-			// Learned's activation precision, zero-motion test and static guard (every other
+			// Learned's activation precision (its Performance), zero-motion test and static guard (every other
 			// version ignores all three). The library has ONE net and refuses any other value
 			// under EVERY motion version, so the net is always E2v5.
 			s.learnedNet = framegen::LearnedNet::E2v5;
-			s.learnedHalf = c.learnedHalf;
+			s.learnedHalf = c.quality == Quality::Performance;
 			s.learnedZeroTest = c.learnedZeroTest;
 			s.learnedStaticGuard = c.learnedStaticGuard;
 			// The one Quality setting also picks V2's mode (V1 ignores it).
@@ -1120,7 +1118,7 @@ namespace fghost
 				// anyway, so its reconfigure() wait costs nothing extra; the same goes
 				// for a V1 (Performance) -> V2 switch.
 				// Learned the same, for another reason: its nets were trained at flowScale 2 and the
-				// library refuses any other (the Quality row's Performance is ignored while it runs).
+				// library refuses any other (the Quality row picks its precision instead: ToLibrarySettings()).
 				// V3 is the exception: it honours flowScale (1, 2, 4), so it follows the Quality row like V1
 				// (Quality 2, Performance 4: 0.89 ms against 0.44 ms per real pair at 1080p) and keeps the
 				// row's sub-pixel value, which it ignores.
