@@ -116,7 +116,7 @@ The Mixer's line says "Game audio runs through Gamescope-Ritz", or why not (capt
 capture off, wpctl missing). The Effects' line names the preset, or why it has no effect (capture not active,
 audio format not supported). `Why:` a page has no status card of its own any more
 ([overlay-shell.md](overlay-shell.md)); what it reports stands in Compatibility > Current state, and the line
-speaks up only when something does not work. The six Advanced sliders are inactive while the preset is Off
+speaks up only when something does not work. The six sliders are inactive unless the preset is Custom
 ("Works once Preset is Custom").
 
 ## Effects area (`audio.effects`, 2026-10-22)
