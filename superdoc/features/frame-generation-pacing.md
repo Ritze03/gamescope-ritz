@@ -557,6 +557,17 @@ delay on average. A paint later than the margin still tears. A target above the 
 stays; a fixed-refresh screen keeps the surplus (a tear stands still at the refresh itself). Not yet seen on a
 real screen: the headless test host neither tears nor varies.
 
+**Smoothness waits for the screen under VRR (2026-12-26)**, `fgtear::WaitsForRefresh()`: while it generates,
+nested, the tearing hint is held at `vsync` even with Allow tearing on, and the host counts as one that does
+not tear: capped at the refresh with Auto V-Sync on, a surplus without (see above). `Why:` the
+journal above: the same game with the same late paints was even in the spells the host did not tear, because
+the screen then takes the newest picture at each refresh and a paint late by less than that is not seen; pacing
+alone cannot hide it. (Those four ran with the surplus and had its beat, 30 small uneven steps a second, but
+no gap; the cap takes the beat away, at the risk of an output lost to a late paint.) The cost: a picture comes on average half a refresh later, one at most (1.8 and 3.6 ms at 280 Hz; the journal's
+means, -1.0 torn and +4.9 ms waiting, are not comparable, see the reported time above). Smoothness
+already holds back about a game frame (~18 ms at 55 fps); who wants the least delay has **Low latency**,
+where nothing changed but the pace above. The delay profiler counts the wait.
+
 `Why the host changes between the two by itself`, with the hint async all along (Hyprland 0.57 source): it does not
 tear while its hardware pointer is visible (`TC_HW_CURSOR`), nor while anything lies over the window. In the
 journal the picture stayed zero-copy during those spells, which rules the second out, so it was the pointer.

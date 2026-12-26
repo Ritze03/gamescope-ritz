@@ -35,6 +35,15 @@ namespace fgtear
 	constexpr uint64_t kHoldNs = 250ull * 1000ull * 1000ull;     // inactive this long -> back to vsync
 	constexpr uint64_t kReenterNs = 250ull * 1000ull * 1000ull;  // exclusion-free this long -> async again
 
+	// Pacing Smoothness on a variable screen: the pictures wait for the refresh even with Allow
+	// tearing on. Shown the moment they come, every late paint is seen; waiting, the screen takes
+	// the newest at each refresh and hides it, for about a refresh of delay on top of the game frame
+	// Smoothness costs anyway. Low latency goes on tearing.
+	inline bool WaitsForRefresh( bool bGenerating, bool bVrr, bool bSmoothness )
+	{
+		return bGenerating && bVrr && bSmoothness;
+	}
+
 	class Hint
 	{
 	public:

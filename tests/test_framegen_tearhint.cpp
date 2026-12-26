@@ -8,6 +8,14 @@
 
 #include "FrameGen/TearHint.h"
 
+TEST_CASE( "smoothness waits for a variable screen's refresh, nothing else does", "[framegen_tearhint]" )
+{
+	REQUIRE( fgtear::WaitsForRefresh( true, true, true ) );
+	REQUIRE_FALSE( fgtear::WaitsForRefresh( true, true, false ) );   // Low latency
+	REQUIRE_FALSE( fgtear::WaitsForRefresh( true, false, true ) );   // a fixed refresh
+	REQUIRE_FALSE( fgtear::WaitsForRefresh( false, true, true ) );   // the game's own pictures
+}
+
 namespace
 {
 	constexpr uint64_t kMs = 1000ull * 1000ull;

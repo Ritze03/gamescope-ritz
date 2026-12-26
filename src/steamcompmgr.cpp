@@ -8490,10 +8490,20 @@ namespace
 		"as it is ready when the host tears (Allow tearing on, proven), at most this many times per refresh. "
 		"0 = as before 2026-12-22: such frames wait for the refresh timer. VRR is not affected." );
 
+	// Allow tearing is on but this output waits for the refresh: fgtear::WaitsForRefresh(). Nested
+	// only: there the paint itself does not wait then.
+	bool FrameGen_WaitsForRefresh()
+	{
+		gamescope::IBackendConnector *pConnector = GetBackend() ? GetBackend()->GetCurrentConnector() : nullptr;
+		return cv_tearing_enabled && FrameGen_IsNestedWayland() && fgtear::WaitsForRefresh(
+			FrameGen_TimerPaced() && fghost::GetConfig().enabled, pConnector && pConnector->IsVRRActive(),
+			fghost::GetConfig().priority == fghost::Priority::Smoothness );
+	}
+
 	bool FrameGen_HostVsync()
 	{
 		return autovsync::FrameGenCap( cv_ritz_auto_vsync, cv_ritz_fg_host_vsync,
-			fghostshown::Get().bHostVsync.load( std::memory_order_relaxed ) );
+			FrameGen_WaitsForRefresh() || fghostshown::Get().bHostVsync.load( std::memory_order_relaxed ) );
 	}
 
 	bool FrameGen_CanExceedRefresh( bool bTearingNow )
@@ -12285,6 +12295,7 @@ steamcompmgr_main(int argc, char **argv)
 			// may schedule the buffer, it does not make the commit wait for anything
 			// (see superdoc/features/backend-wayland.md, Tearing).
 			const bool bHostTearOk = cv_tearing_enabled && GetBackend()->SupportsTearing() && bNestedWayland;
+			const bool bFGWaits = FrameGen_WaitsForRefresh();
 			const bool bFGHostAsync = bHostTearOk &&
 				s_TearHint.Update( get_time_in_nanos(),
 					// On a host found not to tear (FrameGen_HostVsync()) the output timer is
@@ -12292,12 +12303,12 @@ steamcompmgr_main(int argc, char **argv)
 					// host still ignores it (it does nothing there); otherwise the verdict
 					// could never notice the host starting to tear (e.g. made fullscreen).
 					bFGExtraPaced || ( bFGTimerPaced && FrameGen_HostVsync() && !fghost::GetConfig().pauseAtRefresh ),
-					bNoTear || is_fading_out() );
+					bNoTear || is_fading_out() || bFGWaits );
 			// Real-frame tearing (the game's own async request) while frame generation
 			// paces on the vblank timer: unchanged, per paint.
 			const bool bFGTearPresent = bFGHostAsync ||
 				( bFGTimerPaced && !bFGExtraPaced && bTearing &&
-				!bNoTear && !nIgnoredOverlayRepaints && !is_fading_out() &&
+				!bNoTear && !bFGWaits && !nIgnoredOverlayRepaints && !is_fading_out() &&
 				( !bForceRepaint || bFGOwnForce ) );
 			// Auto V-Sync holds the game to the refresh on a host found not to tear despite the
 			// tearing hint: the limited game reports FIFO, so bTearing is false, but the hint
@@ -12308,7 +12319,7 @@ steamcompmgr_main(int argc, char **argv)
 			const bool bAutoVsyncAsync = bHostTearOk && steamcompmgr_auto_vsync_fps() != 0 &&
 				( s_eAutoVsyncCause == autovsync::Cause::HostVsync ||
 				  ( bArrivalOn && s_eAutoVsyncCause == autovsync::Cause::Composites ) ) &&
-				!bNoTear && !is_fading_out();
+				!bNoTear && !bFGWaits && !is_fading_out();
 			// The hint for a game that asks for async, composited or not, whenever it paints (the
 			// tick and forced repaints included): a state, so that it does not change with the
 			// paint path, and the feedback of composited paints proves or disproves tearing.
@@ -12418,7 +12429,7 @@ steamcompmgr_main(int argc, char **argv)
 						// The delay profiler's facts, before the paint changes them.
 						const gamescope::VBlankScheduleTime &tick = g_SteamCompMgrVBlankTime.schedule;
 						const bool bGameLayer = g_HeldCommits[ HELD_COMMIT_BASE ] != nullptr && g_HeldCommits[ HELD_COMMIT_BASE ]->feedback.has_value();
-						const bool bTears = fghostshown::Get().bHostTears.load( std::memory_order_relaxed ) || fghostshown::Get().bTearsUnasked.load( std::memory_order_relaxed );
+						const bool bTears = ( fghostshown::Get().bHostTears.load( std::memory_order_relaxed ) && !bFGWaits ) || fghostshown::Get().bTearsUnasked.load( std::memory_order_relaxed );
 						const bool bTick = s_ePaintCause == PaintCause_t::Tick;
 						const bool bMidway = fghost::RenderWanted();
 						const int nRefresh = GetVBlankTimer().GetRefresh();
@@ -12443,7 +12454,7 @@ steamcompmgr_main(int argc, char **argv)
 							.ulLead = tick.ulTargetVBlank - tick.ulScheduledWakeupPoint, .ulOtherLead = tick.ulOtherLead,
 						};
 					}
-					paint_all( pPaintFocus, eFlipType == FlipType::Async || bFGTearPresent || bAutoVsyncAsync || bGameAsync );
+					paint_all( pPaintFocus, ( eFlipType == FlipType::Async && !bFGWaits ) || bFGTearPresent || bAutoVsyncAsync || bGameAsync );
 					// Auto V-Sync: was this paint one the loop never flips async, whatever the
 					// game asks (composited, or an overlay window up)? See AutoVsync.h.
 					s_AutoVsyncGate.Note( get_time_in_nanos(), bHasOverlay || ( GetVBlankTimer().WasCompositing() && !bHostTears ) );

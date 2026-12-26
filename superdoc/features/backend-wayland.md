@@ -138,7 +138,8 @@ if the host offers it.
 - **Frame generation's output timer** also requests `async` when the game itself is vsynced, as a
   latched state (`fgtear::Hint`, `src/FrameGen/TearHint.h`; 2026-10-05, made a state 2026-10-06):
   async while the timer paces the output and for 250 ms after it stops, vsync immediately over an
-  overlay or a fade (async again after 250 ms without one). `Why:` a per-paint value flipped 22,995
+  overlay or a fade (async again after 250 ms without one), and throughout with Pacing Smoothness under
+  VRR (2026-12-26, [frame-generation-pacing.md](frame-generation-pacing.md)). `Why:` a per-paint value flipped 22,995
   times in 44 minutes (about 23 per second) in a Forza Horizon 6 session. Each hint change is logged
   (`wayland: tearing hint -> async` / `vsync`), so the log is one line per real transition. See
   [frame-generation.md](frame-generation.md).
