@@ -62,7 +62,7 @@ namespace gamescope::keybinds
 		Mixer,          // opens the Shell on the Mixer area (audio.mixer)
 		Zoom,           // the magnifier (src/Overlay/Zoom.h) -- a HELD action, see ActionInfo::bHeld
 		Autoclicker,    // the click train (src/Overlay/Autoclicker.h) -- also HELD
-		ForceQuit,      // kills the hosted game after a 2 s hold (src/Overlay/ForceQuit.h) -- also HELD
+		ForceQuit,      // kills the hosted game after a 3.5 s hold (src/Overlay/ForceQuit.h) -- also HELD
 		Count,
 	};
 

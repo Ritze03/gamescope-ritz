@@ -23,6 +23,10 @@ All notable user-facing changes, newest first. Categories:
   Motion version; with Learned, Performance uses half precision.
 - **Switching profiles**: a right click on the profile at the top right opens the list
   of your profiles.
+- **Force-quit game**: holding Ctrl+Alt+Shift+Q now shows a message with a line that fills
+  for three seconds before the game is closed; let go to cancel.
+- **Back and forward**: the side buttons of the mouse, or Alt+Left and Alt+Right, walk
+  through the pages you had open in this menu, like in a browser.
 - **Smoother movement**: scrolling, opening cards, bars and the pictures in the menu now
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 
@@ -31,6 +35,8 @@ All notable user-facing changes, newest first. Categories:
   or drop out for a moment.
 - **Added delay**: is measured while this menu is open, always without what the menu
   itself costs, and Frame generation and Motion blur are part of the one number now.
+- **Start animation**: the edge of its opening window no longer tears while Allow tearing
+  is on; the game itself runs as before.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
 - **Export and import**: their windows are much larger, so you see more of the groups,

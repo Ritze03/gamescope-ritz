@@ -40,6 +40,8 @@ VRR) in `steamcompmgr.cpp`. The Frame limiter and Low-latency wake-up behave dif
 
 ## Allow tearing (`display.allow_tearing`)
 
+The start animation is always shown without tearing ([notifications.md](notifications.md), "It never tears").
+
 Default Off. Writes `gamescope.tearing_enabled` and `cv_tearing_enabled` (`src/steamcompmgr.cpp`); a
 `--immediate-flips` flag (`LaunchOptions::Opt::ImmediateFlips`) wins and locks the row. The help text:
 shows new frames the instant they are ready instead of waiting for the screen; more responsive, but
