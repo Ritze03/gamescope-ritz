@@ -29,7 +29,7 @@ namespace gamescope::ui::shell
 	void  Fill( const ImRect &rc, ImU32 col, float flRound, ImDrawFlags f )
 	{
 		if ( rc.GetWidth() > 0.0f && rc.GetHeight() > 0.0f )
-			kit::Dl()->AddRectFilled( rc.Min, rc.Max, col, u( flRound ), f );
+			kit::Box( kit::Dl(), rc.Min, rc.Max, col, u( flRound ), f );
 	}
 
 	Hit Press( const char *pszId, const ImRect &rc, bool bEnabled )
@@ -265,7 +265,7 @@ namespace gamescope::ui::shell
 		{
 			const float a = (float)i / kParts, b = (float)( i + 1 ) / kParts;
 			const ImU32 ca = At_( a ), cb = At_( b );
-			pDl->AddRectFilledMultiColor( ImVec2( rc.Min.x + flR + a * flW, rc.Min.y ), ImVec2( rc.Min.x + flR + b * flW, rc.Max.y ), ca, cb, cb, ca );
+			kit::Grad( pDl, ImVec2( rc.Min.x + flR + a * flW, rc.Min.y ), ImVec2( rc.Min.x + flR + b * flW, rc.Max.y ), ca, cb, cb, ca );
 		}
 		const float f = KnobAt( id, AsFloat( r.Bind().Get() ) / 360.0f, s.bActive );
 		const float x = rc.Min.x + f * ( rc.GetWidth() - u( 8.0f ) ), cy = rc.GetCenter().y, hh = rc.GetHeight() * 0.5f + u( 4.0f );
@@ -548,7 +548,7 @@ namespace gamescope::ui::shell
 					const ImVec2 a( rc.Min.x + (float)i * q, rc.Min.y + (float)j * q ), b( ImMin( a.x + q, rc.Max.x ), ImMin( a.y + q, rc.Max.y ) );
 					const bool bCorner = ( a.x < rc.Min.x + flR || b.x > rc.Max.x - flR ) && ( a.y < rc.Min.y + flR || b.y > rc.Max.y - flR );
 					if ( !bCorner )
-						pDl->AddRectFilled( a, b, On( IM_COL32( 125, 130, 138, 255 ) ) );
+						kit::Box( pDl, a, b, On( IM_COL32( 125, 130, 138, 255 ) ) );
 				}
 			ImGui::PopClipRect();
 		}
@@ -841,7 +841,8 @@ namespace gamescope::ui::shell
 				if ( d.bUp ) rcClip.Min.y = d.rc.Max.y - hh; else rcClip.Max.y = d.rc.Min.y + hh;
 			}
 			ImGui::PushClipRect( rcClip.Min, rcClip.Max, false );
-			const ImRect rc( d.rc.Min.x, d.rc.Min.y + flShift, d.rc.Max.x, d.rc.Max.y + flShift );
+			kit::Slide in( ImVec2( 0.0f, flShift ) );
+			const ImRect rc = d.rc;
 			kit::Floating( pDl, rc, u( 10.0f ), Col( Role::Popup ), u( 16.0f ), u( 44.0f ), 0.42f );
 			const ImVec2 m = ImGui::GetIO().MousePos;
 			const ImRect rcIn = kit::Inset( rc, flPad, flPad );
@@ -851,10 +852,11 @@ namespace gamescope::ui::shell
 			for ( const Option &o : d.opts )
 				flName = ImMax( flName, W( TypeRole::ControlStrong, o.pszLabel ) );
 			int nPick = -1;
+			kit::Slide lines( d.scroll.Rest() );
 			for ( size_t i = 0; i < d.opts.size(); i++ )
 			{
 				const Option &o = d.opts[ i ];
-				const float y = rcIn.Min.y + (float)i * flRowH - std::round( d.scroll.flPos );
+				const float y = rcIn.Min.y + (float)i * flRowH - d.scroll.Pos();
 				const ImRect rcRow( rcIn.Min.x, y, rcIn.Max.x, y + flRowH );
 				kit::NoteItem( rcRow, "pick", d.bOpen, rcIn.Contains( rcRow.GetCenter() ) );
 				const bool bOver = d.bOpen && rcRow.Contains( m ) && rcIn.Contains( m ), bOn = o.nValue == d.nValue;
@@ -881,7 +883,9 @@ namespace gamescope::ui::shell
 				if ( bOver && ImGui::IsMouseClicked( 0 ) )
 					nPick = (int)i;
 			}
+			lines.End();
 			ImGui::PopClipRect();
+			in.End();
 			ImGui::PopClipRect();
 			kit::FadeVertices( pDl, nVtx, flAlpha );
 			if ( nPick >= 0 )

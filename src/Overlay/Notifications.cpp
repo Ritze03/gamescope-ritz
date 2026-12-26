@@ -527,7 +527,8 @@ namespace gamescope::Notifications
 			const float flIn = EaseOutCubic( ComputeVisibility( t ) );
 			// It comes from a little above and leaves in place.
 			const float flUp = ui::GetAnimations() == ui::Animations::Full && t.flAgeSec < kInAnimSec ? ( 1.0f - flIn ) * kSlideDistance * k : 0.0f;
-			const ImVec2 a( x, std::round( y - flUp ) ), b( x + w, a.y + std::round( c.h ) );
+			const ui::kit::Slide slide( ImVec2( 0.0f, -flUp ), false, pDl );
+			const ImVec2 a( x, std::round( y ) ), b( x + w, a.y + std::round( c.h ) );
 			const ImRect rc( a, b );
 			const float r = 10.0f * k;
 			ui::kit::Shadow( pDl, rc, r, 10.0f * k, 30.0f * k, ui::OverGame( 0.40f * flIn ) );
@@ -548,9 +549,14 @@ namespace gamescope::Notifications
 			// The line at the foot runs down with the time that is left. Clipped out of the card itself,
 			// so it follows the round corners.
 			const float flLeft = std::clamp( 1.0f - ( t.flAgeSec - kInAnimSec ) / t.flDurationSec, 0.0f, 1.0f );
-			pDl->PushClipRect( ImVec2( a.x, b.y - 2.0f * k ), ImVec2( a.x + w * flLeft, b.y ), true );
-			pDl->AddRectFilled( a, b, ui::Dim( KindColor( t.kind ), flIn ), r );
-			pDl->PopClipRect();
+			// The pixel it ends in gets its share.
+			const float flEnd = a.x + w * flLeft, xEnd = std::floor( flEnd );
+			for ( int i = 0; i < 2; i++ )
+			{
+				pDl->PushClipRect( ImVec2( i ? xEnd : a.x, b.y - 2.0f * k ), ImVec2( i ? xEnd + 1.0f : xEnd, b.y ), true );
+				pDl->AddRectFilled( a, b, ui::Dim( KindColor( t.kind ), flIn * ( i ? flEnd - xEnd : 1.0f ) ), r );
+				pDl->PopClipRect();
+			}
 			y += c.h + flGap;
 		}
 	}

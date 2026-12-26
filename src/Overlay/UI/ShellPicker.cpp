@@ -103,7 +103,7 @@ namespace gamescope::ui::shell
 			pDl->AddRectFilled( rc.Min, rc.Max, IM_COL32( 73, 78, 86, 255 ), r );
 			for ( int j = 0; rc.Min.y + (float)j * q < rc.Max.y; j++ )
 				for ( int i = j & 1; rc.Min.x + r * 0.6f + (float)i * q < rc.Max.x - r * 0.6f - q; i += 2 )
-					pDl->AddRectFilled( ImVec2( rc.Min.x + r * 0.6f + (float)i * q, rc.Min.y + (float)j * q ),
+					kit::Box( pDl, ImVec2( rc.Min.x + r * 0.6f + (float)i * q, rc.Min.y + (float)j * q ),
 						ImVec2( rc.Min.x + r * 0.6f + (float)( i + 1 ) * q, ImMin( rc.Min.y + (float)( j + 1 ) * q, rc.Max.y ) ), IM_COL32( 125, 130, 138, 255 ) );
 		}
 		std::vector<ImU32> Rainbow() { return { 0xFF0000FFu, 0xFF00FFFFu, 0xFF00FF00u, 0xFFFFFF00u, 0xFFFF0000u, 0xFFFF00FFu, 0xFF0000FFu }; }

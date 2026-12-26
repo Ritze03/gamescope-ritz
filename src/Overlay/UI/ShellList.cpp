@@ -41,7 +41,7 @@ namespace gamescope::ui::shell
 		void Separator( const ImRect &rc )
 		{
 			if ( config::LiveSettings().overlay.separator_lines )
-				kit::Dl()->AddRectFilled( ImVec2( rc.Min.x + ur( Pad() ), rc.Min.y ), ImVec2( rc.Max.x - ur( Pad() ), rc.Min.y + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
+				kit::Box( kit::Dl(), ImVec2( rc.Min.x + ur( Pad() ), rc.Min.y ), ImVec2( rc.Max.x - ur( Pad() ), rc.Min.y + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
 		}
 
 		// What a row can be: it sits in a list of others, or in a small grid.
@@ -305,7 +305,8 @@ namespace gamescope::ui::shell
 				kit::SetGlide( idT, at.x );
 				kit::SetGlide( idT ^ 1u, at.y );
 			}
-			const ImVec2 a( rcP.Min.x + kit::Glide( idT, at.x, 0.22f ) * k, rcP.Min.y + kit::Glide( idT ^ 1u, at.y, 0.22f ) * k ), b( a.x + sz.x * k, a.y + sz.y * k );
+			const kit::Slide slide( ImVec2( ( kit::Glide( idT, at.x, 0.22f ) - at.x ) * k, ( kit::Glide( idT ^ 1u, at.y, 0.22f ) - at.y ) * k ) );
+			const ImVec2 a( rcP.Min.x + at.x * k, rcP.Min.y + at.y * k ), b( a.x + sz.x * k, a.y + sz.y * k );
 			overlay::HudPreview_At( pDl, a, kk * k, -1, bDead ? 0.46f : 1.0f, bDead );
 			kit::Ring( ImRect( a.x - u( 1.5f ), a.y - u( 1.5f ), b.x + u( 1.5f ), b.y + u( 1.5f ) ), u( 5.0f ), bDead ? White( 0.36f ) : Col( Role::AccentBase ), u( 1.5f ) );
 			ImGui::PopID();
@@ -326,7 +327,7 @@ namespace gamescope::ui::shell
 				if ( yy > y )
 				{
 					if ( bDraw && config::LiveSettings().overlay.separator_lines )
-						kit::Dl()->AddRectFilled( ImVec2( x0, yy + ur( 4.0f ) ), ImVec2( x1, yy + ur( 4.0f ) + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
+						kit::Box( kit::Dl(), ImVec2( x0, yy + ur( 4.0f ) ), ImVec2( x1, yy + ur( 4.0f ) + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
 					yy += ur( 14.0f );
 				}
 				else
@@ -817,9 +818,10 @@ namespace gamescope::ui::shell
 			const ImGuiID id = ImGui::GetID( "card" );
 			RevealGrown( id, y, s.H( p.flRow ), flTop );
 			// Cards glide to a new place and a new height.
-			const float h = std::round( kit::Glide( id, s.H( p.flRow ), tok::kDurGlide ) );
-			x = std::round( kit::Glide( id ^ 1u, x, tok::kDurGlide ) );
-			y = std::round( kit::Glide( id ^ 2u, y, tok::kDurGlide ) ) + flTop;
+			const float H = s.H( p.flRow ), h = std::round( H ) + kit::Glide( id, H, tok::kDurGlide ) - H;
+			const kit::Slide slide( ImVec2( kit::Glide( id ^ 1u, x, tok::kDurGlide ) - x, kit::Glide( id ^ 2u, y, tok::kDurGlide ) - y ), h != std::round( H ) );
+			x = std::round( x );
+			y = std::round( y ) + flTop;
 			const ImRect rc( x, y, x + w, y + h );
 			Fill( rc, Col( Role::Card ), 12.0f );
 			kit::Rim( rc, u( 12.0f ), Col( Role::Rim ) );
@@ -1144,7 +1146,10 @@ namespace gamescope::ui::shell
 		ImGui::PushID( area.Id().c_str() );
 		if ( area.HasContent() && area.AreRowsInInspector() )
 		{
-			DrawLog( area, ImRect( rcView.Min.x, rcView.Min.y + flRise, rcView.Max.x, rcView.Max.y + flRise ) );
+			{
+				const kit::Slide rise( ImVec2( 0.0f, flRise ) );
+				DrawLog( area, rcView );
+			}
 			ImGui::PopID();
 			if ( flAlpha < 1.0f )
 				kit::FadeVertices( kit::Dl(), nVtx, flAlpha );
@@ -1189,10 +1194,11 @@ namespace gamescope::ui::shell
 		}
 		const ImRect rcClip( rcView.Min.x, rcView.Min.y, rcView.Max.x, rcView.Max.y + ur( f.gut ) );
 		s_Scroll.Step( flView, flAll, Over( rcClip ) );
-		const float flTop = rcView.Min.y - std::round( s_Scroll.flPos ) + flRise;
+		const float flTop = rcView.Min.y - s_Scroll.Pos();
 
 		s_bSelSeen = false;
 		ImGui::PushClipRect( ImVec2( rcClip.Min.x - 1.0f, rcClip.Min.y ), ImVec2( rcClip.Max.x + 1.0f, rcClip.Max.y ), true );
+		kit::Slide slide( ImVec2( 0.0f, flRise + s_Scroll.Rest().y ) );
 		float y = 0.0f;
 		for ( size_t i = 0; i < wide.size(); i++ )
 		{
@@ -1212,6 +1218,7 @@ namespace gamescope::ui::shell
 		}
 		if ( bDoc )
 			DrawDoc( rcView.Min.x, flTop + flAll - s_Doc.flH, w, rcClip );
+		slide.End();
 		ImGui::PopClipRect();
 		ImGui::PopID();
 

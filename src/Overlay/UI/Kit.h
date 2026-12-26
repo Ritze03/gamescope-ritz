@@ -8,6 +8,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"   // ImRect
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -116,6 +117,36 @@ namespace gamescope::ui
 		void  BeginFrame();     // once per frame, before anything draws
 		void  Forget();         // the menu is gone
 
+		// ---- Moving by less than a pixel --------------------------------------
+		// At rest everything stands on whole pixels. So lay a thing out where it ENDS, on whole pixels as
+		// ever, and slide what was drawn by what is still missing: everything drawn while the Slide lives
+		// moves by v, fractions included, text too, and the last step ends on the pixel without a hop.
+		// Clip rectangles pushed meanwhile move along and get a soft edge (all but what the clip
+		// around the Slide cuts off); bClip: also with v = 0, for one that grows. Slides can be nested.
+		// What the pointer meets stays where it ends. The finished frame has to go through ApplyFades().
+		struct Slide
+		{
+			explicit Slide( ImVec2 v, bool bClip = false, ImDrawList *pDl = nullptr );   // px; the current window's list
+			~Slide() { End(); }
+			Slide( const Slide & ) = delete;
+			void End();
+		private:
+			ImDrawList *m_pDl = nullptr;
+			ImVec2 m_v;
+			ImVec4 m_rcOuter;
+			int    m_nVtx = 0, m_nCmd = 0;
+			size_t m_nEdge = 0;
+		};
+		// A filled rectangle. In a Slide its straight edges are soft, else they are cut to whole pixels as
+		// ImGui does. flFree 0..1: how far they may stand between two pixels, for one that grows by itself.
+		// Rounded ones are always exact.
+		void  Box( ImDrawList *pDl, ImVec2 a, ImVec2 b, ImU32 col, float flRound = 0.0f, ImDrawFlags nFlags = 0, float flFree = 0.0f );
+		void  Grad( ImDrawList *pDl, ImVec2 a, ImVec2 b, ImU32 tl, ImU32 tr, ImU32 br, ImU32 bl );
+		inline float  Whole( float fl ) { return ImCeil( fl - 0.5f ); }   // the pixel edge such a cut falls on
+		inline ImVec2 Whole( ImVec2 v ) { return ImVec2( Whole( v.x ), Whole( v.y ) ); }
+		// For flFree: 1 while the number glides, down to 0 as it arrives.
+		float GlideFree( ImGuiID id );
+
 		// ---- The card at the pointer ------------------------------------------
 		// Says what the thing under the pointer is. Call it every frame while the pointer is there;
 		// it comes after flDelay seconds. DrawTip() once, after everything else.
@@ -131,6 +162,9 @@ namespace gamescope::ui
 			float flView = 0.0f, flContent = 0.0f;
 
 			float Max() const { return ImMax( 0.0f, flContent - flView ); }
+			// Draw the content at Pos(), in a Slide of Rest(): crisp while it stands, smooth while it moves.
+			float  Pos() const { return std::round( flPos ); }
+			ImVec2 Rest() const { return ImVec2( 0.0f, flPos != flGoal ? Pos() - flPos : 0.0f ); }
 			void  Jump( float fl ) { flPos = flGoal = ImClamp( fl, 0.0f, Max() ); }
 			void  To( float fl ) { flGoal = ImClamp( fl, 0.0f, Max() ); }
 			// Brings [y0, y1] (px from the content's top) into view; if it is taller than the room, y0 stays.
