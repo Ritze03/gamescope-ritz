@@ -1460,6 +1460,8 @@ TEST_CASE( "icons: every registered area has one, and no two are the same drawin
 		// The twenty-sixth (2026-11-05): Diagnostics, last in OTHER. See
 		// PanelDiagnostics.cpp and Icons.cpp.
 		"system.diagnostics",
+		// 2026-12-26: Delay profiler, below it. See PanelDelay.cpp and Icons.cpp.
+		"system.delay_profiler",
 		// The twenty-seventh (2026-11-27): Steam Overlay, last in SETTINGS.
 		"setup.steam_overlay",
 	};
@@ -1702,6 +1704,7 @@ TEST_CASE( "rail: the eight groups are in the order the request named", "[overla
 		{ "setup.appearance",      ui::RailGroup::Settings },
 		{ "setup.keybinds",        ui::RailGroup::Settings },
 		{ "system.diagnostics",    ui::RailGroup::Other },
+		{ "system.delay_profiler", ui::RailGroup::Other },
 		{ "system.log",            ui::RailGroup::Other },
 		{ "system.changelog",      ui::RailGroup::Other },
 	};

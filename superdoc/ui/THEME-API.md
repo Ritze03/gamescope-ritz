@@ -109,47 +109,47 @@ the new key `cursor_shape`; `cursor_style` keeps what dev understands.
 ## 6. Delay data and frame times
 
 `src/DelayProfile.h`, rules in [delay-profiler.md](../features/delay-profiler.md).
-`Explain( Snapshot, Switches )` gives one `Entry` per module with its `Kind`; **only `Measured` entries
-may be added** (they are the total), `PartOf` lies inside `eParent`, `Estimate` comes on top, `Outside`
-(the desktop) stands beside every sum, `SharedPass` has no number.
+`Explain( Snapshot, Switches )` gives one `Entry` per cause with its `Kind`; the `Added` ones are the
+total, `Outside` (the desktop) stands beside every sum, `Off` and `NoData` have no number (`pszNote`).
 
 ```cpp
 namespace dp = delayprofile;
-const dp::Snapshot s = dp::Global().Read();
+const dp::Snapshot play = dp::Global().Read();                 // frozen while the menu is open
+const dp::Snapshot s = dp::InMenu().Live( play );              // DelayMenu.h: gliding; Steady(): every 2 s
 const dp::Switches now{ vblank_measured_lead, cv_ritz_low_latency_output };   // as set now
-const dp::Breakdown b = dp::Explain( s, now );                 // b.flTotal < 0: "play a moment first"
+const dp::Breakdown b = dp::Explain( s, now );                 // b.flTotal < 0: nothing measured yet
 for ( dp::Id id : dp::kCauses )                                // in the order in time
 	if ( const dp::Entry &e = b[ id ]; e.nTenths > 0 )         // a cause of 0 is left out
-		Part( e.nTenths / float( b.nWithout ), e.nTenths, e.pszShort );   // solid
+		Part( e.flMs / b.flWithout, e.nTenths, e.pszShort );   // solid
 for ( const dp::Saving &x : b.aSavings )                       // wake-up, output
 	if ( x.bOn && x.nTenths > 0 )
-		Gone( x.nTenths / float( b.nWithout ), x.nTenths );    // outlined: nTotal + nSaved = nWithout
-dp::Detail aFacts[ dp::kDetails ];
-dp::Details( b, s, dp::Global().Highest(), aFacts );           // the closed "Details", ready to print
-const auto hold = dp::HoldNow();                               // DelayLive.h: frame generation, live
-float afl[ dp::kFrames ];          size_t n = dp::Global().Frames( afl );            // last 240
-float aft[ frametimes::kFrames ];  size_t m = frametimes::Global().Read( aft );      // frame times
+		Gone( x.flMs / b.flWithout, x.nTenths );               // outlined: nTotal + nSaved = nWithout
+dp::Step a[ dp::kSteps ];
+const size_t n = dp::Steps( b, s, dp::Id::Draw, a );           // its stages; 0: nothing to open
+for ( size_t i = 0; i < n; i++ )
+	Bar( a[ i ].flAt, a[ i ].flMs, a[ i ].nTenths, a[ i ].szLabel, a[ i ].szText, a[ i ].pszGo );
+std::string sIn = dp::Summary( a, n );                         // "Upscaling 0.6, Shaders 0.3, HUD 0.1"
+dp::Menu::Point h[ dp::kHistory ];
+size_t m = dp::InMenu().History( h );                          // the last seconds, a value per cause
 ```
 
-- **Print `nTenths`** (tenths of a ms: `%d.%d`), not `flMs`: the causes add up to `nTotal` exactly, and
-  `nTotal + nSaved = nWithout`, in every switch position. Separately rounded numbers would not.
+- **Print `nTenths`** (tenths of a ms: `%d.%d`), not `flMs`: stages add up to their cause, the causes to
+  `nTotal`, and `nTotal + nSaved = nWithout`, in every switch position. Separately rounded numbers would not.
+  **Draw with `flMs`**: a bar glides by fractions of a pixel, tenths would make it jump.
 - An `Entry` also has a word for inside a bar (`pszShort`), one line of what happens there (`szText`,
-  changes with the state), the row or area that changes it (`pszGo`, `pszGoLabel`) and a tooltip
-  (`pszTip`). `pszNote` is the text for an entry without a number, `pszArea` its own area.
+  changes with the state), the row or area that changes it (`pszGo`, `pszGoLabel`) and a tooltip (`pszTip`).
 - A `Saving` says what to print in `eNumber`: `Saves` ("~1.4 ms", or "would save" if `!bOn`;
   `bAtLeast`: a lower bound), `Nothing` ("0 ms"), `WordsOnly` and `Unknown` (no number). `szWhy` always has
   the reason, also for `Unknown`: "unknown until switched on", or, if the host does not report how it shows
   pictures (`Snapshot::eShown`, headless hosts), "your desktop does not report when pictures show". Print `szWhy` as it
-  is; Waiting's `szText` uses the same words then.
-- `b.bWorkedOut`: a switch was changed since play, so every number carries "~". Other changes since play
-  are the painter's to mark (`Pictures_PlayEnded()`).
-- `b[ Id::Host ]`: "Then your desktop, ~x ms". `NotMeasured`: "not reported" (`bHostMissing`); `Off`: no
-  desktop (DRM), leave the line out.
-- `hold.eState`: `Live` ("live"), `LastPlay` ("last play", only the menu paused it), `Off` (no number).
-  `flShown` is the text, `flMs` for a bar that glides.
+  is; Waiting's `szText` uses the same words then. `UltraSaves( s )` is the number for Ultra low latency.
+- `b.bWorkedOut`: a switch differs from what was measured, so every number carries "~". `s.bFgUnknown`: Frame
+  generation was changed and is paused by the menu, so it is not in the total: say so.
+- `b[ Id::Host ]`: "Then your desktop, ~x ms". `NoData`: "not reported" (`bHostMissing`); `Off`: no
+  desktop (DRM), leave the line out. `s.flMenu`: what the open menu costs, beside every sum too.
+- Frame generation's own page prints `panetime::FrameGenAdds()` and nothing else.
 
-Before the first play everything is `NoData`. The delay values are from the last second of play (they
-freeze while the menu is open; `HoldNow()` does not). `src/FrameTimes.h` is live, runs
+Before the first picture everything is `NoData`. `src/FrameTimes.h` is live, runs
 without the HUD, costs two atomic stores per game frame, and `Count()` says whether anything is new.
 
 ## 7. Areas: on or off
@@ -243,8 +243,9 @@ last frames, "e.g." without one), `FreeRunning()` (frame times from when no limi
 | `NumberTrace` | same | the HUD's number against the real rate | the last three seconds, the number worked out by `fpsmath`; without a game an example that says so |
 
 `DelayView.h` draws the delay outside the pane ([delay-profiler.md](../features/delay-profiler.md)):
-`DelayCard()` for `CardPicture::DelayShort`, `DelayProfiler` and `FrameGenCost`, `DelayHeader()` for the
-top bar, `DelaySavingLine()` under the two low-latency switches. All return their size when `bDraw` is
+`DelayCard()` for `CardPicture::DelayShort`, the page's `DelayProfiler`, `DelayHistory`, `DelaySavings` and
+`DelayOutside`, and `FrameGenCost`, `DelayHeader()` for the top bar, `DelaySavingLine()` under the three
+low-latency switches. All return their size when `bDraw` is
 false.
 
 The pictures with the game or this menu in them (`src/Overlay/PaneGame.cpp`, `PaneMenu.cpp`):

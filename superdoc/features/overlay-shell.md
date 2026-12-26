@@ -235,7 +235,7 @@ and page can land separately. `Section`, still an argument of `Add()`, decides n
 | **Audio** | Mixer, Effects |
 | **Misc** | Steam Overlay |
 | **Settings** | Profiles, System, Appearance, Keybinds |
-| **Other** | Compatibility, Log, About |
+| **Other** | Compatibility, Delay profiler, Log, About |
 
 `system.changelog` is "About" and `system.diagnostics` "Compatibility"; the ids stayed. `RailGroup::Nothing`
 is not called `None` because X11 defines that word.

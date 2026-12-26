@@ -66,15 +66,19 @@ TEST_CASE( "delay profile: values freeze while the menu is open", "[delay_profil
 {
 	Profiler P;
 	P.Note( At( 10 * kS, 2 * kMs, kMs, kHud ) );
-	P.Gpu( 10 * kS, 10 * kS, 0.5, -1 );
+	StageTimes t;
+	t[ Stage::Output ] = 0.5;
+	P.Stages( 10 * kS + 2 * kMs, 10 * kS + 2 * kMs, t );
 	P.Overlay( 11 * kS );
 	P.Note( At( 11 * kS + kMs, 20 * kMs, 5 * kMs ) );
 	P.Host( 11 * kS + kMs, 11 * kS + 30 * kMs );
-	P.Gpu( 11 * kS + kMs, 11 * kS + 2 * kMs, 9.0, -1 );
+	t[ Stage::Output ] = 0.9;
+	P.Stages( 11 * kS + kMs, 11 * kS + 2 * kMs, t );
 	CHECK_FALSE( P.GpuDue( 11 * kS + kMs ) );
 	const Snapshot s = P.Read();
 	CHECK( s.flWait == Approx( 2.0 ) );
-	CHECK( s.flGpu == Approx( 0.5 ) );
+	CHECK( s.stages[ Stage::Output ] == Approx( 0.5 ) );
+	CHECK( s.stages.Sum() == Approx( s.flDraw ) );
 	CHECK( s.flHost < 0 );
 	CHECK( s.uWhy == kHud );
 }
@@ -82,17 +86,17 @@ TEST_CASE( "delay profile: values freeze while the menu is open", "[delay_profil
 TEST_CASE( "delay profile: what a feature no longer does is not shown", "[delay_profile]" )
 {
 	Profiler P;
-	Paint p = At( 10 * kS, kMs, kMs, kEffects | kFrameGen );
-	p.flEffectsGpuMs = 0.2f;
-	p.flHoldMs = 5.0f;
+	Paint p = At( 10 * kS, 6 * kMs, kMs, kEffects | kFrameGen );
+	p.uEffects = kFxBloom;
+	p.bPaced = true;
+	p.flOwnWaitMs = 1.0f;
 	P.Note( p );
-	CHECK( P.Read().flEffects == Approx( 0.2 ) );
+	CHECK( P.Read().uEffects == kFxBloom );
 	CHECK( P.Read().flHold == Approx( 5.0 ) );
 	P.Note( At( 12 * kS, kMs, kMs ) );   // passed straight through now
 	const Snapshot s = P.Read();
-	CHECK( s.flEffects < 0 );
+	CHECK( Explain( s )[ Id::FrameGen ].eKind == Kind::Off );
 	CHECK( s.flHold < 0 );
-	CHECK( s.flGpu < 0 );
 	// Desktop feedback that stopped coming ages out.
 	P.Host( 12 * kS, 12 * kS + kMs );
 	P.Note( At( 30 * kS, kMs, kMs ) );
@@ -116,40 +120,65 @@ TEST_CASE( "delay profile: GPU timing is sampled", "[delay_profile]" )
 	CHECK( P.GpuDue( 10 * kS + 100 * kMs ) );
 }
 
-TEST_CASE( "delay profile: the graph's frames are oldest first and wrap", "[delay_profile]" )
+// Frame generation as the pacer runs it: the content of every picture runs D behind the refresh it is
+// for. The total has to be D, whatever the rates, and each part what removing it would save.
+TEST_CASE( "delay profile: with Frame generation the total is the way of the content", "[delay_profile]" )
 {
-	Profiler P;
-	float afl[ kFrames ];
-	CHECK( P.Frames( afl ) == 0 );
-	// Frame i waits i us and draws 1 ms.
-	const auto Note = [ & ]( size_t i ) { P.Note( At( 10 * kS + i * 10 * kMs, i * 1000, kMs ) ); };
-	for ( size_t i = 0; i < 3; i++ )
-		Note( i );
-	REQUIRE( P.Frames( afl ) == 3 );
-	CHECK( afl[ 0 ] == Approx( 1.0 ) );
-	CHECK( afl[ 2 ] == Approx( 1.002 ) );
-	for ( size_t i = 3; i < kFrames + 5; i++ )
-		Note( i );
-	REQUIRE( P.Frames( afl ) == kFrames );
-	CHECK( afl[ 0 ] == Approx( 1.005 ) );
-	CHECK( afl[ kFrames - 1 ] == Approx( 1.0 + ( kFrames + 4 ) * 0.001 ) );
+	struct Case { double flGame, flHz, flBehindMs; };
+	for ( const Case c : { Case{ 60, 144, 9.7 }, Case{ 60, 144, 18.7 }, Case{ 120, 280, 4.8 }, Case{ 120, 280, 12.5 }, Case{ 72, 144, 7.0 } } )
+	{
+		INFO( c.flGame << " to " << c.flHz << ", " << c.flBehindMs );
+		Profiler P;
+		const double flRefresh = 1000.0 / c.flHz, flGame = 1000.0 / c.flGame, flLead = 2.0, flDraw = 1.25;
+		const auto Ns = []( double ms ) { return uint64_t( 10e9 + ms * 1e6 ); };
+		double flOwn = 0;
+		int nOwn = 0;
+		int64_t nLastFrame = -1;
+		for ( int i = 10; i < 600; i++ )
+		{
+			const double flShown = i * flRefresh, flStart = flShown - flLead, flTau = flShown - c.flBehindMs;
+			Paint p;
+			p.uWhy = kFrameGen;
+			p.bComposited = p.bPaced = p.facts.bFrameGen = p.facts.bGenerating = true;
+			p.ulReady = Ns( flTau );
+			p.ulStart = Ns( flStart );
+			p.ulEnd = Ns( flStart + flDraw );
+			p.facts.ulTarget = Ns( flShown );
+			p.facts.ulRefresh = uint64_t( flRefresh * 1e6 );
+			p.facts.ulLead = p.facts.ulOtherLead = uint64_t( flLead * 1e6 );
+			if ( const int64_t n = int64_t( flStart / flGame ); n != nLastFrame )
+			{
+				nLastFrame = n;
+				p.flOwnWaitMs = float( flStart - double( n ) * flGame );
+			}
+			P.Note( p );
+			if ( i > 300 && p.flOwnWaitMs >= 0 )
+				flOwn += p.flOwnWaitMs, nOwn++;
+		}
+		const Snapshot s = P.Read();
+		const Breakdown b = Explain( s );
+		CHECK( b.flTotal == Approx( c.flBehindMs ).margin( 0.01 ) );
+		CHECK( s.flWait == Approx( flOwn / nOwn ).margin( 0.3 ) );
+		CHECK( b[ Id::FrameGen ].flMs == Approx( c.flBehindMs - flLead - s.flWait ).margin( 0.01 ) );
+		CHECK( b.aSavings[ 0 ].flMs == 0 );
+	}
 }
 
-TEST_CASE( "delay profile: the graph leaves the desktop out, freezes, and restarts after the menu", "[delay_profile]" )
+TEST_CASE( "delay profile: with Motion blur the picture is half its window older", "[delay_profile]" )
 {
 	Profiler P;
-	float afl[ kFrames ];
-	P.Host( 10 * kS, 10 * kS + 4 * kMs );
-	P.Note( At( 10 * kS + 10 * kMs, 2 * kMs, kMs ) );
-	REQUIRE( P.Frames( afl ) == 1 );
-	CHECK( afl[ 0 ] == Approx( 3.0 ) );
-	CHECK( P.Highest() == Approx( 3.0 ) );
-	P.Overlay( 11 * kS );
-	P.Note( At( 11 * kS + kMs, 20 * kMs, 5 * kMs ) );
-	REQUIRE( P.Frames( afl ) == 1 );
-	CHECK( afl[ 0 ] == Approx( 3.0 ) );
-	// Play again: only this stretch.
-	P.Note( At( 60 * kS, 3 * kMs, kMs ) );
-	REQUIRE( P.Frames( afl ) == 1 );
-	CHECK( afl[ 0 ] == Approx( 4.0 ) );
+	Paint p = At( 10 * kS, 3 * kMs, kMs, kMotionBlur );
+	p.bPaced = true;
+	p.flOwnWaitMs = 3.0f;
+	p.flBlurMs = 4.0f;
+	P.Note( p );
+	StageTimes t;
+	t[ Stage::Prepare ] = 0.4;
+	t[ Stage::FrameGen ] = 0.6;
+	P.Stages( p.ulStart, p.ulEnd, t );
+	const Breakdown b = Explain( P.Read() );
+	CHECK( b.flTotal == Approx( 8.0 ) );
+	CHECK( b[ Id::MotionBlur ].flMs == Approx( 4.6 ) );   // with making it
+	CHECK( b[ Id::Draw ].flMs == Approx( 0.4 ) );
+	CHECK( b[ Id::FrameGen ].eKind == Kind::Off );
 }

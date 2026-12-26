@@ -1,11 +1,10 @@
 // The added delay as the menu shows it (DelayView.h), and its picture for the right column.
-// Solid = measured, outlined = worked out or not there; a "~" stands before every number that is
-// not measured. Only what Gamescope-Ritz adds is in the total; the desktop stands beside it.
+// Always what it is while you play: this menu's own work is taken out (DelayMenu.h) and shown apart.
+// Solid = measured, outlined = saved; a "~" stands before every number that is worked out.
 #include "DelayView.h"
 
 #include "Config/ConfigManager.h"
-#include "DelayLive.h"
-#include "DelayProfile.h"
+#include "DelayMenu.h"
 #include "PaneTime.h"
 #include "Pictures.h"
 #include "PictureMath.h"
@@ -24,8 +23,7 @@ namespace gamescope::overlay
 
 	namespace
 	{
-		// The settings the delay depends on. The values freeze when the menu opens, so what was
-		// changed since then is not in them yet.
+		// The settings the delay depends on: when one changes, it is measured anew.
 		struct DelaySettings
 		{
 			config::GamescopeSettings gs;
@@ -37,7 +35,7 @@ namespace gamescope::overlay
 
 			static DelaySettings Now()
 			{
-				const config::Settings &s = config::LiveSettings();
+				const config::Settings &s = config::LiveInForce();
 				const auto &r = s.reshade;
 				return { s.gamescope, s.framegen, s.motion_blur,
 					{ r.saturation.enabled, r.vibrancy.enabled, r.color_boost.enabled, r.sharpener.enabled,
@@ -45,77 +43,42 @@ namespace gamescope::overlay
 					  r.adaptive_brightness_v2.enabled, r.shadow_lift.enabled },
 					s.fps_display.enabled, s.crosshair.enabled, s.zoom.enabled, s.fps_display.style };
 			}
-
-			// One bit per dp::Id, plus kAny for a change that belongs to none of the modules.
-			static constexpr uint32_t kAny = 1u << 31;
-			static constexpr uint32_t Bit( dp::Id e ) { return 1u << (uint32_t)e; }
-			uint32_t DiffersFrom( const DelaySettings &o ) const
+			bool SameMotion( const DelaySettings &o ) const
 			{
-				uint32_t u = 0;
-				if ( gs.filter != o.gs.filter )
-					u |= Bit( dp::Id::Upscale );
-				if ( gs.vrr_enabled != o.gs.vrr_enabled || gs.tearing_enabled != o.gs.tearing_enabled || gs.auto_vsync != o.gs.auto_vsync
-					|| gs.fps_limit != o.gs.fps_limit || gs.scaler != o.gs.scaler
-					|| gs.hdr_enabled != o.gs.hdr_enabled
-					|| gs.nested_width != o.gs.nested_width || gs.nested_height != o.gs.nested_height || gs.nested_refresh_hz != o.gs.nested_refresh_hz )
-					u |= kAny;
-				if ( fg.enabled != o.fg.enabled || ( fg.enabled && ( fg.mode != o.fg.mode || fg.multiplier != o.fg.multiplier
-					|| fg.target_fps != o.fg.target_fps || fg.priority != o.fg.priority || fg.quality != o.fg.quality
-					|| fg.motion_version != o.fg.motion_version || fg.v3_hybrid_variant != o.fg.v3_hybrid_variant ) ) )
-					u |= Bit( dp::Id::FrameGen ) | Bit( dp::Id::MotionSearch );
-				if ( blur.enabled != o.blur.enabled || ( blur.enabled && ( blur.samples != o.blur.samples || blur.amount != o.blur.amount
-					|| blur.relative != o.blur.relative ) ) )
-					u |= Bit( dp::Id::MotionBlur );
-				if ( aEffects != o.aEffects )
-					u |= Bit( dp::Id::Effects );
-				if ( bHud != o.bHud || bCrosshair != o.bCrosshair || ( bHud && sHudStyle != o.sHudStyle ) )
-					u |= Bit( dp::Id::Hud );
-				if ( bZoom != o.bZoom )
-					u |= Bit( dp::Id::Zoom );
-				return u;
+				return fg.enabled == o.fg.enabled && ( !fg.enabled || ( fg.mode == o.fg.mode && fg.multiplier == o.fg.multiplier
+						&& fg.target_fps == o.fg.target_fps && fg.priority == o.fg.priority && fg.quality == o.fg.quality
+						&& fg.motion_version == o.fg.motion_version && fg.v3_hybrid_variant == o.fg.v3_hybrid_variant ) )
+					&& blur.enabled == o.blur.enabled && ( !blur.enabled || ( blur.samples == o.blur.samples && blur.amount == o.blur.amount
+						&& blur.relative == o.blur.relative ) );
+			}
+			bool Same( const DelaySettings &o ) const
+			{
+				return SameMotion( o ) && gs.filter == o.gs.filter && gs.vrr_enabled == o.gs.vrr_enabled && gs.tearing_enabled == o.gs.tearing_enabled
+					&& gs.auto_vsync == o.gs.auto_vsync && gs.fps_limit == o.gs.fps_limit && gs.scaler == o.gs.scaler && gs.hdr_enabled == o.gs.hdr_enabled
+					&& gs.nested_width == o.gs.nested_width && gs.nested_height == o.gs.nested_height && gs.nested_refresh_hz == o.gs.nested_refresh_hz
+					&& gs.low_latency_wakeup == o.gs.low_latency_wakeup && gs.low_latency_output == o.gs.low_latency_output && gs.ultra_low_latency == o.gs.ultra_low_latency
+					&& aEffects == o.aEffects && bHud == o.bHud && bCrosshair == o.bCrosshair && ( !bHud || sHudStyle == o.sHudStyle ) && bZoom == o.bZoom;
 			}
 		};
-		DelaySettings s_AtPlay;
-		bool s_bAtPlay = false;
-		uint64_t s_ulSeq = 0;   // the settings s_u was compared with
-		uint32_t s_u = 0;
-
-		// Compared again only when a setting was written, not per frame.
-		uint32_t ChangedSince()
-		{
-			if ( !s_bAtPlay )
-				return 0;
-			if ( const uint64_t ul = config::LiveSettingsSeq(); ul != s_ulSeq )
-			{
-				s_u = DelaySettings::Now().DiffersFrom( s_AtPlay );
-				s_ulSeq = config::LiveSettingsSeq();
-			}
-			return s_u;
-		}
-
+		DelaySettings s_AtPlay, s_Last;
+		uint64_t s_ulSeq = 0;           // the settings s_Last was read with
+		bool     s_bNewMenu = true;     // just opened: nothing of its last time counts
 
 		// ---- what is known right now -------------------------------------------------------------
-		struct OnTop   // on top of the total: Frame generation, Motion blur
-		{
-			dp::Id      eId;
-			float       flMs = -1.0f;      // for the bar; < 0: not known yet
-			std::string sValue;            // "~13.9", "" = not known
-			const char *pszTag = "";       // live, last play, estimated
-			const dp::Entry *pEntry = nullptr;
-		};
 		struct Now
 		{
 			dp::Breakdown b;
 			dp::Snapshot  s;
-			bool bChanged = false;         // something else than the two switches was changed since play
+			bool bOld = false;                                    // from before the last change, the new one is being measured
+			bool abShown[ (size_t)dp::Id::Count ] = {};
 			bool Known() const { return b.flTotal >= 0; }
-			bool Rough() const { return b.bWorkedOut || bChanged; }
+			bool Rough() const { return b.bWorkedOut || bOld || s.bFgUnknown; }
 			const char *Approx() const { return Rough() ? "~" : ""; }
 			std::vector<const dp::Entry *> Parts() const
 			{
 				std::vector<const dp::Entry *> v;
 				for ( dp::Id e : dp::kCauses )
-					if ( b[ e ].nTenths > 0 )
+					if ( Known() && abShown[ (size_t)e ] )
 						v.push_back( &b[ e ] );
 				return v;
 			}
@@ -123,48 +86,67 @@ namespace gamescope::overlay
 			{
 				std::vector<const dp::Saving *> v;
 				for ( const dp::Saving &x : b.aSavings )
-					if ( x.bOn && x.nTenths > 0 )
+					if ( Known() && x.bOn && x.nTenths > 0 )
 						v.push_back( &x );
 				return v;
 			}
-			std::vector<OnTop> Motions() const
-			{
-				std::vector<OnTop> v;
-				const config::Settings &c = config::LiveSettings();
-				if ( c.framegen.enabled )
-				{
-					const dp::LiveHold::Out h = dp::HoldNow();
-					OnTop m{ .eId = dp::Id::FrameGen, .pEntry = &b[ dp::Id::FrameGen ] };
-					if ( h.eState != dp::LiveHold::State::Off )
-						m = { dp::Id::FrameGen, (float)h.flMs, Fmt( "~%.1f", h.flShown ), h.eState == dp::LiveHold::State::Live ? "live" : "last play", m.pEntry };
-					else if ( FrameGenNow().bIdle )
-						m = { dp::Id::FrameGen, 0.0f, "0", "paused", m.pEntry };
-					v.push_back( m );
-				}
-				if ( c.motion_blur.enabled )
-				{
-					const dp::Entry &e = b[ dp::Id::MotionBlur ];
-					v.push_back( e.eKind == dp::Kind::Estimate ? OnTop{ e.eId, (float)e.flMs, Fmt( "~%d.%d", e.nTenths / 10, e.nTenths % 10 ), "estimated", &e } : OnTop{ .eId = e.eId, .pEntry = &e } );
-				}
-				std::stable_sort( v.begin(), v.end(), []( const OnTop &x, const OnTop &y ) { return x.flMs > y.flMs; } );
-				return v;
-			}
 		};
-		// Once per frame for all who ask.
-		const Now &Read()
+		// Once per frame for all who ask. bLive: for the profiler's own page, five times a second; else
+		// calm, every two seconds (dp::kSteadyEvery), for everything that stands beside other things.
+		float s_flUltra = -1.0f;   // what Ultra low latency would have saved when it was last off
+		const Now &Read( bool bLive = false )
 		{
-			static Now s;
+			static Now s_a[ 2 ];
 			static int s_nFrame = -1;
-			if ( const int n = ImGui::GetFrameCount(); n != s_nFrame )
+			static double s_flLiveAt = 0.0;
+			const int n = ImGui::GetFrameCount();
+			if ( n == s_nFrame )
+				return s_a[ bLive ];
+			s_nFrame = n;
+			if ( const uint64_t ul = config::LiveSettingsSeq(); ul != s_ulSeq )
 			{
-				s_nFrame = n;
-				s.s = dp::Global().Read();
-				s.b = dp::Explain( s.s, dp::Switches{ vblank_measured_lead, cv_ritz_low_latency_output } );
-				s.bChanged = s.Known() && ChangedSince() != 0;
+				const DelaySettings now = DelaySettings::Now();
+				if ( s_ulSeq && !now.Same( s_Last ) )
+				{
+					dp::InMenu().Changed();
+					dp::InMenu().FrameGenAsPlayed( now.SameMotion( s_AtPlay ) );
+				}
+				s_Last = now;
+				s_ulSeq = ul;
 			}
-			return s;
+			const dp::Snapshot play = dp::Global().Read();
+			const bool bNewMenu = std::exchange( s_bNewMenu, false );
+			for ( const bool b : { false, true } )
+			{
+				Now &d = s_a[ b ];
+				if ( b && !bNewMenu && ImGui::GetTime() - s_flLiveAt < 0.2 )
+					continue;
+				if ( b )
+					s_flLiveAt = ImGui::GetTime();
+				const dp::Snapshot s = b ? dp::InMenu().Live( play ) : dp::InMenu().Steady();
+				d.bOld = !s.bPlayed && !bNewMenu && d.s.bMenu;
+				if ( s.bPlayed )
+					d.s = s;
+				else if ( bNewMenu || !d.s.bPlayed )
+					d.s = play;
+				d.b = dp::Explain( d.s, dp::Switches{ vblank_measured_lead, cv_ritz_low_latency_output } );
+				// A cause around half a tenth must not come and go.
+				for ( dp::Id e : dp::kCauses )
+				{
+					bool &bShown = d.abShown[ (size_t)e ];
+					bShown = d.b[ e ].eKind == dp::Kind::Added && d.b[ e ].flMs >= ( bShown ? 0.03 : 0.1 );
+				}
+				if ( !b && !config::UltraLowLatency() && !d.bOld )
+					s_flUltra = (float)dp::UltraSaves( d.s );
+			}
+			return s_a[ bLive ];
 		}
 		std::string Tenths( int n ) { return Fmt( "%d.%d", n / 10, n % 10 ); }
+		std::string Inside( const Now &d, dp::Id e, size_t nMost = 3 )
+		{
+			dp::Step a[ dp::kSteps ];
+			return dp::Summary( a, dp::Steps( d.b, d.s, e, a ), nMost );
+		}
 
 		ImU32 ColorOf( dp::Id e )
 		{
@@ -181,7 +163,7 @@ namespace gamescope::overlay
 		}
 
 		// ---- the pen: base units from the top left of the card's content, y of text = base line -----
-		constexpr int kSaving = 100;   // the causes of the highlight: a dp::Id, or this + the saving's number
+		constexpr int kSaving = 100, kMenu = 200;   // the causes of the highlight: a dp::Id, this + the saving's number, the menu
 		int s_nHot = -1, s_nHotNext = -1, s_nHotFrame = 0;
 		struct Pen
 		{
@@ -216,6 +198,8 @@ namespace gamescope::overlay
 				Text( x, y, s, t );
 			}
 			void Fill( float x, float y, float w, float h, ImU32 c, float r = 0.0f ) const { if ( bDraw && w > 0.0f ) kit::Dl()->AddRectFilled( P( x, y ), P( x + w, y + h ), A( c ), std::min( { Px( r ), Px( w ) * 0.5f, Px( h ) * 0.5f } ) ); }
+			// A bar that moves: soft edges wherever between two pixels it stands.
+			void Soft( float x, float y, float w, float h, ImU32 c, float r ) const { if ( bDraw && w > 0.0f ) Part( R( x, y, w, h ), r, r, c, false ); }
 			void Outline( float x, float y, float w, float h, ImU32 c, float r, float lw = 1.5f ) const { if ( bDraw && w > 0.0f ) kit::Ring( R( x, y, w, h ), std::min( { Px( r ), Px( w ) * 0.5f, Px( h ) * 0.5f } ), A( c ), Px( lw ) ); }
 			// A part of the bar: the outer corners rounder than the inner ones.
 			void Part( const ImRect &rc, float rl, float rr, ImU32 c, bool bOutline ) const
@@ -233,33 +217,6 @@ namespace gamescope::overlay
 					pDl->PathStroke( A( c ), ImDrawFlags_Closed, Px( 1.5f ) );
 				else
 					pDl->PathFillConvex( A( c ) );
-			}
-			void Dashed( float x, float y, float w, float h, ImU32 c, float r ) const
-			{
-				// Along the rounded outline, 5 on and 3.5 off.
-				if ( !bDraw )
-					return;
-				const ImRect rc = kit::Inset( R( x, y, w, h ), Px( 0.75f ), Px( 0.75f ) );
-				ImDrawList *pDl = kit::Dl();
-				pDl->PathRect( rc.Min, rc.Max, Px( r ) );
-				const std::vector<ImVec2> v( pDl->_Path.Data, pDl->_Path.Data + pDl->_Path.Size );
-				pDl->PathClear();
-				const float on = Px( 5.0f ), all = Px( 8.5f );
-				float at = 0.0f;
-				for ( size_t i = 0; i < v.size(); i++ )
-				{
-					const ImVec2 q0 = v[ i ], q1 = v[ ( i + 1 ) % v.size() ];
-					const float len = std::hypot( q1.x - q0.x, q1.y - q0.y );
-					for ( float t = 0.0f; t < len; )
-					{
-						const float ph = std::fmod( at + t, all ), d = std::min( len - t, ( ph < on ? on : all ) - ph + 0.01f );
-						if ( ph < on )
-							pDl->AddLine( ImVec2( q0.x + ( q1.x - q0.x ) * t / len, q0.y + ( q1.y - q0.y ) * t / len ),
-							              ImVec2( q0.x + ( q1.x - q0.x ) * ( t + d ) / len, q0.y + ( q1.y - q0.y ) * ( t + d ) / len ), A( c ), Px( 1.5f ) );
-						t += d;
-					}
-					at += len;
-				}
 			}
 			// An area to click or to point at.
 			bool Item( const char *pszId, float x, float y, float w, float h, bool *pbHover ) const
@@ -300,35 +257,50 @@ namespace gamescope::overlay
 			const float s = Pick( 14.5f, 13.0f ), l = Pick( 21.0f, 18.0f ), y = H - 2.0f - l * 0.24f;
 			g.Text( x, y - l, sm ? "added by Gamescope-Ritz" : "added by Gamescope-Ritz while you play", { .s = s, .c = main, .bBold = true } );
 			const bool bButton = !bFull && !sm;
-			g.Cut( x, y, !d.Known() ? std::string( "play a moment, then open this menu again" )
-				: d.bChanged ? std::string( "from before your change, measured again when you play" )
-				: d.b.bWorkedOut ? std::string( "worked out for your change, measured when you play" )
-				: bFull ? std::string( "measured in the last second of play" )
+			g.Cut( x, y, !d.Known() ? std::string( "measured as soon as the game shows new pictures" )
+				: d.bOld ? std::string( "being measured again after your change" )
+				: d.s.bFgUnknown ? std::string( "Frame generation comes on top when you play" )
+				: bFull ? std::string( "measured live, without this menu" )
 				: d.b.nSaved > 0 ? "about " + Tenths( d.b.nWithout ) + " ms without low latency" : std::string( "the low-latency switches save nothing here" ),
 				w - x - ( bButton ? 110.0f : 0.0f ), { .s = s } );
 			return H;
 		}
 
 		// Solid = the delay now, outlined = what the two switches save, together = the delay without them.
-		float Bar( const Pen &g0, const Now &d, float y, float w, float h, bool bScale )
+		// The parts keep their unrounded places: they glide and grow by fractions of a pixel.
+		struct Slot { const dp::Entry *pE; const dp::Saving *pS; int nCause; float x, W; };
+		std::vector<Slot> SlotsOf( const Pen &g, const Now &d, float w )
 		{
-			const auto parts = d.Parts();
-			const auto saved = d.Saved();
-			const int n = (int)( parts.size() + saved.size() );
-			const float full = (float)std::max( 1, d.b.nWithout );
-			if ( n == 0 )
-				g0.Outline( 0.0f, y, w, h, Col( Role::Line ), 10.0f );
-			float x = 0.0f;
-			for ( int i = 0; g0.bDraw && i < n; i++ )
+			std::vector<Slot> v;
+			for ( const dp::Entry *p : d.Parts() )
+				v.push_back( { p, nullptr, (int)p->eId, 0.0f, (float)p->flMs } );
+			for ( const dp::Saving *p : d.Saved() )
+				v.push_back( { nullptr, p, kSaving + (int)( p - d.b.aSavings ), 0.0f, (float)p->flMs } );
+			float all = 0.0f, x = 0.0f;
+			for ( const Slot &t : v )
+				all += t.W;
+			for ( Slot &t : v )
 			{
-				const bool gone = i >= (int)parts.size();
-				const dp::Entry *pE = gone ? nullptr : parts[ i ];
-				const dp::Saving *pS = gone ? saved[ i - parts.size() ] : nullptr;
-				const int nT = gone ? pS->nTenths : pE->nTenths, nCause = gone ? kSaving + (int)( pS - d.b.aSavings ) : (int)pE->eId;
-				const float W = g0.Wide( Id( "bw", nCause ).c_str(), ( w - 3.0f * (float)( n - 1 ) ) * (float)nT / full );
+				t.x = x;
+				t.W = g.Wide( Id( "bw", t.nCause ).c_str(), ( w - 3.0f * (float)( v.size() - 1 ) ) * t.W / std::max( 0.001f, all ) );
+				x += t.W + 3.0f;
+			}
+			return v;
+		}
+		// Returns the height; *pnClick becomes the cause that was clicked.
+		float Bar( const Pen &g0, const Now &d, float y, float w, float h, bool bScale, int *pnClick )
+		{
+			const auto slots = SlotsOf( g0, d, w );
+			if ( slots.empty() )
+				g0.Outline( 0.0f, y, w, h, Col( Role::Line ), 10.0f );
+			for ( size_t i = 0; g0.bDraw && i < slots.size(); i++ )
+			{
+				const auto &[ pE, pS, nCause, x, W ] = slots[ i ];
+				const bool gone = pS != nullptr;
+				const int nT = gone ? pS->nTenths : pE->nTenths;
 				Pen g = g0;
 				g.a = g0.Lit( Id( "bl", nCause ).c_str(), nCause );
-				const float rl = i == 0 ? 10.0f : 5.0f, rr = i == n - 1 ? 10.0f : 5.0f;
+				const float rl = i == 0 ? 10.0f : 5.0f, rr = i + 1 == slots.size() ? 10.0f : 5.0f;
 				g.Part( g.R( x, y, std::max( 1.0f, W ), h ), rl, rr, gone ? Col( Role::DelaySaved ) : ColorOf( pE->eId ), gone );
 				const ImU32 ink = gone ? Col( Role::TextBody ) : Col( Role::Ink );
 				const Pen::Style num{ .s = 15.0f, .c = ink, .bBold = true, .bEven = true }, word{ .s = 14.0f, .c = ink };
@@ -343,13 +315,16 @@ namespace gamescope::overlay
 					if ( a + 9.0f + Pen::W( pszWord, word ) < in )
 						g.Text( x + 12.0f + a + 7.0f, base - 0.3f, pszWord, word );
 				}
-				g.Point( x, y, W, h, nCause, ( gone ? std::string( "Saved by " ) + pS->pszLabel : std::string( pE->pszLabel ) ) + ", " + ( gone || d.Rough() ? "~" : "" ) + Tenths( nT ) + " ms",
-					gone ? "The delay you would have without this switch." : pE->pszTip );
-				x += W + 3.0f;
+				bool bHover;
+				if ( g.Item( Id( "bi", nCause ).c_str(), x, y, W, h, &bHover ) && pE )
+					*pnClick = nCause;
+				std::string sTip = gone ? "The delay you would have without this switch." : pE->pszTip;
+				if ( pE )
+					if ( const std::string sIn = Inside( d, pE->eId, 4 ); !sIn.empty() )
+						sTip = sIn + ". " + sTip;
+				g.Point( x, y, W, h, nCause, ( gone ? std::string( "Saved by " ) + pS->pszLabel : std::string( pE->pszLabel ) ) + ", " + ( gone || d.Rough() ? "~" : "" ) + Tenths( nT ) + " ms", sTip.c_str() );
 			}
-			if ( !bScale )
-				return h;
-			if ( saved.empty() || !d.Known() )
+			if ( !bScale || d.Saved().empty() )
 				return h;
 			g0.Text( 0.0f, y + h + 19.0f, std::string( "now " ) + d.Approx() + Tenths( d.b.nTotal ) + " ms", { .bEven = true } );
 			g0.Text( w, y + h + 19.0f, "without low latency ~" + Tenths( d.b.nWithout ) + " ms", { .bEven = true, .al = 1.0f } );
@@ -385,38 +360,39 @@ namespace gamescope::overlay
 		struct RowOf
 		{
 			int nCause;
-			std::string sName, sTag, sValue, sText;   // sValue without "ms"; "" = none
-			float flBar = 0.0f;                       // 0..1
+			std::string sName, sValue, sText;         // sValue without "ms"; "" = none
+			float flAt = 0.0f, flBar = 0.0f;          // the bar: from where, how long; 0..1
 			ImU32 col = 0;
-			bool bOutline = false, bQuiet = false, bMs = true;
+			bool bQuiet = false, bMs = true;
+			int  nOpen = -1;                          // it opens: 1 = is open, 0 = is not
 			const char *pszGo = "", *pszGoLabel = "", *pszTip = "";
 		};
 		// One cause: name and size, its bar, then what happens there and the setting that changes it.
 		constexpr float kRowH = 76.0f;
-		void Row( const Pen &g0, float x, float y, float w, const RowOf &r, std::string *psGo )
+		bool Row( const Pen &g0, float x, float y, float w, const RowOf &r, std::string *psGo )   // true: clicked
 		{
 			if ( !g0.bDraw )
-				return;
+				return false;
 			Pen g = g0;
 			g.a = g0.Lit( Id( "rl", r.nCause ).c_str(), r.nCause );
 			g.Point( x - 10.0f, y, w + 20.0f, kRowH, r.nCause, "", "" );
 			if ( ImGui::IsMouseHoveringRect( g.P( x, y ), g.P( x + w, y + 50.0f ) ) )
 				g.Point( x, y, w, 50.0f, r.nCause, r.sName + ( r.bMs ? ", " + r.sValue + " ms" : "" ), r.pszTip );
+			bool bHover;
+			const bool bClick = r.nOpen >= 0 && g.Item( Id( "ro", r.nCause ).c_str(), x - 10.0f, y, w + 20.0f, kRowH, &bHover );
 			if ( s_nHot == r.nCause )
 				g.Fill( x - 10.0f, y, w + 20.0f, kRowH, Col( Role::Field1 ), 8.0f );
 			const float nw = g.Text( x, y + 24.0f, r.sName, { .s = 15.5f, .c = Col( Role::TextPrimary ) } );
-			if ( !r.sTag.empty() )
-				g.Text( x + nw + 8.0f, y + 24.0f, r.sTag, { .s = 12.0f, .c = Col( Role::TextMeta ) } );
+			if ( r.nOpen >= 0 )
+				kit::ChevronDown( g.P( x + nw + 13.0f, y + 19.0f ), g.A( Col( Role::TextBody ) ), g.Wide( Id( "ch", r.nCause ).c_str(), r.nOpen ? 0.0f : -90.0f ) );
 			const float mw = r.bMs ? g.Text( x + w, y + 24.0f, "ms", { .al = 1.0f } ) + 4.0f : 0.0f;
 			g.Text( x + w - mw, y + 24.0f, r.sValue, { .s = r.bMs ? 16.0f : 13.0f, .c = Col( r.bQuiet ? Role::TextBody : Role::TextPrimary ), .bBold = r.bMs, .bEven = true, .al = 1.0f } );
-			const float bw = g.Wide( Id( "rw", r.nCause ).c_str(), std::max( r.flBar > 0.0f ? 0.006f : 0.0f, r.flBar ) * w );
-			if ( r.bOutline )
-				g.Outline( x, y + 35.0f, bw, 8.0f, r.col, 4.0f );
-			else
-				g.Fill( x, y + 35.0f, bw, 8.0f, r.col, 4.0f );
+			g.Fill( x, y + 35.0f, w, 8.0f, Col( Role::Field1 ), 4.0f );
+			g.Soft( x + r.flAt * w, y + 35.0f, std::max( r.flBar > 0.0f ? 3.0f : 0.0f, r.flBar * w ), 8.0f, r.col, 4.0f );
 			const float lw = *r.pszGo ? Pen::W( r.pszGoLabel, {} ) + 25.0f : 0.0f;
 			g.Cut( x, y + 62.0f, r.sText, w - lw, {} );
 			Link( g, x + w, y + 62.0f, r.pszGo, r.pszGoLabel, psGo );
+			return bClick;
 		}
 		constexpr float kSaveH = 59.0f, kSwitchW = 42.0f, kSwitchH = 24.0f, kSwitchInset = 3.0f, kSwitchKnob = 18.0f, kSwitchTrvl = 18.0f;
 		void SaveRow( const Pen &g0, float x, float y, float w, const dp::Saving &v, int nCause )
@@ -454,111 +430,234 @@ namespace gamescope::overlay
 			g.Cut( x, y + 45.0f, v.szWhy, w, {} );
 		}
 
-		float Full( const Pen &g, const Now &d, float w, std::string *psGo )
+		// ---- what is inside a cause ---------------------------------------------------------------
+		// One bar per stage in the order they run, on one time scale that ends with the cause. Returns
+		// the height. The scale and the bars glide, so a new number shifts them and nothing jumps.
+		constexpr float kStepH = 46.0f;
+		float Waterfall( const Pen &g0, const Now &d, dp::Id eCause, float y, float w, std::string *psGo )
 		{
-			static bool s_bDetails = false;
-			const bool sm = w < 620.0f;
-			float y = Head( g, d, w, true ) + 16.0f;
-			y += Bar( g, d, y, w, Pick( 54.0f, 40.0f ), true ) + 8.0f;
-			const float cw = sm ? w : ( w - 44.0f ) * 0.5f, x2 = sm ? 0.0f : cw + 44.0f;
-
-			auto parts = d.Parts();
-			std::stable_sort( parts.begin(), parts.end(), []( const dp::Entry *a, const dp::Entry *b ) { return a->nTenths > b->nTenths; } );
-			const auto motions = d.Motions();
-			const dp::Entry &desk = d.b[ dp::Id::Host ];
-			float top = 0.1f;
-			for ( const dp::Entry *e : parts )
-				top = std::max( top, (float)e->nTenths * 0.1f );
-			for ( const OnTop &m : motions )
-				top = std::max( top, m.flMs );
-
-			// ---- the causes, and apart from them the desktop
-			float a = y;
-			a += Heading( g, 0.0f, a, cw, "Breakdown" );
-			if ( parts.empty() )
+			dp::Step a[ dp::kSteps ];
+			const size_t n = dp::Steps( d.b, d.s, eCause, a );
+			if ( !n )
+				return 0.0f;
+			const float H = 24.0f + (float)n * kStepH + 10.0f;
+			if ( !g0.bDraw )
+				return H;
+			Pen g = g0;
+			g.a = kit::GlideFrom( ImGui::GetID( Id( "wf", (int)eCause ).c_str() ), 0.0f, 1.0f, tok::kDurSurface, Motion::Fade ) * g0.Lit( Id( "rl", (int)eCause ).c_str(), (int)eCause );
+			g.Point( -10.0f, y, w + 20.0f, H, (int)eCause, "", "" );
+			const ImU32 col = ColorOf( eCause );
+			const float in = 18.0f, nw = w < 620.0f ? 168.0f : 224.0f, x0 = in + nw, x1 = w - 62.0f;
+			g.Fill( 1.0f, y + 2.0f, 2.0f, H - 12.0f, Dim( col, 0.55f ), 1.0f );
+			const float all = g.Wide( Id( "wa", (int)eCause ).c_str(), std::max( 0.05f, (float)( a[ n - 1 ].flAt + a[ n - 1 ].flMs ) ) ), k = ( x1 - x0 ) / all;
+			// The scale: three to six steps of 1, 2 or 5.
+			float st = std::pow( 10.0f, std::floor( std::log10( all / 3.0f ) ) );
+			st *= all / st >= 15.0f ? 5.0f : all / st >= 6.0f ? 2.0f : 1.0f;
+			for ( int i = 0; (float)i * st <= all * 1.0001f; i++ )
 			{
-				g.Text( 0.0f, a + 18.0f, d.Known() ? "Nothing worth a number." : "Nothing measured yet.", { .s = 13.5f } );
-				a += 30.0f;
+				const float X = x0 + (float)i * st * k;
+				g.Soft( X - 0.5f, y + 20.0f, 1.0f, H - 32.0f, palette::White( 0.09f ), 0.0f );
+				if ( i == 0 || X < x1 - 12.0f )
+					g.Text( X, y + 13.0f, Fmt( st < 0.1f ? "%.2f" : st < 1.0f ? "%.1f" : "%.0f", (float)i * st ) + ( i ? "" : " ms" ), { .s = 12.0f, .c = Col( Role::TextMeta ), .bEven = true, .al = i ? 0.5f : 0.0f } );
 			}
-			for ( size_t i = 0; i < parts.size(); i++, a += kRowH )
+			for ( size_t i = 0; i < n; i++ )
 			{
-				const dp::Entry &e = *parts[ i ];
+				const dp::Step &t = a[ i ];
+				const float Y = y + 24.0f + (float)i * kStepH;
+				const std::string sId = Id( t.szLabel, (int)eCause );
+				const float at = g.Wide( ( "a" + sId ).c_str(), (float)t.flAt ), ms = g.Wide( ( "m" + sId ).c_str(), (float)t.flMs );
 				if ( i )
-					Separator( g, 0.0f, a, cw );
-				Row( g, 0.0f, a, cw, { .nCause = (int)e.eId, .sName = e.pszLabel, .sValue = d.Approx() + Tenths( g.Count( Id( "rn", (int)e.eId ).c_str(), e.nTenths ) ), .sText = e.szText,
-					.flBar = (float)e.nTenths * 0.1f / top, .col = ColorOf( e.eId ), .pszGo = e.pszGo, .pszGoLabel = e.pszGoLabel, .pszTip = e.pszTip }, psGo );
+					Separator( g, in, Y, w - in );
+				g.Cut( in, Y + 20.0f, t.szLabel, nw - 12.0f, { .s = 14.5f, .c = Col( Role::TextPrimary ) } );
+				g.Soft( x0 + at * k, Y + 10.0f, std::max( 2.0f, ms * k ), 10.0f, col, 3.0f );
+				const float mw = g.Text( w, Y + 20.0f, "ms", { .al = 1.0f } ) + 4.0f;
+				g.Text( w - mw, Y + 20.0f, Tenths( g.Count( ( "n" + sId ).c_str(), t.nTenths ) ), { .s = 14.5f, .c = Col( Role::TextPrimary ), .bBold = true, .bEven = true, .al = 1.0f } );
+				const float lw = *t.pszGo ? Pen::W( t.pszGoLabel, {} ) + 25.0f : 0.0f;
+				g.Cut( in, Y + 38.0f, t.szText, w - in - lw, { .c = Col( Role::TextMeta ) } );
+				ImGui::PushID( (int)i );
+				Link( g, w, Y + 38.0f, t.pszGo, t.pszGoLabel, psGo );
+				ImGui::PopID();
 			}
-			if ( d.Known() && ( desk.eKind == dp::Kind::Outside || d.b.bHostMissing ) )
-			{
-				a += Heading( g, 0.0f, a, cw, "Outside Gamescope-Ritz" );
-				const bool b = desk.eKind == dp::Kind::Outside;
-				Row( g, 0.0f, a, cw, { .nCause = (int)dp::Id::Host, .sName = "Then your desktop", .sValue = b ? "~" + Tenths( desk.nTenths ) : std::string( "not reported" ), .sText = desk.szText,
-					.flBar = b ? std::min( 1.0f, (float)desk.nTenths * 0.1f / top ) : 0.0f, .col = ColorOf( dp::Id::Host ), .bQuiet = true, .bMs = b, .pszGo = desk.pszGo, .pszGoLabel = desk.pszGoLabel, .pszTip = desk.pszTip }, psGo );
-				a += kRowH;
-			}
-
-			// ---- the switches, and what comes on top
-			float b = sm ? a : y;
-			b += Heading( g, x2, b, cw, "Savings", !d.Known() ? "" : d.b.nSaved > 0 ? "~" + Tenths( g.Count( "sum", d.b.nSaved ) ) + " ms" : "nothing" );
-			for ( int i = 0; i < 2; i++, b += kSaveH )
-			{
-				if ( i )
-					Separator( g, x2, b, cw );
-				SaveRow( g, x2, b, cw, d.b.aSavings[ i ], kSaving + i );
-			}
-			b += Heading( g, x2, b, cw, "Motion" );
-			if ( motions.empty() )
-			{
-				g.Cut( x2, b + 18.0f, "Frame generation and Motion blur are off and add nothing.", cw, { .s = 13.5f } );
-				b += 30.0f;
-			}
-			for ( size_t i = 0; i < motions.size(); i++, b += kRowH )
-			{
-				const OnTop &m = motions[ i ];
-				const dp::Entry &e = *m.pEntry;
-				if ( i )
-					Separator( g, x2, b, cw );
-				const bool bKnown = !m.sValue.empty();
-				Row( g, x2, b, cw, { .nCause = (int)m.eId, .sName = e.pszLabel, .sTag = m.pszTag, .sValue = bKnown ? m.sValue : std::string( "known when you play" ),
-					.sText = !bKnown ? "" : m.sValue == "0" ? "the game is fast enough alone" : m.eId == dp::Id::FrameGen ? dp::HoldText( config::LiveSettings().framegen.priority != "smoothness" ) : "mixes in earlier moments",
-					.flBar = bKnown ? std::clamp( m.flMs / top, 0.0f, 1.0f ) : 0.0f, .col = ColorOf( m.eId ), .bOutline = true, .bMs = bKnown, .pszGo = e.pszGo, .pszGoLabel = e.pszGoLabel, .pszTip = e.pszTip }, psGo );
-			}
-			y = std::max( a, b );
-
-			// ---- the numbers behind it
-			y += 8.0f;
-			bool bHover;
-			if ( g.Item( "details", -10.0f, y, w + 20.0f, 34.0f, &bHover ) )
-				s_bDetails = !s_bDetails;
-			if ( bHover )
-				g.Fill( -10.0f, y, w + 20.0f, 34.0f, Col( Role::Field1 ), 8.0f );
-			const ImU32 col = Col( bHover ? Role::TextPrimary : Role::TextBody );
-			const float dw = g.Text( 0.0f, y + 22.0f, "Details", { .s = 14.0f, .c = col } );
-			if ( g.bDraw )
-				kit::ChevronDown( g.P( dw + 14.0f, y + 17.0f ), col, g.Wide( "chev", s_bDetails ? 0.0f : -90.0f ) );
-			y += 28.0f;
-			if ( !s_bDetails )
-				return y;
-			y += 10.0f;
-			dp::Detail aFacts[ dp::kDetails ];
-			dp::Details( d.b, d.s, dp::Global().Highest(), aFacts );
-			for ( size_t i = 0; i < dp::kDetails; i++ )
-			{
-				const float x = !sm && ( i & 1 ) ? x2 : 0.0f, fy = y + (float)( sm ? i : i / 2 ) * 29.0f + 19.5f;
-				g.Text( x, fy, aFacts[ i ].pszLabel, { .s = 14.0f } );
-				g.Text( x + cw, fy, aFacts[ i ].szValue, { .s = 14.0f, .c = Col( Role::TextPrimary ), .bEven = true, .al = 1.0f } );
-			}
-			y += (float)( sm ? dp::kDetails : dp::kDetails / 2 ) * 29.0f + 8.0f;
-			y += kit::Prose( g.P( 0.0f, y ), Px( w ), TypeRole::Brief, 19.0f, g.bDraw ? Col( Role::TextBody ) : 0,
-				"The total and its parts are measured, from the finished picture of the game until Gamescope-Ritz hands it on. Numbers with ~ are worked out, not measured. "
-				"Your desktop and the screen come after that and are not part of the total. This menu adds delay while it is open." ) / Scale();
-			return y + 6.0f;
+			return H;
 		}
 
-		// The short form for Display > General: the total, the bar, what comes on top, and apart from it the desktop.
+		// ---- the page Delay profiler --------------------------------------------------------------
+		uint32_t s_uOpen = 1u << (uint32_t)dp::Id::Draw;   // the causes that are open
+		bool Opens( const Now &d, dp::Id e ) { dp::Step a[ dp::kSteps ]; return dp::Steps( d.b, d.s, e, a ) > 0; }
+
+		float Full( const Pen &g, const Now &d, float w, std::string *psGo )
+		{
+			int nClick = -1;
+			float y = Head( g, d, w, true ) + 16.0f;
+			y += Bar( g, d, y, w, Pick( 54.0f, 40.0f ), true, &nClick ) + 8.0f;
+			y += Heading( g, 0.0f, y, w, "Breakdown" );
+			const auto slots = SlotsOf( g, d, w );
+			bool bFirst = true;
+			for ( const Slot &t : slots )
+			{
+				if ( !t.pE )
+					continue;
+				const dp::Entry &e = *t.pE;
+				const bool bOpens = Opens( d, e.eId ), bOpen = bOpens && ( s_uOpen >> (uint32_t)e.eId & 1u );
+				if ( !std::exchange( bFirst, false ) )
+					Separator( g, 0.0f, y, w );
+				const std::string sIn = bOpens ? Inside( d, e.eId ) : "";
+				// Its bar stands below its part of the large one.
+				if ( Row( g, 0.0f, y, w, { .nCause = t.nCause, .sName = e.pszLabel, .sValue = d.Approx() + Tenths( g.Count( Id( "rn", t.nCause ).c_str(), e.nTenths ) ),
+					.sText = e.eId == dp::Id::Draw && !sIn.empty() ? sIn : e.szText, .flAt = t.x / w, .flBar = t.W / w, .col = ColorOf( e.eId ), .nOpen = bOpens ? (int)bOpen : -1,
+					.pszGo = bOpens ? "" : e.pszGo, .pszGoLabel = e.pszGoLabel, .pszTip = e.pszTip }, psGo ) )
+					nClick = t.nCause;
+				y += kRowH;
+				if ( bOpen )
+					y += Waterfall( g, d, e.eId, y, w, psGo );
+				else if ( g.bDraw )
+					kit::SetGlide( ImGui::GetID( Id( "wf", t.nCause ).c_str() ), 0.0f );
+			}
+			if ( bFirst )
+			{
+				g.Text( 0.0f, y + 18.0f, d.Known() ? "Nothing worth a number." : "Nothing measured yet.", { .s = 13.5f } );
+				y += 30.0f;
+			}
+			if ( nClick >= 0 && nClick < kSaving && Opens( d, dp::Id( nClick ) ) )
+				s_uOpen ^= 1u << nClick;
+			y += 10.0f;
+			y += kit::Prose( g.P( 0.0f, y ), Px( w ), TypeRole::Brief, 19.0f, g.bDraw ? Col( Role::TextMeta ) : 0,
+				"Measured from the finished picture of the game until Gamescope-Ritz hands it on. A picture that Frame generation makes shows a moment between two of the game's: "
+				"its delay counts from that moment. Numbers with ~ are worked out." ) / Scale();
+			return y + 4.0f;
+		}
+
+		// The last seconds: the causes on top of each other in their colours. The graph moves with the
+		// time and not with the samples, a little behind them, so there always is a next one to go to.
+		constexpr double kGraphSeconds = 20.0, kGraphBehind = 0.25;
+		float History( const Pen &g, float w )
+		{
+			const float h = Pick( 96.0f, 72.0f ), x0 = 34.0f, W = w - x0;
+			if ( !g.bDraw )
+				return h + 24.0f;
+			static dp::Menu::Point a[ dp::kHistory ];
+			const size_t n = dp::InMenu().History( a );
+			const double now = (double)get_time_in_nanos() * 1e-9 - kGraphBehind;
+			float top = 1.0f;
+			for ( size_t i = 0; i < n; i++ )
+				if ( (double)a[ i ].ulAt * 1e-9 > now - kGraphSeconds - 1.0 )
+				{
+					float fl = 0.0f;
+					for ( float x : a[ i ].aflMs )
+						fl += x;
+					top = std::max( top, fl );
+				}
+			const float raw = std::pow( 10.0f, std::floor( std::log10( top ) ) );
+			top = raw * ( top <= raw * 1.9f ? 2.0f : top <= raw * 4.8f ? 5.0f : 10.0f );
+			const float sc = g.Wide( "htop", top );
+			for ( int i = 0; i <= 2; i++ )
+			{
+				const float Y = h - h * (float)i * 0.5f;
+				g.Fill( x0, Y, W, 1.0f, Col( Role::Line ) );
+				g.Text( x0 - 8.0f, i == 2 ? Y + 9.0f : Y + 4.5f, Fmt( top < 4.0f ? "%.1f" : "%.0f", top * (float)i * 0.5f ), { .s = 12.0f, .c = Col( Role::TextMeta ), .bEven = true, .al = 1.0f } );
+			}
+			g.Text( x0, h + 17.0f, Fmt( "%.0f seconds ago", kGraphSeconds ), { .s = 12.0f, .c = Col( Role::TextMeta ) } );
+			g.Text( w, h + 17.0f, "now", { .s = 12.0f, .c = Col( Role::TextMeta ), .al = 1.0f } );
+			if ( n < 2 )
+				return h + 24.0f;
+
+			// Heights at whole steps of the scale would jump: every corner keeps its fraction.
+			const auto X = [ & ]( size_t i ) { return g.P( x0 + W * (float)( 1.0 + ( (double)a[ i ].ulAt * 1e-9 - now ) / kGraphSeconds ), 0.0f ).x; };
+			ImDrawList *pDl = kit::Dl();
+			pDl->PushClipRect( g.P( x0, 0.0f ), g.P( w, h ), true );
+			std::vector<float> below( n, 0.0f ), above( n );
+			std::vector<ImVec2> line;
+			for ( size_t c = 0; c < std::size( dp::kCauses ); c++ )
+			{
+				bool bAny = false;
+				for ( size_t i = 0; i < n; i++ )
+				{
+					bAny |= a[ i ].aflMs[ c ] >= 0.03f;
+					above[ i ] = below[ i ] + a[ i ].aflMs[ c ];
+				}
+				if ( !bAny )
+					continue;
+				const ImU32 col = g.A( ColorOf( dp::kCauses[ c ] ) );
+				const auto Y = [ & ]( float ms ) { return g.P( 0.0f, h - h * ms / sc ).y; };
+				const ImVec2 uv = pDl->_Data->TexUvWhitePixel;
+				for ( size_t from = 0, i = 1; i <= n; i++ )
+				{
+					// A stretch without pictures is a gap.
+					if ( i < n && a[ i ].ulAt - a[ i - 1 ].ulAt < 1'500'000'000ull )
+						continue;
+					const int m = (int)( i - from );
+					if ( m > 1 )
+					{
+						pDl->PrimReserve( ( m - 1 ) * 6, m * 2 );
+						const unsigned int uBase = pDl->_VtxCurrentIdx;
+						line.clear();
+						for ( size_t j = from; j < i; j++ )
+						{
+							const float x = X( j );
+							pDl->PrimWriteVtx( ImVec2( x, Y( above[ j ] ) ), uv, Dim( col, 0.72f ) );
+							pDl->PrimWriteVtx( ImVec2( x, Y( below[ j ] ) ), uv, Dim( col, 0.72f ) );
+							line.push_back( ImVec2( x, Y( above[ j ] ) ) );
+						}
+						for ( int j = 0; j + 1 < m; j++ )
+							for ( unsigned int u : { 0u, 2u, 1u, 1u, 2u, 3u } )
+								pDl->PrimWriteIdx( (ImDrawIdx)( uBase + (unsigned int)j * 2 + u ) );
+						pDl->AddPolyline( line.data(), (int)line.size(), col, 0, Px( 1.5f ) );
+					}
+					from = i;
+				}
+				below = above;
+			}
+			pDl->PopClipRect();
+			kit::NoteMoving();
+			return h + 24.0f;
+		}
+
+		float Savings( const Pen &g, const Now &d, float w )
+		{
+			float y = 0.0f;
+			const bool bUltra = config::UltraLowLatency();
+			// Ultra low latency holds both on, so there is nothing to switch then.
+			for ( int i = 0; !bUltra && i < 2; i++, y += kSaveH )
+			{
+				if ( i )
+					Separator( g, 0.0f, y, w );
+				SaveRow( g, 0.0f, y, w, d.b.aSavings[ i ], kSaving + i );
+			}
+			if ( !bUltra )
+				Separator( g, 0.0f, y, w );
+			dp::Saving u{ .pszLabel = "Ultra low latency", .pszRow = "display.ultra_low_latency", .bOn = bUltra };
+			u.eNumber = s_flUltra < 0.0f ? dp::Saving::Number::NoData : s_flUltra < (float)delaysave::kShown ? dp::Saving::Number::Nothing : dp::Saving::Number::Saves;
+			u.nTenths = dp::detail::Tenths( s_flUltra );
+			snprintf( u.szWhy, sizeof( u.szWhy ), "nothing is drawn over the game" );
+			SaveRow( g, 0.0f, y, w, u, kSaving + 2 );
+			return y + kSaveH;
+		}
+
+		// Not in the total, and why.
+		float Outside( const Pen &g, const Now &d, float w, std::string *psGo )
+		{
+			const dp::Entry &desk = d.b[ dp::Id::Host ];
+			const float top = std::max( { 0.1f, (float)d.b.flTotal, (float)desk.flMs, (float)d.s.flMenu } );
+			float y = 0.0f;
+			if ( d.s.bDesktop )
+			{
+				const bool b = desk.eKind == dp::Kind::Outside;
+				Row( g, 0.0f, y, w, { .nCause = (int)dp::Id::Host, .sName = "Then your desktop", .sValue = b ? "~" + Tenths( g.Count( "hn", desk.nTenths ) ) : std::string( d.Known() ? "not reported" : "not known yet" ), .sText = desk.szText,
+					.flBar = b ? (float)desk.flMs / top : 0.0f, .col = ColorOf( dp::Id::Host ), .bQuiet = true, .bMs = b, .pszGo = desk.pszGo, .pszGoLabel = desk.pszGoLabel, .pszTip = desk.pszTip }, psGo );
+				y += kRowH;
+				Separator( g, 0.0f, y, w );
+			}
+			const bool b = d.s.bMenu && d.s.flMenu >= 0;
+			Row( g, 0.0f, y, w, { .nCause = kMenu, .sName = "This menu", .sValue = b ? "~" + Tenths( g.Count( "mn", dp::detail::Tenths( d.s.flMenu ) ) ) : std::string( "not known yet" ), .sText = "only while it is open",
+				.flBar = b ? (float)d.s.flMenu / top : 0.0f, .col = ColorOf( dp::Id::Host ), .bQuiet = true, .bMs = b, .pszTip = "Drawing the menu, the blurred game behind it and the pictures in it. It is gone as soon as you close it, so it is in no other number." }, psGo );
+			return y + kRowH;
+		}
+
+		// The short form for Display > General: the total, the bar, what drawing is made of, and apart from it the desktop.
 		float Short( const Pen &g, const Now &d, float w, std::string *psGo )
 		{
 			float y = Head( g, d, w, false );
+			int nClick = -1;
 			if ( w >= 560.0f )
 			{
 				const Pen::Style t{ .s = 13.5f, .c = Col( Role::TextPrimary ), .bBold = true };
@@ -570,56 +669,38 @@ namespace gamescope::overlay
 				g.Text( w - bw + 12.0f, y - 10.5f, "Breakdown", t );
 			}
 			y += 16.0f;
-			y += Bar( g, d, y, w, Pick( 38.0f, 32.0f ), false ) + Pick( 14.0f, 10.0f );
-
-			const auto motions = d.Motions();
-			if ( motions.empty() )
-				g.Cut( 0.0f, y + 16.0f, "Frame generation and Motion blur are off and add nothing", w, { .s = 13.5f } );
-			else
+			y += Bar( g, d, y, w, Pick( 38.0f, 32.0f ), false, &nClick ) + 4.0f;
+			if ( nClick >= 0 && psGo )
 			{
-				float x = g.Text( 0.0f, y + 19.0f, "Motion", { .s = 13.5f } ) + 8.0f;
-				for ( const OnTop &m : motions )
-				{
-					const ImU32 col = ColorOf( m.eId );
-					const Pen::Style num{ .s = 13.5f, .c = col, .bBold = true, .bEven = true }, word{ .s = 13.5f, .c = Col( Role::TextPrimary ) };
-					const std::string v = m.sValue.empty() ? "?" : m.sValue + " ms";
-					const float nw = Pen::W( v, num ), cw = 12.5f + nw + 7.0f + Pen::W( m.pEntry->pszLabel, word ) + 12.5f;
-					if ( x + cw > w )
-						break;
-					Pen q = g;
-					q.a = g.Lit( Id( "ml", (int)m.eId ).c_str(), (int)m.eId );
-					bool bHover;
-					if ( q.Item( m.pEntry->pszGo, x, y, cw, 28.0f, &bHover ) && psGo )
-						*psGo = m.pEntry->pszGo;
-					q.Dashed( x, y, cw, 28.0f, col, 8.0f );
-					q.Text( x + 12.5f, y + 19.0f, v, num );
-					q.Text( x + 12.5f + nw + 7.0f, y + 19.0f, m.pEntry->pszLabel, word );
-					q.Point( x, y, cw, 28.0f, (int)m.eId, std::string( m.pEntry->pszLabel ) + ( m.sValue.empty() ? ", known when you play" : m.sValue == "0" ? ", paused: the game is fast enough alone" : ", about " + m.sValue.substr( 1 ) + " ms" ), m.pEntry->pszTip );
-					x += cw + 8.0f;
-				}
+				s_uOpen |= 1u << nClick;
+				*psGo = "diagnostics.delay_profiler";
 			}
-			y += motions.empty() ? 22.0f : 28.0f;
 
-			const dp::Entry &desk = d.b[ dp::Id::Host ];
-			if ( d.Known() && ( desk.eKind == dp::Kind::Outside || d.b.bHostMissing ) )
+			const auto Line = [ & ]( dp::Id e, const std::string &sWhat, const std::string &sMs, const std::string &sThen, const char *pszTip )
 			{
 				y += 10.0f;
 				Pen q = g;
-				q.a = g.Lit( "hostl", (int)dp::Id::Host );
-				q.Fill( 0.0f, y + 4.5f, 9.0f, 9.0f, Col( Role::DelayHost ), 2.0f );
+				q.a = g.Lit( Id( "ll", (int)e ).c_str(), (int)e );
+				q.Fill( 0.0f, y + 4.5f, 9.0f, 9.0f, ColorOf( e ), 2.0f );
 				const Pen::Style t{ .s = 13.5f }, n{ .s = 13.5f, .c = Col( Role::TextPrimary ), .bBold = true, .bEven = true };
 				float x = 18.0f;
-				if ( desk.eKind == dp::Kind::Outside )
-				{
-					x += q.Text( x, y + 14.5f, "Then your desktop, ", t );
-					x += q.Text( x, y + 14.5f, "~" + Tenths( q.Count( "host", desk.nTenths ) ) + " ms", n );
-					x += q.Text( x, y + 14.5f, ", also without Gamescope-Ritz", t );
-				}
-				else
-					x += q.Text( x, y + 14.5f, "Then your desktop, which does not report its time", t );
-				q.Point( 0.0f, y, x, 18.0f, (int)dp::Id::Host, std::string( desk.pszLabel ) + ( desk.eKind == dp::Kind::Outside ? ", ~" + Tenths( desk.nTenths ) + " ms" : "" ), desk.pszTip );
+				x += q.Text( x, y + 14.5f, sWhat, t );
+				if ( !sMs.empty() )
+					x += q.Text( x, y + 14.5f, sMs, n );
+				q.Cut( x, y + 14.5f, sThen, w - x, { .s = 13.5f, .bEven = true } );
+				q.Point( 0.0f, y, w, 18.0f, (int)e, sWhat + sMs, pszTip );
 				y += 18.0f;
+			};
+			const dp::Entry &draw = d.b[ dp::Id::Draw ], &desk = d.b[ dp::Id::Host ];
+			if ( d.Known() )
+			{
+				const std::string sIn = Inside( d, dp::Id::Draw, 4 );
+				Line( dp::Id::Draw, "Drawing ", d.Approx() + Tenths( g.Count( "dn", draw.nTenths ) ) + " ms", !d.s.bComposited ? ", nothing is drawn over the game" : sIn.empty() ? "" : ": " + sIn, draw.pszTip );
 			}
+			if ( d.Known() && desk.eKind == dp::Kind::Outside )
+				Line( dp::Id::Host, "Then your desktop, ", "~" + Tenths( g.Count( "host", desk.nTenths ) ) + " ms", ", also without Gamescope-Ritz", desk.pszTip );
+			else if ( d.b.bHostMissing )
+				Line( dp::Id::Host, "Then your desktop", "", ", which does not report its time", desk.pszTip );
 			return y;
 		}
 
@@ -627,14 +708,14 @@ namespace gamescope::overlay
 		float FgCost( const Pen &g, float w )
 		{
 			const bool bOn = config::LiveSettings().framegen.enabled;
-			const HeldView h = HeldNow();
 			const FrameGenView v = FrameGenNow();
+			const FrameGenAdded h = FrameGenAdds( config::LiveSettings().framegen.priority == "smoothness" );
 			if ( v.bGliding )
 				kit::NoteMoving();
 			struct Cell { std::string sValue, sUnit, sName, sTag, sTip; };
 			const Cell a[] = {
-				{ !bOn || v.bIdle ? "0" : h.eState == dp::LiveHold::State::Off ? "-" : Fmt( "~%.1f", h.flMs ), "ms", "more delay", !bOn || v.bIdle ? "" : h.eState == dp::LiveHold::State::Live ? "live" : h.eState == dp::LiveHold::State::LastPlay ? "last play" : "",
-				  "A frame in between can only be made once the next real frame is there. Live: what is held back right now." },
+				{ !bOn || v.bIdle ? "0" : Fmt( h.bMeasured ? "%.1f" : "~%.1f", h.flMs ), "ms", "more delay", !bOn || v.bIdle ? "" : !h.bMeasured ? "worked out" : h.bAsPlayed ? "last play" : "",
+				  "A frame in between can only be made once the next real frame is there. What the Delay profiler counts for it: holding back and making." },
 				{ !bOn || v.bIdle ? "0" : Fmt( v.bCostMeasured ? "%.2f" : "~%.2f", v.flCost ), "ms", "graphics card", !bOn || v.bIdle ? "" : !v.bCostMeasured ? "example" : v.bLive ? "" : "last play",
 				  std::string( "How long it works on the new frames, for every frame of the game." ) + ( v.bCostMeasured ? " Measured on your graphics card." : " Not measured here yet: from a Radeon RX 7900 XTX at 1080p." ) },
 				{ Fmt( "%.0f", v.flOut ), "fps", "on your screen", v.bMeasured ? "" : "example", v.bLive ? "Counted: the game's own frames and the made ones." : v.bMeasured ? "Worked out from the game's own rate and these settings." : "No game rate is known, so this is an example." },
@@ -667,13 +748,16 @@ namespace gamescope::overlay
 			s_nHotFrame = n;
 		}
 		// The number stands lower under the card's name than a row would.
-		const float flTop = eWhat == ui::CardPicture::DelayShort ? Pick( 11.0f, 8.0f ) : eWhat == ui::CardPicture::DelayProfiler ? Pick( 14.0f, 10.0f ) : 0.0f;
+		const float flTop = eWhat == ui::CardPicture::DelayShort ? Pick( 11.0f, 8.0f ) : eWhat == ui::CardPicture::DelayProfiler ? Pick( 14.0f, 10.0f ) : eWhat == ui::CardPicture::DelayHistory ? 8.0f : 0.0f;
 		const Pen g{ ImVec2( vPos.x, vPos.y + Px( flTop ) ), bDraw };
 		const float w = flWidth / Scale();
 		ImGui::PushID( "delay" );
 		ImGui::PushID( (int)eWhat );
 		const float h = eWhat == ui::CardPicture::DelayShort ? Short( g, Read(), w, psGo )
-			: eWhat == ui::CardPicture::DelayProfiler ? Full( g, Read(), w, psGo )
+			: eWhat == ui::CardPicture::DelayProfiler ? Full( g, Read( true ), w, psGo )
+			: eWhat == ui::CardPicture::DelayHistory ? History( g, w )
+			: eWhat == ui::CardPicture::DelaySavings ? Savings( g, Read(), w )
+			: eWhat == ui::CardPicture::DelayOutside ? Outside( g, Read(), w, psGo )
 			: eWhat == ui::CardPicture::FrameGenCost ? FgCost( g, w ) : 0.0f;
 		ImGui::PopID();
 		ImGui::PopID();
@@ -696,7 +780,7 @@ namespace gamescope::overlay
 			float at = x;
 			for ( size_t i = 0; i < parts.size(); i++ )
 			{
-				const float W = g.Wide( Id( "p", (int)parts[ i ]->eId ).c_str(), room * (float)parts[ i ]->nTenths / (float)std::max( 1, d.b.nTotal ) );
+				const float W = g.Wide( Id( "p", (int)parts[ i ]->eId ).c_str(), room * (float)( parts[ i ]->flMs / std::max( 0.001, d.b.flTotal ) ) );
 				if ( bDraw )
 					g.Part( g.R( at, -3.0f, std::max( 1.0f, W ), 6.0f ), i == 0 ? 3.0f : 0.01f, i + 1 == parts.size() ? 3.0f : 0.01f, ColorOf( parts[ i ]->eId ), false );
 				at += W + 1.5f;
@@ -709,12 +793,27 @@ namespace gamescope::overlay
 
 	float DelaySavingLine( const std::string &sRow, ImVec2 vPos, float flWidth, bool bDraw )
 	{
+		std::string b, t;
+		bool bGood = false;
+		if ( sRow == "display.ultra_low_latency" )
+		{
+			Read();
+			const bool bOn = config::UltraLowLatency();
+			if ( s_flUltra < 0.0f )
+				t = bOn ? "How much it saves is known once it has been off." : "How much it saves is known as soon as the game shows new pictures.";
+			else
+			{
+				b = "~" + Tenths( dp::detail::Tenths( s_flUltra ) ) + " ms";
+				t = bOn ? "less delay than without it" : "less delay if you turn it on";
+				bGood = bOn;
+			}
+		}
 		for ( const dp::Saving &x : Read().b.aSavings )
 		{
-			if ( sRow != x.pszRow )
+			if ( sRow != x.pszRow || config::UltraLowLatency() )
 				continue;
 			using N = dp::Saving::Number;
-			std::string b, t;
+			bGood = x.eNumber == N::Saves && x.bOn;
 			switch ( x.eNumber )
 			{
 				case N::Saves:   b = ( x.bAtLeast ? "at least ~" : "~" ) + Tenths( x.nTenths ) + " ms"; t = x.bOn ? "less delay right now" : "less delay if you turn it on"; break;
@@ -722,25 +821,47 @@ namespace gamescope::overlay
 				case N::Unknown: b = "Unknown"; t = x.bOn ? "how much it saves, until you play with it" : "how much it saves, until it is switched on"; break;
 				default:         t = x.szWhy; break;
 			}
-			const Pen g{ vPos, bDraw };
-			const Pen::Style num{ .s = 19.0f, .c = Col( x.eNumber == N::Saves && x.bOn ? Role::AccentBase : Role::TextPrimary ), .bBold = true, .bEven = true }, word{ .s = 14.0f };
-			const float w = flWidth / Scale(), nw = b.empty() ? 0.0f : g.Text( 0.0f, 19.0f, b, num ) + 10.0f;
-			// Its words go on a line of their own where they do not fit beside the number.
-			if ( nw > 0.0f && nw + Pen::W( t, word ) > w )
-			{
-				const float h = kit::Prose( g.P( 0.0f, 26.0f ), Px( w ), TypeRole::Brief, 19.0f, bDraw ? Col( Role::TextBody ) : 0, t.c_str() );
-				return Px( 26.0f + 12.0f ) + h;
-			}
-			g.Text( nw, 19.0f, t, word );
-			return Px( 24.0f + 12.0f );
 		}
-		return 0.0f;
+		if ( t.empty() )
+			return 0.0f;
+		const Pen g{ vPos, bDraw };
+		const Pen::Style num{ .s = 19.0f, .c = Col( bGood ? Role::AccentBase : Role::TextPrimary ), .bBold = true, .bEven = true }, word{ .s = 14.0f };
+		const float w = flWidth / Scale(), nw = b.empty() ? 0.0f : g.Text( 0.0f, 19.0f, b, num ) + 10.0f;
+		// Its words go on lines of their own where they do not fit beside the number.
+		if ( nw + Pen::W( t, word ) > w )
+		{
+			const float y = nw > 0.0f ? 26.0f : 4.0f;
+			const float h = kit::Prose( g.P( 0.0f, y ), Px( w ), TypeRole::Brief, 19.0f, bDraw ? Col( Role::TextBody ) : 0, t.c_str() );
+			return Px( y + 12.0f ) + h;
+		}
+		g.Text( nw, 19.0f, t, word );
+		return Px( 24.0f + 12.0f );
+	}
+
+	namespace panetime
+	{
+		FrameGenAdded FrameGenAdds( bool bSmoothness )
+		{
+			const Now &d = Read();
+			const bool bNow = config::LiveSettings().framegen.priority == "smoothness";
+			const dp::Entry &e = d.b[ dp::Id::FrameGen ];
+			if ( d.Known() && e.eKind == dp::Kind::Added && d.s.flHold >= 0 )
+			{
+				const float fl = (float)e.flMs + ( bNow == bSmoothness ? 0.0f : SteadyHoldMs( bSmoothness ) - SteadyHoldMs( bNow ) );
+				return { std::max( 0.0f, fl ), bNow == bSmoothness && !d.Rough(), d.s.bPausedByMenu || !d.s.bMenu };
+			}
+			// Not at work: with it the whole delay is as long as the pacing runs behind the game, and what
+			// there is without it goes into that.
+			const float flBase = d.Known() ? (float)( std::max( 0.0, d.b[ dp::Id::Wait ].flMs ) + std::max( 0.0, d.b[ dp::Id::Draw ].flMs ) + std::max( 0.0, d.b[ dp::Id::HeadStart ].flMs ) ) : 0.0f;
+			return { std::max( 0.0f, SteadyHoldMs( bSmoothness ) - flBase ), false, false };
+		}
 	}
 
 	void Pictures_PlayEnded()
 	{
-		s_AtPlay = DelaySettings::Now();
-		s_bAtPlay = true;
+		s_AtPlay = s_Last = DelaySettings::Now();
 		s_ulSeq = 0;
+		s_bNewMenu = true;
+		dp::InMenu().FrameGenAsPlayed( true );
 	}
 }

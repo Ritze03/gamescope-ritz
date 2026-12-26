@@ -13,6 +13,7 @@
 #include "Overlay/PanelDisplay.h"
 #include "Overlay/PanelCursor.h"
 #include "Overlay/PanelChangelog.h"
+#include "Overlay/PanelDelay.h"
 #include "Overlay/PanelDiagnostics.h"
 #include "Overlay/PanelLog.h"
 #include "Overlay/PanelShaders.h"
@@ -90,6 +91,7 @@ namespace gamescope::ui::shell
 		NullBinds_RegisterArea( reg );
 		TrueSens_RegisterArea( reg );
 		PanelDiagnostics_RegisterArea( reg );
+		PanelDelay_RegisterArea( reg );
 		PanelLog_RegisterArea( reg );
 		PanelChangelog_RegisterArea( reg );
 		PanelConfig_RegisterAreas( reg );

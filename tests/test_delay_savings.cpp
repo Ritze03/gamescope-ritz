@@ -428,7 +428,7 @@ TEST_CASE( "delay savings: the design's example adds up in the printed tenths", 
 	dp::Snapshot s;
 	s.bPlayed = s.bComposited = true;
 	s.uWhy = dp::kFrameGen | dp::kEffects | dp::kHud | dp::kReadout | dp::kCrosshair;
-	s.nEffects = 2;
+	s.uEffects = dp::kFxSharpener | dp::kFxBloom;
 	s.flLine = 0;
 	s.flWait = 3.14; s.flDraw = 1.24; s.flHead = 1.44; s.flTotal = 5.82;
 	s.flHost = 0.7;
@@ -439,7 +439,7 @@ TEST_CASE( "delay savings: the design's example adds up in the printed tenths", 
 	CHECK( b.nTotal == 58 );
 	CHECK( b[ dp::Id::Wait ].nTenths + b[ dp::Id::Draw ].nTenths + b[ dp::Id::HeadStart ].nTenths == 58 );
 	CHECK( b.nWithout == 72 );
-	CHECK( std::string( b[ dp::Id::Draw ].szText ) == "for new frames, 2 effects and more" );
+	CHECK( std::string( b[ dp::Id::Draw ].szText ) == "for 2 effects, the HUD and more" );
 	CHECK( std::string( b[ dp::Id::HeadStart ].szText ) == "begins early, to be ready in time" );
 	CHECK( std::string( b.aSavings[ 0 ].szWhy ) == "starts drawing as late as possible" );
 	CHECK( std::string( b.aSavings[ 1 ].szWhy ) == "Frame generation sets the timing itself" );

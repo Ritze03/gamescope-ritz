@@ -2,16 +2,11 @@
 // see PanelDiagnostics.h and superdoc/features/diagnostics.md.
 #include "PanelDiagnostics.h"
 
-#include <algorithm>
-#include <cstdio>
 #include <functional>
 #include <string>
 
-#include "DelayLive.h"
 #include "Diagnostics.h"
 #include "UI/Registry.h"
-#include "steamcompmgr.hpp"      // cv_ritz_low_latency_output
-#include "vblankmanager.hpp"     // vblank_measured_lead
 
 namespace gamescope
 {
@@ -50,81 +45,6 @@ namespace gamescope
 			return !Diagnostics_ScanoutApplicable() ||
 				( Diagnostics_BlockScanout() == rec.bBlockScanout && Diagnostics_CompressOutputImages() == rec.bCompress );
 		}
-
-		// ---- delay profiler (DelayProfile.h) --------------------------------
-		namespace dp = delayprofile;
-
-		dp::Snapshot Delay() { return dp::Global().Read(); }
-
-		std::string Ms( double fl, const char *pszNone = "not measured" )
-		{
-			if ( fl < 0 )
-				return pszNone;
-			char sz[ 32 ];
-			snprintf( sz, sizeof( sz ), "%.*f ms", fl < 1.0 ? 2 : 1, fl );
-			return sz;
-		}
-
-		// The reasons a paint was redrawn, as names; past nMax the rest is counted.
-		std::string Reasons( uint32_t uWhy, int nMax )
-		{
-			static constexpr const char *k_apszWhy[] = { "FSR", "NIS", "effects", "HUD", "Zoom",
-				"frame gen", "motion blur", "ReShade", "scaling filter", "colors", "background blur",
-				"fade", "notification", "HDR" };
-			std::string s;
-			int n = 0, nMore = 0;
-			for ( uint32_t i = 0; i < std::size( k_apszWhy ); i++ )
-			{
-				if ( !( uWhy & ( 1u << i ) ) )
-					continue;
-				if ( n++ >= nMax )
-					nMore++;
-				else
-					s += ( s.empty() ? "" : ", " ) + std::string( k_apszWhy[ i ] );
-			}
-			if ( nMore )
-				s += " +" + std::to_string( nMore );
-			return s.empty() ? "other layers" : s;
-		}
-
-		// ---- what the profiler's row and Current state say ------------------
-		std::string Total()
-		{
-			const dp::Snapshot s = Delay();
-			if ( s.flTotal < 0 )
-				return "play a moment first";
-			return Ms( s.flTotal );
-		}
-
-		std::string Picture()
-		{
-			const dp::Snapshot s = Delay();
-			if ( !s.bPlayed )
-				return "-";
-			return s.bComposited ? "redrawn: " + Reasons( s.uWhy, 32 ) : std::string( "passed straight through" );
-		}
-
-		void RegisterDelayRow( ui::Area &a )
-		{
-			a.Group( "Delay while playing" );
-			a.GroupColumn( 0 );
-
-			a.Facts( "diagnostics.delay_profiler", "Delay profiler", []{ return Total(); } )
-				.Brief( "What Gamescope-Ritz adds" )
-				.Short( "From a finished game frame until Gamescope-Ritz hands it on, in the last second "
-				        "of play. This menu changes the delay itself." )
-				.Help( "How much delay Gamescope-Ritz adds, from the game's frame being ready to the picture "
-				       "being handed on for its refresh. The values are from the last second of play before this menu opened, "
-				       "because the menu itself changes the delay. To measure again, close it, play a "
-				       "moment and reopen it." )
-				.Keywords( "delay latency input lag profiler total milliseconds performance while playing "
-				           "savings low-latency head start queue in line without "
-				           "waiting refresh wake-up vblank drawing compositing paint desktop host compositor "
-				           "presentation feedback composite passthrough direct redrawn arrival tearing vrr "
-				           "gpu graphics card shared pass shader effects fsr nis upscaling sharpen hud fps "
-				           "crosshair zoom frame generation motion search motion blur graph spikes" )
-				.Style( ui::RowStyle::Delay );
-		}
 	}
 
 	void PanelDiagnostics_RegisterArea( ui::Registry &reg )
@@ -137,8 +57,7 @@ namespace gamescope
 		a.Keywords( "compatibility environment desktop gpu recommended detect machine "
 		            "diagnostics check hyprland gnome kde direct scanout direct_scanout hyprctl frames "
 		            "lost frame generation host nested wayland problem warning fix "
-		            "wiki docs documentation render options browser link open "
-		            "delay latency lag profiler milliseconds" );
+		            "wiki docs documentation render options browser link open" );
 		// What needs attention comes first, then the two switches against what fits this desktop.
 		a.Summary( []
 		{
@@ -317,8 +236,6 @@ namespace gamescope
 			.Short( "Why Direct scanout shows what it shows." )
 			.Help( "Why the Direct scanout check shows what it shows." );
 
-		RegisterDelayRow( a );
-
 		// What the other pages report (Registry::Report()).
 		reg.ReportsGoTo( a, "Current state" );
 		reg.Report( []( ui::Area &d )
@@ -328,15 +245,8 @@ namespace gamescope
 				.Short( "What the check of direct scanout went by." )
 				.Help( "What the check of direct scanout went by, in full. The Detail row under Environment has it in short." )
 				.Keywords( "direct scanout reason why hyprland check" );
-			d.Facts( "diagnostics.picture_path", "Picture", []{ return Picture(); } )
-				.Brief( "Whether it is drawn again" )
-				.Short( "Whether Gamescope-Ritz passed the game's picture on as it is, or had to draw it again, and what for." )
-				.Help( "While you last played: whether Gamescope-Ritz passed the game's picture on as it is, "
-				       "or had to draw it again, and for which features. Drawing it again takes a little time on the graphics card." )
-				.Keywords( "picture composited passthrough direct redrawn layers why" );
 		} );
 
-		a.Card( "Delay profiler", { "diagnostics.delay_profiler" } ).Wide().Draws( ui::CardPicture::DelayProfiler );
 		a.Card( "Output", { "display.block_direct_scanout", "display.compress_output_images",
 		                    "diagnostics.pick_recommended", "diagnostics.redetect" } );
 		a.Card( "Environment", { "diagnostics.desktop", "diagnostics.gpu", "diagnostics.backend",

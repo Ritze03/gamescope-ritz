@@ -20,7 +20,8 @@ namespace delayprofile
 	class Menu
 	{
 	public:
-		struct Point { uint64_t ulAt = 0; float flMs = 0; };
+		// One moment of the graph: the causes in kCauses' order, together the total.
+		struct Point { uint64_t ulAt = 0; float aflMs[ std::size( kCauses ) ] = {}; };
 
 		// The stages of a composited menu picture, when the graphics card's times arrive.
 		void Stages( uint64_t ulStart, uint64_t ulEnd, uint64_t ulNow, const GpuTimes &g, double flMenuCpu, bool bComposited )
@@ -56,9 +57,11 @@ namespace delayprofile
 			if ( ulNow - m_ulHistoryAt >= kHistoryEvery )
 			{
 				m_ulHistoryAt = ulNow;
-				if ( const Snapshot s = Finish( m_Live.Read( &play ) ); s.flTotal >= 0 )
+				if ( const Breakdown b = Explain( Finish( m_Live.Read( &play ) ) ); b.flTotal >= 0 )
 				{
-					m_aHistory[ m_uHistory++ % kHistory ] = { ulNow, (float)s.flTotal };
+					Point &pt = m_aHistory[ m_uHistory++ % kHistory ] = { ulNow };
+					for ( size_t i = 0; i < std::size( kCauses ); i++ )
+						pt.aflMs[ i ] = std::max( 0.0f, (float)b[ kCauses[ i ] ].flMs );
 				}
 			}
 			if ( !m_ulWindow )
@@ -101,7 +104,7 @@ namespace delayprofile
 			std::scoped_lock lock( m_Mutex );
 			return m_Shown;
 		}
-		// The live total of the last seconds, oldest first; returns how many.
+		// The last seconds, oldest first; returns how many.
 		size_t History( Point ( &aOut )[ kHistory ] ) const
 		{
 			std::scoped_lock lock( m_Mutex );
@@ -134,6 +137,7 @@ namespace delayprofile
 		{
 			s.bMenu = true;
 			s.bPausedByMenu = m_bPaused;
+			s.bFgUnknown = m_bFgUnknown;
 			return s;
 		}
 
@@ -173,6 +177,7 @@ namespace delayprofile
 				|| ( f.bTearing && f.bAsyncGame && !f.bOverlayUp && ( !p.bComposited || ( f.bOutputOn && f.bNested && f.eTears == Tears::Yes ) ) ) );
 			// Frame generation that was at work while playing and is only paused by the menu's cursor.
 			bPaused = f.bFrameGen && !p.bPaced && play.flHold >= 0 && m_bFgSame;
+			m_bFgUnknown = f.bFrameGen && !p.bPaced && !m_bFgSame;
 			if ( bAtOnce )
 			{
 				f.eCause = Cause::Arrival;
@@ -213,7 +218,7 @@ namespace delayprofile
 		Snapshot m_Shown;
 		PlayPass m_Pass;
 		double   m_flDraw = -1;
-		bool     m_bDrawnAsComposite = false, m_bPaused = false, m_bFgSame = true;
+		bool     m_bDrawnAsComposite = false, m_bPaused = false, m_bFgSame = true, m_bFgUnknown = false;
 		std::array<double, 60> m_aflDraws{};
 		size_t   m_uDraws = 0;
 		uint64_t m_ulLast = 0, m_ulWindow = 0, m_ulHistoryAt = 0;

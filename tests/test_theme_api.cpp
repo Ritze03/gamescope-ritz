@@ -151,24 +151,20 @@ TEST_CASE( "delay entries: only the measured spans add up to the total", "[theme
 	REQUIRE( dp::Explain( s )[ dp::Id::Wait ].eKind == dp::Kind::NoData );
 	s.bPlayed = s.bComposited = true;
 	s.uWhy = dp::kFsr | dp::kEffects | dp::kFrameGen;
-	s.flWait = 4; s.flDraw = 1; s.flTotal = 5; s.flGpu = 0.5; s.flEffects = 0.2; s.flHold = 8;
+	s.flHold = 8; s.flWait = 4; s.flDraw = 1; s.flTotal = 13;
 	const dp::Breakdown b = dp::Explain( s );
 	double flSum = 0;
 	for ( const dp::Entry &e : b.aEntries )
 	{
 		REQUIRE( e.eId == dp::Id( &e - b.aEntries ) );
-		if ( e.eKind == dp::Kind::Measured )
+		if ( e.eKind == dp::Kind::Added )
 			flSum += e.flMs;
 	}
 	REQUIRE( flSum == b.flTotal );
 	REQUIRE( b.bHostMissing );
-	REQUIRE( b[ dp::Id::Host ].eKind == dp::Kind::NotMeasured );
-	REQUIRE( ( b[ dp::Id::Gpu ].eKind == dp::Kind::PartOf && b[ dp::Id::Gpu ].eParent == dp::Id::Draw ) );
-	REQUIRE( b[ dp::Id::Effects ].eParent == dp::Id::Gpu );
-	REQUIRE( b[ dp::Id::Upscale ].eKind == dp::Kind::SharedPass );
-	REQUIRE( b[ dp::Id::Zoom ].eKind == dp::Kind::Off );
-	REQUIRE( b[ dp::Id::MotionSearch ].eKind == dp::Kind::NotMeasured );
-	REQUIRE( ( b[ dp::Id::FrameGen ].eKind == dp::Kind::Estimate && b.flEstimates == 8 ) );
+	REQUIRE( b[ dp::Id::Host ].eKind == dp::Kind::NoData );
+	REQUIRE( b[ dp::Id::FrameGen ].flMs == 8 );
+	REQUIRE( b[ dp::Id::MotionBlur ].eKind == dp::Kind::Off );
 }
 
 #include "FrameTimes.h"

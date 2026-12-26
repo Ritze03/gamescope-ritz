@@ -180,13 +180,16 @@ and `ignored` where the host shows frames at once or the nested refresh is not t
 ## Line 4: delay (2026-12-25)
 
 ```
-status: delay now 3.39 line 0.00 wait 1.84 draw 0.28 head 1.27 ms | without 5.40 | desktop 0.12 | lead 1.56
-| wake-up on +2.01 (starts drawing as late as possible) | output on 0.00 (only helps with Allow tearing on)
-| late 0% vsync 100% arrival 0% | hold now -1.0 play -1.0
+status: delay now 3.39 line 0.00 framegen -1.00 blur -1.00 wait 1.84 draw 0.28 head 1.27 ms | without 5.40
+| ultra saves 0.00 | desktop 0.12 | lead 1.56 | wake-up on +2.01 (starts drawing as late as possible)
+| output on 0.00 (only helps with Allow tearing on) | late 0% vsync 100% arrival 0% | hold -1.00, pacer -1.00
+| menu 0.00 | drawing: Getting ready 0.08, ...
 ```
 
 The [delay profiler](delay-profiler.md)'s numbers: the total added delay with its parts, the same
-without the two low-latency switches, the desktop's own time (in no sum), the wake-up lead, per switch
-its position, what it saves or would save (`+` behind it: at least) and why, the shares of pictures a refresh late, shown on a
-refresh and painted on arrival, frame generation's hold now and during play. `-1` (shares: `-100%`) =
-no value. Frozen while the menu is open, and missing before the first game frame.
+without the two low-latency switches, what Ultra low latency would save, the desktop's own time (in no
+sum), the wake-up lead, per switch its position, what it saves or would save (`+` behind it: at least) and
+why, the shares of pictures a refresh late, shown on a refresh and painted on arrival, what frame generation
+holds back and how far its pacer runs behind, what an open menu costs, and the stages of drawing. `-1`
+(shares: `-100%`) = no value. Missing before the first game frame. Frozen while the menu is open; then a second line
+`status: delay behind the menu ...` has the same worked out for play, as the menu shows it.

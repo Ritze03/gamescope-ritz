@@ -12,6 +12,8 @@ All notable user-facing changes, newest first. Categories:
 ### Added
 - **Ultra low latency**: one switch in Display > General turns off everything drawn over
   the game for the least delay; your settings come back when you turn it off.
+- **Delay profiler page**: Other > Delay profiler shows live what adds delay; click a
+  cause such as Drawing to see each step in it and the setting that changes it.
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
 - **Frame generation quality**: Quality and Performance is now one choice for every
   Motion version; with Learned, Performance uses half precision.
@@ -19,6 +21,8 @@ All notable user-facing changes, newest first. Categories:
   of your profiles.
 
 ### Fixed
+- **Added delay**: is measured while this menu is open, always without what the menu
+  itself costs, and Frame generation and Motion blur are part of the one number now.
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.
 - **Shaders comparison**: with an effect selected the left half now shows the game with

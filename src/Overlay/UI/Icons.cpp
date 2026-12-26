@@ -155,6 +155,12 @@ namespace gamescope::ui
 		{ "system.diagnostics", 2, {
 			Path( { { 2.5f, 12.5f }, { 7.0f, 12.5f }, { 9.5f, 5.5f }, { 13.5f, 19.0f }, { 15.7f, 12.5f }, { 18.0f, 12.5f } } ),
 			Heart( Disc( 20.0f, 12.5f, 2.0f ) ) } },
+		{ "system.delay_profiler", 5, {   // a stopwatch
+			Circ( 12.0f, 13.5f, 7.5f ),
+			Path( { { 9.5f, 2.75f }, { 14.5f, 2.75f } } ),
+			Path( { { 12.0f, 2.75f }, { 12.0f, 6.0f } } ),
+			Path( { { 12.0f, 13.5f }, { 15.0f, 10.0f } } ),
+			Heart( Disc( 12.0f, 13.5f, 2.0f ) ) } },
 		{ "system.log", 6, {
 			Heart( Bar( 3.5f, 5.0f, 6.5f, 8.0f ) ),
 			Path( { { 9.5f, 6.5f }, { 20.5f, 6.5f } } ),

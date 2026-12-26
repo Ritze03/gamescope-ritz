@@ -8,7 +8,7 @@ set, and has a **Recheck all** button. The warning can be silenced
 `src/Overlay/DiagnosticsLogic.h` (pure: parsing and state decisions,
 `tests/test_diagnostics.cpp`), `src/Overlay/PanelDiagnostics.cpp` (area). One check today.
 
-Its **Delay while playing** group is the one row of the [delay profiler](delay-profiler.md).
+The [delay profiler](delay-profiler.md) is a page of its own below it since 2026-12-26.
 
 The line under the page's name (2026-12-25): the headline of the checks while something needs attention, else
 "Everything is set as recommended for <desktop>", or "Not everything ..." when one of the two switches differs.

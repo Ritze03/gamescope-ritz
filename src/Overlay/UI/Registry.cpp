@@ -1446,6 +1446,7 @@ namespace gamescope::ui
 			{ "setup.keybinds",        RailGroup::Settings },
 			// ---- OTHER -- unchanged.
 			{ "system.diagnostics",    RailGroup::Other },   // "Compatibility" (2026-11-08)
+			{ "system.delay_profiler", RailGroup::Other },   // 2026-12-26, before a card in Compatibility
 			{ "system.log",            RailGroup::Other },
 			{ "system.changelog",      RailGroup::Other },
 		};

@@ -1,49 +1,53 @@
 # Delay profiler
 
-One row, **Delay profiler**, in **OTHER > Compatibility** (`system.diagnostics`, id
-`diagnostics.delay_profiler`), since 2026-12-22. Its value is the total added delay; selecting it
-shows what the number means in the right column; everything else stands in the card itself. The user's request: *"a simple profiler in the diagnostics
-group, where the user can easily check which features/layers add how much delay."* It began as 15
-rows in two groups; then the user asked: *"make the profiler a single entry in the main gui pane,
-with all of the values sitting inside of the inspector rail. If it makes sense, you can add a
-graph."* No history, export or setting. Code: `src/DelayProfile.h` (smoothing, the
-graph's ring and the breakdown, pure, `tests/test_delay_profile.cpp`), `src/DelaySavings.h` (one
-frame's parts and savings, pure), `DelayProfile_Note()` in `steamcompmgr.cpp`
-(one sample per new game frame shown), the row and its page in
-`src/Overlay/PanelDiagnostics.cpp`, the card in `src/Overlay/PaneDelay.cpp`. Background:
-[low-latency analysis](../planning/low-latency-analysis.md#profiler-what-exists-and-what-is-missing).
+The page **OTHER > Delay profiler** (`system.delay_profiler`, below Compatibility, since 2026-12-26; one
+card in Compatibility before, 2026-12-22): everything Gamescope-Ritz adds between a finished picture of the
+game and handing it on, live, by cause, and what each cause is made of. The user: *"a simple profiler ...
+where the user can easily check which features/layers add how much delay"*, and later: *"a separate page for
+the delay profiler that really shows what adds the delay and updates live as well"*.
 
-## The page
+| Code | What |
+|---|---|
+| `src/DelayStages.h` | the stages of drawing one picture, pure (`tests/test_delay_stages.cpp`) |
+| `src/DelaySavings.h` | one picture's parts and savings, pure (`tests/test_delay_savings.cpp`) |
+| `src/DelayProfile.h` | smoothing, the total, `Explain()`, `Steps()`, pure (`tests/test_delay_profile.cpp`) |
+| `src/DelayMenu.h` | the delay behind the open menu, pure (`tests/test_delay_menu.cpp`) |
+| `rendervulkan.cpp` "PAINT SPLIT", `record_play_passes()` | timestamps, and the passes as they are without the menu |
+| `steamcompmgr.cpp` `DelayProfile_Note()` | one sample per new picture on the screen |
+| `src/Overlay/PanelDelay.cpp`, `PaneDelay.cpp` (`DelayView.h`) | the page's registry entries, and everything drawn |
 
-The card **Delay profiler** (`ui::CardPicture::DelayProfiler`): the total, its bar, Breakdown, Savings, Motion,
-and behind **Details** the numbers under them (`dp::Details()`). What the picture was redrawn for is the row
-**Picture** under Compatibility > Current state. `Why no list in the right column (2026-12-25):` it repeated
-the card in about 20 small lines, and the approved design has only the explanation there. Every part is also
-a search keyword of the one row.
-
-## "While playing"
-
-The open settings overlay or launcher forces compositing and ends tearing, so live values would
-describe the menu. While either is in the picture, and for 0.5 s after, nothing is recorded: the
-panel keeps the last values from play, including which features were on. A changed setting shows
-after closing the menu, playing a moment and reopening. Two exceptions: frame generation's hold
-("The live hold"), and the two low-latency switches, whose change is worked out at once ("Savings").
-
-Values are means over the last complete second. A value that stopped being sampled more than
-3 s before the last recorded frame is dropped.
+Background: [low-latency analysis](../planning/low-latency-analysis.md#profiler-what-exists-and-what-is-missing).
 
 ## Total and its parts
 
-Consecutive spans per new game frame, so they add up (`delayprofile::kCauses`, in this order):
+One sample per **new picture on the screen**: a new game frame, or one that Frame generation or Motion blur
+made. Everything ours is in the one total (2026-12-26). `Why`, the user: *"it should be in the main bar as
+well and also show in the top right. Because right now I have to add up values in my head ... without being
+lied to essentially."* Until then Frame generation and Motion blur stood beside it as estimates.
+
+Consecutive parts, so they add up (`delayprofile::kCauses`, in this order):
 
 | Value (`Id`) | From, to | Kind |
 |---|---|---|
 | Frames in line (`Line`) | the whole refreshes a frame that is released one per tick (V-Sync, or an FPS limit on the refresh grid) stood behind older ones | measured, split off the wait |
+| Frame generation (`FrameGen`) | how much older a picture's content is at `paint_all()` than the game's own newest frame would have been (**holding back**), plus its own graphics work (**making**, taken out of Drawing) | measured |
+| Motion blur (`MotionBlur`) | half the window a picture mixes, `(t1 - t0) / 2` of the pair's spacing; without Frame generation also making it | measured spacing, worked out window |
 | Waiting for the screen (`Wait`) | the frame's fence signalled (`commit_t::present_time`; the mean of all frames finished since the last paint), `paint_all()` begins; plus refreshes the picture came too late for | measured |
-| Drawing (`Draw`) | `paint_all()` begins, the backend's `Present()` returns (includes the GPU wait) | measured |
-| Head start (`HeadStart`) | `Present()` returned, the refresh the tick aimed at: gamescope's own early wake-up, not used up by drawing. 0 for a picture painted on arrival, under VRR, or shown at once | measured against the timer's grid |
+| Drawing (`Draw`) | `paint_all()` begins, the backend's `Present()` returns (includes the GPU wait) | measured, [stage by stage](#stages) |
+| Head start (`HeadStart`) | `Present()` returned, the refresh the tick aimed at: our own early wake-up, not used up by drawing. 0 for a picture painted on arrival, under VRR, or shown at once | measured against the timer's grid |
 | **Total added** | their sum | |
 | Then your desktop (`Host`), **`Kind::Outside`** | the later of commit and target refresh, the presentation feedback's presented time | measured, nested Wayland only, in **no** sum |
+| This menu (`Snapshot::flMenu`) | what the open menu makes drawing longer by | measured, in **no** sum |
+
+**The delay of a made picture** is the time from the moment it *shows* until it is shown. That moment lies
+between the arrivals of the two game frames it is made of, at `t` of the way (`FrameGen_PrePaint()`,
+`s_ulFGPaintContentNs`). So the total is the real way of the content, whatever is held back or waited for in
+it, and nothing counts twice: a frame that is held back does not also wait for the screen, and making a
+picture is inside the way too. The way is then split so that **each part is what removing it would save**:
+Waiting is what the game's own frames waited (measured on the first paint after each arrived,
+`Paint::flOwnWaitMs`), Frame generation is what is left of the way beyond that. In steady state the total is
+the pacer's delay `D` (`PacingStatus::delayMs`, content to refresh); a unit test checks it for five pairs of
+rates. The number is therefore smaller than `D` plus the other parts, which is what the menu showed before.
 
 `Why` the desktop is not in the total (2026-12-25): "added by Gamescope-Ritz" is what would be gone
 without it, and a game's own window goes through the same desktop. The head start is the opposite
@@ -71,9 +75,62 @@ case: it used to hide in the desktop's time, but it is our own timer waking earl
 - The host part uses only commits that show a new game frame for the first time, not generated,
   repeated or cursor-only ones (`FeedbackCommit_t::bNewFrame`).
 
-**Picture** says whether the frame was passed through or redrawn, and for which features (all of them).
-**New frames go out** says whether they were painted when they arrived or on the refresh tick
-(mixed between 20 % and 80 %).
+Values are means over the last complete second in play (`Smooth::Window`). A value that stopped being
+sampled more than 3 s before the last recorded frame is dropped.
+
+## Stages
+
+What Drawing (and Frame generation, Motion blur, Waiting) is made of: `Steps( breakdown, snapshot, cause )`.
+
+- `vulkan_composite()` writes a timestamp after every stage (`paint_mark()`), up to 32 a paint, in the
+  slots of the paint split; they are read a paint or more later and never waited for.
+  `Why that is honest:` `insertBarrier()` puts a full barrier before every dispatch, so the stages do
+  not overlap, and a timestamp changes nothing about that.
+- In the order they run: getting ready (CPU), waiting for the graphics card (it is busy with the game: the
+  submit until finished, minus our own work), the own ReShade file, what single effects do before the shared
+  pass (measuring the brightness, Bloom, V2's local contrast, the Sharpener's edges), **all effects in one
+  go**, Zoom, upscaling, HUD, the final picture, a copy for a recording, handing it on (CPU).
+- **What shares one pass is not split.** Saturation, Vibrancy, Color Boost, Shadow Control and the rest of
+  the effects are one dispatch, so they are one line with all their names. One effect alone gets the line
+  to itself. FSR's sharpening is in the final pass, and that line says so.
+- **The HUD's share** is the one difference of two measurements: the final pass is drawn with and without
+  its layer, one after the other, only while the menu is open. In play it is "Final picture with the HUD".
+  HUD and crosshair are one layer and one line.
+- The own ReShade file is timed on the CPU, from handing it over until it is finished, because the paint
+  really stands still for it; Frame generation's buffer runs in the same wait and is taken out.
+- Stages are sampled ten times a second, Drawing is measured for every picture: `FitTo()` makes the sampled
+  ones add up to it, and the wait for the graphics card, the one that varies, gives.
+- `RoundTo()`: also the printed tenths add up, stage to cause to total.
+
+## While the menu is open
+
+Every number is **what Gamescope-Ritz adds while you play, without this menu** (`DelayMenu.h`). The menu forces
+a redraw, holds pictures to the refresh, draws itself, a blurred game and live pictures. Until 2026-12-26 the
+values froze when it opened; the user: *"how much would it be without the GUI open would be the more
+informative number"*, *"the added delay doesn't update live"*. So the menu's pictures are measured and worked
+out for play:
+
+- **The menu's work is taken out**: its CPU time before and inside the composite, its passes, and the wait for
+  its own drawing on the general queue (`SettingsOverlay_DrawnAfter()`). What is taken out is the line
+  **This menu**.
+- **The passes it changes are measured as play has them.** `FrameInfo_t::pPlay` is the picture without the menu
+  and with the HUD it hides. At most ten times a second `record_play_passes()` draws scaling and final pass for it
+  into images of its own and times them. The images are freed when the menu closes; the pipelines are compiled
+  in the background and until they are there nothing is shown.
+- **If nothing would be drawn without the menu** (`DelayProfile_Drawn()`, the backends' own rule), only the
+  CPU's way to the desktop is left as Drawing, and the text says "nothing is drawn over the game".
+- **When a picture would go out**: with VRR or real tearing on arrival, so without waiting and head start.
+  On the refresh the wake-up lead is the one `MeasuredLead()` would have for play's drawing time; the wait
+  stays, since a frame arrives whenever it does.
+- **Frame generation** runs behind the menu and is measured. If only the menu pauses it (Pause while cursor
+  visible, Pause at refresh rate), its part, the wait and the blur are the ones of the last second of play, and
+  the line says so (`bPausedByMenu`). If its settings were changed meanwhile nobody knows: it is left out and
+  the head line says that it comes on top (`bFgUnknown`).
+- What only play can tell stays from play: the desktop's reports (its own time, late pictures).
+- **Two speeds.** The page reads `InMenu().Live()` five times a second, gliding. General, the top bar and the
+  lines under the switches read `Steady()`: one mean every 2 s, unchanged below 0.08 ms. A change of a setting the
+  delay depends on starts both anew (`Changed()`); the first calm number then comes after 0.7 s, and until
+  then the old one stands with a "~", worked out for the two low-latency switches.
 
 ## Savings
 
@@ -117,6 +174,10 @@ setting, and the output switch changes the tearing hint and fills queues.
 - Side effect: upstream's average now runs while the switch is on too, so switching off starts from
   a settled lead instead of one from before.
 
+**Ultra low latency** (`UltraSaves()`): the total without the effects, HUD, Frame generation and Motion blur,
+with the head start `MeasuredLead()` gives for what is left; if then nothing is drawn, without the whole pass,
+and without waiting where pictures go out at once. While it is on, its line keeps the value from before.
+
 Held against `scripts/latency-bench` on 2026-12-25 (profiler's saving / difference of the bench's display
 part between runs with the switch on and off, ms):
 
@@ -134,59 +195,37 @@ The FPS limit is the one place where the number is clearly too low: the frames i
 not seen here (motion to picture differed by about 30 ms), hence "at least". Frame generation's hold was the same with the menu
 open and closed (16.6 to 16.9 ms at 30 fps).
 
-## What adds delay
+## The pacer's own hold
 
-| Line | Value | Kind |
-|---|---|---|
-| Graphics card work | GPU time of the whole composite (plus frame generation's own submission) | measured, timestamps |
-| Behind the game on the graphics card | the composite's submit until finished, minus that time | measured, part of Drawing |
-| Shader effects | the effects pre-pass's timer (`vulkan_effects_gpu_us()`) | measured, part of the above |
-| HUD and the rest (`DrawRest`) | Drawing without Shader effects and Motion search | measured, part of Drawing |
-| FSR / NIS, HUD and crosshair, Zoom | "in the shared pass" or "off" | no number |
-| Frame generation | the pacer's hold `D` (`PacingStatus::delayMs`) | estimate, on top of the total |
-| Motion search | frame generation's own command buffer, per game frame | measured, part of Graphics card work |
-| Motion blur | half the shutter window (`blurWindowMs / 2`) | estimate, on top of the total |
-
-`Why` no per-feature numbers for the shared pass: a timestamp pair brackets one command buffer
-whose dispatches overlap on the GPU, so it cannot be split honestly; and part of a feature's cost
-is that it forces a redraw at all, which shows in Waiting and Drawing. Instead Drawing names what the
-picture was redrawn for ("for new frames, 2 effects and more", `DrawnFor()`).
-
-Frame generation's and blur's estimates are not in the total: they are content age (how old the
-pictured moment is), not time between the stamps.
-
-## The live hold
-
-Frame generation's hold goes on while the menu is open, since the pacer does: `delayprofile::HoldNow()`
-(`src/DelayLive.h`, arithmetic in `LiveHold`). Smoothed with a time constant of 0.7 s (`flMs`, for a
-bar), the printed number at most four times a second (`flShown`). It is the hold with the menu open,
-which can differ from play. If only the menu paused generation (Pause while cursor visible, Pause at
-refresh rate): the value of play, state `LastPlay`. Off, or it did not generate during play: no number.
+`delayprofile::HoldNow()` (`src/DelayLive.h`, arithmetic in `LiveHold`) is how far the pacer runs behind the
+game, `D`, live. The Pacing picture uses it to find the pictures that were on the screen and for the width of its
+box. **Every number that is printed** on the Frame generation page is `panetime::FrameGenAdds( bSmoothness )`
+(`PaneTime.h`): the profiler's Frame generation part, and for the Pacing that is not chosen that part moved by the
+difference of the two holds. So the page, General, the top bar and the profiler agree.
 
 ## Checking it
 
 `gamescopectl ritz_status 1` logs `status: delay ...` every second: now with its parts, without, the
 desktop, the lead, each switch's position, saving (wake-up signed) and reason, the late, VSYNC and
-arrival shares, the hold now and in play. `scripts/latency-bench` reads it (`delay` in
+arrival shares, what is held back, the pacer's own hold, the menu's part and every stage. While the menu is
+open a second line `status: delay behind the menu ...` has what the menu shows. `scripts/latency-bench` reads it (`delay` in
 `results.jsonl`) and has the modifiers `+nowake` and `+noout`.
 
 ## Cost
 
-With the menu closed: per new game frame a few clock reads, the reason flags, about 30 plain stores and a
-few subtractions for the savings, and a mutex; per host presented event one more; one float stored per frame
-for the graph; per wake-up the second lead's formula; and GPU timestamps on at most ten composites a second
-(`kGpuEvery`), read back a paint later without waiting. With frame generation on, its paint
-split already timed every composite and now feeds this too (status-line statistics are kept
-apart). Nothing is added when a frame is passed through, and no readback blocks the paint thread.
-The effects timer was already always on while effects are. Nothing here allocates, and nothing a paint
-decides reads it.
+With the menu closed: per new picture a few clock reads, the reason flags, about 40 plain stores and a
+few subtractions for the savings, and a mutex; per host presented event one more; per wake-up the second
+lead's formula; and on at most ten composites a second (`kGpuEvery`) one timestamp per stage, read back a
+paint later without waiting. With frame generation on, its paint split already timed every composite (status-line
+statistics are kept apart). Nothing is added when a picture is passed through. The second draw for the HUD's
+share, its images and pipelines exist only while the menu is open. Nothing a paint decides reads any of it.
 
 ## For other painters
 
 `delayprofile::Explain( Snapshot, Switches )` returns all of the above as data: one entry per line with
-its kind (measured, part of, estimate, outside, shared pass, not measured, off), its words and the
-setting it leads to, and the two savings, so a diagram cannot add what must not be added. The page's
-own values come from it. The game's frame times are a separate ring, `src/FrameTimes.h`, filled in
+its kind (added, off, outside, no data), its words and the setting it leads to, and the two savings; `Steps()` what a
+cause is made of, `Summary()` the same in words ("Upscaling 0.6, Shaders 0.3, HUD 0.1"). A diagram cannot add what must
+not be added. The game's frame times are a separate ring, `src/FrameTimes.h`, filled in
 `commit_t::Signal()` with or without the HUD, also while the menu is open. Both:
 [THEME-API.md](../ui/THEME-API.md).
 
@@ -195,19 +234,27 @@ own values come from it. The game's frame times are a separate ring, `src/FrameT
 `src/Overlay/PaneDelay.cpp` (`DelayView.h`) draws every place from one `Explain()` per frame, so the
 numbers agree everywhere:
 
-- **Display > General, "Added delay"** (`CardPicture::DelayShort`): total, bar, what comes on top
-  (Frame generation live, Motion blur), the desktop in a line of its own, and a button to the page below.
-- **Compatibility, "Delay profiler"** (`CardPicture::DelayProfiler`): the same with every cause as a row
-  (what happens there, the setting that changes it), the two low-latency switches with what they save
-  and why, and Details. Pointing at a cause dims the others.
-- **The top bar** (`DelayHeader()`): the total and its measured parts. Estimates are not in it.
-- **Under the two low-latency switches** (`DelaySavingLine()`): what the switch saves right now.
-- No picture of its own: the right column shows the game, as the approved design does (2026-12-25).
-  There is no frame time graph in the menu; Details names the highest of the last 240 pictures.
+- **Display > General, "Added delay"** (`CardPicture::DelayShort`): total, bar, a line with what Drawing is made of,
+  the desktop in a line of its own, and "Breakdown" to the page. A click on a part of the bar opens the page with
+  that cause open.
+- **The page**: *Added delay* (`DelayProfiler`) with the total, the bar and the causes in the order in time, each
+  bar right below its part of the large one. **A cause with more than one stage opens in place** (Drawing is open from
+  the start): a waterfall, one bar per stage on one time scale that ends with the cause, each with its ms, one
+  plain line and the way to its setting; a second click closes it. `Why no single link on the heading any more:`
+  the user wants *"the individual stages and how much each takes instead of just the full thing and linking me to
+  the option that introduces the most delay at the moment"*. *The last seconds* (`DelayHistory`): 20 s, the
+  causes on top of each other. *What low latency saves* (`DelaySavings`): the three switches. *Not in the number*
+  (`DelayOutside`): the desktop and this menu.
+- **The top bar** (`DelayHeader()`): the total and its parts.
+- **Under the three low-latency switches** (`DelaySavingLine()`): what the switch saves right now.
+- No picture of its own: the right column shows the game, as the approved design does (2026-12-25). What a picture is
+  drawn again for in words is the row **Picture** in Compatibility > Current state.
+- **Sub-pixel movement** (2026-12-26, the user's wish): bars, waterfall and graph keep fractional positions and have
+  soft edges (`Pen::R()`, `Pen::Soft()` are the one place for it); the graph is drawn 0.25 s behind the newest
+  sample and moves with the time, not with the samples.
 
 Solid is measured, outlined is saved or worked out, and "~" stands before every number that is not
 measured. Turning one of the two switches in the menu gives a worked-out number (`Breakdown::bWorkedOut`).
-Any other setting the delay depends on cannot be worked out: the numbers get a "~" and the text says they
-are from before the change. The settings of the last play are noted by `Pictures_PlayEnded()`
-(`Profiler::Overlay()` returns true on the first menu paint after play). `Why:` turning something off and
-still seeing its time reads as "it does nothing".
+The settings of the last play are noted by `Pictures_PlayEnded()` (`Profiler::Overlay()` returns true on the first
+menu paint after play). A cause around half a tenth does not come and go (shown from 0.1, gone below 0.03 ms), and a
+stage that is on keeps its line at 0.0: a list must not jump while it is read.

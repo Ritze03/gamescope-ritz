@@ -568,6 +568,7 @@ src = [
   'Overlay/PanelLog.cpp',
   'Overlay/PanelChangelog.cpp',
   'Overlay/PanelDiagnostics.cpp',
+  'Overlay/PanelDelay.cpp',
   'Overlay/PanelSteamOverlay.cpp',
   'Overlay/Diagnostics.cpp',
   'Overlay/SteamOverlay.cpp',

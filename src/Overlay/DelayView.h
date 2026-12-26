@@ -1,5 +1,5 @@
-// DelayView.h -- the added delay as the menu shows it: the cards on Display > General and on
-// Compatibility, the small bar in the header, the line under the two low-latency switches.
+// DelayView.h -- the added delay as the menu shows it: the card on Display > General, the page Delay
+// profiler, the small bar in the header, the line under the low-latency switches.
 // Which number may be added to which is decided by delayprofile::Explain(), not here
 // (superdoc/features/delay-profiler.md). Paint thread, inside the overlay's ImGui frame.
 #pragma once
@@ -13,7 +13,8 @@
 
 namespace gamescope::overlay
 {
-	// What a card shows below its caption: CardPicture::DelayShort, DelayProfiler, FrameGenCost.
+	// What a card shows below its caption: CardPicture::DelayShort, DelayProfiler and
+	// the other parts of its page, FrameGenCost.
 	// vPos: top left on the screen, flWidth: screen px. Returns the height; bDraw = false only
 	// measures. *psGo becomes the row or area to go to when a link in it was clicked.
 	float DelayCard( ui::CardPicture eWhat, ImVec2 vPos, float flWidth, bool bDraw, std::string *psGo = nullptr );
@@ -23,7 +24,7 @@ namespace gamescope::overlay
 	// bDraw = false only measures.
 	float DelayHeader( const ImRect &rc, bool bWord, bool bDraw );
 
-	// "~1.4 ms less delay right now" for display.low_latency_wakeup and display.low_latency_output,
-	// "" (0 high) for every other row. Goes under the row's explanation.
+	// "~1.4 ms less delay right now" for the three switches of Display > General > Low
+	// latency, "" (0 high) for every other row. Goes under the row's explanation.
 	float DelaySavingLine( const std::string &sRow, ImVec2 vPos, float flWidth, bool bDraw );
 }

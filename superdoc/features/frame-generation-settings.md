@@ -124,12 +124,13 @@ Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each 
   `Why a rule and not the live flags:` the picture used to mark a tile as real when its moment met a
   game frame exactly (1 of 7), while its sentence came from the live flags and said that all are made.
   The row keeps still while the rates only wobble (`pictures::CalmRatio()`, 3 %).
-- **Numbers** (2026-12-26): one source, `panetime::FrameGenNow()` and `HeldNow()`, for the picture, the
+- **Numbers** (2026-12-26): one source, `panetime::FrameGenNow()`, `HeldNow()` and `FrameGenAdds()`, for the picture, the
   Pacing tiles, the Cost card, the subtitle and the Debug view picture. They move like the HUD's number in
   its Smoothing mode, with the same code (`fpsmath::RateWindows` in `FpsDisplay.h`, wrapped by
   `SmoothNumber`): a mean over one second, then a glide. Only what a click changes is there at once. The
   held-back box and the tiles glide with the menu's own easing (Reduced and Off respected).
-- **What the Cost card shows.** *More delay*: `delayprofile::HoldNow()`, the same as the added delay.
+- **What the Cost card shows.** *More delay*: `panetime::FrameGenAdds()`, the Frame generation part of
+  the [added delay](delay-profiler.md#the-pacers-own-hold); the Pacing tiles and the box in the picture print the same.
   *Graphics card*: the last pair's GPU timestamps (`RenderStatus::lastPairGpuMs`), averaged, because a
   pair gets now one and now two or three made pictures; "last play" when nothing is made right now,
   "example" from the table `pictures::kMotionCost` before the first reading. *Fps on your screen*: counted

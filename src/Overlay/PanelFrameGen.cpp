@@ -693,12 +693,9 @@ namespace gamescope
 			.Style( ui::RowStyle::Tiles )
 			.OptionValue( []( int n )
 			{
-				// The chosen one: what is held back now, as the Cost card and the picture say. The other:
-				// what it would be, worked out as in the picture.
-				const overlay::panetime::HeldView h = overlay::panetime::HeldNow();
-				EnsureConfigLoaded();
-				const bool bThis = IndexOf( s_Settings.framegen.priority, kPriorityKeys, 2, 1 ) == n;
-				return overlay::panetime::Ms( bThis && h.eState == delayprofile::LiveHold::State::Live ? h.flMs : overlay::panetime::SteadyHoldMs( n == 1 ) );
+				// What it adds, as the Cost card, the picture and the Delay profiler say. The other one's:
+				// worked out from that.
+				return overlay::panetime::Ms( overlay::panetime::FrameGenAdds( n == 1 ).flMs );
 			} );
 
 		a.Choice( "framegen.motion_version", "Motion version",

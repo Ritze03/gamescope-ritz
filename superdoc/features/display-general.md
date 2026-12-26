@@ -366,6 +366,8 @@ old values somewhere, and an edit made meanwhile would be lost.
   (`g_nativeEffects.bAllOff`, `fghost::SetConfig()`, `fghost::SetBlurConfig()`); HUD and crosshair ask in
   every picture. The switch hands all of them on again itself. It does not go through
   `ritz_apply_config_live`, which would set the FPS limit again too.
+- Under the switch stands what it would save right now, measured while the menu is open, and while it is on what
+  it saved ([delay-profiler.md](delay-profiler.md#savings)).
 - The five pages show one line at the top, "Held off by Ultra low latency", with "Open" to the switch
   (`HeldOffByUltra()`, `src/Overlay/UltraLowLatency.h`), only while their feature is on; their lamp
   in the rail is off. Their settings stay editable.

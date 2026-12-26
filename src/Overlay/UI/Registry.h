@@ -474,7 +474,10 @@ namespace gamescope::ui
 	{
 		Nothing,
 		DelayShort,     // "Added delay" on Display > General
-		DelayProfiler,  // the whole delay profiler
+		DelayProfiler,  // the page Delay profiler: the total and its causes
+		DelayHistory,   // ... its last seconds
+		DelaySavings,   // ... what the low-latency switches save
+		DelayOutside,   // ... what is not in the total: the desktop, this menu
 		FrameGenCost,   // more delay, graphics card, on your screen
 		Profiles,       // the list of saved profiles with its verbs
 	};

@@ -74,6 +74,12 @@ namespace gamescope::overlay::panetime
 	// What a Priority leads to with a steady game at these rates.
 	float SteadyHoldMs( bool bSmoothness );
 
+	// What Frame generation adds to the delay with a Pacing: the number of the Delay profiler, General
+	// and the top bar while that Pacing is at work, worked out from it for the other one. The one
+	// number for the Frame generation page. (PaneDelay.cpp)
+	struct FrameGenAdded { float flMs = 0.0f; bool bMeasured = false, bAsPlayed = false; };   // bAsPlayed: from before this menu paused it
+	FrameGenAdded FrameGenAdds( bool bSmoothness );
+
 	// Sets a row as a click on it would (its limits and locks hold).
 	void SetRow( const char *pszId, int nValue );
 }

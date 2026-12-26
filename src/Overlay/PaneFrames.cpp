@@ -291,16 +291,22 @@ namespace gamescope::overlay
 			p.Line( x0 + 2.0f, yb + rh - 0.75f, x0 + W - 2.0f, yb + rh - 0.75f, col, 1.5f, 5.0f, 4.0f );
 			p.Line( x0 + 0.75f, yb + 2.0f, x0 + 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
 			p.Line( x0 + W - 0.75f, yb + 2.0f, x0 + W - 0.75f, yb + rh - 2.0f, col, 1.5f, 5.0f, 4.0f );
-			// What the pacing really holds back, live, where it is known; worked out otherwise.
-			std::string s = "~" + Ms( flHeld );
+			// The box is as long as the pacing runs behind the game. The number is what that adds to the
+			// delay, the one of the Delay profiler: without Frame generation a picture waits for the
+			// screen as well.
+			const FrameGenAdded adds = FrameGenAdds( !ll );
+			const bool bExampleOnly = gl || pr || cur;
+			const float flSay = bExampleOnly ? flHeld : adds.flMs;
+			const char *pszRough = !bExampleOnly && adds.bMeasured ? "" : "~";
+			std::string s = pszRough + Ms( flSay );
 			p.Tip( x0, yb, W, rh, "Held back", std::string( "A frame in between needs the next real frame first. So you see everything this much later." )
-				+ ( bLive ? "" : " Worked out from the rate of the game." ) );
+				+ ( *pszRough ? " Worked out from the rate of the game." : "" ) );
 			Pane::Style num{ .s = lo ? 12.5f : 14.0f, .c = Col( Role::OnPane ), .a = Align::Center, .bBold = true, .bEven = true };
 			// A narrow box (Low latency) takes the number a little smaller, then without its decimals.
 			if ( W <= p.TextW( s, num ) + 2.0f )
 				num.s = 12.5f;
 			if ( W <= p.TextW( s, num ) + 2.0f )
-				s = Fmt( "~%.0f ms", flHeld );
+				s = Fmt( "%s%.0f ms", pszRough, flSay );
 			if ( W > p.TextW( s, num ) + 2.0f )
 			{
 				p.Text( x0 + W * 0.5f, yb + rh * 0.5f, s, num );
