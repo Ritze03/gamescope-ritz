@@ -75,6 +75,7 @@
 
 #include "imgui.h"
 #include "backends/imgui_impl_vulkan.h"
+#include "OverlaySurface.h"
 #include "UltraLowLatency.h"
 
 // Set in commit.cpp's commit_t::Signal(), the same computation that feeds
@@ -540,54 +541,21 @@ namespace gamescope
 	static ImGuiContext *s_pImguiContext = nullptr;
 	static bool s_bImguiInitialized = false;
 
-	static std::array<OwningRc<CVulkanTexture>, OverlayRotation<>::kSlots> s_pOverlayTextures;
-	static std::array<bool, OverlayRotation<>::kSlots> s_bTextureNeedsInitialBarrier{};
-	static uint32_t s_uTextureWidth = 0;
-	static uint32_t s_uTextureHeight = 0;
+	static OverlaySurface s_Surface;   // two output-sized textures, drawn off the paint's path
 	// The HUD texture's format, and the format ImGui's main pipeline was
 	// last built for -- see ResolveTextureFormat() and EnsureTexture():
 	// B8G8R8A8_UNORM normally, R16G16B16A16_UNORM when the Inverted-mode
 	// digit marker has to survive a low-opacity crosshair in the same
 	// texture. The pipeline is re-created (ImGui_ImplVulkan_CreateMainPipeline)
 	// whenever the two disagree, after the previous submission has drained.
-	static VkFormat s_eTextureFormat = VK_FORMAT_B8G8R8A8_UNORM;
 	static VkFormat s_ePipelineFormat = VK_FORMAT_B8G8R8A8_UNORM;
 	static ImGui_ImplVulkan_PipelineInfo s_PipelineInfo = {};
 
-	static std::unique_ptr<CVulkanCmdBuffer> s_pPrevCmdBuffer;
-	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pTimelineSemaphore;
-	static uint64_t s_ulSignalCounter = 0;
-	static uint64_t s_ulPrevSignalPoint = 0;
-	static bool s_bHasPrevSubmission = false;
-
-	// Drawing off the paint's path (OverlayRotation.h): two output-sized textures, drawn
-	// into in turn; the composite samples the newest complete one and never waits for the
-	// general queue while there is one.
-	static OverlayRotation<> s_Rotation;
-	static int s_nPushedSlot = -1;   // the slot this paint's layer samples
-	static FrameInfo_t::Layer_t s_PlayLayer;   // ... as it is without the menu
+	static FrameInfo_t::Layer_t s_PlayLayer;   // this paint's layer, as it is without the menu
 	static bool s_bPlayInvert = false;
 	static vec2_t s_vPlayInvertAt = {};
-	static int s_nReadingSlot = -1;  // the slot the composite being recorded samples
-	static uint64_t s_ulElements = 0; // which HUD elements the pictures hold
 	static uint64_t s_ulDrawnHash = 0;   // what the newest picture holds (HashDrawData()); 0 = needs a draw
 	static std::atomic<uint64_t> s_ulDraws{ 0 }, s_ulLatePaints{ 0 };   // `status:` line
-
-	// Issue #22 return half. Identical mechanism to SettingsOverlay.cpp's
-	// s_pReadDoneSemaphore -- see that file's comment for the full rationale.
-	// This context is deliberately independent of the settings overlay's: the
-	// HUD stays up while the settings panel is closed, so it owns its own
-	// texture, its own semaphores and its own read-done bookkeeping.
-	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pReadDoneSemaphore;
-	static uint64_t s_ulReadDoneCounter = 0;
-	static uint64_t s_ulPendingReadDonePoint = 0;
-
-	static uint64_t CompletedValue( const std::shared_ptr<VulkanTimelineSemaphore_t> &pSemaphore )
-	{
-		uint64_t ulValue = 0;
-		g_device.vk.GetSemaphoreCounterValue( g_device.device(), pSemaphore->pVkSemaphore, &ulValue );
-		return ulValue;
-	}
 
 	static uint64_t s_ulLastFrameTimeNanos = 0;
 
@@ -635,8 +603,7 @@ namespace gamescope
 		// EnsureImguiInit().
 		gamescope::fonts::Load();
 
-		s_pTimelineSemaphore = g_device.CreateTimelineSemaphore( 0, /* bShared = */ false );
-		s_pReadDoneSemaphore = g_device.CreateTimelineSemaphore( 0, /* bShared = */ false );
+		s_Surface.Init();
 
 		s_ePipelineFormat = VK_FORMAT_B8G8R8A8_UNORM;
 
@@ -677,26 +644,6 @@ namespace gamescope
 		ImGui::SetCurrentContext( pPrevContext );
 	}
 
-	// CPU-waits for our own previous general-queue submission to retire, then
-	// releases its command buffer. Mirrors SettingsOverlay.cpp's function of
-	// the same name; called from RenderAndSubmit() (where it should return
-	// immediately) and from EnsureTexture() before a resize drops the texture.
-	static void DrainPrevSubmission()
-	{
-		if ( !s_bHasPrevSubmission )
-			return;
-
-		VkSemaphoreWaitInfo waitInfo = {
-			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-			.semaphoreCount = 1,
-			.pSemaphores = &s_pTimelineSemaphore->pVkSemaphore,
-			.pValues = &s_ulPrevSignalPoint,
-		};
-		g_device.vk.WaitSemaphores( g_device.device(), &waitInfo, UINT64_MAX );
-		s_pPrevCmdBuffer.reset();
-		s_bHasPrevSubmission = false;
-	}
-
 	// Which format the HUD texture takes this frame. 8 bits per channel is
 	// plenty for the readout and the crosshair on their own -- and for the
 	// Inverted-mode digit marker alone, since that marker (G == 0, see
@@ -719,43 +666,16 @@ namespace gamescope
 	// re-creation below reads the backend data off it).
 	static bool EnsureTexture( uint32_t uWidth, uint32_t uHeight, VkFormat eFormat )
 	{
-		if ( s_pOverlayTextures[ 0 ] && s_uTextureWidth == uWidth && s_uTextureHeight == uHeight && s_eTextureFormat == eFormat )
-			return true;
-
-		s_ulDrawnHash = 0;
-		s_Rotation.Invalidate();
-
-		// Drain before dropping the old textures (see DrainPrevSubmission) -- the in-flight general-queue
-		// submission holds no Rc<> on it (it only names a raw VkImageView in
-		// its VkRenderingAttachmentInfo). Same reasoning as the identical call
-		// in SettingsOverlay.cpp's EnsureTexture().
-		DrainPrevSubmission();
-
-		CVulkanTexture::createFlags flags;
-		flags.bSampled = true;
-		flags.bColorAttachment = true;
-		// The crosshair is cleared-and-copied into this texture by Crosshair_RecordUpload() ahead of the render
-		// pass: TRANSFER_DST for the clear and the buffer->image copy.
-		flags.bTransferDst = true;
-		// Written on the general queue, sampled on the compute queue: needs
-		// CONCURRENT sharing across both families. See
-		// CVulkanTexture::createFlags::bGeneralQueueShared.
-		flags.bGeneralQueueShared = true;
-
-		std::array<OwningRc<CVulkanTexture>, OverlayRotation<>::kSlots> pNewTextures;
-		for ( OwningRc<CVulkanTexture> &pNewTexture : pNewTextures )
-		{
-			pNewTexture = new CVulkanTexture();
-			if ( !pNewTexture->BInit( uWidth, uHeight, 1u, VulkanFormatToDRM( eFormat ), flags ) )
-			{
-				s_FpsLog.errorf( "failed to (re)create the FPS display's offscreen texture at %ux%u (format %d)", uWidth, uHeight, (int)eFormat );
-				return false;
-			}
-		}
+		// TRANSFER_DST: the crosshair is copied into the texture (Crosshair_RecordUpload()).
+		bool bNew = false;
+		if ( !s_Surface.Ensure( uWidth, uHeight, eFormat, /* bTransferDst = */ true, &bNew ) )
+			return false;
+		if ( bNew )
+			s_ulDrawnHash = 0;
 
 		// ImGui's pipeline names its colour attachment format at creation
 		// (dynamic rendering), so a texture in a different format needs the
-		// pipeline rebuilt to match. Safe here: DrainPrevSubmission() above
+		// pipeline rebuilt to match. Safe here: Ensure()
 		// has already waited for the last command buffer that used the old
 		// one. Rare by construction -- only when the Inverted+crosshair
 		// combination is switched on or off.
@@ -766,12 +686,6 @@ namespace gamescope
 			s_PipelineInfo.PipelineRenderingCreateInfo.pColorAttachmentFormats = &s_ePipelineFormat;
 			ImGui_ImplVulkan_CreateMainPipeline( &s_PipelineInfo );
 		}
-
-		s_pOverlayTextures = std::move( pNewTextures );
-		s_uTextureWidth = uWidth;
-		s_uTextureHeight = uHeight;
-		s_eTextureFormat = eFormat;
-		s_bTextureNeedsInitialBarrier.fill( true );
 		return true;
 	}
 
@@ -1178,10 +1092,7 @@ namespace gamescope
 	}
 
 	// What a draw would put in the texture. `Why:` the texture is drawn on the general
-	// queue, the one the game renders on, and the composite (compute queue) waits for
-	// that draw. A new draw every paint made every paint queue behind whatever the game
-	// had in flight there, see frame-generation.md; a HUD that did not change has nothing
-	// to wait for.
+	// queue, the one the game renders on. A HUD that did not change has nothing to queue there.
 	static uint64_t HashDrawData( const ImDrawData *pData, uint64_t ulSeed )
 	{
 		uint64_t ulHash = ulSeed;
@@ -1198,100 +1109,17 @@ namespace gamescope
 		return ulHash | 1;
 	}
 
-	// Draws the current ImGui frame into slot nSlot (s_Rotation.Target(): no earlier draw is
-	// in flight). Never waits on the CPU.
-	static bool RenderAndSubmit( int nSlot )
+	// The crosshair's raster: cleared-and-copied straight into the texture before the render pass,
+	// which then LOADs instead of clearing, so the readout still draws over the crosshair. Here and
+	// not in Crosshair_Draw() because the copy has to be outside the render pass and after the last
+	// draw is over (so its staging buffer is free to be rewritten). Why a copy and not an ImGui image
+	// quad: see crosshair::ResampleToOutput() -- everything ImGui draws goes through its SRC_ALPHA
+	// blend, and the composite then counts the opacity a second time.
+	static bool DrawPicture( int nSlot )
 	{
-		DrainPrevSubmission();   // returns at once: it only frees the finished command buffer
-
-		CVulkanTexture *pTexture = s_pOverlayTextures[ nSlot ].get();
-
-		if ( !g_device.vk.CmdBeginRendering || !g_device.vk.CmdEndRendering )
-		{
-			s_FpsLog.errorf( "vkCmdBeginRendering/vkCmdEndRendering not available on this device" );
+		if ( !s_Surface.Draw( nSlot, []( CVulkanCmdBuffer *pCmd, CVulkanTexture *pTexture ) { return Crosshair_RecordUpload( pCmd, pTexture ); } ) )
 			return false;
-		}
-
-		auto cmdBuffer = g_device.generalCommandBuffer();
-		if ( !cmdBuffer )
-			return false;
-
-		// Issue #22: this frame's LOAD_OP_CLEAR must come after the composite that last
-		// sampled this texture. Normally long finished (Target() asks); the dependency is
-		// the memory barrier for it, and the wait when there was no other picture.
-		if ( s_Rotation.ReadPoint( nSlot ) )
-			cmdBuffer->AddDependency( s_pReadDoneSemaphore, s_Rotation.ReadPoint( nSlot ) );
-
-		VkCommandBuffer rawCmdBuffer = cmdBuffer->rawBuffer();
-
-		if ( s_bTextureNeedsInitialBarrier[ nSlot ] )
-		{
-			VkImageMemoryBarrier barrier = {
-				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-				.srcAccessMask = 0,
-				.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-				.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-				.newLayout = VK_IMAGE_LAYOUT_GENERAL,
-				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.image = pTexture->vkImage(),
-				.subresourceRange = {
-					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-					.levelCount = 1,
-					.layerCount = 1,
-				},
-			};
-			g_device.vk.CmdPipelineBarrier( rawCmdBuffer,
-				VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-				0, 0, nullptr, 0, nullptr, 1, &barrier );
-			s_bTextureNeedsInitialBarrier[ nSlot ] = false;
-		}
-
-		// The crosshair's raster: cleared-and-copied straight into THIS texture, in this command buffer, before the
-		// render pass -- which then LOADs instead of clearing, so the
-		// readout still draws over the crosshair. Here and not in
-		// Crosshair_Draw() because the copy has to be outside the render
-		// pass, after DrainPrevSubmission() (so its staging buffer is free
-		// to be rewritten) and after the initial layout barrier above.
-		// Why a copy and not an ImGui image quad: see
-		// crosshair::ResampleToOutput() -- everything ImGui draws goes
-		// through its SRC_ALPHA blend, and the composite then counts the
-		// opacity a second time.
-		const bool bCrosshairInTexture = Crosshair_RecordUpload( cmdBuffer.get(), pTexture );
-
-		VkRenderingAttachmentInfo colorAttachment = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-			.imageView = pTexture->srgbView(),
-			.imageLayout = VK_IMAGE_LAYOUT_GENERAL,
-			.loadOp = bCrosshairInTexture ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR,
-			.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-			.clearValue = { .color = { .float32 = { 0.0f, 0.0f, 0.0f, 0.0f } } },
-		};
-
-		VkRenderingInfo renderingInfo = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-			.renderArea = { { 0, 0 }, { s_uTextureWidth, s_uTextureHeight } },
-			.layerCount = 1,
-			.colorAttachmentCount = 1,
-			.pColorAttachments = &colorAttachment,
-		};
-
-		g_device.vk.CmdBeginRendering( rawCmdBuffer, &renderingInfo );
-		ImGui_ImplVulkan_RenderDrawData( ImGui::GetDrawData(), rawCmdBuffer );
-		g_device.vk.CmdEndRendering( rawCmdBuffer );
-
-		const uint64_t ulSignalPoint = ++s_ulSignalCounter;
-		cmdBuffer->AddSignal( s_pTimelineSemaphore, ulSignalPoint );
-
-		g_device.submitInternal( cmdBuffer.get() );
-
-		s_pPrevCmdBuffer = std::move( cmdBuffer );
-		s_ulPrevSignalPoint = ulSignalPoint;
-		s_bHasPrevSubmission = true;
-
-		s_Rotation.Drawn( nSlot, ulSignalPoint );
 		s_ulDraws.fetch_add( 1, std::memory_order_relaxed );
-
 		return true;
 	}
 
@@ -1363,10 +1191,11 @@ namespace gamescope
 		// With the Number style (or no HUD) a game's frames are not recorded at all.
 		hudsensors::SetRecording( bReadout && hudstyle::FromString( s_Settings.fps_display.style ) != hudstyle::Style::Number );
 		s_bTrueSensForTimer.store( bTrueSens, std::memory_order_relaxed );
-		s_nPushedSlot = -1;
+		s_Surface.Show( -1 );
 		if ( !bReadout && !bCrosshair && !bFgStats && !bTrueSens )
 		{
-			s_ulElements = 0;   // switched on again, the old pictures are not shown
+			s_Surface.Forget();   // switched on again, the old pictures are not shown
+			s_ulDrawnHash = 0;
 			s_bPictureWaiting.store( false, std::memory_order_relaxed );
 			return;
 		}
@@ -1422,114 +1251,97 @@ namespace gamescope
 		}
 
 		const uint64_t ulNowNanos = get_time_in_nanos();
-		float flDeltaTime = s_ulLastFrameTimeNanos == 0
-			? ( 1.0f / 60.0f )
-			: float( ulNowNanos - s_ulLastFrameTimeNanos ) / 1e9f;
-		s_ulLastFrameTimeNanos = ulNowNanos;
-		flDeltaTime = std::clamp( flDeltaTime, 1.0f / 1000.0f, 1.0f );
+		const bool bGameRuns = OverlayGameRuns( ulNowNanos );
 
-		ImGuiIO &io = ImGui::GetIO();
-		io.DisplaySize = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
-		io.DeltaTime = flDeltaTime;
-
-		ImGui_ImplVulkan_NewFrame();
-		ImGui::NewFrame();
-
-		// The crosshair is copied into the texture and the readout drawn on top: if
-		// that is anchored dead centre it sits over the crosshair, not under it.
-		bool bCrosshairAnimating = false;
-		{
-			CrosshairFrame frame = ResolveCrosshairFrame( pFrameInfo );
-			frame.bReserveInvertMarker = bCrosshairSharesInvert;
-			// Not while the program says hello: its icon stands there.
-			bCrosshairAnimating = Crosshair_Draw( bCrosshair && !LoadedEvent_CoversMiddle(), frame, ulNowNanos );
-		}
-		// The readout box's own centre, in output pixel space -- the single-
-		// sample Inverted colour mode's sample point (below). {-1,-1} (the
-		// default) is never used as a real point: it only survives to the
-		// layer push below when bReadout is false, and bInvertedMode
-		// implies bReadout (its own definition, above), so a real Inverted-
-		// mode layer always overwrites it with DrawReadout()'s real answer.
-		ReadoutBox readout;
-		if ( bReadout )
-			readout = DrawReadout( ImVec2( (float)g_nOutputWidth, (float)g_nOutputHeight ) );
-		if ( bFgStats )
-		{
-			// Below a top-left readout, never over it.
-			float flYOffset = 0.0f;
-			int nVert = 0, nHoriz = 2;
-			ParsePlacement( s_Settings.fps_display.anchor, nVert, nHoriz );
-			if ( nVert == 0 && nHoriz == 0 )
-				flYOffset = readout.flBottom;
-			fgstats::Draw( ImGui::GetBackgroundDrawList(), (float)g_nOutputWidth, (float)g_nOutputHeight, flYOffset );
-		}
-
-		if ( bTrueSens )
-		{
-			// Top centre; below a top-centre readout, never over it.
-			float flYOffset = 0.0f;
-			int nVert = 0, nHoriz = 2;
-			ParsePlacement( s_Settings.fps_display.anchor, nVert, nHoriz );
-			if ( nVert == 0 && nHoriz == 1 )
-				flYOffset = readout.flBottom;
-			gamescope::TrueSens_DrawHud( ImGui::GetBackgroundDrawList(), (float)g_nOutputWidth, (float)g_nOutputHeight, flYOffset );
-		}
-
-		ImGui::Render();
-
-		const uint64_t ulHash = HashDrawData( ImGui::GetDrawData(),
-			Crosshair_RasterGeneration() ^ ( gamescope::TrueSens_ReferenceGeneration() * 0x9E3779B97F4A7C15ull ) );
-
-		// A picture with other elements in it (the crosshair just switched off, say) is
-		// wrong rather than late: drop it and wait for the new one.
+		// A paint of its own does nothing for a HUD that was looked at a moment ago: with frame
+		// generation there are hundreds a second. A change is seen at most this much later.
+		static constexpr uint64_t kLookEveryNs = 6'000'000ull;
+		static uint64_t s_ulLookedNs = 0, s_ulElements = 0, s_ulHash = 0;
+		static bool s_bCrosshairAnimating = false;
+		static ReadoutBox s_Readout;
 		const uint64_t ulElements = 1u | uint32_t( bReadout ) << 1 | uint32_t( bCrosshair ) << 2 | uint32_t( bFgStats ) << 3
 			| uint32_t( bTrueSens ) << 4 | uint32_t( bInvertedMode ) << 5;
-		if ( ulElements != s_ulElements )
+		if ( !bGameRuns || ulElements != s_ulElements || !s_ulDrawnHash || ulNowNanos - s_ulLookedNs >= kLookEveryNs )
 		{
 			s_ulElements = ulElements;
-			s_Rotation.Invalidate();
-			s_ulDrawnHash = 0;
-		}
-		// A game that delivers no frames has none to hold up: its repaints (a changed
-		// setting, a screenshot) wait and show what was just drawn.
-		static uint64_t s_ulSeenCommits = 0, s_ulSeenCommitNs = 0;
-		const uint64_t ulCommits = g_ulAppCommitCount.load( std::memory_order_relaxed );
-		if ( ulCommits != s_ulSeenCommits )
-		{
-			s_ulSeenCommits = ulCommits;
-			s_ulSeenCommitNs = ulNowNanos;
-		}
-		const bool bIdle = ulNowNanos - s_ulSeenCommitNs >= fpsmath::kGameRunningNs;
+			s_ulLookedNs = ulNowNanos;
+			float flDeltaTime = s_ulLastFrameTimeNanos == 0
+				? ( 1.0f / 60.0f )
+				: float( ulNowNanos - s_ulLastFrameTimeNanos ) / 1e9f;
+			s_ulLastFrameTimeNanos = ulNowNanos;
+			flDeltaTime = std::clamp( flDeltaTime, 1.0f / 1000.0f, 1.0f );
 
-		// Low-latency output off: every paint shows the newest picture and waits for its
-		// draw, as before the rotation. Safe to switch with a draw in flight.
-		const bool bWait = bIdle || !cv_ritz_low_latency_output;
+			ImGuiIO &io = ImGui::GetIO();
+			io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
+			io.DeltaTime = flDeltaTime;
 
-		// Waiting happens only then, and with no picture at all (first frame, resize,
-		// elements changed): on the CPU for a draw still in flight, on the GPU for the new one.
-		if ( s_Rotation.Empty() || bWait )
-			DrainPrevSubmission();
+			ImGui_ImplVulkan_NewFrame();
+			ImGui::NewFrame();
 
-		uint64_t ulDrawDone = CompletedValue( s_pTimelineSemaphore );
-		if ( ulHash != s_ulDrawnHash )
-		{
-			const int nTarget = s_Rotation.Target( ulDrawDone, CompletedValue( s_pReadDoneSemaphore ) );
-			if ( nTarget >= 0 && RenderAndSubmit( nTarget ) )
+			// The crosshair is copied into the texture and the readout drawn on top: if
+			// that is anchored dead centre it sits over the crosshair, not under it.
 			{
-				s_ulDrawnHash = ulHash;
-				ulDrawDone = CompletedValue( s_pTimelineSemaphore );
+				CrosshairFrame frame = ResolveCrosshairFrame( pFrameInfo );
+				frame.bReserveInvertMarker = bCrosshairSharesInvert;
+				// Not while the program says hello: its icon stands there.
+				s_bCrosshairAnimating = Crosshair_Draw( bCrosshair && !LoadedEvent_CoversMiddle(), frame, ulNowNanos );
 			}
+			// The readout box's own centre, in output pixel space -- the single-
+			// sample Inverted colour mode's sample point (below). {-1,-1} (the
+			// default) is never used as a real point: it only survives to the
+			// layer push below when bReadout is false, and bInvertedMode
+			// implies bReadout (its own definition, above), so a real Inverted-
+			// mode layer always overwrites it with DrawReadout()'s real answer.
+			ReadoutBox readout;
+			if ( bReadout )
+				readout = DrawReadout( ImVec2( (float)g_nOutputWidth, (float)g_nOutputHeight ) );
+			if ( bFgStats )
+			{
+				// Below a top-left readout, never over it.
+				float flYOffset = 0.0f;
+				int nVert = 0, nHoriz = 2;
+				ParsePlacement( s_Settings.fps_display.anchor, nVert, nHoriz );
+				if ( nVert == 0 && nHoriz == 0 )
+					flYOffset = readout.flBottom;
+				fgstats::Draw( ImGui::GetBackgroundDrawList(), (float)g_nOutputWidth, (float)g_nOutputHeight, flYOffset );
+			}
+
+			if ( bTrueSens )
+			{
+				// Top centre; below a top-centre readout, never over it.
+				float flYOffset = 0.0f;
+				int nVert = 0, nHoriz = 2;
+				ParsePlacement( s_Settings.fps_display.anchor, nVert, nHoriz );
+				if ( nVert == 0 && nHoriz == 1 )
+					flYOffset = readout.flBottom;
+				gamescope::TrueSens_DrawHud( ImGui::GetBackgroundDrawList(), (float)g_nOutputWidth, (float)g_nOutputHeight, flYOffset );
+			}
+
+			ImGui::Render();
+
+			s_Readout = readout;
+			s_ulHash = HashDrawData( ImGui::GetDrawData(),
+				Crosshair_RasterGeneration() ^ ( ( gamescope::TrueSens_ReferenceGeneration() * 64 + ulElements ) * 0x9E3779B97F4A7C15ull ) );
 		}
+
+		// While the game delivers frames this waits for nothing, whatever Low-latency output says:
+		// the newest finished picture stays until the new one is ready (OverlayRotation.h).
+		struct SlotLook { bool bInverted; vec2_t vSampleAt; };
+		static std::array<SlotLook, OverlaySurface::kSlots> s_Looks{};
+		const int nShown = s_Surface.Step( bGameRuns, s_ulHash != s_ulDrawnHash, [ & ]( int nSlot )
+		{
+			if ( !DrawPicture( nSlot ) )
+				return;
+			s_ulDrawnHash = s_ulHash;
+			s_Looks[ nSlot ] = { bInvertedMode, { s_Readout.vCentre.x, s_Readout.vCentre.y } };
+		} );
 
 		RestoreContext();
 
-		const int nShown = s_Rotation.Shown( bWait ? UINT64_MAX : ulDrawDone );
-		const bool bLate = ulHash != s_ulDrawnHash || ( nShown >= 0 && s_Rotation.InFlight( ulDrawDone ) && s_Rotation.DrawPoint( nShown ) <= ulDrawDone );
+		const bool bLate = s_ulHash != s_ulDrawnHash || s_Surface.Pending();
 		s_bPictureWaiting.store( bLate, std::memory_order_relaxed );
 		if ( bLate )
 			s_ulLatePaints.fetch_add( 1, std::memory_order_relaxed );
-		if ( nShown < 0 )
-			return;
 
 		// While the right-click hide animation is moving, every frame needs
 		// a successor -- requested from the paint itself, since a 200ms
@@ -1537,8 +1349,11 @@ namespace gamescope
 		// animation. (Smoothing's glide gets the same per-frame cadence a
 		// different way: the timer thread's fast ticks while s_bGliding.)
 		// A static crosshair (idle, or fully hidden) asks for nothing.
-		if ( bCrosshairAnimating )
-			force_repaint();
+		if ( s_bCrosshairAnimating )
+			bGameRuns ? s_Surface.AskAt( ulNowNanos + kLookEveryNs ) : force_repaint();
+
+		if ( nShown < 0 )
+			return;
 
 		// ponytail: relies on the same paint_all()-level bValidContents
 		// precondition SettingsOverlay.h documents at
@@ -1547,17 +1362,18 @@ namespace gamescope
 		// The open menu hides it (cut by the window's edge it only disturbs), and shows it again
 		// whenever it makes way for the game.
 		const float flLeft = 1.0f - SettingsOverlay_Covers();
-		s_nPushedSlot = nShown;
+		s_Surface.Show( nShown );
+		const bool bShownInverted = s_Looks[ nShown ].bInverted;
 		s_PlayLayer = {};
-		s_PlayLayer.tex = s_pOverlayTextures[ nShown ];
+		s_PlayLayer.tex = s_Surface.Texture( nShown );
 		s_PlayLayer.zpos = g_zposFpsDisplay;
 		s_PlayLayer.scale = { 1.0f, 1.0f };
 		s_PlayLayer.opacity = 1.0f;
 		s_PlayLayer.filter = GamescopeUpscaleFilter::LINEAR;
 		s_PlayLayer.colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
-		s_PlayLayer.eAlphaBlendingMode = bInvertedMode ? ALPHA_BLENDING_MODE_INVERT : ALPHA_BLENDING_MODE_COVERAGE;
-		s_bPlayInvert = bInvertedMode;
-		s_vPlayInvertAt = { readout.vCentre.x, readout.vCentre.y };
+		s_PlayLayer.eAlphaBlendingMode = bShownInverted ? ALPHA_BLENDING_MODE_INVERT : ALPHA_BLENDING_MODE_COVERAGE;
+		s_bPlayInvert = bShownInverted;
+		s_vPlayInvertAt = s_Looks[ nShown ].vSampleAt;
 		if ( flLeft <= 0.0f )
 			return;
 		FrameInfo_t::Layer_t *layer = pFrameInfo->layers.push();
@@ -1579,7 +1395,7 @@ namespace gamescope
 		*layer = s_PlayLayer;
 		layer->opacity = flLeft;
 
-		if ( bInvertedMode )
+		if ( bShownInverted )
 		{
 			// ONE layer carries the whole readout, outline included, and
 			// the crosshair: alphamode.h's alpha_mode_invert
@@ -1612,7 +1428,7 @@ namespace gamescope
 
 	bool FpsDisplay_AddPlayLayer( FrameInfo_t *pFrameInfo )
 	{
-		if ( s_nPushedSlot < 0 )
+		if ( !s_Surface.Shown() )
 			return false;
 		FrameInfo_t::Layer_t *layer = nullptr;
 		for ( int i = 1; i < pFrameInfo->layers.count(); i++ )
@@ -1671,7 +1487,7 @@ namespace gamescope
 		}
 
 		ImGuiIO &io = ImGui::GetIO();
-		io.DisplaySize = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
+		io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 		io.DeltaTime = 1.0f / 60.0f;
 
 		ImGui_ImplVulkan_NewFrame();
@@ -1702,10 +1518,9 @@ namespace gamescope
 		// upload (ImGui_ImplVulkan_UpdateTexture -> vkQueueWaitIdle) that
 		// this function exists to pre-pay. The picture itself is not one to
 		// show, so it is invalidated at once.
-		const int nTarget = s_Rotation.Target( CompletedValue( s_pTimelineSemaphore ), CompletedValue( s_pReadDoneSemaphore ) );
-		if ( nTarget >= 0 )
-			RenderAndSubmit( nTarget );
-		s_Rotation.Invalidate();
+		if ( const int nSlot = s_Surface.Free(); nSlot >= 0 )
+			DrawPicture( nSlot );
+		s_Surface.Forget();
 		s_ulDrawnHash = 0;
 
 		// Deliberately no layers.push() -- see the function comment.
@@ -1713,33 +1528,8 @@ namespace gamescope
 		ImGui::SetCurrentContext( pPrevContext );
 	}
 
-	void FpsDisplay_WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer )
-	{
-		if ( s_nPushedSlot < 0 )
-			return;
-
-		// The sampled picture's draw is complete (except on the very first one), so this
-		// stalls nothing; it is what makes the general queue's writes visible here.
-		pComputeCmdBuffer->AddDependency( s_pTimelineSemaphore, s_Rotation.DrawPoint( s_nPushedSlot ) );
-
-		// Issue #22 return half -- see s_pReadDoneSemaphore.
-		s_nReadingSlot = s_nPushedSlot;
-		s_ulPendingReadDonePoint = ++s_ulReadDoneCounter;
-		pComputeCmdBuffer->AddSignal( s_pReadDoneSemaphore, s_ulPendingReadDonePoint );
-	}
-
-	// Called by vulkan_composite() once the compute submission is actually on
-	// the queue: only now may the slot be waited for. See SettingsOverlay.cpp's
-	// SettingsOverlay_CommitReads() for why this must happen here and not at
-	// record time.
-	void FpsDisplay_CommitReads()
-	{
-		if ( !s_ulPendingReadDonePoint )
-			return;
-
-		s_Rotation.Read( s_nReadingSlot, s_ulPendingReadDonePoint );
-		s_ulPendingReadDonePoint = 0;
-	}
+	void FpsDisplay_WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer ) { s_Surface.WaitForRender( pComputeCmdBuffer ); }
+	void FpsDisplay_CommitReads() { s_Surface.CommitReads(); }
 
 	void FpsDisplay_TakeDrawStats( uint64_t &ulDraws, uint64_t &ulLatePaints )
 	{

@@ -80,12 +80,11 @@ TEST_CASE( "delay stages: the menu is taken out and what is left is what play ha
 {
 	const uint64_t t = 10 * kS;
 	// In play: Times(). With the menu: 0.5 ms more on the CPU before, 0.3 while recording, the
-	// menu's passes 2 ms, the play passes beside them 1.1 + 0.9, and 0.4 ms waiting for its drawing.
+	// menu's passes 2 ms, and the play passes beside them 1.1 + 0.9.
 	GpuTimes g = Times();
 	g.ulRecord += Us( 500 );
 	g.ulSubmit += Us( 800 );
 	g.flMenuCpu = 0.3;
-	g.flMenuLate = 0.4;
 	g.aMs[ (size_t)Stage::Upscale ] = g.aMs[ (size_t)Stage::Output ] = 0;
 	g.aMs[ (size_t)Mark::Menu ] = 2.0;
 	g.aMs[ (size_t)Mark::PlayUpscale ] = 0.6;
@@ -93,7 +92,7 @@ TEST_CASE( "delay stages: the menu is taken out and what is left is what play ha
 	g.aMs[ (size_t)Mark::PlayBare ] = 0.4;
 	g.bPlay = g.bHudApart = true;
 	g.flExec = 0.5 + 2.0 + 1.5;
-	g.ulDone = g.ulSubmit + Us( 1000.0 * ( g.flExec + 0.9 + 0.4 ) );
+	g.ulDone = g.ulSubmit + Us( 1000.0 * ( g.flExec + 0.9 ) );
 	const uint64_t tEnd = g.ulDone + Us( 200 );
 	PlayPass pass;
 	pass.Take( g );

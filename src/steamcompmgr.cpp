@@ -3717,6 +3717,7 @@ paint_all( global_focus_t *pFocus, bool async )
 	}
 	if ( bNewGameFrame )
 		s_ulProfiledCommitId = g_uCurrentBasePlaneCommitID;
+	gamescope::SettingsOverlay_AfterPaint();
 
 	// The `status:` line (StatusLine_Tick()): paints that reached the backend.
 	s_Status.ulPaints++;

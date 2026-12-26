@@ -34,8 +34,10 @@ both show the effects.
   effects pass and before zoom, scaling and blur; `vulkan_live_copy()` in `src/rendervulkan.cpp` is one
   dispatch of `cs_fg_crop.comp`, the shader of the UI-protection box.
 - **Straight from the composite to the menu, on the graphics card.** Each picture has two images: the overlay
-  draws one, the composite that follows writes the other, the next overlay frame turns them round. The
-  semaphores the overlay's own texture already needs order both directions, so nothing is added that waits.
+  draws one, the composites that follow write the other, the next overlay frame turns them round. An overlay frame is
+  made only when the last one is finished, and its draw waits for the newest composite, so nothing is added
+  that waits. The frame strips have more images than they show: composites go on writing while the menu's
+  draw is still behind the game's work (2026-12-26).
   `Why` not the copy through the CPU of the first version: ImGui's texture upload waits for the whole
   graphics queue at every change (`vkQueueWaitIdle` in its Vulkan backend), which held it to ten small
   pictures a second. `Why` not the game's own texture: its buffer belongs to the game, and sharing it with

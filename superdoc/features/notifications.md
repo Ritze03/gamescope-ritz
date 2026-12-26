@@ -10,11 +10,11 @@ and write straight into `Notifications::g_LiveTheme`.
 ## Shape
 
 The toast layer follows `FpsDisplay.cpp`'s pattern exactly, as a second independent
-instance: its own ImGui context, its own full-output BGRA8 offscreen texture, a
-general-queue submission fenced by its own timeline semaphore, and its own `Layer_t`
+instance: its own ImGui context, its own `OverlaySurface` (two full-output BGRA8 textures, drawn beside the
+paint, [fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22)), and its own `Layer_t`
 pushed from `AddLayer()` (called once per `paint_all()`, after the Shell, so over the open
-menu too -- `g_zposNotifications`). Toasts render every composited frame while queued, whether or
-not the Shell is open, and a queued toast asks for its own frames (`force_repaint()`), so over a game
+menu too -- `g_zposNotifications`). Queued toasts are drawn whether or not the Shell is open, at every
+paint, over a running game at most every 6 ms, and a queued toast asks for its own frames, so over a game
 that stands still it appears, runs down and leaves as well. See `Notifications.h`'s header comment for the *why* behind the
 independent context, and `superdoc/planning/DECISIONS.md` #25 for the
 global-placement / per-game-mute split.
@@ -95,7 +95,7 @@ in -- once, on the render thread, inside the timed window.
 `ReWarmTextureIfResized()` closes it: on every frame with no toast queued, if the output
 size differs from the texture's and has held that value for 500 ms
 (`kResizeSettleNanos`), the texture is re-created and one glyph-less hidden frame is
-run, then the wait point is cleared exactly as in `WarmUp()`. It is settle-gated so an
+run, never shown, exactly as in `WarmUp()`. It is settle-gated so an
 interactive window resize (a new size per frame) does not allocate a texture per frame,
 and wall-clock rather than frame-counted so it means the same thing at 40 Hz and
 144 Hz. The cost lands once, half a second after the resize ends, on a frame with nothing

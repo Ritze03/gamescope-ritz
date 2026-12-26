@@ -31,7 +31,7 @@ are of that commit. `T` = one refresh (3.57 ms at 280 Hz, 6.94 ms at 144 Hz).
 | 8 | Wake-up lead before the vblank | `max(last 60 draws, 0.75) + 0.75` ms, 1.5 ms .. `T` (`vblankmanager.hpp:204-218`); VRR: upstream's | rolling draw time + 1.65 ms red zone, floor 2.4 ms while compositing | 280 Hz composite: vanilla 3.57, ours 1.5-2.5 typical (M: 1.85-1.9); passthrough: vanilla about 1.8-2.0, ours 1.5, D |
 | 9 | `paint_all` | `steamcompmgr.cpp:2981` | | CPU, U |
 | 10 | Composite on the async compute queue, **CPU waits for the GPU** | `WaylandBackend.cpp:1478-1486` | `v:WaylandBackend.cpp:1126-1134` | the whole composite is inside the draw time and so inside the lead. Effects 0.1-0.2 ms (M), one paint with frame generation, blur and HUD 0.65 ms mean (M); FSR/NIS U |
-| 11 | HUD and crosshair are drawn on the **general queue**, the game's, into two textures; the composite samples the last completed one (2026-12-22; before, it waited for the draw). Toasts and the settings overlay still make it wait | `FpsDisplay.cpp`, `OverlayRotation.h` | mangoapp is its own client | HUD: nothing; its picture can be a paint late. Before: up to 3-9 ms on about 1 % of paints (M, pacing doc) |
+| 11 | HUD and crosshair are drawn on the **general queue**, the game's, into two textures; the composite samples the last completed one (2026-12-22; before, it waited for the draw). Since 2026-12-26 toasts and the settings overlay too, and only since then really (one timeline for two queues made the CPU wait all the same) | `OverlaySurface.cpp`, `OverlayRotation.h` | mangoapp is its own client | HUD: nothing; its picture can be a paint late. Before: up to 3-9 ms on about 1 % of paints (M, pacing doc) |
 | 12 | Commit and flush to the host, implicit sync, no `linux-drm-syncobj` toward the host | `WaylandBackend.cpp:1516-1520` | same | none added |
 | 13 | Host: direct scanout, or composite on the graphics queue behind the game | - | - | scanout: the next vblank. Composite: a tiny job waits p50 3.5-4.5 ms, p99 6-14 ms (M, host-scanout doc) |
 | 14 | Host tearing | hint sent, but Hyprland never binds it (backend-wayland, "Tearing") | no hint | so on this host neither tears |
@@ -179,8 +179,7 @@ compositor) and whether a given game enables it on Linux: **U**. Verify before w
 
 1. **Overlay drawing off the critical path. Built 2026-12-22 for the HUD and crosshair**
    ([fps-display](../features/fps-display.md#drawing-off-the-paints-path-2026-12-22)); two textures
-   are enough. `Notifications.cpp` and the settings overlay were left (brief and animated; see
-   there). `DrainPrevSubmission()` never blocked on an unchanged HUD; on a changed one it could
+   are enough. `Notifications.cpp` and the settings overlay followed 2026-12-26. `DrainPrevSubmission()` never blocked on an unchanged HUD; on a changed one it could
    block the CPU when the previous draw was still queued, which can no longer happen.
 2. **Same-pass commit handling. Built 2026-12-22**: the import (`check_new_xwayland_res` /
    `check_new_xdg_res`) moved before `handle_done_commits_*`. Neither of the two ways first

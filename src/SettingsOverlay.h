@@ -95,14 +95,12 @@ namespace gamescope
 	// out of scope for a "minimal touch" here.
 	void SettingsOverlay_AddLayer( FrameInfo_t *pFrameInfo );
 
-	// Called by vulkan_composite() right after it obtains its compute-queue
-	// command buffer, before recording any dispatches that might sample the
-	// overlay's texture. If SettingsOverlay_AddLayer() submitted a new overlay
-	// frame on the general queue since the last call, this adds the GPU-side
-	// timeline-semaphore wait to pComputeCmdBuffer so the compute submission
-	// cannot execute against the overlay texture before ImGui's own draw has
-	// finished -- the cross-queue synchronization point between the two
-	// queues. A no-op if the overlay didn't render anything this frame.
+	// Called once per paint_all(), after the picture was handed over: while the game runs the menu does
+	// its own work here, so that it holds nothing up. It is in the next paint.
+	void SettingsOverlay_AfterPaint();
+
+	// Called by vulkan_composite() right after it obtains its compute-queue command buffer: ties
+	// this composite to the menu's picture it samples, which is finished (OverlaySurface.h).
 	void SettingsOverlay_WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer );
 
 	// Issue #22. Call from vulkan_composite() immediately after the compute
@@ -113,13 +111,6 @@ namespace gamescope
 	// and redrawing the texture. Safe to call when no overlay render is
 	// pending -- it is then a no-op.
 	void SettingsOverlay_CommitReads();
-
-	// For the delay profiler, which takes the menu's own work out of the delay. LastDraw(): when the
-	// menu's drawing of this paint was handed to the graphics card, 0 = it drew nothing; the next call
-	// returns 0. DrawnAfter(): how many ms after ulWhen a drawing handed over at ulDraw is finished,
-	// worked out with how long the last one took.
-	uint64_t SettingsOverlay_LastDraw();
-	double SettingsOverlay_DrawnAfter( uint64_t ulDraw, uint64_t ulWhen );
 
 	// ------------------------------------------------------------------
 	// M2: input capture and release.

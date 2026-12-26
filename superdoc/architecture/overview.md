@@ -120,8 +120,8 @@ steamcompmgr loop described below.
   settings tab `src/Overlay/PanelSteamOverlay.cpp` (area `setup.steam_overlay`). See
   [steam-overlay](../features/steam-overlay.md).
 - **HUD (FPS display)** — `src/Overlay/FpsDisplay.{h,cpp}` (`DrawReadout`,
-  `FpsDisplay_AddLayer`; `OverlayRotation.h` picks which of its two textures is drawn and
-  which is shown), area `system.hud`; its Strip and Panel styles in `HudLayout.h` (pure),
+  `FpsDisplay_AddLayer`; `OverlaySurface.{h,cpp}` and `OverlayRotation.h`, shared with the messages
+  and the menu, draw it beside the paint), area `system.hud`; its Strip and Panel styles in `HudLayout.h` (pure),
   `HudStyles.{h,cpp}` and the sensor thread `HudSensors.{h,cpp}`. See
   [fps-display](../features/fps-display.md), [hud-styles](../features/hud-styles.md).
 - **Zoom** — `src/Overlay/Zoom.{h,cpp}` (`Zoom_FillRequest`, called per frame from

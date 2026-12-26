@@ -328,7 +328,8 @@ The settings overlay and the toasts still draw per paint while they are on scree
 completed one instead of waiting: see
 [fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22). The `Why not two` above held
 for the missed outputs counted here; the wait on changed digits still cost that paint its
-latency.
+latency. Neither fix was complete: until 2026-12-26 the CPU's wait for a composite included the HUD's draw
+all the same (one timeline for two queues), see there.
 
 Measured (Minecraft, 280 Hz, VRR on, Target = refresh, Smoothness, motion blur 2 samples, Learned
 e2v5 half, HUD and Crosshair on, fixed view, worktree build, the same session and two 25 s runs

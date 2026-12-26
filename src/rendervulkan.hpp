@@ -1424,12 +1424,17 @@ public:
 	std::unique_ptr<CVulkanCmdBuffer> commandBuffer();
 	// A command buffer allocated against the general (graphics+compute) queue/pool
 	// instead of the compute-only queue commandBuffer() above uses. Callers own the
-	// buffer directly (submitInternal(), not submit()) rather than handing it into
+	// buffer directly (submitBeside(), not submit()) rather than handing it into
 	// the compute-queue-only m_unusedCmdBufs/m_pendingCmdBufs freelist below, which
 	// assumes every entry came from the same VkCommandPool/queue family.
 	std::unique_ptr<CVulkanCmdBuffer> generalCommandBuffer();
 	uint64_t submit( std::unique_ptr<CVulkanCmdBuffer> cmdBuf);
 	uint64_t submitInternal( CVulkanCmdBuffer* cmdBuf );
+	// Without a sequence number: nobody can wait() for it, it has signals of its own. For what is drawn
+	// on the general queue beside the composites. `Why:` the numbers are the points of ONE timeline, and
+	// the kernel counts a point as reached only when all that were submitted before it are. With a
+	// number, every wait() for a composite also waited for the overlay's draw behind the game's work.
+	void submitBeside( CVulkanCmdBuffer *pCmd ) { SubmitToQueue( pCmd, 0 ); }
 	void wait(uint64_t sequence, bool reset = true);
 	void waitIdle(bool reset = true);
 	void garbageCollect();
@@ -1578,6 +1583,7 @@ protected:
 	void *m_uploadBufferData;
 	uint32_t m_uploadBufferOffset = 0;
 
+	void SubmitToQueue( CVulkanCmdBuffer *pCmd, uint64_t ulSeqNo );   // 0: none
 	VkSemaphore m_scratchTimelineSemaphore;
 	std::atomic<uint64_t> m_submissionSeqNo = { 0 };
 	std::vector<std::unique_ptr<CVulkanCmdBuffer>> m_unusedCmdBufs;

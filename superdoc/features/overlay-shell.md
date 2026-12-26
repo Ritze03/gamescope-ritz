@@ -178,6 +178,9 @@ moves (`kit::Moving()`, `RequestRepaint()`). So whatever starts a movement or wa
 `kit::NoteMoving()` while it lasts, `force_repaint()` where it starts outside a drawn frame (a console
 command, a message). `Why:` over a still game a change was drawn halfway and stayed so.
 
+**It never holds a game frame up**: over a running game the menu is drawn beside the paint, at its own pace
+([fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22)).
+
 **What opens comes into view**: a card that a click or a key just made taller scrolls until it is whole, or
 until the line that was used is near the top (`RevealGrown()`, `ShellList.cpp`). A card that grows by
 itself moves nothing. `Why:` a fold at the bottom of the page opened out of sight.

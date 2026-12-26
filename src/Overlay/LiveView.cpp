@@ -16,11 +16,10 @@
 //
 // Each picture has two images. The overlay draws the front one on the general queue; the
 // composite that follows, on the compute queue, copies the newest frame into the other; the next
-// overlay frame turns them round. Both directions are ordered by the semaphores the overlay's own
-// texture already needs (SettingsOverlay_WaitForRender(): the composite waits for the overlay's
-// draw, the overlay's next draw for the composite), so there is no semaphore, no fence and no
-// readback here. Hence the one rule: an image is turned to the front only between two overlay
-// frames, and only the one at the back is written, resized or given a new descriptor.
+// overlay frame turns them round. An overlay frame is only made when the one before it is finished,
+// and its draw waits for the newest composite (OverlaySurface.h), so there is no semaphore, no fence
+// and no readback here. Hence the one rule: an image is turned to the front only when an overlay
+// frame is made, and only the one at the back is written, resized or given a new descriptor.
 namespace gamescope::overlay
 {
 	using namespace gamescope::ui;
@@ -67,7 +66,8 @@ namespace gamescope::overlay
 		constexpr int kRegions = 4;
 		Slot s_Whole, s_Region[ kRegions ];
 
-		constexpr int kStripImages = kLiveFramesMax + 1;   // and one to write into
+		// More than are shown: composites go on writing while the menu's draw waits behind the game's work.
+		constexpr int kStripImages = kLiveFramesMax + 8;
 		constexpr float kStripMaxW = 480.0f, kStripMaxH = 300.0f;
 		struct Strip
 		{
@@ -80,6 +80,7 @@ namespace gamescope::overlay
 			LiveFrame frame[ kStripImages ];
 			live::Size size[ kStripImages ];
 			uint64_t ulWritten = 0;   // ever; the newest is in [ ( ulWritten - 1 ) % kStripImages ]
+			uint64_t ulInUse = 0;     // the menu's newest frame draws the images from this one on
 			uint64_t ulLastId = 0, ulLastNs = 0;
 			std::array<LiveFrame, kLiveFramesMax> out;
 		};
@@ -181,7 +182,7 @@ namespace gamescope::overlay
 		{
 			EachImage( []( Image &i ) { i.tex = nullptr; } );
 			for ( Strip &s : s_Strip )
-				s.ulWritten = s.ulLastId = s.ulLastNs = 0;
+				s.ulWritten = s.ulInUse = s.ulLastId = s.ulLastNs = 0;
 			for ( Slot *s : { &s_Whole, &s_Region[ 0 ], &s_Region[ 1 ], &s_Region[ 2 ], &s_Region[ 3 ] } )
 				s->bHave = s->bNewer = s->bFailed = false;
 			for ( Strip &s : s_Strip )
@@ -318,6 +319,8 @@ namespace gamescope::overlay
 		void Record( CVulkanCmdBuffer *pCmd, Strip &s, bool bGame, const LiveViewInput &in, uint64_t ulNow )
 		{
 			// Game: every new commit. Shown: every new commit too, and each paint of Frame generation.
+			if ( s.ulWritten - s.ulInUse >= kStripImages )
+				return;   // its draw may still read that image: the next menu frame sets it free
 			const uint64_t ulNs = bGame && in.ulCommitNs ? in.ulCommitNs : ulNow;
 			if ( ( in.ulCommitId == s.ulLastId && ( bGame || !in.bSubstituted ) ) || ulNs - s.ulLastNs + 500'000 < s.ulEveryNs )
 				return;
@@ -619,13 +622,14 @@ namespace gamescope::overlay
 		Ask( ulPaint );
 		// Frames from before the menu was closed are not successive to the ones that come now.
 		if ( !Asked( s.ulAskedNs, ulPaint ) )
-			s.ulWritten = s.ulLastId = s.ulLastNs = 0;
+			s.ulWritten = s.ulInUse = s.ulLastId = s.ulLastNs = 0;
 		s.ulAskedNs = ulPaint;
 		s.nWanted = std::clamp( nFrames, 1, kLiveFramesMax );
 		s.vBox = vDrawn;
 		s.ulEveryNs = uint64_t( std::max( flEveryMs, 0.0f ) * 1e6f );
 
 		const int n = int( std::min<uint64_t>( s.ulWritten, uint64_t( s.nWanted ) ) );
+		s.ulInUse = s.ulWritten - uint64_t( n );
 		for ( int i = 0; i < n; i++ )
 		{
 			const int j = int( ( s.ulWritten - uint64_t( n ) + uint64_t( i ) ) % kStripImages );

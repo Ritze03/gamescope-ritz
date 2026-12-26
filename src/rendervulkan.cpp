@@ -1550,13 +1550,19 @@ std::unique_ptr<CVulkanCmdBuffer> CVulkanDevice::generalCommandBuffer()
 
 uint64_t CVulkanDevice::submitInternal( CVulkanCmdBuffer* cmdBuffer )
 {
-	cmdBuffer->end();
-
 	// The seq no of the last submission.
 	const uint64_t lastSubmissionSeqNo = m_submissionSeqNo++;
 
 	// This is the seq no of the command buffer we are going to submit.
 	const uint64_t nextSeqNo = lastSubmissionSeqNo + 1;
+
+	SubmitToQueue( cmdBuffer, nextSeqNo );
+	return nextSeqNo;
+}
+
+void CVulkanDevice::SubmitToQueue( CVulkanCmdBuffer *cmdBuffer, uint64_t ulSeqNo )
+{
+	cmdBuffer->end();
 
 	std::vector<VkSemaphore> pSignalSemaphores;
 	std::vector<uint64_t> ulSignalPoints;
@@ -1565,8 +1571,11 @@ uint64_t CVulkanDevice::submitInternal( CVulkanCmdBuffer* cmdBuffer )
 	std::vector<VkSemaphore> pWaitSemaphores;
 	std::vector<uint64_t> ulWaitPoints;
 
-	pSignalSemaphores.push_back( m_scratchTimelineSemaphore );
-	ulSignalPoints.push_back( nextSeqNo );
+	if ( ulSeqNo )
+	{
+		pSignalSemaphores.push_back( m_scratchTimelineSemaphore );
+		ulSignalPoints.push_back( ulSeqNo );
+	}
 
 	for ( auto &dep : cmdBuffer->GetExternalSignals() )
 	{
@@ -1599,7 +1608,6 @@ uint64_t CVulkanDevice::submitInternal( CVulkanCmdBuffer* cmdBuffer )
 
 	VkTimelineSemaphoreSubmitInfo timelineInfo = {
 		.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
-		// no need to ensure order of cmd buffer submission, we only have one queue
 		.waitSemaphoreValueCount = static_cast<uint32_t>( ulWaitPoints.size() ),
 		.pWaitSemaphoreValues = ulWaitPoints.data(),
 		.signalSemaphoreValueCount = static_cast<uint32_t>( ulSignalPoints.size() ),
@@ -1621,8 +1629,6 @@ uint64_t CVulkanDevice::submitInternal( CVulkanCmdBuffer* cmdBuffer )
 	};
 
 	vk_check( vk.QueueSubmit( cmdBuffer->queue(), 1, &submitInfo, VK_NULL_HANDLE ) );
-
-	return nextSeqNo;
 }
 
 uint64_t CVulkanDevice::submit( std::unique_ptr<CVulkanCmdBuffer> cmdBuffer)
@@ -4224,7 +4230,6 @@ struct PaintSplitSlot_t
 	std::array<delayprofile::Mark, kPaintSplitMarks> aMark{};
 	uint32_t nMarks = 0;
 	delayprofile::GpuTimes gpu;   // what is known without the queries
-	uint64_t ulMenuDraw = 0;      // SettingsOverlay's own drawing of this paint
 	uint64_t ulPaintStart = 0, ulPaintEnd = 0;   // vulkan_paint_split_painted()
 	double flMenuCpu = 0;
 	bool bMenu = false, bPlayDrawn = false;
@@ -4279,7 +4284,6 @@ static void paint_split_collect()
 				const uint64_t ulNow = get_time_in_nanos();
 				if ( S.bMenu )
 				{
-					g.flMenuLate = gamescope::SettingsOverlay_DrawnAfter( S.ulMenuDraw, S.ulSubmit );
 					delayprofile::InMenu().Stages( S.ulPaintStart, S.ulPaintEnd, ulNow, g, S.flMenuCpu, S.bPlayDrawn );
 				}
 				else
@@ -7117,7 +7121,6 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		S.gpu.ulRecord = ulPsRecord;
 		S.gpu.flReShade = flPsReShade;
 		S.gpu.flMenuCpu = double( ulPsMenuCpu ) / 1e6;
-		S.ulMenuDraw = pPlay ? gamescope::SettingsOverlay_LastDraw() : 0;
 		s_psLast = std::exchange( s_psCur, -1 );
 	}
 

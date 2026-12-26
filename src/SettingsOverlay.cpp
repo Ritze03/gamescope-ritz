@@ -77,6 +77,7 @@
 
 #include "rendervulkan.hpp"
 #include "steamcompmgr.hpp"
+#include "Overlay/OverlaySurface.h"
 #include "main.hpp"
 #include "log.hpp"
 #include "convar.h"
@@ -308,69 +309,23 @@ namespace gamescope
 
 	static bool s_bImguiInitialized = false;
 
-	static OwningRc<CVulkanTexture> s_pOverlayTexture;
-	static uint32_t s_uTextureWidth = 0;
-	static uint32_t s_uTextureHeight = 0;
+	// The menu's pictures (OverlaySurface.h). While the game runs, no paint waits for them.
+	static OverlaySurface s_Surface;
+	static MenuPace s_Pace;
+	// How a picture is to be put over the game: with the fade of its own time drawn into it or not, and
+	// where the "loaded" animation's window is in it, so that the blur's edge is under the ring.
+	struct PictureLook { bool bFaded = false; LoadedWindow win; };
+	static std::array<PictureLook, OverlaySurface::kSlots> s_Looks;
+	// Something moves or was pressed: the next menu picture is wanted soon, not whenever the game paints.
+	static bool s_bWantsPicture = false;
+	// When an input event asks for a paint, 0 = at once. While the game runs, not before the menu's next
+	// picture is due: a mouse sends up to 1000 events a second, and each one was a paint. Any thread.
+	static std::atomic<uint64_t> s_ulInputAskAt{ 0 };
 	// D22. The same two numbers, packed into ONE atomic so a reader can
 	// never observe a half-updated pair (a width from after a resize with a
 	// height from before it would place an injected click at a coordinate
-	// that never existed). Written wherever s_uTextureWidth/Height are.
+	// that never existed). Written by EnsureTexture().
 	static std::atomic<uint64_t> s_atomPublishedSurfaceSize{ 0 };
-	// The freshly-(re)created texture has never been rendered into, so its
-	// layout is still VK_IMAGE_LAYOUT_UNDEFINED and needs an explicit initial
-	// transition. Every other frame it's already GENERAL from the previous
-	// frame's own end-of-render state -- see the file-level comment.
-	static bool s_bTextureNeedsInitialBarrier = true;
-
-	// The general-queue command buffer from the previous frame we rendered,
-	// kept alive only long enough to CPU-confirm it's done (see file-level
-	// comment) before being freed/replaced.
-	static std::unique_ptr<CVulkanCmdBuffer> s_pPrevCmdBuffer;
-	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pTimelineSemaphore;
-	static uint64_t s_ulSignalCounter = 0;
-	static uint64_t s_ulPrevSignalPoint = 0;
-	static bool s_bHasPrevSubmission = false;
-
-	// Set once per SettingsOverlay_AddLayer() render, read by every
-	// SettingsOverlay_WaitForRender() call for the rest of that paint_all()
-	// invocation -- there can be more than one consumer of the overlay texture
-	// in a single frame (the live vulkan_composite() Present() path, and a
-	// vulkan_screenshot() taken the same frame), and a Vulkan timeline wait is
-	// safe to add to more than one submission waiting on the same point (an
-	// already-reached point is just an immediate no-op wait), so this is
-	// intentionally *not* consumed/cleared after one use.
-	static bool s_bHasPendingWaitPoint = false;
-	static uint64_t s_ulPendingWaitPoint = 0;
-
-	// Issue #22, return half of the cross-queue handshake.
-	//
-	// s_pTimelineSemaphore above only orders render -> composite (general
-	// queue writes the texture, compute queue then samples it). Nothing
-	// ordered composite -> next render, so the next frame's
-	// VK_ATTACHMENT_LOAD_OP_CLEAR could begin on the general queue while the
-	// compute queue was still sampling the same image: a write-after-read
-	// race over a full-screen, alpha-blended layer, ie. corruption anywhere
-	// on screen rather than just in the overlay's own pixels.
-	//
-	// Every vulkan_composite() submission that could sample this texture
-	// signals s_pReadDoneSemaphore at a fresh point, and the next
-	// RenderAndSubmit() makes its general-queue submission WAIT on the last
-	// such point before it clears. That closes the window rather than
-	// narrowing it, and needs no second texture -- the reverted
-	// double-buffering attempt (e171f72) only moved the race one vblank
-	// further out.
-	//
-	// Deadlock safety: a point is only ever waited on after it has been
-	// promoted to s_ulRegisteredReadDonePoint, which happens exclusively in
-	// SettingsOverlay_CommitReads(), called only once the compute submission
-	// carrying that signal has actually been handed to the queue. A pending
-	// point belonging to a command buffer that got dropped is simply never
-	// promoted, and the general queue never blocks on it.
-	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pReadDoneSemaphore;
-	static uint64_t s_ulReadDoneCounter = 0;
-	static uint64_t s_ulPendingReadDonePoint = 0;
-	static uint64_t s_ulRegisteredReadDonePoint = 0;
-
 	static bool s_bWasVisible = false;
 	static unsigned int s_uFadeAnchorTimeMs = 0;
 	static float s_flFadeAtAnchor = 0.0f;
@@ -501,8 +456,7 @@ namespace gamescope
 		// even when the persisted scale turns out to also be 1.0.
 		gamescope::fonts::Load( 1.0f, /* bBootstrap = */ true );
 
-		s_pTimelineSemaphore = g_device.CreateTimelineSemaphore( 0, /* bShared = */ false );
-		s_pReadDoneSemaphore = g_device.CreateTimelineSemaphore( 0, /* bShared = */ false );
+		s_Surface.Init();
 
 		static VkFormat s_ColorAttachmentFormat = VK_FORMAT_B8G8R8A8_UNORM;
 
@@ -537,71 +491,11 @@ namespace gamescope
 		s_bImguiInitialized = true;
 	}
 
-	// CPU-waits for our own previous general-queue submission to retire, then
-	// releases its command buffer. Two callers: RenderAndSubmit(), where it is
-	// expected to return immediately and only guards reuse of the command
-	// buffer, and EnsureTexture(), where it additionally guarantees nothing is
-	// still writing the texture we are about to drop.
-	static void DrainPrevSubmission()
-	{
-		if ( !s_bHasPrevSubmission )
-			return;
-
-		VkSemaphoreWaitInfo waitInfo = {
-			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-			.semaphoreCount = 1,
-			.pSemaphores = &s_pTimelineSemaphore->pVkSemaphore,
-			.pValues = &s_ulPrevSignalPoint,
-		};
-		g_device.vk.WaitSemaphores( g_device.device(), &waitInfo, UINT64_MAX );
-		s_pPrevCmdBuffer.reset();
-		s_bHasPrevSubmission = false;
-	}
-
 	static bool EnsureTexture( uint32_t uWidth, uint32_t uHeight )
 	{
-		if ( s_pOverlayTexture && s_uTextureWidth == uWidth && s_uTextureHeight == uHeight )
-			return true;
-
-		// Output resolution changed (or first ever texture). Unlike the
-		// compute side -- whose CVulkanCmdBuffer::m_textureRefs holds its own
-		// Rc<> on everything it sampled -- the general-queue ImGui submission
-		// references the texture only as a raw VkImage/VkImageView in its
-		// VkRenderingAttachmentInfo, so it keeps nothing alive. Dropping
-		// s_pOverlayTexture below while that submission is still in flight
-		// could therefore destroy an image the GPU is actively rendering
-		// into. Resizes are rare, so just drain first rather than building
-		// deferred-destruction machinery for it.
-		DrainPrevSubmission();
-
-		OwningRc<CVulkanTexture> pNewTexture = new CVulkanTexture();
-
-		CVulkanTexture::createFlags flags;
-		flags.bSampled = true;
-		flags.bColorAttachment = true;
-		// See createFlags::bGeneralQueueShared. This texture is written on the
-		// general queue (RenderAndSubmit) and sampled on the compute queue
-		// (vulkan_composite), which are different queue families on AMD.
-		flags.bGeneralQueueShared = true;
-
-		// Render-target + sampled, per superdoc/planning/SPEC.md's Architecture
-		// section -- no new CVulkanTexture usage flag is needed for this.
-		if ( !pNewTexture->BInit( uWidth, uHeight, 1u, VulkanFormatToDRM( VK_FORMAT_B8G8R8A8_UNORM ), flags ) )
-		{
-			s_OverlayLog.errorf( "failed to (re)create the overlay's offscreen texture at %ux%u", uWidth, uHeight );
+		if ( !s_Surface.Ensure( uWidth, uHeight ) )
 			return false;
-		}
-
-		// If a compute submission from a previous frame is still sampling the
-		// old s_pOverlayTexture, its own Rc<> ref (held by that submission's
-		// CVulkanCmdBuffer::m_textureRefs) keeps it alive until that
-		// submission is recycled -- replacing our own reference here is safe.
-		s_pOverlayTexture = std::move( pNewTexture );
-		s_uTextureWidth = uWidth;
-		s_uTextureHeight = uHeight;
-		s_atomPublishedSurfaceSize.store( ( uint64_t( uWidth ) << 32 ) | uint64_t( uHeight ),
-			std::memory_order_release );
-		s_bTextureNeedsInitialBarrier = true;
+		s_atomPublishedSurfaceSize.store( ( uint64_t( uWidth ) << 32 ) | uint64_t( uHeight ), std::memory_order_release );
 		return true;
 	}
 
@@ -635,9 +529,9 @@ namespace gamescope
 		// Issue #100: a fade is an animation, so it has to keep asking for the
 		// next frame. Self-terminating -- flT saturates at 1.0f exactly once
 		// the fade's time has elapsed, after which this stops re-arming and
-		// the compositor goes back to idle.
+		// the compositor goes back to idle. (At 0 the menu's pass ends before it asks.)
 		if ( flT < 1.0f )
-			RequestRepaint();
+			s_flCurrentAlpha > 0.0f ? void( s_bWantsPicture = true ) : RequestRepaint();
 	}
 
 	// ----------------------------------------------------------------------
@@ -701,152 +595,21 @@ namespace gamescope
 		}
 	}
 
-	// How long the graphics card draws the menu: two timestamps around it, read before the next one.
-	static VkQueryPool s_DrawTimer = VK_NULL_HANDLE;
-	static bool s_bDrawTimed = false;
-	static double s_flDrawMs = 0.0;
-	static uint64_t s_ulDrawAt = 0;
-
-	static void ReadDrawTimer()
+	static bool DrawPicture( int nSlot )
 	{
-		uint64_t r[ 2 ] = {};
-		if ( std::exchange( s_bDrawTimed, false ) && g_device.vk.GetQueryPoolResults( g_device.device(), s_DrawTimer, 0, 2, sizeof( r ), r, sizeof( uint64_t ), VK_QUERY_RESULT_64_BIT ) == VK_SUCCESS && r[ 1 ] > r[ 0 ] )
-			s_flDrawMs = double( r[ 1 ] - r[ 0 ] ) * double( g_device.timestampPeriodNs() ) / 1e6;
-	}
-	static void MarkDraw( VkCommandBuffer cmd, bool bEnd )
-	{
-		if ( !bEnd )
+		return s_Surface.Draw( nSlot, []( CVulkanCmdBuffer *pCmd, CVulkanTexture * )
 		{
-			if ( s_DrawTimer == VK_NULL_HANDLE && g_device.supportsGeneralTimestamps() )
-			{
-				const VkQueryPoolCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 2 };
-				if ( g_device.vk.CreateQueryPool( g_device.device(), &ci, nullptr, &s_DrawTimer ) != VK_SUCCESS )
-					s_DrawTimer = VK_NULL_HANDLE;
-			}
-			if ( s_DrawTimer != VK_NULL_HANDLE )
-				g_device.vk.CmdResetQueryPool( cmd, s_DrawTimer, 0, 2 );
-		}
-		if ( s_DrawTimer != VK_NULL_HANDLE )
-			g_device.vk.CmdWriteTimestamp( cmd, bEnd ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, s_DrawTimer, bEnd );
-		s_bDrawTimed = bEnd && s_DrawTimer != VK_NULL_HANDLE;
-	}
-	uint64_t SettingsOverlay_LastDraw() { return std::exchange( s_ulDrawAt, 0 ); }
-	double SettingsOverlay_DrawnAfter( uint64_t ulDraw, uint64_t ulWhen )
-	{
-		return ulDraw ? std::max( 0.0, s_flDrawMs - ( double( ulWhen ) - double( ulDraw ) ) / 1e6 ) : 0.0;
-	}
-
-	// Records the ImGui draw into s_pOverlayTexture on the general queue and
-	// submits it, signaling s_pTimelineSemaphore at the returned point on
-	// success. Returns false (nothing submitted) on failure.
-	static bool RenderAndSubmit()
-	{
-		// Guards freeing our own previous frame's command buffer. The compute
-		// queue's *read* of the texture is handled separately, by the
-		// s_pReadDoneSemaphore dependency added below -- GPU-side, so it does
-		// not stall the CPU. Expected to return immediately.
-		DrainPrevSubmission();
-		ReadDrawTimer();
-
-		if ( !g_device.vk.CmdBeginRendering || !g_device.vk.CmdEndRendering )
-		{
-			// Pre-existing gap flagged by the feasibility scout: gamescope's
-			// physical device selection only requires Vulkan 1.2, but these
-			// entry points are resolved assuming 1.3. Fail soft rather than
-			// crash on a driver where that gap actually bites.
-			s_OverlayLog.errorf( "vkCmdBeginRendering/vkCmdEndRendering not available on this device" );
+			gamescope::overlay::LiveView_BeforeRender( pCmd->rawBuffer() );
 			return false;
-		}
-
-		auto cmdBuffer = g_device.generalCommandBuffer();
-		if ( !cmdBuffer )
-			return false;
-
-		// Issue #22: don't let this frame's LOAD_OP_CLEAR start until the
-		// compute queue has finished sampling the texture for the last
-		// composite that was actually submitted. GPU-side wait, so the CPU
-		// does not stall here. See s_pReadDoneSemaphore's comment.
-		if ( s_ulRegisteredReadDonePoint )
-			cmdBuffer->AddDependency( s_pReadDoneSemaphore, s_ulRegisteredReadDonePoint );
-
-		VkCommandBuffer rawCmdBuffer = cmdBuffer->rawBuffer();
-		MarkDraw( rawCmdBuffer, false );
-
-		if ( s_bTextureNeedsInitialBarrier )
-		{
-			VkImageMemoryBarrier barrier = {
-				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-				.srcAccessMask = 0,
-				.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-				.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-				.newLayout = VK_IMAGE_LAYOUT_GENERAL,
-				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.image = s_pOverlayTexture->vkImage(),
-				.subresourceRange = {
-					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-					.levelCount = 1,
-					.layerCount = 1,
-				},
-			};
-			g_device.vk.CmdPipelineBarrier( rawCmdBuffer,
-				VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-				0, 0, nullptr, 0, nullptr, 1, &barrier );
-			s_bTextureNeedsInitialBarrier = false;
-		}
-
-		gamescope::overlay::LiveView_BeforeRender( rawCmdBuffer );
-
-		// Rendering (not sampling) view: the UNORM interpretation of the
-		// mutable-format image, so ImGui writes raw encoded bytes directly
-		// like any ordinary UI framebuffer. bind_all_layers() later samples
-		// this same texture through its sRGB-format view instead (because our
-		// Layer_t below is tagged GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB), so
-		// the compute composite decodes it to linear automatically -- the
-		// same treatment any other sRGB client texture gets.
-		VkRenderingAttachmentInfo colorAttachment = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-			.imageView = s_pOverlayTexture->srgbView(),
-			.imageLayout = VK_IMAGE_LAYOUT_GENERAL,
-			.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-			.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-			.clearValue = { .color = { .float32 = { 0.0f, 0.0f, 0.0f, 0.0f } } },
-		};
-
-		VkRenderingInfo renderingInfo = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-			.renderArea = { { 0, 0 }, { s_uTextureWidth, s_uTextureHeight } },
-			.layerCount = 1,
-			.colorAttachmentCount = 1,
-			.pColorAttachments = &colorAttachment,
-		};
-
-		g_device.vk.CmdBeginRendering( rawCmdBuffer, &renderingInfo );
-		ImGui_ImplVulkan_RenderDrawData( ImGui::GetDrawData(), rawCmdBuffer );
-		g_device.vk.CmdEndRendering( rawCmdBuffer );
-		MarkDraw( rawCmdBuffer, true );
-		s_ulDrawAt = get_time_in_nanos();
-
-		const uint64_t ulSignalPoint = ++s_ulSignalCounter;
-		cmdBuffer->AddSignal( s_pTimelineSemaphore, ulSignalPoint );
-
-		g_device.submitInternal( cmdBuffer.get() );
-
-		s_pPrevCmdBuffer = std::move( cmdBuffer );
-		s_ulPrevSignalPoint = ulSignalPoint;
-		s_bHasPrevSubmission = true;
-
-		s_ulPendingWaitPoint = ulSignalPoint;
-		s_bHasPendingWaitPoint = true;
-
-		return true;
+		} );
 	}
 
 	// Forward-declared here, defined in the M2 section at the end of this
-	// file (after SettingsOverlay_WaitForRender) so the M1 render-shell code
-	// above stays contiguous. Drains the producer-side input queue into
+	// file so the M1 render-shell code above
+	// stays contiguous. Drains the producer-side input queue into
 	// ImGuiIO -- see its own definition for the full comment.
 	static void DrainInputQueue();
+	static bool InputWaits();
 
 	// Caches the CTM blob background_darkening builds (see
 	// SettingsOverlay_AddLayer() below) so a steady-state frame -- the
@@ -880,6 +643,198 @@ namespace gamescope
 		return s_pBlob;
 	}
 
+	// What the menu's picture is made of, as the paint that wants it found it.
+	struct Scene
+	{
+		bool bPanels = false, bLoaded = false;   // the menu, the "loaded" animation
+		int nLoadedFrozenMs = -1;
+		LoadedEvent loaded;
+		uint64_t ulCommitId = 0;
+	};
+	static Scene s_Scene;
+	static bool s_bBuildAfterPaint = false;
+
+	// The menu as it is now into nSlot. s_bWantsPicture afterwards: something is still moving.
+	static void BuildPicture( int nSlot )
+	{
+		Scene &scene = s_Scene;
+		s_bWantsPicture = false;
+
+		// Here and not in every paint: a click among the events draws frames of its own, which may turn
+		// the live pictures round, so no draw may be under way.
+		DrainInputQueue();
+
+		// Issue #51: apply any font-atlas rebuild PanelConfig.cpp's General
+		// tab queued (RebuildAll(), on the Display-scale slider's release)
+		// before this frame draws anything -- our context is current, so this only ever touches our
+		// own pending rebuild, if any (a no-op every other frame). Doing
+		// this here, rather than letting RebuildAll() rebuild synchronously
+		// from wherever PanelConfig.cpp calls it (mid-frame, from inside
+		// this same context's own widget-drawing pass, since that call
+		// happens further down this very call stack), is the fix: see
+		// Fonts.cpp's RebuildAll() for why a same-frame rebuild corrupts
+		// whatever this frame already drew before reaching that call.
+		// A rebuild requested from OFF the render thread (a registration
+		// setter reached through overlay_e2_set runs on the console thread)
+		// is performed HERE, not where it was requested -- see Fonts.h's
+		// RequestRebuild() for why doing it there aborts the compositor.
+		// Pumped immediately before ApplyPendingRebuild() so the rebuild it
+		// schedules for this context lands on this same frame.
+		gamescope::fonts::PumpRequestedRebuild();
+		gamescope::fonts::ApplyPendingRebuild();
+
+		const uint64_t ulNowNanos = get_time_in_nanos();
+		float flDeltaTime = s_ulLastFrameTimeNanos == 0
+			? ( 1.0f / 60.0f )
+			: float( ulNowNanos - s_ulLastFrameTimeNanos ) / 1e9f;
+		s_ulLastFrameTimeNanos = ulNowNanos;
+		flDeltaTime = std::clamp( flDeltaTime, 1.0f / 1000.0f, 1.0f );
+
+		ImGuiIO &io = ImGui::GetIO();
+		io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
+		io.DeltaTime = flDeltaTime;
+
+		// Issue #69 / D29: draw our own software cursor only when no real
+		// system cursor is doing the job. Where the host draws one (nested,
+		// pointer not grabbed) it is strictly the better cursor -- themed,
+		// DPI-scaled and composited by the host at its own refresh rate,
+		// rather than a plain arrow baked into our texture a frame late. Where
+		// it doesn't (embedded/DRM, OpenVR, or a game holding a pointer lock)
+		// ours is the only cursor there is, so it stays. Assigned every frame,
+		// before NewFrame() reads it, so the two swap cleanly if the mode
+		// changes mid-session (a game grabbing the pointer while the overlay
+		// is open, say).
+		//
+		// We draw our own pointer (Overlay/CursorArt.cpp), never ImGui's
+		// built-in arrow, so this stays false and the decision below is only
+		// "do we draw a cursor at all". Same shape and hotspot the game side
+		// gets from SetDefaultCursorImage(), so opening the overlay doesn't
+		// change what the pointer looks like.
+		const bool bDrawOurCursor = OverlayShouldDrawSoftwareCursor(
+			s_bHostCursorVisible.load( std::memory_order_relaxed ) );
+		io.MouseDrawCursor = false;
+
+		// D22: ImGui's OWN keyboard navigation is off, unconditionally, and
+		// this is where that is decided.
+		//
+		// It used to be turned ON here every frame from
+		// cv_settings_overlay_keyboard_nav (default true), while Shell.cpp
+		// turned it back OFF from inside Draw(). That is not a disagreement
+		// the two can win alternately -- the flag is read by NewFrame(), and
+		// this assignment runs immediately BEFORE NewFrame() while the
+		// shell's runs after it. So nav was enabled on every single frame and
+		// the shell's careful disable (see its comment, which explains
+		// exactly why nav must not run) never took effect once.
+		//
+		// The result was the second focus model the shell was written to not
+		// have: ImGui's nav cursor consuming Tab and the arrow keys that SPEC
+		// §8.2 gives to the rows, and -- because nav sets NavDisableMouseHover
+		// the moment a nav key is used -- suppressing mouse hover as well.
+		// A keyboard model competing with the mouse for the same widgets is
+		// precisely what this branch was asked to remove.
+		//
+		// The flag it was reading was written for the LEGACY floating-panel
+		// overlay, which P5 deleted; E2 implements SPEC §8.2's keyboard
+		// itself. The setting is not gone -- it now governs the shell's own
+		// navigation keys, which is what a user asking for "keyboard
+		// navigation of the overlay" actually wants (see Shell.cpp's
+		// RunKeyboard) -- but it can no longer switch on a second model.
+		io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+
+		ImGui_ImplVulkan_NewFrame();
+		ImGui::NewFrame();
+		if ( scene.bPanels )
+		{
+			// ------------------------------------------------------------
+			// The E2 shell. One path, one frame.
+			// ------------------------------------------------------------
+			// P5 deleted the else-branch this used to have: the five
+			// floating panels, their window chrome and the dock. While both
+			// existed the gate was deliberately either/or rather than a
+			// shell hosting the old windows, because running both would
+			// mean two competing ideas of where a panel lives on one
+			// screen -- which is what made the floating layer expensive in
+			// the first place. There is now only the shell.
+			//
+			// The FPS HUD over the game is drawn by FpsDisplay.cpp's own
+			// context and is NOT here at all -- this never touched it.
+			// Only the HUD's settings half moved, hosted as the
+			// `system.hud` area.
+			gamescope::ui::shell::Draw();
+		}
+		if ( scene.bLoaded )
+		{
+			static std::string s_sHotkey;   // outlives the call
+			s_sHotkey = gamescope::keybinds::ChordTextFor( gamescope::keybinds::Action::Shell );
+			LoadedEvent &loaded = scene.loaded;
+			loaded.bMove     = ui::GetAnimations() == ui::Animations::Full;
+			loaded.flScale   = gamescope::palette::AutoScale();
+			loaded.vScreen   = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
+			loaded.pszHotkey = s_sHotkey.c_str();
+			ImDrawList *pDl = ImGui::GetForegroundDrawList();
+			const int nFirst = pDl->VtxBuffer.Size;
+			GetLoadedPainter().Paint( pDl, loaded );
+			// The menu was opened meanwhile, so the hint has done its work: it gives way at the
+			// pace the menu comes, and does not come back.
+			if ( scene.bPanels )
+				ui::kit::FadeVertices( pDl, nFirst, 1.0f - s_flCurrentAlpha );
+			if ( s_flCurrentAlpha >= 1.0f && scene.nLoadedFrozenMs < 0 )
+				s_uStartupAnnounceStartMs -= 60000;
+		}
+
+		// Last thing in the frame, into the foreground draw list, so it sits
+		// above every panel -- exactly where ImGui's own software cursor used
+		// to go.
+		if ( bDrawOurCursor && ImGui::IsMousePosValid( &io.MousePos ) )
+		{
+			const ui::peek::Keep keep( ImGui::GetForegroundDrawList() );
+			gamescope::overlay::CursorArt_Draw(
+				ImGui::GetForegroundDrawList(),
+				io.MousePos.x, io.MousePos.y, 1.0f );
+		}
+
+		ImGui::Render();
+		ui::peek::FadeDrawData( ImGui::GetDrawData() );
+		ui::kit::ApplyFades( ImGui::GetDrawData() );
+		// Both at once: the menu's own fade cannot be the layer's opacity, the message has its own.
+		if ( scene.bPanels && scene.bLoaded )
+			for ( ImDrawList *pDl : ImGui::GetDrawData()->CmdLists )
+				if ( pDl != ImGui::GetForegroundDrawList() )
+					ui::kit::FadeVertices( pDl, 0, s_flCurrentAlpha );
+		// The message runs on a still game too (a loading screen that draws nothing).
+		s_bWantsPicture |= ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( scene.ulCommitId )
+			|| ( scene.bLoaded && scene.nLoadedFrozenMs < 0 ) || ( scene.bPanels && s_flCurrentAlpha < 1.0f );
+
+		s_Looks[ nSlot ] = { scene.bLoaded, LoadedEvent_Window() };
+		DrawPicture( nSlot );
+	}
+
+	// ... while the game runs: into the free slot, without waiting for longer than MenuPace allows.
+	static void BuildBeside()
+	{
+		const uint64_t ulNow = get_time_in_nanos();
+		const bool bWanted = s_bWantsPicture;
+		s_Pace.ulLast = ulNow;
+		s_ulInputAskAt.store( s_Pace.Next( g_nOutputRefresh ), std::memory_order_relaxed );
+		BuildPicture( s_Surface.Free() );
+		bool bFinished = false;
+		if ( s_Pace.Tries( ulNow ) )
+			s_Pace.Waited( bFinished = s_Surface.Finishes( MenuPace::kPatience ), get_time_in_nanos() );
+		if ( s_bWantsPicture )
+			s_Surface.AskAt( s_Pace.Next( g_nOutputRefresh ) );
+		if ( !bFinished && ( bWanted || s_bWantsPicture ) )
+			s_Surface.AskWhenDrawn();
+	}
+
+	void SettingsOverlay_AfterPaint()
+	{
+		if ( !std::exchange( s_bBuildAfterPaint, false ) )
+			return;
+		ScopedImguiContext imguiScope( s_pImguiContext );
+		if ( s_Surface.Free() >= 0 )
+			BuildBeside();
+	}
+
 	void SettingsOverlay_AddLayer( FrameInfo_t *pFrameInfo )
 	{
 		// Before anything reads the scale. A menu that stays open through a resize
@@ -888,7 +843,7 @@ namespace gamescope
 			static bool s_bScalesSettled = false;
 			const bool bWaiting = gamescope::palette::UpdateOutputSize( g_nOutputWidth, g_nOutputHeight, get_time_in_nanos() );
 			if ( bWaiting && s_flCurrentAlpha > 0.0f )
-				RequestRepaint();
+				s_bWantsPicture = true;
 			if ( !s_bScalesSettled && gamescope::palette::OutputSizeSettled() )
 			{
 				s_bScalesSettled = true;
@@ -905,18 +860,6 @@ namespace gamescope
 		// writes ImGuiIO and so must run against OUR context, not whichever one
 		// the caller happened to leave current.
 		ScopedImguiContext imguiScope( s_pImguiContext );
-
-		// M2: drain queued input even while fully hidden (alpha == 0), not
-		// just while visible/fading -- see DrainInputQueue()'s own comment
-		// for why a key/button release delivered after the overlay has
-		// already faded all the way out would otherwise sit in the queue
-		// forever, leaking a stuck "held" state into ImGui next time the
-		// overlay reopens. Only runs once the context exists; before that
-		// the queue can only be empty, since wlserver only ever queues
-		// while g_bSettingsOverlayCapturing is true, which requires having
-		// opened the overlay (and therefore initialized ImGui) at least once.
-		if ( s_bImguiInitialized )
-			DrainInputQueue();
 
 		// Startup announcement: timed independently of the settings
 		// overlay's own visibility (cv_settings_overlay_visible /
@@ -999,7 +942,7 @@ namespace gamescope
 				gamescope::ui::SetScale( gamescope::palette::DisplayScale() );
 
 				ImGuiIO &io = ImGui::GetIO();
-				io.DisplaySize = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
+				io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 				io.DeltaTime = 1.0f / 60.0f;
 				io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard; // D22, same as the real frame below
 
@@ -1013,15 +956,11 @@ namespace gamescope
 					ImGui::NewFrame();
 					DrawGlyphWarmUp();
 					ImGui::Render();
-					if ( !RenderAndSubmit() )
+					s_Surface.Drain();   // the launch: here a wait hurts nobody
+					if ( const int nSlot = s_Surface.Free(); nSlot < 0 || !DrawPicture( nSlot ) )
 						break;
 				}
-
-				// Nothing samples what those frames drew (no layer was
-				// pushed), so no compute pass needs to wait on them; the next
-				// real RenderAndSubmit()'s DrainPrevSubmission() still fences
-				// the general-queue work before the texture is cleared.
-				s_bHasPendingWaitPoint = false;
+				s_Surface.Forget();   // nothing to show
 			}
 
 			gamescope::Notifications::WarmUp();
@@ -1090,8 +1029,21 @@ namespace gamescope
 			ui::kit::Forget();
 			ui::controls::Flush();
 		}
+		s_Surface.Show( -1 );
+		s_bBuildAfterPaint = false;
 		if ( !bDrawPanels && !bStartupAnnounceActive )
+		{
+			// M2: drain queued input even while fully hidden -- see DrainInputQueue()'s own comment
+			// for why a key/button release delivered after the overlay has already faded all the way
+			// out would otherwise sit in the queue forever, leaking a stuck "held" state into ImGui
+			// next time the overlay reopens. Before the context exists the queue can only be empty.
+			if ( s_bImguiInitialized )
+				DrainInputQueue();
+			s_Surface.Forget();   // opened again, it does not begin with an old picture
+			s_ulInputAskAt.store( 0, std::memory_order_relaxed );
+			s_bWantsPicture = false;
 			return;
+		}
 
 		if ( g_nOutputWidth == 0 || g_nOutputHeight == 0 )
 			return;
@@ -1103,149 +1055,45 @@ namespace gamescope
 		if ( !EnsureTexture( g_nOutputWidth, g_nOutputHeight ) )
 			return;
 
-		// Issue #51: apply any font-atlas rebuild PanelConfig.cpp's General
-		// tab queued (RebuildAll(), on the Display-scale slider's release)
-		// before this frame draws anything -- ScopedImguiContext above
-		// already made our context current, so this only ever touches our
-		// own pending rebuild, if any (a no-op every other frame). Doing
-		// this here, rather than letting RebuildAll() rebuild synchronously
-		// from wherever PanelConfig.cpp calls it (mid-frame, from inside
-		// this same context's own widget-drawing pass, since that call
-		// happens further down this very call stack), is the fix: see
-		// Fonts.cpp's RebuildAll() for why a same-frame rebuild corrupts
-		// whatever this frame already drew before reaching that call.
-		// A rebuild requested from OFF the render thread (a registration
-		// setter reached through overlay_e2_set runs on the console thread)
-		// is performed HERE, not where it was requested -- see Fonts.h's
-		// RequestRebuild() for why doing it there aborts the compositor.
-		// Pumped immediately before ApplyPendingRebuild() so the rebuild it
-		// schedules for this context lands on this same frame.
-		gamescope::fonts::PumpRequestedRebuild();
-		gamescope::fonts::ApplyPendingRebuild();
-
-		const uint64_t ulNowNanos = get_time_in_nanos();
-		float flDeltaTime = s_ulLastFrameTimeNanos == 0
-			? ( 1.0f / 60.0f )
-			: float( ulNowNanos - s_ulLastFrameTimeNanos ) / 1e9f;
-		s_ulLastFrameTimeNanos = ulNowNanos;
-		flDeltaTime = std::clamp( flDeltaTime, 1.0f / 1000.0f, 1.0f );
-
-		ImGuiIO &io = ImGui::GetIO();
-		io.DisplaySize = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
-		io.DeltaTime = flDeltaTime;
-
-		// Issue #69 / D29: draw our own software cursor only when no real
-		// system cursor is doing the job. Where the host draws one (nested,
-		// pointer not grabbed) it is strictly the better cursor -- themed,
-		// DPI-scaled and composited by the host at its own refresh rate,
-		// rather than a plain arrow baked into our texture a frame late. Where
-		// it doesn't (embedded/DRM, OpenVR, or a game holding a pointer lock)
-		// ours is the only cursor there is, so it stays. Assigned every frame,
-		// before NewFrame() reads it, so the two swap cleanly if the mode
-		// changes mid-session (a game grabbing the pointer while the overlay
-		// is open, say).
-		//
-		// We draw our own pointer (Overlay/CursorArt.cpp), never ImGui's
-		// built-in arrow, so this stays false and the decision below is only
-		// "do we draw a cursor at all". Same shape and hotspot the game side
-		// gets from SetDefaultCursorImage(), so opening the overlay doesn't
-		// change what the pointer looks like.
-		const bool bDrawOurCursor = OverlayShouldDrawSoftwareCursor(
-			s_bHostCursorVisible.load( std::memory_order_relaxed ) );
-		io.MouseDrawCursor = false;
-
-		// D22: ImGui's OWN keyboard navigation is off, unconditionally, and
-		// this is where that is decided.
-		//
-		// It used to be turned ON here every frame from
-		// cv_settings_overlay_keyboard_nav (default true), while Shell.cpp
-		// turned it back OFF from inside Draw(). That is not a disagreement
-		// the two can win alternately -- the flag is read by NewFrame(), and
-		// this assignment runs immediately BEFORE NewFrame() while the
-		// shell's runs after it. So nav was enabled on every single frame and
-		// the shell's careful disable (see its comment, which explains
-		// exactly why nav must not run) never took effect once.
-		//
-		// The result was the second focus model the shell was written to not
-		// have: ImGui's nav cursor consuming Tab and the arrow keys that SPEC
-		// §8.2 gives to the rows, and -- because nav sets NavDisableMouseHover
-		// the moment a nav key is used -- suppressing mouse hover as well.
-		// A keyboard model competing with the mouse for the same widgets is
-		// precisely what this branch was asked to remove.
-		//
-		// The flag it was reading was written for the LEGACY floating-panel
-		// overlay, which P5 deleted; E2 implements SPEC §8.2's keyboard
-		// itself. The setting is not gone -- it now governs the shell's own
-		// navigation keys, which is what a user asking for "keyboard
-		// navigation of the overlay" actually wants (see Shell.cpp's
-		// RunKeyboard) -- but it can no longer switch on a second model.
-		io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
-
-		ImGui_ImplVulkan_NewFrame();
-		ImGui::NewFrame();
-		if ( bDrawPanels )
+		// The game's frames come first (MenuPace, OverlayRotation.h): while it delivers them, the menu
+		// is drawn beside the paint and at its own pace, and this only takes the newest finished picture.
+		const uint64_t ulNow = get_time_in_nanos();
+		const bool bGameRuns = OverlayGameRuns( ulNow );
+		const int nRefresh = g_nOutputRefresh;
+		s_bWantsPicture |= InputWaits();
+		s_Scene = { bDrawPanels, bStartupAnnounceActive, nLoadedFrozenMs, loaded, pFrameInfo->ulBaseCommitID };
+		int nShown = -1;
+		if ( !bGameRuns )
 		{
-			// ------------------------------------------------------------
-			// The E2 shell. One path, one frame.
-			// ------------------------------------------------------------
-			// P5 deleted the else-branch this used to have: the five
-			// floating panels, their window chrome and the dock. While both
-			// existed the gate was deliberately either/or rather than a
-			// shell hosting the old windows, because running both would
-			// mean two competing ideas of where a panel lives on one
-			// screen -- which is what made the floating layer expensive in
-			// the first place. There is now only the shell.
-			//
-			// The FPS HUD over the game is drawn by FpsDisplay.cpp's own
-			// context and is NOT here at all -- this never touched it.
-			// Only the HUD's settings half moved, hosted as the
-			// `system.hud` area.
-			gamescope::ui::shell::Draw();
+			// Nobody to hold up: this paint has the menu as it is now.
+			s_ulInputAskAt.store( 0, std::memory_order_relaxed );
+			nShown = s_Surface.Step( false, true, BuildPicture );
+			if ( s_bWantsPicture )
+				RequestRepaint();
 		}
-		if ( bStartupAnnounceActive )
+		else
 		{
-			static std::string s_sHotkey;   // outlives the call
-			s_sHotkey = gamescope::keybinds::ChordTextFor( gamescope::keybinds::Action::Shell );
-			loaded.bMove     = ui::GetAnimations() == ui::Animations::Full;
-			loaded.flScale   = gamescope::palette::AutoScale();
-			loaded.vScreen   = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
-			loaded.pszHotkey = s_sHotkey.c_str();
-			ImDrawList *pDl = ImGui::GetForegroundDrawList();
-			const int nFirst = pDl->VtxBuffer.Size;
-			loadedPainter.Paint( pDl, loaded );
-			// The menu was opened meanwhile, so the hint has done its work: it gives way at the
-			// pace the menu comes, and does not come back.
-			if ( bDrawPanels )
-				ui::kit::FadeVertices( pDl, nFirst, 1.0f - s_flCurrentAlpha );
-			if ( s_flCurrentAlpha >= 1.0f && nLoadedFrozenMs < 0 )
-				s_uStartupAnnounceStartMs -= 60000;
+			const MenuPace::When eWhen = s_Pace.At( ulNow, nRefresh );
+			if ( eWhen == MenuPace::When::NotYet )
+			{
+				if ( s_bWantsPicture )
+					s_Surface.AskAt( s_Pace.Next( nRefresh ) );
+			}
+			else if ( s_Surface.Free() < 0 )
+			{
+				if ( s_bWantsPicture )
+					s_Surface.AskWhenDrawn();
+			}
+			else if ( eWhen == MenuPace::When::Before )
+				BuildBeside();
+			else
+				s_bBuildAfterPaint = true;
+			nShown = s_Surface.Step( true, false, {} );
 		}
-
-		// Last thing in the frame, into the foreground draw list, so it sits
-		// above every panel -- exactly where ImGui's own software cursor used
-		// to go.
-		if ( bDrawOurCursor && ImGui::IsMousePosValid( &io.MousePos ) )
-		{
-			const ui::peek::Keep keep( ImGui::GetForegroundDrawList() );
-			gamescope::overlay::CursorArt_Draw(
-				ImGui::GetForegroundDrawList(),
-				io.MousePos.x, io.MousePos.y, 1.0f );
-		}
-
-		ImGui::Render();
-		ui::peek::FadeDrawData( ImGui::GetDrawData() );
-		ui::kit::ApplyFades( ImGui::GetDrawData() );
-		// Both at once: the menu's own fade cannot be the layer's opacity, the message has its own.
-		if ( bDrawPanels && bStartupAnnounceActive )
-			for ( ImDrawList *pDl : ImGui::GetDrawData()->CmdLists )
-				if ( pDl != ImGui::GetForegroundDrawList() )
-					ui::kit::FadeVertices( pDl, 0, s_flCurrentAlpha );
-		// The message runs on a still game too (a loading screen that draws nothing).
-		if ( ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( pFrameInfo->ulBaseCommitID ) || ( bStartupAnnounceActive && nLoadedFrozenMs < 0 ) )
-			RequestRepaint();
-
-		if ( !RenderAndSubmit() )
+		s_Surface.Show( nShown );
+		if ( nShown < 0 )
 			return;
+		const PictureLook &look = s_Looks[ nShown ];
 
 		FrameInfo_t::Layer_t *layer = pFrameInfo->layers.push();
 		if ( !layer )
@@ -1260,14 +1108,14 @@ namespace gamescope
 			return; // out of layer slots this frame -- see SettingsOverlay.h
 		}
 
-		layer->tex = s_pOverlayTexture;
+		layer->tex = s_Surface.Texture( nShown );
 		layer->zpos = g_zposSettingsOverlay;
 		layer->offset = { 0.0f, 0.0f };
 		layer->scale = { 1.0f, 1.0f };
 		// The settings-panel layer's own fade always drives this when the
 		// panels are drawing alone; while the "loaded" message is on screen its own alpha is baked
 		// in per pixel (LoadedEvent.h), and so is the panels' (above), so the layer stays opaque.
-		layer->opacity = bDrawPanels && !bStartupAnnounceActive ? s_flCurrentAlpha : 1.0f;
+		layer->opacity = look.bFaded ? 1.0f : s_flCurrentAlpha;
 		layer->filter = GamescopeUpscaleFilter::LINEAR;
 		layer->blackBorder = false;
 		layer->applyColorMgmt = false; // drm-plane-only; not exercised by the SDL/vkcube M1 test path
@@ -1277,7 +1125,7 @@ namespace gamescope
 		// target's* accumulated pixels, which is what actually gets sampled
 		// here. ImGui's Vulkan backend blends every draw with
 		// SrcAlpha/OneMinusSrcAlpha for color, standard "over"; cleared to
-		// transparent black (0,0,0,0) above (RenderAndSubmit()'s clearValue)
+		// transparent black (0,0,0,0) (OverlaySurface::Draw())
 		// each frame. "Over" onto a transparent destination always yields a
 		// PREMULTIPLIED result (out.rgb = src.rgb * src.a) wherever the
 		// destination stayed low-alpha -- i.e. exactly the open-background
@@ -1331,14 +1179,14 @@ namespace gamescope
 
 		// The "loaded" animation blurs the game too, and its window wipes that away (LoadedEvent.h). An
 		// opening menu takes over at its own pace: what the window has cleared blurs again.
-		LoadedWindow win = LoadedEvent_Window();
+		LoadedWindow win = look.win;
 		static bool s_bMenuTakesOver = false;
 		if ( !bDrawPanels || s_flCurrentAlpha >= 1.0f )
 			s_bMenuTakesOver = false;
 		else if ( win.flClear > 0.0f )
 			s_bMenuTakesOver = true;
 		if ( s_bMenuTakesOver && ( win.bWhole || !bStartupAnnounceActive ) )   // cleared up to the edges: stays so
-			win = { .flBlur = 1.0f, .flClear = 1.0f, .a = ImVec2( -1.0f, -1.0f ), .b = ImVec2( s_uTextureWidth + 1.0f, s_uTextureHeight + 1.0f ) };
+			win = { .flBlur = 1.0f, .flClear = 1.0f, .a = ImVec2( -1.0f, -1.0f ), .b = ImVec2( s_Surface.Width() + 1.0f, s_Surface.Height() + 1.0f ) };
 		// Only over a game. The first blur may have to be compiled; until then the animation goes without.
 		static bool s_bLoadedBlurs = false;
 		static uint64_t s_ulLoadedBlurSince = 0;
@@ -1405,37 +1253,9 @@ namespace gamescope
 		}
 	}
 
-	void SettingsOverlay_WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer )
-	{
-		if ( !s_bHasPendingWaitPoint )
-			return;
-
-		pComputeCmdBuffer->AddDependency( s_pTimelineSemaphore, s_ulPendingWaitPoint );
-
-		// Issue #22 return half: have this compute submission tell us when it
-		// is done reading the texture, so the next RenderAndSubmit() can wait
-		// for it. Signalled unconditionally for any composite that reached
-		// here, even one whose FrameInfo_t happens not to carry our layer
-		// (the commit_t::ShouldPreemptivelyUpscale() composite, for one) --
-		// over-synchronising by one submission is free, and it keeps this
-		// independent of which layers ended up in the frame.
-		s_ulPendingReadDonePoint = ++s_ulReadDoneCounter;
-		pComputeCmdBuffer->AddSignal( s_pReadDoneSemaphore, s_ulPendingReadDonePoint );
-	}
-
-	// Called by vulkan_composite() immediately after the compute submission is
-	// handed to the queue. Only now is the pending read-done point guaranteed
-	// to be reachable, so only now may a later general-queue submission wait
-	// on it. See s_pReadDoneSemaphore's comment for why this ordering is what
-	// makes the handshake deadlock-free.
-	void SettingsOverlay_CommitReads()
-	{
-		if ( !s_ulPendingReadDonePoint )
-			return;
-
-		s_ulRegisteredReadDonePoint = s_ulPendingReadDonePoint;
-		s_ulPendingReadDonePoint = 0;
-	}
+	// The composite copies the game's pictures for the menu (LiveView.cpp) also before it shows one.
+	void SettingsOverlay_WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer ) { s_Surface.WaitForRender( pComputeCmdBuffer, s_bImguiInitialized && SettingsOverlay_Shows() ); }
+	void SettingsOverlay_CommitReads() { s_Surface.CommitReads(); }
 
 	// ======================================================================
 	// M2: input capture and release.
@@ -1527,7 +1347,10 @@ namespace gamescope
 		// thread that takes it in DrainInputQueue(). Without this the event
 		// sits in the queue until something else asks for a frame -- which
 		// is the freeze, since the queue is only drained from paint_all().
-		RequestRepaint();
+		if ( const uint64_t ulWhen = s_ulInputAskAt.load( std::memory_order_relaxed ) )
+			s_Surface.AskAt( ulWhen );
+		else
+			RequestRepaint();
 	}
 
 	void SettingsOverlay_QueueKeyEvent( uint32_t uLinuxKeycode, bool bPressed, std::string sUtf8Text )
@@ -1786,8 +1609,8 @@ namespace gamescope
 	{
 		if ( s_bCursorIsAbsolute && ImGui::IsAnyMouseDown() )
 			return;   // dragged out of the window, see SettingsOverlay_IsSaneDraggedCoord()
-		s_flCursorX = std::clamp( s_flCursorX, 0.0, double( s_uTextureWidth > 0 ? s_uTextureWidth - 1 : 0 ) );
-		s_flCursorY = std::clamp( s_flCursorY, 0.0, double( s_uTextureHeight > 0 ? s_uTextureHeight - 1 : 0 ) );
+		s_flCursorX = std::clamp( s_flCursorX, 0.0, double( s_Surface.Width() > 0 ? s_Surface.Width() - 1 : 0 ) );
+		s_flCursorY = std::clamp( s_flCursorY, 0.0, double( s_Surface.Height() > 0 ? s_Surface.Height() - 1 : 0 ) );
 	}
 
 	// ---- Motion-event sanity checks (#65, #75, #76) -----------------------
@@ -1840,6 +1663,12 @@ namespace gamescope
 		}
 	}
 
+	static bool InputWaits()
+	{
+		std::lock_guard<std::mutex> lock( s_InputQueueLock );
+		return !s_InputQueue.empty();
+	}
+
 	static void DrainInputQueue()
 	{
 		// Note: still proceeds to the capturing-edge check below even when
@@ -1853,10 +1682,10 @@ namespace gamescope
 
 		ImGuiIO &io = ImGui::GetIO();
 
-		if ( !s_bCursorInitialized && s_uTextureWidth > 0 && s_uTextureHeight > 0 )
+		if ( !s_bCursorInitialized && s_Surface.Width() > 0 && s_Surface.Height() > 0 )
 		{
-			s_flCursorX = s_uTextureWidth * 0.5;
-			s_flCursorY = s_uTextureHeight * 0.5;
+			s_flCursorX = s_Surface.Width() * 0.5;
+			s_flCursorY = s_Surface.Height() * 0.5;
 			s_bCursorInitialized = true;
 		}
 
@@ -1954,8 +1783,8 @@ namespace gamescope
 						( ImGui::IsAnyMouseDown() && SettingsOverlay_IsSaneDraggedCoord( ev.x ) && SettingsOverlay_IsSaneDraggedCoord( ev.y ) ) )
 					{
 						s_bCursorIsAbsolute = true;
-						s_flCursorX = ev.x * s_uTextureWidth;
-						s_flCursorY = ev.y * s_uTextureHeight;
+						s_flCursorX = ev.x * s_Surface.Width();
+						s_flCursorY = ev.y * s_Surface.Height();
 						bCursorMoved = true;
 					}
 					else

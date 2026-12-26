@@ -14,6 +14,7 @@
 
 #include "rendervulkan.hpp"
 #include "steamcompmgr.hpp"
+#include "OverlaySurface.h"
 #include "main.hpp"
 #include "log.hpp"
 #include "convar.h"
@@ -317,24 +318,7 @@ namespace gamescope::Notifications
 	static ImGuiContext *s_pImguiContext = nullptr;
 	static bool s_bImguiInitialized = false;
 
-	static OwningRc<CVulkanTexture> s_pOverlayTexture;
-	static uint32_t s_uTextureWidth = 0;
-	static uint32_t s_uTextureHeight = 0;
-	static bool s_bTextureNeedsInitialBarrier = true;
-
-	static std::unique_ptr<CVulkanCmdBuffer> s_pPrevCmdBuffer;
-	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pTimelineSemaphore;
-	static uint64_t s_ulSignalCounter = 0;
-	static uint64_t s_ulPrevSignalPoint = 0;
-	static bool s_bHasPrevSubmission = false;
-
-	static bool s_bHasPendingWaitPoint = false;
-	static uint64_t s_ulPendingWaitPoint = 0;
-
-	static std::shared_ptr<VulkanTimelineSemaphore_t> s_pReadDoneSemaphore;
-	static uint64_t s_ulReadDoneCounter = 0;
-	static uint64_t s_ulPendingReadDonePoint = 0;
-	static uint64_t s_ulRegisteredReadDonePoint = 0;
+	static OverlaySurface s_Surface;
 
 	static uint64_t s_ulLastFrameTimeNanos = 0;
 
@@ -376,8 +360,7 @@ namespace gamescope::Notifications
 
 		gamescope::fonts::Load();
 
-		s_pTimelineSemaphore = g_device.CreateTimelineSemaphore( 0, /* bShared = */ false );
-		s_pReadDoneSemaphore = g_device.CreateTimelineSemaphore( 0, /* bShared = */ false );
+		s_Surface.Init();
 
 		static VkFormat s_ColorAttachmentFormat = VK_FORMAT_B8G8R8A8_UNORM;
 
@@ -412,49 +395,6 @@ namespace gamescope::Notifications
 
 		s_bImguiInitialized = true;
 		ImGui::SetCurrentContext( pPrevContext );
-	}
-
-	static void DrainPrevSubmission()
-	{
-		if ( !s_bHasPrevSubmission )
-			return;
-
-		VkSemaphoreWaitInfo waitInfo = {
-			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-			.semaphoreCount = 1,
-			.pSemaphores = &s_pTimelineSemaphore->pVkSemaphore,
-			.pValues = &s_ulPrevSignalPoint,
-		};
-		g_device.vk.WaitSemaphores( g_device.device(), &waitInfo, UINT64_MAX );
-		s_pPrevCmdBuffer.reset();
-		s_bHasPrevSubmission = false;
-	}
-
-	static bool EnsureTexture( uint32_t uWidth, uint32_t uHeight )
-	{
-		if ( s_pOverlayTexture && s_uTextureWidth == uWidth && s_uTextureHeight == uHeight )
-			return true;
-
-		DrainPrevSubmission();
-
-		OwningRc<CVulkanTexture> pNewTexture = new CVulkanTexture();
-
-		CVulkanTexture::createFlags flags;
-		flags.bSampled = true;
-		flags.bColorAttachment = true;
-		flags.bGeneralQueueShared = true;
-
-		if ( !pNewTexture->BInit( uWidth, uHeight, 1u, VulkanFormatToDRM( VK_FORMAT_B8G8R8A8_UNORM ), flags ) )
-		{
-			s_NotifLog.errorf( "failed to (re)create the notifications offscreen texture at %ux%u", uWidth, uHeight );
-			return false;
-		}
-
-		s_pOverlayTexture = std::move( pNewTexture );
-		s_uTextureWidth = uWidth;
-		s_uTextureHeight = uHeight;
-		s_bTextureNeedsInitialBarrier = true;
-		return true;
 	}
 
 	// The two text styles of a message, for DrawToasts() and WarmUp()'s glyph pass: a warm-up at a size
@@ -595,84 +535,6 @@ namespace gamescope::Notifications
 		}
 	}
 
-	static bool RenderAndSubmit()
-	{
-		DrainPrevSubmission();
-
-		if ( !g_device.vk.CmdBeginRendering || !g_device.vk.CmdEndRendering )
-		{
-			s_NotifLog.errorf( "vkCmdBeginRendering/vkCmdEndRendering not available on this device" );
-			return false;
-		}
-
-		auto cmdBuffer = g_device.generalCommandBuffer();
-		if ( !cmdBuffer )
-			return false;
-
-		if ( s_ulRegisteredReadDonePoint )
-			cmdBuffer->AddDependency( s_pReadDoneSemaphore, s_ulRegisteredReadDonePoint );
-
-		VkCommandBuffer rawCmdBuffer = cmdBuffer->rawBuffer();
-
-		if ( s_bTextureNeedsInitialBarrier )
-		{
-			VkImageMemoryBarrier barrier = {
-				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-				.srcAccessMask = 0,
-				.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-				.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-				.newLayout = VK_IMAGE_LAYOUT_GENERAL,
-				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.image = s_pOverlayTexture->vkImage(),
-				.subresourceRange = {
-					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-					.levelCount = 1,
-					.layerCount = 1,
-				},
-			};
-			g_device.vk.CmdPipelineBarrier( rawCmdBuffer,
-				VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-				0, 0, nullptr, 0, nullptr, 1, &barrier );
-			s_bTextureNeedsInitialBarrier = false;
-		}
-
-		VkRenderingAttachmentInfo colorAttachment = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-			.imageView = s_pOverlayTexture->srgbView(),
-			.imageLayout = VK_IMAGE_LAYOUT_GENERAL,
-			.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-			.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-			.clearValue = { .color = { .float32 = { 0.0f, 0.0f, 0.0f, 0.0f } } },
-		};
-
-		VkRenderingInfo renderingInfo = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-			.renderArea = { { 0, 0 }, { s_uTextureWidth, s_uTextureHeight } },
-			.layerCount = 1,
-			.colorAttachmentCount = 1,
-			.pColorAttachments = &colorAttachment,
-		};
-
-		g_device.vk.CmdBeginRendering( rawCmdBuffer, &renderingInfo );
-		ImGui_ImplVulkan_RenderDrawData( ImGui::GetDrawData(), rawCmdBuffer );
-		g_device.vk.CmdEndRendering( rawCmdBuffer );
-
-		const uint64_t ulSignalPoint = ++s_ulSignalCounter;
-		cmdBuffer->AddSignal( s_pTimelineSemaphore, ulSignalPoint );
-
-		g_device.submitInternal( cmdBuffer.get() );
-
-		s_pPrevCmdBuffer = std::move( cmdBuffer );
-		s_ulPrevSignalPoint = ulSignalPoint;
-		s_bHasPrevSubmission = true;
-
-		s_ulPendingWaitPoint = ulSignalPoint;
-		s_bHasPendingWaitPoint = true;
-
-		return true;
-	}
-
 	// -------------------------------------------------------------------
 	// Launch-time warm-up -- requests-2026-09-05 item 6. See Notifications.h
 	// for the contract and Fonts.h's WarmGlyphs() for the mechanism it
@@ -710,12 +572,11 @@ namespace gamescope::Notifications
 	// glyph pass, Render, RenderAndSubmit() -- sized to the current
 	// texture. Shared by WarmUp() and ReWarmTextureIfResized() so the two
 	// cannot drift. The caller has made s_pImguiContext current and holds a
-	// texture; it also owns clearing s_bHasPendingWaitPoint afterwards,
-	// since nothing a hidden frame draws is ever composited.
+	// texture. What a hidden frame draws is never shown.
 	static bool RunHiddenFrame( bool bDrawGlyphs )
 	{
 		ImGuiIO &io = ImGui::GetIO();
-		io.DisplaySize = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
+		io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 		io.DeltaTime = 1.0f / 60.0f;
 
 		ImGui_ImplVulkan_NewFrame();
@@ -723,7 +584,11 @@ namespace gamescope::Notifications
 		if ( bDrawGlyphs )
 			DrawGlyphWarmUp();
 		ImGui::Render();
-		return RenderAndSubmit();
+		s_Surface.Drain();   // launch, or half a second after a resize: the next frame needs the buffers
+		const int nSlot = s_Surface.Free();
+		const bool bOk = nSlot >= 0 && s_Surface.Draw( nSlot );
+		s_Surface.Forget();
+		return bOk;
 	}
 
 	void WarmUp()
@@ -754,7 +619,7 @@ namespace gamescope::Notifications
 		ImGui::SetCurrentContext( s_pImguiContext );
 
 		// Cost 3: the full-output BGRA8 offscreen texture.
-		if ( EnsureTexture( g_nOutputWidth, g_nOutputHeight ) )
+		if ( s_Surface.Ensure( g_nOutputWidth, g_nOutputHeight ) )
 		{
 			// Cost 1, the big one: the first RenderDrawData() creates and
 			// uploads the font atlas texture and vkQueueWaitIdle()s the
@@ -771,14 +636,7 @@ namespace gamescope::Notifications
 			// empty queue, so the texture the frames above wrote is never
 			// sampled by any composite; a Layer_t here would make
 			// layers.count() > 1 and force full composition every frame,
-			// defeating direct scanout for the rest of the session. For the
-			// same reason no compute pass needs to wait on these submissions:
-			// clear the wait point RenderAndSubmit() armed, so WaitForRender()
-			// stays the no-op it was before anything was ever drawn. The
-			// general-queue work itself is still fenced -- the next real
-			// RenderAndSubmit()'s DrainPrevSubmission() waits on it before
-			// touching the texture.
-			s_bHasPendingWaitPoint = false;
+			// defeating direct scanout for the rest of the session.
 		}
 
 		ImGui::SetCurrentContext( pPrevContext );
@@ -789,7 +647,7 @@ namespace gamescope::Notifications
 
 		const double flMs = double( get_time_in_nanos() - ulStartNanos ) / 1e6;
 		s_NotifLog.infof( "warm-up done in %.2f ms (%d hidden frames, glyphs U+%04X..U+%04X at %.0fpx, texture %ux%u, layers pushed: 0)",
-			flMs, kWarmUpFrames, fonts::kBakedFirst, fonts::kBakedLast, ToastFontSize( kToastTitle ), s_uTextureWidth, s_uTextureHeight );
+			flMs, kWarmUpFrames, fonts::kBakedFirst, fonts::kBakedLast, ToastFontSize( kToastTitle ), s_Surface.Width(), s_Surface.Height() );
 	}
 
 	// The residual first-toast cost (2026-09-05, second pass). With the
@@ -830,12 +688,12 @@ namespace gamescope::Notifications
 
 	static void ReWarmTextureIfResized( uint64_t ulNowNanos )
 	{
-		if ( !s_bWarmedUp || !s_bImguiInitialized || !s_pOverlayTexture )
+		if ( !s_bWarmedUp || !s_bImguiInitialized || !s_Surface.Width() )
 			return; // never warmed (or init failed): the lazy path is the fallback, as documented
 		if ( g_nOutputWidth == 0 || g_nOutputHeight == 0 )
 			return;
 
-		if ( g_nOutputWidth == s_uTextureWidth && g_nOutputHeight == s_uTextureHeight )
+		if ( g_nOutputWidth == s_Surface.Width() && g_nOutputHeight == s_Surface.Height() )
 		{
 			s_ulSettleSinceNanos = 0;
 			return; // the common case, every frame: nothing to do
@@ -857,7 +715,7 @@ namespace gamescope::Notifications
 		ImGuiContext *pPrevContext = ImGui::GetCurrentContext();
 		ImGui::SetCurrentContext( s_pImguiContext );
 
-		bool bOk = EnsureTexture( g_nOutputWidth, g_nOutputHeight );
+		bool bOk = s_Surface.Ensure( g_nOutputWidth, g_nOutputHeight );
 		if ( bOk )
 		{
 			// One frame, no glyphs: the atlas and the vertex/index buffers
@@ -865,15 +723,12 @@ namespace gamescope::Notifications
 			// records the initial barrier and the clear, and its submit is
 			// what pins the new allocation's pages.
 			bOk = RunHiddenFrame( /* bDrawGlyphs = */ false );
-			// Same as WarmUp(): no layer was pushed, nothing samples this,
-			// so no compute pass needs to wait on it.
-			s_bHasPendingWaitPoint = false;
 		}
 
 		ImGui::SetCurrentContext( pPrevContext );
 
 		s_NotifLog.infof( "re-warmed the offscreen texture at %ux%u after a resize in %.2f ms (ok=%d, layers pushed: 0)",
-			s_uTextureWidth, s_uTextureHeight, double( get_time_in_nanos() - ulStartNanos ) / 1e6, (int)bOk );
+			s_Surface.Width(), s_Surface.Height(), double( get_time_in_nanos() - ulStartNanos ) / 1e6, (int)bOk );
 	}
 
 	void AddLayer( FrameInfo_t *pFrameInfo )
@@ -895,10 +750,19 @@ namespace gamescope::Notifications
 			// Nothing to draw this frame -- skip the whole render pass, same
 			// as FpsDisplay's disabled-state early-out. The quiet frames are
 			// also where a resize's texture re-creation is pre-paid.
+			s_Surface.Show( -1 );
+			s_Surface.Forget();
 			ReWarmTextureIfResized( ulNowNanos );
 			return;
 		}
-		force_repaint();   // it moves until it is gone, also over a game that stands still
+		// It moves until it is gone, also over a game that stands still. Over one that runs a paint waits
+		// for nothing: the newest finished picture is shown (OverlaySurface.h), a new one drawn at most
+		// this often.
+		static constexpr uint64_t kDrawEveryNs = 6'000'000ull;
+		static uint64_t s_ulDrawnNs = 0;
+		const bool bGameRuns = OverlayGameRuns( ulNowNanos );
+		const bool bDue = !bGameRuns || ulNowNanos - s_ulDrawnNs >= kDrawEveryNs;
+		bGameRuns ? s_Surface.AskAt( ( bDue ? ulNowNanos : s_ulDrawnNs ) + kDrawEveryNs ) : force_repaint();
 
 		if ( g_nOutputWidth == 0 || g_nOutputHeight == 0 )
 			return;
@@ -918,28 +782,29 @@ namespace gamescope::Notifications
 
 		ImGui::SetCurrentContext( s_pImguiContext );
 
-		// For the timing log below: a toast frame that had to (re)create the
-		// texture is the resize case ReWarmTextureIfResized() exists to
-		// pre-empt, and the one thing in this window that is not steady-state.
-		CVulkanTexture *pTextureBefore = s_pOverlayTexture.get();
-		if ( !EnsureTexture( g_nOutputWidth, g_nOutputHeight ) )
+		// The resize case ReWarmTextureIfResized() exists to pre-empt, and
+		// the one thing in the timing below that is not steady-state.
+		bool bTextureRecreated = false;
+		if ( !s_Surface.Ensure( g_nOutputWidth, g_nOutputHeight, VK_FORMAT_B8G8R8A8_UNORM, false, &bTextureRecreated ) )
 		{
 			RestoreContext();
 			return;
 		}
-		const bool bTextureRecreated = s_pOverlayTexture.get() != pTextureBefore;
 
-		ImGuiIO &io = ImGui::GetIO();
-		io.DisplaySize = ImVec2( (float)s_uTextureWidth, (float)s_uTextureHeight );
-		io.DeltaTime = flDeltaTime;
-
-		ImGui_ImplVulkan_NewFrame();
-		ImGui::NewFrame();
-		DrawToasts();
-		DrawForceQuit( quit );
-		ImGui::Render();
-
-		const bool bSubmitted = RenderAndSubmit();
+		const int nShown = s_Surface.Step( bGameRuns, bDue || bTextureRecreated, [ & ]( int nSlot )
+		{
+			s_ulDrawnNs = ulNowNanos;
+			ImGuiIO &io = ImGui::GetIO();
+			io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
+			io.DeltaTime = flDeltaTime;
+			ImGui_ImplVulkan_NewFrame();
+			ImGui::NewFrame();
+			DrawToasts();
+			DrawForceQuit( quit );
+			ImGui::Render();
+			s_Surface.Draw( nSlot );
+		} );
+		s_Surface.Show( nShown );
 
 		RestoreContext();
 
@@ -947,10 +812,10 @@ namespace gamescope::Notifications
 		{
 			s_NotifLog.infof( "toast frame rendered in %.3f ms (%zu queued, warmed=%d, texture %ux%u, recreated=%d)",
 				double( get_time_in_nanos() - ulRenderStartNanos ) / 1e6, s_Toasts.size(), (int)s_bWarmedUp,
-				s_uTextureWidth, s_uTextureHeight, (int)bTextureRecreated );
+				s_Surface.Width(), s_Surface.Height(), (int)bTextureRecreated );
 		}
 
-		if ( !bSubmitted )
+		if ( nShown < 0 )
 			return;
 
 		FrameInfo_t::Layer_t *layer = pFrameInfo->layers.push();
@@ -965,7 +830,7 @@ namespace gamescope::Notifications
 			return; // out of layer slots this frame
 		}
 
-		layer->tex = s_pOverlayTexture;
+		layer->tex = s_Surface.Texture( nShown );
 		layer->zpos = g_zposNotifications;
 		layer->offset = { 0.0f, 0.0f };
 		layer->scale = { 1.0f, 1.0f };
@@ -979,25 +844,8 @@ namespace gamescope::Notifications
 		layer->colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
 	}
 
-	void WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer )
-	{
-		if ( !s_bHasPendingWaitPoint )
-			return;
-
-		pComputeCmdBuffer->AddDependency( s_pTimelineSemaphore, s_ulPendingWaitPoint );
-
-		s_ulPendingReadDonePoint = ++s_ulReadDoneCounter;
-		pComputeCmdBuffer->AddSignal( s_pReadDoneSemaphore, s_ulPendingReadDonePoint );
-	}
-
-	void CommitReads()
-	{
-		if ( !s_ulPendingReadDonePoint )
-			return;
-
-		s_ulRegisteredReadDonePoint = s_ulPendingReadDonePoint;
-		s_ulPendingReadDonePoint = 0;
-	}
+	void WaitForRender( CVulkanCmdBuffer *pComputeCmdBuffer ) { s_Surface.WaitForRender( pComputeCmdBuffer ); }
+	void CommitReads() { s_Surface.CommitReads(); }
 
 	// =====================================================================
 	//  P3 part B -- the E2 registrations

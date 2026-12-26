@@ -32,6 +32,8 @@ All notable user-facing changes, newest first. Categories:
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 
 ### Fixed
+- **Smoother with the HUD or this menu**: neither can hold up a game frame any more, also
+  when the graphics card is fully busy.
 - **Audio effects**: shots and explosions are turned down at once and keep their sound,
   and deep bass no longer turns footsteps down with it.
 - **Audio effects**: switching presets, or turning them on, no longer makes the sound jump up

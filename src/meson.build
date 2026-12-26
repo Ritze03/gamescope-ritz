@@ -544,6 +544,7 @@ src = [
   'Overlay/PanelSystem.cpp',
   'Overlay/PanelKeybinds.cpp',
   'Overlay/FpsDisplay.cpp',
+  'Overlay/OverlaySurface.cpp',
   'Overlay/HudSensors.cpp',
   'Overlay/HudStyles.cpp',
   'Overlay/Crosshair.cpp',

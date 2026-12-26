@@ -327,18 +327,20 @@ On). Mirrors into `ritz_low_latency_output` the same way as the switch above (`A
 `ritz_apply_config_live`, `PushCachedSettingsToLiveState`); applies at once. Help: shows new
 game frames sooner, mainly with Allow tearing on while the HUD, crosshair, a filter or an effect
 is on, and keeps an FPS limit from adding delay; turn it off if a game stutters. `Why` one switch: the user asked to be able to turn the
-low-latency changes off, for example if a game stutters. It gates four things; off is the
+low-latency changes off, for example if a game stutters. It gates three things; off is the
 timing from before them:
 
 | Change | Off |
 |---|---|
 | Composited frames painted on arrival under tearing ([backend-wayland.md](backend-wayland.md#tearing)) | as `ritz_arrival_composite 0`; the ConVar stays the tuning value |
 | New commits imported before the done ones are handled, in the same main-loop pass (Xwayland and xdg) | imported after, so an already finished commit waits for the next wake-up |
-| HUD/crosshair layer drawn without holding up the paint ([fps-display.md](fps-display.md#drawing-off-the-paints-path-2026-12-22)) | every paint shows the newest picture and waits for its draw; the second texture stays allocated |
 | A limit below the refresh is paced by the WSI layer, not on the vblank grid (2026-12-23; [frame-limiter.md](frame-limiter.md#the-limiter-paces-vulkan-games-in-the-layer-2026-11-04)) | only limits that do not divide the refresh (and VRR / frame generation) go to the layer |
 
-Switching live needs no reset: the import order is read once per pass, and a HUD draw in flight is
-waited for by the next paint. The pacing changes at the next vblank (limiter file) and the game's
+Until 2026-12-26 it also decided whether a paint waits for the HUD's picture. Off then meant a stall at
+every changed digit, which nobody switches it off for; now it never waits
+([fps-display.md](fps-display.md#drawing-off-the-paints-path-2026-12-22)).
+
+Switching live needs no reset: the import order is read once per pass. The pacing changes at the next vblank (limiter file) and the game's
 next present. Not covered: Low-latency wake-up above.
 
 What this switch and Low-latency wake-up save right now, and why it is often nothing:

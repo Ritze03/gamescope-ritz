@@ -56,7 +56,6 @@ namespace delayprofile
 		double flReShade = 0;               // the CPU hands it over and waits for it before the composite
 		double flExec = 0;                  // the composite's command buffer
 		double flMenuCpu = 0;               // recording the menu's part of it
-		double flMenuLate = 0;              // the composite waited this long for the menu's own drawing
 		uint64_t ulRecord = 0;              // vulkan_composite() began
 		uint64_t ulSubmit = 0, ulDone = 0;
 	};
@@ -116,7 +115,7 @@ namespace delayprofile
 			flBehind = 0;
 		}
 		s[ Stage::Prepare ] = std::max( 0.0, flPrepare - flMenuCpu );
-		s[ Stage::Behind ] = std::max( 0.0, flBehind - g.flMenuLate );
+		s[ Stage::Behind ] = flBehind;
 		s[ Stage::FrameGen ] = g.flFrameGen;
 		s[ Stage::ReShade ] = flReShade;
 		for ( Stage e : { Stage::Measure, Stage::Bloom, Stage::Contrast, Stage::Sharpener, Stage::Effects, Stage::Zoom, Stage::Capture } )

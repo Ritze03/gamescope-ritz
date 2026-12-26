@@ -4,9 +4,11 @@
 //
 // Why: the overlay is drawn on the general queue, behind whatever the game has in flight
 // there. A paint must not wait for that, so it shows the newest COMPLETE picture and the
-// new one appears a paint later.
+// new one appears a paint later. OverlayStep() is what a paint does about it, the same for the
+// HUD, the messages and the menu; MenuPace is when the menu draws itself.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -22,23 +24,14 @@ namespace gamescope
 	public:
 		static constexpr int kSlots = N;
 
-		// The slot the composite samples: the newest complete picture. With none complete
-		// (first frame, resize) the newest submitted one, which the composite has to wait
-		// for. -1 = there is no picture.
+		// The slot the composite samples: the newest complete picture, -1 = there is none yet.
 		int Shown( uint64_t ulDrawDone ) const
 		{
-			int nBest = -1, nNewest = -1;
+			int nBest = -1;
 			for ( int i = 0; i < N; i++ )
-			{
-				const uint64_t ulPoint = m_Slots[ i ].ulDraw;
-				if ( !ulPoint )
-					continue;
-				if ( nNewest < 0 || ulPoint > m_Slots[ nNewest ].ulDraw )
-					nNewest = i;
-				if ( ulPoint <= ulDrawDone && ( nBest < 0 || ulPoint > m_Slots[ nBest ].ulDraw ) )
+				if ( const uint64_t ulPoint = m_Slots[ i ].ulDraw; ulPoint && ulPoint <= ulDrawDone && ( nBest < 0 || ulPoint > m_Slots[ nBest ].ulDraw ) )
 					nBest = i;
-			}
-			return nBest >= 0 ? nBest : nNewest;
+			return nBest;
 		}
 
 		// The slot to draw into now, -1 = do not draw: one draw at a time (ImGui's vertex
@@ -95,5 +88,59 @@ namespace gamescope
 		struct Slot { uint64_t ulDraw = 0, ulRead = 0; };
 		std::array<Slot, N> m_Slots{};
 		uint64_t m_ulSubmitted = 0;
+	};
+
+	// One paint and its overlay picture. bGameRuns: the game delivers frames, so there is one to
+	// hold up: then this never waits, whatever is or is not finished. Otherwise it does, and shows
+	// what it has just drawn (a changed setting or a screenshot of a still game is then current).
+	// bDraw: there is something new to draw. Returns the slot to show, -1 = none yet.
+	// Gpu: Drain() waits for the draw in flight, DrawDone() and ReadDone() are the completed values
+	// of the two timelines, Draw( nSlot ) submits a draw and reports it to the rotation.
+	template <int N, typename Gpu>
+	int OverlayStep( OverlayRotation<N> &rotation, Gpu &&gpu, bool bGameRuns, bool bDraw )
+	{
+		if ( !bGameRuns )
+			gpu.Drain();
+		if ( bDraw )
+			if ( const int nSlot = rotation.Target( gpu.DrawDone(), gpu.ReadDone() ); nSlot >= 0 )
+				gpu.Draw( nSlot );
+		if ( !bGameRuns )
+			gpu.Drain();
+		return rotation.Shown( gpu.DrawDone() );
+	}
+
+	// When the menu draws itself while the game runs. Not for every picture: with frame generation
+	// there are hundreds a second. Its own work comes after the picture is handed over, and it is
+	// seen in the next one. Only while the graphics card finishes the menu within kPatience the
+	// menu draws before and is in the same picture, so that the pointer is not a picture later on a
+	// slow screen; once it does not, nothing waits for a second.
+	struct MenuPace
+	{
+		static constexpr uint64_t kPatience = 500'000ull, kRetry = 1'000'000'000ull;
+		enum class When { NotYet, Before, After };
+
+		bool bQuick = true;
+		uint64_t ulTryAgain = 0, ulLast = 0;
+
+		// The screen's refresh, from 240 Hz on every second one, from 360 on every third: 120 to
+		// 240 a second. Half a refresh early, so that a paint that comes a little sooner counts.
+		static uint64_t Interval( int nRefreshMilliHz )
+		{
+			const uint64_t ulHz = std::max( nRefreshMilliHz, 30'000 ) / 1000;
+			const uint64_t ulPeriod = 1'000'000'000ull / ulHz;
+			return ulPeriod * std::max<uint64_t>( ulHz / 120, 1 ) - ulPeriod / 2;
+		}
+		uint64_t Next( int nRefreshMilliHz ) const { return ulLast + Interval( nRefreshMilliHz ); }
+		When At( uint64_t ulNow, int nRefreshMilliHz ) const
+		{
+			return ulNow < Next( nRefreshMilliHz ) ? When::NotYet : bQuick ? When::Before : When::After;
+		}
+		// Whether a draw is worth waiting for, up to kPatience.
+		bool Tries( uint64_t ulNow ) const { return bQuick || ulNow >= ulTryAgain; }
+		void Waited( bool bFinished, uint64_t ulNow )
+		{
+			bQuick = bFinished;
+			ulTryAgain = ulNow + kRetry;
+		}
 	};
 }
