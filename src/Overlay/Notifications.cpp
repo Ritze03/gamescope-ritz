@@ -526,13 +526,10 @@ namespace gamescope::Notifications
 
 	static bool s_bWarmedUp = false;
 
-	// Two hidden frames, not one: ImGui's Vulkan backend keeps ImageCount
-	// (= 2, EnsureImguiInit()'s init_info) vertex/index buffer slots and
-	// rotates through them per RenderDrawData(), allocating each slot's
-	// buffers the first time it comes round. One frame would leave the
-	// second slot's vkAllocateMemory for the first toast's SECOND frame.
-	// The glyph string is far longer than any toast, so the buffers this
-	// sizes never need the resize path later either.
+	// Two hidden frames, not one: the pictures are drawn into two textures in
+	// turn (OverlaySurface.h), and each is prepared by its first draw. The
+	// glyph string is far longer than any toast, so the buffer this sizes
+	// never needs to grow later either.
 	static constexpr int kWarmUpFrames = 2;
 
 	static void DrawGlyphWarmUp()
@@ -718,8 +715,8 @@ namespace gamescope::Notifications
 		const forcequit::Notice quit = ForceQuit_Notice();
 		if ( s_Toasts.empty() && quit.flShow <= 0.0f )
 		{
-			// Nothing to draw this frame -- skip the whole render pass, same
-			// as FpsDisplay's disabled-state early-out. The quiet frames are
+			// Nothing to draw this frame, same as FpsDisplay's
+			// disabled-state early-out. The quiet frames are
 			// also where a resize's texture re-creation is pre-paid.
 			s_Surface.Show( -1 );
 			s_Surface.Forget();
@@ -768,7 +765,7 @@ namespace gamescope::Notifications
 			ImGuiIO &io = ImGui::GetIO();
 			io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 			io.DeltaTime = flDeltaTime;
-				ImGui::NewFrame();
+			ImGui::NewFrame();
 			DrawToasts();
 			DrawForceQuit( quit );
 			ImGui::Render();

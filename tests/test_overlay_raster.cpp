@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <random>
 #include <set>
@@ -191,4 +192,149 @@ TEST_CASE( "textures, samplers and effects of the commands", "[overlay_raster]" 
 	CHECK( f.triangles[ 2 ].uWhat >> raster::kEffectShift == 3 );
 	CHECK( ( f.triangles[ 2 ].uWhat & raster::kNearest ) );
 	CHECK( ( f.triangles[ 3 ].uWhat & ~raster::kFlat ) == 0 );
+}
+
+// An open menu is only drawn again when something on it changed (SettingsOverlay.cpp's BuildPicture()). The
+// hash has to see every change, and nothing in a page that stands still.
+namespace
+{
+	struct Page
+	{
+		ImGuiContext *pBefore = ImGui::GetCurrentContext(), *pCtx = ImGui::CreateContext();
+		std::array<float, 40> graph{};
+		char sz[ 32 ] = "text";
+		ImTextureID picture = 77;
+		uint64_t ulGeneration = 1;
+		ImVec2 size{ 640, 480 };
+		float flTime = 0.0f;
+		Page()
+		{
+			ImGui::SetCurrentContext( pCtx );
+			ImGuiIO &io = ImGui::GetIO();
+			io.IniFilename = nullptr;
+			io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+			io.Fonts->AddFontDefault();
+		}
+		~Page()
+		{
+			for ( ImTextureData *p : ImGui::GetPlatformIO().Textures )
+				p->SetStatus( ImTextureStatus_Destroyed );
+			ImGui::DestroyContext( pCtx );
+			ImGui::SetCurrentContext( pBefore );
+		}
+		uint64_t Frame( bool bPicture = true )
+		{
+			ImGuiIO &io = ImGui::GetIO();
+			io.DisplaySize = size;
+			io.DeltaTime = 0.01f;
+			ImGui::NewFrame();
+			ImGui::SetNextWindowPos( { 0, 0 } );
+			ImGui::SetNextWindowSize( size );
+			ImGui::Begin( "page", nullptr, ImGuiWindowFlags_NoDecoration );
+			ImGui::Button( "button", { 100, 30 } );
+			ImGui::InputText( "field", sz, sizeof( sz ) );
+			ImGui::PlotLines( "graph", graph.data(), (int)graph.size(), 0, nullptr, 0.0f, 1.0f, { 200, 40 } );
+			if ( bPicture )
+				ImGui::Image( ImTextureRef( picture ), { 64, 64 } );
+			ImGui::GetWindowDrawList()->AddCircleFilled( { 400 + 50 * flTime, 300 }, 9, ~0u );
+			ImGui::End();
+			ImGui::Render();
+			return raster::HashDrawData( ImGui::GetDrawData(), ulGeneration );
+		}
+		// As a draw leaves them.
+		static void Uploaded()
+		{
+			for ( ImTextureData *p : ImGui::GetPlatformIO().Textures )
+			{
+				if ( p->Status == ImTextureStatus_WantCreate )
+					p->SetTexID( 1 );
+				p->SetStatus( p->Status == ImTextureStatus_WantDestroy ? ImTextureStatus_Destroyed : ImTextureStatus_OK );
+			}
+		}
+		// Until the first frames' settling (sizes, hover) is over.
+		uint64_t Still()
+		{
+			for ( int i = 0; i < 30; i++ )
+				Frame(), Uploaded();
+			return Frame();
+		}
+	};
+}
+
+TEST_CASE( "a page that stands still is not drawn again, every change is", "[overlay_raster]" )
+{
+	Page p;
+	p.Frame();
+	CHECK( raster::TexturesWait() );   // the font: there is nothing to draw with yet
+	uint64_t ulWas = p.Still();
+	CHECK( !raster::TexturesWait() );
+	for ( int i = 0; i < 200; i++ )
+		REQUIRE( p.Frame() == ulWas );   // two seconds
+
+	const auto Changed = [ & ]( const char *pszWhat )
+	{
+		const uint64_t ulNow = p.Frame();
+		INFO( pszWhat );
+		CHECK( ulNow != ulWas );
+		ulWas = p.Still();
+		CHECK( p.Frame() == ulWas );
+	};
+	p.flTime = 0.02f;                    // one pixel
+	Changed( "an animation" );
+	p.graph[ 39 ] = 0.5f;
+	Changed( "a graph" );
+	p.picture = 78;
+	Changed( "a picture's other image" );
+	p.ulGeneration++;
+	Changed( "a new live picture in the image that was shown before" );
+	p.size = { 800, 600 };
+	Changed( "another size" );
+	ImGui::GetIO().AddMousePosEvent( 50, 20 );
+	Changed( "hover" );
+	ImGui::GetIO().AddMousePosEvent( 300, 460 );
+	Changed( "no hover" );
+
+	// The caret of a field that is typed in blinks.
+	ImGui::GetIO().AddMousePosEvent( 60, 52 );
+	p.Frame();
+	ImGui::GetIO().AddMouseButtonEvent( 0, true );
+	p.Frame();
+	ImGui::GetIO().AddMouseButtonEvent( 0, false );
+	ulWas = p.Frame();
+	int nChanges = 0;
+	for ( int i = 0; i < 300; i++ )
+	{
+		const uint64_t ulNow = p.Frame();
+		nChanges += ulNow != ulWas;
+		ulWas = ulNow;
+	}
+	CHECK( ImGui::GetIO().WantTextInput );
+	CHECK( nChanges >= 4 );
+	CHECK( nChanges <= 12 );
+
+	// A letter that is new to the font is uploaded by the next draw, so there has to be one.
+	Page::Uploaded();
+	ImGui::GetIO().AddInputCharacter( 'Q' );
+	p.Frame();
+	p.Frame();
+	CHECK( raster::TexturesWait() );
+}
+
+TEST_CASE( "effects and samplers count as a change", "[overlay_raster]" )
+{
+	Scene s;
+	const std::vector<ImVec2> box = { { 0, 0 }, { 9, 0 }, { 9, 9 }, { 0, 9 } };
+	const auto Of = [ & ]( ImDrawCallback fn, int n, ImU32 col )
+	{
+		s.list.CmdBuffer.clear(); s.list.VtxBuffer.clear(); s.list.IdxBuffer.clear();
+		ImDrawCmd c; c.UserCallback = fn; c.UserCallbackData = (void *)(intptr_t)n; s.list.CmdBuffer.push_back( c );
+		s.Command( ImVec4( 0, 0, W, H ), 7 ); s.Shape( box, { 0, 1, 2, 0, 2, 3 }, col );
+		return raster::HashDrawData( &s.data, 0 );
+	};
+	const uint64_t ul = Of( raster::Effect, 3, 5 );
+	CHECK( ul == Of( raster::Effect, 3, 5 ) );
+	CHECK( ul != Of( raster::Effect, 4, 5 ) );
+	CHECK( ul != Of( raster::Nearest, 3, 5 ) );
+	CHECK( ul != Of( raster::Effect, 3, 6 ) );   // an effect's parameters are its colour
+	CHECK( ul != 0 );
 }

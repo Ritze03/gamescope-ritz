@@ -260,7 +260,7 @@ namespace gamescope::fonts
 	// the visible area. The pixels are irrelevant -- callers use this in a
 	// hidden frame whose texture is never pushed as a layer -- what matters
 	// is that RenderText() has now baked every glyph a later real frame can
-	// ask for at that size, so the upload and the queue wait happen ONCE, at
+	// ask for at that size, so the rasterising and the upload happen ONCE, at
 	// launch. It has to be a DRAW, not a CalcTextSizeA(): above
 	// IMGUI_FONT_SIZE_THRESHOLD_FOR_LOADADVANCEXONLYMODE the measuring path
 	// loads advances only and leaves rasterisation to the first draw.

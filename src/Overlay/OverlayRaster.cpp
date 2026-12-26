@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <functional>
+#include <string_view>
 
 namespace gamescope::raster
 {
@@ -12,6 +14,28 @@ namespace gamescope::raster
 	void Nearest( const ImDrawList *, const ImDrawCmd * ) { s_nNever = 2; }
 	void Effect( const ImDrawList *, const ImDrawCmd * )  { s_nNever = 3; }
 	void Reset( const ImDrawList *, const ImDrawCmd * )   { s_nNever = 4; }
+
+	uint64_t HashDrawData( const ImDrawData *pData, uint64_t ulSeed )
+	{
+		uint64_t ulHash = ulSeed;
+		auto Mix = [ &ulHash ]( const void *p, size_t cb )
+		{
+			ulHash = ulHash * 0x9E3779B97F4A7C15ull ^ std::hash<std::string_view>{}( std::string_view( (const char *)p, cb ) );
+		};
+		for ( const ImDrawList *pList : pData->CmdLists )
+		{
+			Mix( pList->VtxBuffer.Data, size_t( pList->VtxBuffer.Size ) * sizeof( ImDrawVert ) );
+			Mix( pList->IdxBuffer.Data, size_t( pList->IdxBuffer.Size ) * sizeof( ImDrawIdx ) );
+			Mix( pList->CmdBuffer.Data, size_t( pList->CmdBuffer.Size ) * sizeof( ImDrawCmd ) );
+		}
+		return ulHash | 1;
+	}
+
+	bool TexturesWait()
+	{
+		return std::ranges::any_of( ImGui::GetPlatformIO().Textures, []( const ImTextureData *p )
+			{ return p->Status != ImTextureStatus_OK && p->Status != ImTextureStatus_Destroyed; } );
+	}
 
 	static int64_t Pixel( int64_t q ) { return q >> kSubPixelBits; }                                    // the one q is in
 	static int CeilPixel( int q ) { return ( q + kSubPixel / 2 - 1 ) >> kSubPixelBits; }                 // the first whose middle is at q or beyond

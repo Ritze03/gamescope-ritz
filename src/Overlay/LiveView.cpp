@@ -19,7 +19,9 @@
 // overlay frame turns them round. An overlay frame is only made when the one before it is finished,
 // and its draw waits for the newest composite (OverlaySurface.h), so there is no semaphore, no fence
 // and no readback here. Hence the one rule: an image is turned to the front only when an overlay
-// frame is made, and only the one at the back is written or resized.
+// frame is made, and only the one at the back is written or resized. A new picture is therefore always
+// another image than the menu frame before drew, and that is how the menu knows that it has to be drawn
+// again (raster::HashDrawData()). The strips' ring keeps it too: Record() leaves what the last menu frame named.
 namespace gamescope::overlay
 {
 	using namespace gamescope::ui;

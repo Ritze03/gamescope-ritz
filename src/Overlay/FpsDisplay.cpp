@@ -74,6 +74,7 @@
 #include "FrameGen/FrameGenHost.h"
 
 #include "imgui.h"
+#include "OverlayRaster.h"
 #include "OverlaySurface.h"
 #include "UltraLowLatency.h"
 
@@ -544,7 +545,7 @@ namespace gamescope
 	static FrameInfo_t::Layer_t s_PlayLayer;   // this paint's layer, as it is without the menu
 	static bool s_bPlayInvert = false;
 	static vec2_t s_vPlayInvertAt = {};
-	static uint64_t s_ulDrawnHash = 0;   // what the newest picture holds (HashDrawData()); 0 = needs a draw
+	static uint64_t s_ulDrawnHash = 0;   // what the newest picture holds (raster::HashDrawData()); 0 = needs a draw
 	static std::atomic<uint64_t> s_ulDraws{ 0 }, s_ulLatePaints{ 0 };   // `status:` line
 
 	static uint64_t s_ulLastFrameTimeNanos = 0;
@@ -1037,28 +1038,10 @@ namespace gamescope
 		return Box( at, L.box.size );
 	}
 
-	// What a draw would put in the texture. `Why:` a HUD that did not change needs no work on the card.
-	static uint64_t HashDrawData( const ImDrawData *pData, uint64_t ulSeed )
-	{
-		uint64_t ulHash = ulSeed;
-		auto Mix = [ &ulHash ]( const void *p, size_t cb )
-		{
-			ulHash = ulHash * 0x9E3779B97F4A7C15ull ^ std::hash<std::string_view>{}( std::string_view( (const char *)p, cb ) );
-		};
-		for ( const ImDrawList *pList : pData->CmdLists )
-		{
-			Mix( pList->VtxBuffer.Data, size_t( pList->VtxBuffer.Size ) * sizeof( ImDrawVert ) );
-			Mix( pList->IdxBuffer.Data, size_t( pList->IdxBuffer.Size ) * sizeof( ImDrawIdx ) );
-			Mix( pList->CmdBuffer.Data, size_t( pList->CmdBuffer.Size ) * sizeof( ImDrawCmd ) );
-		}
-		return ulHash | 1;
-	}
-
-	// The crosshair's raster: cleared-and-copied straight into the texture before the render pass,
-	// which then LOADs instead of clearing, so the readout still draws over the crosshair. Here and
-	// not in Crosshair_Draw() because the copy has to be outside the render pass and after the last
-	// draw is over (so its staging buffer is free to be rewritten). Why a copy and not an ImGui image
-	// quad: see crosshair::ResampleToOutput() -- everything ImGui draws goes through its SRC_ALPHA
+	// The crosshair's raster: cleared-and-copied straight into the texture before the shapes, which are
+	// then drawn over it instead of over nothing. Here and not in Crosshair_Draw() because the copy has
+	// to come after the last draw is over (so its staging buffer is free to be rewritten). Why a copy and
+	// not an ImGui image quad: see crosshair::ResampleToOutput() -- everything ImGui draws goes through its SRC_ALPHA
 	// blend, and the composite then counts the opacity a second time.
 	static bool DrawPicture( int nSlot )
 	{
@@ -1220,7 +1203,7 @@ namespace gamescope
 			io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 			io.DeltaTime = flDeltaTime;
 
-				ImGui::NewFrame();
+			ImGui::NewFrame();
 
 			// The crosshair is copied into the texture and the readout drawn on top: if
 			// that is anchored dead centre it sits over the crosshair, not under it.
@@ -1264,7 +1247,7 @@ namespace gamescope
 			ImGui::Render();
 
 			s_Readout = readout;
-			s_ulHash = HashDrawData( ImGui::GetDrawData(),
+			s_ulHash = raster::HashDrawData( ImGui::GetDrawData(),
 				Crosshair_RasterGeneration() ^ ( ( gamescope::TrueSens_ReferenceGeneration() * 64 + ulElements ) * 0x9E3779B97F4A7C15ull ) );
 		}
 

@@ -124,6 +124,9 @@ whether VRR is involved at all.
 scripts/flicker-ab-test.sh no-dynamic-rendering-ext
 ```
 
+(Since 2026-12-26 the build does not request it anyway: only ImGui's Vulkan backend needed it, and that is gone. The
+switch went with it.)
+
 Our HEAD, but device creation does **not** request the `VK_KHR_dynamic_rendering`
 extension string (added in M1 for the overlay; the `VkPhysicalDeviceVulkan13Features`
 feature bit itself, already core in Vulkan 1.3, is left untouched — only the extension

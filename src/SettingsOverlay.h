@@ -135,6 +135,11 @@ namespace gamescope
 	float SettingsOverlay_Covers();
 	bool SettingsOverlay_Shows();   // open, opening or closing
 
+	// Since the last call: how often the menu was looked at, how often that was a new picture to draw, and
+	// the time those draws took this thread. For the `status:` line. Render thread.
+	struct MenuStats { uint64_t ulFrames = 0, ulDraws = 0, ulDrawNs = 0, ulDrawMaxNs = 0; };
+	MenuStats SettingsOverlay_TakeStats();
+
 	// D22. Show/hide without toggling. The palette shortcut needs "make sure
 	// it is open" -- the palette is drawn inside the overlay, so opening it
 	// while the overlay is hidden would open a surface nobody can see, and

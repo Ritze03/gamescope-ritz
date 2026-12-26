@@ -84,8 +84,9 @@ The rest:
 - `status:` line: `overlay draws N/s late M`, the HUD pictures drawn and the paints that showed an
   older one than wanted (the paints that would have waited before).
 
-**The menu's pace.** While the game runs the menu is drawn once per refresh, from 240 Hz on every second one
-(`MenuPace`, 120 to 240 a second), not for every generated picture. The work comes **after** the paint has handed its
+**The menu's pace.** While the game runs the menu is looked at once per refresh, from 240 Hz on every second one
+(`MenuPace`, 120 to 240 a second), not for every generated picture, and drawn only if something on it changed
+([overlay-drawing](overlay-drawing.md#costs)). The work comes **after** the paint has handed its
 picture over (`SettingsOverlay_AfterPaint()`) and is seen in the next one. Only while the card finishes the menu within
 0.5 ms does it draw before, and is in the same picture. `Why:` at 60 Hz the pointer would otherwise be a
 refresh later on a card with room. Input asks for a paint when the next menu picture is due, not per event (a mouse

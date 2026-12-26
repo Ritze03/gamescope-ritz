@@ -42,12 +42,14 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 #include <linux/input-event-codes.h>
 
 #include "rendervulkan.hpp"
 #include "steamcompmgr.hpp"
+#include "Overlay/OverlayRaster.h"
 #include "Overlay/OverlaySurface.h"
 #include "main.hpp"
 #include "log.hpp"
@@ -121,6 +123,9 @@ namespace gamescope
 	// ConVar's callback keeps the mirror in sync however the ConVar changes
 	// (gamescopectl, the console, or SettingsOverlay_ToggleVisible() below).
 	static std::atomic<bool> g_bSettingsOverlayCapturing = false;
+	// Known with the first paint (EnsureImguiInit()). Then nothing opens the overlay: it would take the
+	// game's input with nothing to see.
+	static std::atomic<bool> s_bCannotDraw = false;
 
 	static ConVar<bool> cv_settings_overlay_visible(
 		"settings_overlay_visible", false,
@@ -129,6 +134,8 @@ namespace gamescope
 		"settings shell's own Keybinds area edits them.",
 		[]( ConVar<bool> &cv )
 		{
+			if ( cv.Get() && s_bCannotDraw )
+				cv = false;   // does not call this again
 			g_bSettingsOverlayCapturing.store( cv.Get(), std::memory_order_release );
 
 			// D25: the launcher lives on this layer too, so anything that
@@ -424,7 +431,9 @@ namespace gamescope
 
 		if ( !s_Surface.Init() )
 		{
-			s_OverlayLog.errorf( "the overlay cannot be drawn on this device" );
+			s_OverlayLog.errorf( "the overlay cannot be drawn on this device: nothing opens the menu or the launcher" );
+			s_bCannotDraw = true;
+			SettingsOverlay_SetVisible( false );   // in case it was opened before this first paint
 			return;
 		}
 
@@ -535,13 +544,22 @@ namespace gamescope
 		}
 	}
 
+	static MenuStats s_Stats;
+	MenuStats SettingsOverlay_TakeStats() { return std::exchange( s_Stats, {} ); }
+
 	static bool DrawPicture( int nSlot )
 	{
-		return s_Surface.Draw( nSlot, []( CVulkanCmdBuffer *pCmd, CVulkanTexture * )
+		const uint64_t ulStart = get_time_in_nanos();
+		const bool bDrawn = s_Surface.Draw( nSlot, []( CVulkanCmdBuffer *pCmd, CVulkanTexture * )
 		{
 			gamescope::overlay::LiveView_BeforeRender( pCmd->rawBuffer() );
 			return false;
 		} );
+		const uint64_t ulTook = get_time_in_nanos() - ulStart;
+		s_Stats.ulDraws++;
+		s_Stats.ulDrawNs += ulTook;
+		s_Stats.ulDrawMaxNs = std::max( s_Stats.ulDrawMaxNs, ulTook );
+		return bDrawn;
 	}
 
 	// Forward-declared here, defined in the M2 section at the end of this
@@ -593,10 +611,13 @@ namespace gamescope
 	};
 	static Scene s_Scene;
 	static bool s_bBuildAfterPaint = false;
+	static uint64_t s_ulDrawnHash = 0;   // what the newest picture holds (raster::HashDrawData()); 0 = needs a draw
 
-	// The menu as it is now into nSlot. s_bWantsPicture afterwards: something is still moving.
-	static void BuildPicture( int nSlot )
+	// The menu as it is now into nSlot; false: it is the newest picture already, nothing was drawn.
+	// s_bWantsPicture afterwards: something is still moving.
+	static bool BuildPicture( int nSlot )
 	{
+		s_Stats.ulFrames++;
 		Scene &scene = s_Scene;
 		s_bWantsPicture = false;
 
@@ -744,8 +765,15 @@ namespace gamescope
 		s_bWantsPicture |= ui::kit::Moving() || ui::peek::Animating() || gamescope::overlay::LiveView_WantsFrame( scene.ulCommitId )
 			|| ( scene.bLoaded && scene.nLoadedFrozenMs < 0 ) || ( scene.bPanels && s_flCurrentAlpha < 1.0f );
 
+		// `Why:` making the triangles of a full page takes the paint most of a millisecond, and an open menu
+		// mostly stands still. A new live picture is in another image than the one before (LiveView.cpp), so
+		// it counts. (The "loaded" animation always moves, and has a look of its own.)
+		const uint64_t ulHash = scene.bLoaded ? 0 : raster::HashDrawData( ImGui::GetDrawData() );
+		if ( ulHash && ulHash == s_ulDrawnHash && !s_Surface.Empty() && !raster::TexturesWait() )
+			return false;
 		s_Looks[ nSlot ] = { scene.bLoaded, LoadedEvent_Window() };
-		DrawPicture( nSlot );
+		s_ulDrawnHash = DrawPicture( nSlot ) ? ulHash : 0;
+		return true;
 	}
 
 	// ... while the game runs: into the free slot, without waiting for longer than MenuPace allows.
@@ -755,9 +783,9 @@ namespace gamescope
 		const bool bWanted = s_bWantsPicture;
 		s_Pace.ulLast = ulNow;
 		s_ulInputAskAt.store( s_Pace.Next( g_nOutputRefresh ), std::memory_order_relaxed );
-		BuildPicture( s_Surface.Free() );
-		bool bFinished = false;
-		if ( s_Pace.Tries( ulNow ) )
+		const bool bDrawn = BuildPicture( s_Surface.Free() );
+		bool bFinished = !bDrawn;
+		if ( bDrawn && s_Pace.Tries( ulNow ) )
 			s_Pace.Waited( bFinished = s_Surface.Finishes( MenuPace::kPatience ), get_time_in_nanos() );
 		if ( s_bWantsPicture )
 			s_Surface.AskAt( s_Pace.Next( g_nOutputRefresh ) );
@@ -884,13 +912,10 @@ namespace gamescope
 				io.DeltaTime = 1.0f / 60.0f;
 				io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard; // D22, same as the real frame below
 
-				// Two frames, for the same reason Notifications.cpp's
-				// kWarmUpFrames gives: the backend rotates through
-				// ImageCount (2) vertex/index buffer slots and allocates each
-				// on its first use.
+				// Two frames, one into each texture (Notifications.cpp's kWarmUpFrames).
 				for ( int i = 0; i < 2; i++ )
 				{
-								ImGui::NewFrame();
+					ImGui::NewFrame();
 					DrawGlyphWarmUp();
 					ImGui::Render();
 					s_Surface.Drain();   // the launch: here a wait hurts nobody

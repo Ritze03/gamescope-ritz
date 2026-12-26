@@ -54,6 +54,7 @@ namespace gamescope
 		bool Finishes( uint64_t ulTimeout );  // the draw in flight, within ulTimeout ns
 		void Drain();                         // waits for it, however long
 		void Forget() { m_Rotation.Invalidate(); }   // the pictures are not to be shown any more
+		bool Empty() const { return m_Rotation.Empty(); }   // there is none: never drawn, forgotten, or a new size
 
 		// This paint's composite samples nSlot (-1: nothing of ours).
 		void Show( int nSlot ) { m_nShown = nSlot; }

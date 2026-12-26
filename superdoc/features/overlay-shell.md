@@ -179,7 +179,8 @@ moves (`kit::Moving()`, `RequestRepaint()`). So whatever starts a movement or wa
 command, a message). `Why:` over a still game a change was drawn halfway and stayed so.
 
 **It never holds a game frame up**: over a running game the menu is drawn beside the paint, at its own pace
-([fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22)).
+([fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22)), and not at all while it stands still
+([overlay-drawing](overlay-drawing.md#costs)).
 
 **What opens comes into view**: a card that a click or a key just made taller scrolls until it is whole, or
 until the line that was used is near the top (`RevealGrown()`, `ShellList.cpp`). A card that grows by

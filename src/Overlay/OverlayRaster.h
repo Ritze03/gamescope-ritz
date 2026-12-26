@@ -56,6 +56,12 @@ namespace gamescope::raster
 		int m_nClip[ 4 ], m_nTilesX = 0;
 	};
 
+	// What a draw of this frame would put in the texture: the same number, the same picture. Unless a texture
+	// got new content under its old name; that has to be in ulSeed. Never 0.
+	uint64_t HashDrawData( const ImDrawData *pData, uint64_t ulSeed = 0 );
+	// The current context has a font texture that the next draw is to make, fill or drop.
+	bool TexturesWait();
+
 	// Never run, only recognised by Build(): ImDrawList::AddCallback( raster::Effect, (void *)nEffect ),
 	// nEffect 0 = none.
 	void Linear( const ImDrawList *, const ImDrawCmd * );
