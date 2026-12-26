@@ -5,7 +5,7 @@ Part of [Game audio capture](audio-capture.md); split out of it on 2026-11-07, t
 
 
 Phase B (2026-10-21). `src/Audio/Dynamics.{h,cpp}` is a stereo-linked compressor
-followed by a 1.5 ms look-ahead peak limiter, pure C++ with no PipeWire in it (unit-tested
+followed by a peak limiter (1.5 ms of look-ahead between them), pure C++ with no PipeWire in it (unit-tested
 offline, `tests/test_audio_dynamics.cpp`). The playback callback's order per cycle is:
 `CopyPlaneSafe()` per plane (copy + clamp) → `Dynamics::Processor::Process()` over **all**
 planes in place → `ClampPlaneSafe()` again over each → `DirectionHook()`. The second clamp
@@ -34,13 +34,16 @@ not a member of the pair, so params set at startup (before the pair exists) and 
 live capture off/on are kept. `ponytail:` a stream pause/resume does not clear the delay
 line, so up to 1.5 ms of stale audio plays at a resume.
 
-**Latency ≤ 2 ms.** The only delay is the limiter's look-ahead, `ceil(rate * 1.5 ms)`
+**What it listens to and why it sounds the way it does** (weighted loudness, the peak rule, hold, the
+tuning of the presets, what was tried and left out) is in [audio-dynamics-tuning.md](audio-dynamics-tuning.md).
+
+**Latency ≤ 2 ms.** The only delay is the look-ahead, half of it the compressor's and half the limiter's, `ceil(rate * 1.5 ms)`
 frames (67 at 44.1 kHz, 72 at 48 kHz); zero while Off. `Why:` the user is latency-sensitive
 (CS2) — plan D14 capped the added delay at 2 ms. The Mixer's Diagnostics shows the figure.
 
 **Click-free toggling.** A toggle is a crossfade, not a cut. Turning **on**: the delay
-line starts empty, so the processed signal is silent for its first 1.5 ms; the output
-stays **dry** until the line is full, then ramps (linear, 8 ms, equal-gain because dry and
+lines start empty and the loudness average knows nothing, so the output
+stays **dry** until both are filled (about 12 ms), then ramps (linear, 8 ms, equal-gain because dry and
 processed are the same signal 1.5 ms apart) to the processed signal. Turning **off**:
 the processor keeps running while it ramps back to dry over 8 ms, then stops and costs
 nothing. A processor that has never run since `Prepare()` (stream start) goes straight to

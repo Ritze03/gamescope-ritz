@@ -619,6 +619,65 @@ TEST_CASE( "Dynamics: switching a preset goes straight to the new level", "[audi
 				}
 }
 
+// "It should be fast, but not kill the audio": a shot is turned down from its first millisecond on and keeps
+// its shape. With the peak detector and 10 ms of attack its crack came out at full level and its body was
+// pressed away (8 to 15 dB of difference, superdoc/features/audio-dynamics-tuning.md).
+TEST_CASE( "Dynamics: a shot is turned down as a whole", "[audio_dynamics]" )
+{
+	const uint32_t uRate = 48000;
+	std::mt19937 rng( 3 );
+	std::uniform_real_distribution<float> dist( -1.0f, 1.0f );
+	Planes one{ std::vector<float>( uRate, 0.0f ) };
+	const size_t nAt = uRate / 2;
+	for ( size_t i = nAt; i < uRate; i++ )
+		one[0][i] = 0.6f * dist( rng ) * std::exp( -(float)( i - nAt ) / ( 0.06f * uRate ) );
+	for ( Preset ePreset : { Preset::EvenOut, Preset::Night } )
+	{
+		Processor proc;
+		REQUIRE( proc.Prepare( uRate, 1 ) );
+		proc.SetParams( PresetParams( ePreset ) );
+		Planes out = one;
+		Run( proc, out, 480 );
+		const size_t nLook = proc.LatencyFrames();
+		const auto Shape = []( const std::vector<float> &v, size_t nFrom )
+		{
+			double flSum = 0.0;
+			for ( size_t i = nFrom + 960; i < nFrom + 4800; i++ )
+				flSum += (double)v[i] * v[i];
+			return LinToDb( PeakOf( v, nFrom, nFrom + 960 ) ) - 0.5 * LinToDb( flSum / 3840.0 ) ;
+		};
+		const double flChange = Shape( out[0], nAt + nLook ) - Shape( one[0], nAt );
+		INFO( PresetName( ePreset ) << ": crack against body changes by " << flChange << " dB, peak " << LinToDb( PeakOf( out[0], nAt, uRate ) ) );
+		CHECK( std::fabs( flChange ) < 5.0 );   // it was 9 and 15
+		CHECK( PeakOf( out[0], nAt, uRate ) < DbToLin( -4.0 ) );   // not left to the limiter
+	}
+}
+
+TEST_CASE( "Dynamics: deep bass neither turns the rest down much nor gets distorted", "[audio_dynamics]" )
+{
+	const uint32_t uRate = 48000;
+	Processor proc;
+	REQUIRE( proc.Prepare( uRate, 2 ) );
+	Params p = PresetParams( Preset::EvenOut );
+	p.flReleaseMs = 10.0f;   // as short as it gets
+	proc.SetParams( p );
+	Planes planes{ Sine( uRate * 2, uRate, 50.0, DbToLin( -10.0 ) ), Sine( uRate * 2, uRate, 2000.0, DbToLin( -50.0 ) ) };
+	const Planes orig = planes;
+	Run( proc, planes, 480 );
+	const size_t nLook = proc.LatencyFrames();
+	double flLo = 1e9, flHi = 0.0;
+	for ( size_t i = uRate; i < uRate * 2; i++ )
+		if ( std::fabs( orig[1][i - nLook] ) > 0.002f )
+		{
+			const double fl = planes[1][i] / orig[1][i - nLook];
+			flLo = std::min( flLo, fl );
+			flHi = std::max( flHi, fl );
+		}
+	INFO( "gain " << LinToDb( flLo ) << " to " << LinToDb( flHi ) << " dB" );
+	REQUIRE( LinToDb( flHi / flLo ) < 0.05 );   // no riding on the wave
+	REQUIRE( LinToDb( flLo ) > 4.0 );           // 6 dB of make-up, hardly touched
+}
+
 // The Mixer's Dynamics rows (PanelAudio.cpp) must apply live, not only save: a routed
 // write does not bump the config generation, so ritz_apply_config_live() never ran for
 // them and a preset picked in-session did nothing until a restart or profile switch

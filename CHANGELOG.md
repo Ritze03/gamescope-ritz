@@ -31,6 +31,8 @@ All notable user-facing changes, newest first. Categories:
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 
 ### Fixed
+- **Audio effects**: shots and explosions are turned down at once and keep their sound,
+  and deep bass no longer turns footsteps down with it.
 - **Audio effects**: switching presets, or turning them on, no longer makes the sound jump up
   or drop out for a moment.
 - **Added delay**: is measured while this menu is open, always without what the menu

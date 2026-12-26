@@ -660,8 +660,9 @@ namespace gamescope
 				.Shows( DynamicsShown( &config::AudioDynamicsSettings::threshold_db ) )
 				.Brief( "Louder sounds are turned down" )
 				.Short( "From this loudness on sounds are turned down. Lower catches more." )
-				.Help( "How loud a sound has to be before it gets turned down. Sounds quieter than this "
-				       "are left as they are (apart from Make-up gain). Lower catches more of the sound." )
+				.Help( "How loud a sound has to be before it gets turned down. Deep bass counts less, as it "
+				       "does for the ear, so a rumble does not take everything else down with it. Sounds "
+				       "quieter than this are left as they are (apart from Make-up gain). Lower catches more of the sound." )
 				.Range( -80.0f, 0.0f ).Step( 1.0f ).Unit( " dB" ).Default( -24.0f )
 				.Keywords( "dynamics threshold compressor level db" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
@@ -685,10 +686,11 @@ namespace gamescope
 				.Shows( DynamicsShown( &config::AudioDynamicsSettings::attack_ms ) )
 				.Picture( ui::PictureKind::Envelope )
 				.Brief( "How fast it reacts to a loud sound" )
-				.Short( "Short catches sharp shots but can sound choppy. Long lets the first bang "
-				        "through." )
-				.Help( "How fast the sound is turned down once it gets loud. Short catches sharp shots "
-				       "but can sound choppy; long lets the first bang through." )
+				.Short( "Short turns a shot down as a whole. Long lets the first bang through and "
+				        "presses what follows." )
+				.Help( "How fast the sound is turned down once it gets loud. Short turns a shot down as a "
+				       "whole, so it keeps its sound. Long lets the first bang through at full level and "
+				       "presses what follows, which can sound choppy." )
 				.Range( 1.0f, 100.0f ).Step( 1.0f ).Unit( " ms" ).Default( 10.0f )
 				.Keywords( "dynamics attack compressor speed" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
