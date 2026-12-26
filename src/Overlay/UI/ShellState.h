@@ -54,7 +54,7 @@ namespace gamescope::ui::shell
 		const std::string &ZeroWord() const { return pE ? pE->ZeroWord() : pP->ZeroWord(); }
 		const std::vector<Option> &Options() const { return pE ? pE->Options() : pP->Options(); }
 		const AnyBind &Bind() const         { return pE ? pE->Binding() : pP->Binding(); }
-		Value Shown() const                 { return pE ? pE->Shown() : pP->Binding().Get(); }
+		Value Shown() const                 { return pE ? pE->ShownValue() : pP->Binding().Get(); }
 		const Value &Default() const        { return pE ? pE->DefaultValue() : pP->DefaultValue(); }
 		Kind  GetKind() const               { return pE ? pE->GetKind() : pP->GetKind(); }
 		bool  HasRange() const              { return pE ? pE->HasRange() : pP->HasRange(); }
