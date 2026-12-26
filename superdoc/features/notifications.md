@@ -206,7 +206,7 @@ it stands for 2.8 s with a full line, without blur.
   composite gives the blur's images back; after the animation direct scanout is possible again.
 - **It waits for its pipelines**, which the launch warm-up compiles in the background
   (`vulkan_blur_ready()`), and for a game picture, and then fades in. The game never waits for it.
-- **Cost** while it runs, per composite: @@COST@@
+- **Cost** while it runs, per composite: not measured yet.
 - **Size:** automatic scale x notification scale, less if the window is too narrow for the name.
 - **The dark tone** has the exponent 2.2 in its alpha. `Why:` the composite blends in linear light,
   where the design's .66 left the game much too bright.

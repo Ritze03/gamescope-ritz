@@ -842,8 +842,7 @@ namespace gamescope
 		CVulkanTexture::createFlags flags;
 		flags.bSampled = true;
 		flags.bColorAttachment = true;
-		// The stretched crosshair (Apply Scaling) is cleared-and-copied
-		// into this texture by Crosshair_RecordUpload() ahead of the render
+		// The crosshair is cleared-and-copied into this texture by Crosshair_RecordUpload() ahead of the render
 		// pass: TRANSFER_DST for the clear and the buffer->image copy.
 		flags.bTransferDst = true;
 		// Written on the general queue, sampled on the compute queue: needs
@@ -1955,8 +1954,7 @@ namespace gamescope
 			s_bTextureNeedsInitialBarrier[ nSlot ] = false;
 		}
 
-		// Apply Scaling's stretched crosshair raster: cleared-and-copied
-		// straight into THIS texture, in this command buffer, before the
+		// The crosshair's raster: cleared-and-copied straight into THIS texture, in this command buffer, before the
 		// render pass -- which then LOADs instead of clearing, so the
 		// readout still draws over the crosshair. Here and not in
 		// Crosshair_Draw() because the copy has to be outside the render
@@ -1964,8 +1962,8 @@ namespace gamescope
 		// to be rewritten) and after the initial layout barrier above.
 		// Why a copy and not an ImGui image quad: see
 		// crosshair::ResampleToOutput() -- everything ImGui draws goes
-		// through its SRC_ALPHA blend, which is what crushed the stretched
-		// crosshair's soft edges.
+		// through its SRC_ALPHA blend, and the composite then counts the
+		// opacity a second time.
 		const bool bCrosshairInTexture = Crosshair_RecordUpload( cmdBuffer.get(), pTexture );
 
 		VkRenderingAttachmentInfo colorAttachment = {
@@ -2143,15 +2141,14 @@ namespace gamescope
 		ImGui_ImplVulkan_NewFrame();
 		ImGui::NewFrame();
 
-		// Crosshair first, readout second, both into the background draw
-		// list: if the readout is anchored dead centre it sits over the
-		// crosshair rather than under it.
+		// The crosshair is copied into the texture and the readout drawn on top: if
+		// that is anchored dead centre it sits over the crosshair, not under it.
 		bool bCrosshairAnimating = false;
-		if ( bCrosshair && !LoadedEvent_CoversMiddle() )   // the icon stands there while the program says hello
 		{
 			CrosshairFrame frame = ResolveCrosshairFrame( pFrameInfo );
 			frame.bReserveInvertMarker = bCrosshairSharesInvert;
-			bCrosshairAnimating = Crosshair_Draw( ImGui::GetBackgroundDrawList(), frame, ulNowNanos );
+			// Not while the program says hello: its icon stands there.
+			bCrosshairAnimating = Crosshair_Draw( bCrosshair && !LoadedEvent_CoversMiddle(), frame, ulNowNanos );
 		}
 		// The readout box's own centre, in output pixel space -- the single-
 		// sample Inverted colour mode's sample point (below). {-1,-1} (the

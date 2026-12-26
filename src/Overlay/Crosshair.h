@@ -86,41 +86,35 @@ namespace gamescope
 	};
 	const CrosshairPixels &Crosshair_Pixels( const CrosshairFrame &frame, const crosshair::HideState &hs = {} );
 
-	// Draws the crosshair for this frame into `pDrawList` (the HUD's
-	// background draw list). Returns true while the right-click hide
-	// animation is still moving, so the caller keeps forcing repaints; a
-	// static crosshair (idle, or fully hidden) returns false and costs no
-	// extra frames. A no-op returning false when disabled.
+	// Works out this frame's crosshair for Crosshair_RecordUpload(). Call it on
+	// every frame the HUD's layer is drawn: with bShow false there is none, and an
+	// earlier frame's is dropped. Returns true while the right-click hide animation
+	// is still moving, so the caller keeps forcing repaints; a static crosshair
+	// (idle, or fully hidden) returns false and costs no extra frames.
 	//
-	// Two rendering paths (superdoc/features/crosshair.md): with Apply
-	// Scaling OFF every primitive is a whole-pixel rect at output
-	// resolution, AA off, into pDrawList. With it ON nothing goes into the
-	// draw list at all: the crosshair is Build() at the GAME's resolution,
-	// rasterised on the CPU (its own bounding box + 1 texel margin),
-	// stretched to the output by a CPU bilinear resample at layer 0's
-	// per-axis scale -- the look of a stretched in-game raster -- and held
-	// for Crosshair_RecordUpload() to copy straight into the HUD texture.
-	// The raster is re-built only when its geometry, colours, placement or
-	// the hide animation change.
-	bool Crosshair_Draw( ImDrawList *pDrawList, const CrosshairFrame &frame, uint64_t ulNowNs );
+	// Two rasters (superdoc/features/crosshair.md): with Apply Scaling OFF every
+	// primitive is a whole-pixel rect at output resolution. With it ON the crosshair
+	// is Build() at the GAME's resolution, rasterised on the CPU (its own bounding
+	// box + 1 texel margin) and stretched to the output by a CPU bilinear resample
+	// at layer 0's per-axis scale -- the look of a stretched in-game raster. The
+	// raster is re-built only when its geometry, colours, placement or the hide
+	// animation change.
+	bool Crosshair_Draw( bool bShow, const CrosshairFrame &frame, uint64_t ulNowNs );
 
 	// Called by FpsDisplay.cpp's RenderAndSubmit() on the general-queue
 	// command buffer it is about to render the HUD with, OUTSIDE the
 	// render pass, after the previous HUD submission has been drained and
 	// after pHudTexture's initial layout barrier. When this frame's
-	// Crosshair_Draw() produced a stretched raster: clears pHudTexture,
+	// Crosshair_Draw() produced a raster: clears pHudTexture,
 	// copies the raster into it (a small host-visible staging buffer this
 	// file owns, rewritten only when the pixels changed) and returns true
 	// -- the caller then LOADs the texture in its render pass instead of
 	// clearing it, so the readout still draws over the crosshair. Returns
 	// false, recording nothing, when there is nothing to copy.
 	//
-	// Why a copy into the HUD texture rather than an ImGui image quad:
-	// everything ImGui draws goes through its SRC_ALPHA blend, so a
-	// stretched edge texel of coverage w landed premultiplied and the
-	// composite (which reads the HUD texel as straight alpha) showed it at
-	// w * w -- crushed soft edges, a dimmer line and a gap that read too
-	// wide. See crosshair::ResampleToOutput() in CrosshairMath.h.
+	// Why a copy and not ImGui: its SRC_ALPHA blend leaves colour x alpha in the
+	// texture, and the composite, which reads a HUD texel as straight alpha, then
+	// counts the opacity (and a soft edge's coverage) a second time.
 	bool Crosshair_RecordUpload( CVulkanCmdBuffer *pCmdBuffer, CVulkanTexture *pHudTexture );
 	// Identifies the raster this frame's upload would copy (0 = none): the HUD redraws
 	// its texture only when this or its own draw data changed.

@@ -779,28 +779,11 @@ namespace gamescope::crosshair
 	}
 
 	// The game-resolution raster stretched onto the output, on the CPU
-	// (2026-09-06, request #14). Output texels are what the HUD texture
-	// must END UP holding for the composite to show the stretched crosshair
-	// correctly: RGB = the colour the pixel path would have written for
-	// that element (its colour x its configured opacity -- ImGui's blend
-	// premultiplies in the encoded domain, and "render it normally, then
-	// scale it" means matching that, quirk included), A = the bilinear
-	// COVERAGE of the element at that output pixel x its opacity. The
-	// composite treats a HUD texel as straight alpha (alphamode.h's
-	// coverage blend), so a soft edge at coverage w comes out as
-	// colour * w + background * (1 - w): a 1 px game line stretched 2x is
-	// two rows at 75 % and two at 25 % of its colour.
-	//
-	// Why not sample the raster on the GPU (the 2026-09-05 path, an ImGui
-	// AddImage quad through the linear sampler): whatever ImGui draws goes
-	// through its SRC_ALPHA blend onto a cleared texture, so a sampled edge
-	// texel of coverage w landed as (colour * w, w) and the composite --
-	// which reads that RGB as if it were straight -- showed it at
-	// colour * w * w: the 75 % rows at 56 %, the 25 % rows at 6 %. The line
-	// looked dimmer instead of thicker, and its ends vanished so the gap
-	// read too wide. The only way past that blend is to not go through
-	// it: this raster is copied straight into the HUD texture
-	// (Crosshair_RecordUpload). The pixel path is untouched.
+	// (2026-09-06, request #14): per output pixel the element's colour, and as
+	// alpha its bilinear coverage x its opacity. The composite reads a HUD texel
+	// as straight alpha, so a soft edge at coverage w comes out as
+	// colour * w + background * (1 - w): a 1 px game line stretched 2x is two rows
+	// at 75 % and two at 25 % of its colour.
 	//
 	// The bilinear mapping is ScaledQuad()'s: texel k's centre sits at
 	// q.x0 + (k + 0.5) * scale; an output pixel centre (ox + 0.5) samples
@@ -846,11 +829,9 @@ namespace gamescope::crosshair
 			if ( a <= 0.0f )
 				return;
 			acc[3] += w * a;
-			// The pixel path's texel for this element is (c * a, a); the
-			// coverage lerp weights that by a again.
-			acc[0] += w * ( ( ( v >> 16 ) & 0xFF ) / 255.0f ) * a * a;
-			acc[1] += w * ( ( ( v >> 8 ) & 0xFF ) / 255.0f ) * a * a;
-			acc[2] += w * ( ( v & 0xFF ) / 255.0f ) * a * a;
+			acc[0] += w * ( ( ( v >> 16 ) & 0xFF ) / 255.0f ) * a;
+			acc[1] += w * ( ( ( v >> 8 ) & 0xFF ) / 255.0f ) * a;
+			acc[2] += w * ( ( v & 0xFF ) / 255.0f ) * a;
 		};
 
 		for ( int oy = 0; oy < oh; oy++ )

@@ -968,13 +968,12 @@ TEST_CASE( "ResampleToOutput at 2x: a 1 px line is two rows at 75 % and two at 2
 		flSum += A8( v ) / 255.0;
 	REQUIRE_THAT( flSum, WithinAbs( 48.0 * 4.0, 1.0 ) );
 
-	// Opacity 0.5: the texel carries the colour the pixel path's blend
-	// would have written (colour x opacity) and coverage x opacity as
-	// alpha, so an interior pixel is (0, 128, 0) at 75 % x 50 %.
+	// Opacity 0.5 lands in the alpha alone, the colour stays itself: an
+	// interior pixel is (0, 255, 0) at 75 % x 50 %.
 	const std::vector<Argb> halfPx = Rasterize( s, tr, 0u, PackArgb( 0x00FF00, 0.5f ), 0u );
 	const OutputRaster half = ResampleToOutput( halfPx, tr, 640, 360, fr );
 	const Argb h = half.px[(size_t)( 358 - half.rect.y0 ) * ( half.rect.x1 - half.rect.x0 ) + ( 661 - half.rect.x0 )];
-	REQUIRE( ( G8( h ) >= 127 && G8( h ) <= 129 ) );
+	REQUIRE( G8( h ) == 255 );
 	REQUIRE( ( A8( h ) >= 95 && A8( h ) <= 97 ) );
 
 	// An outline edge mixes the outline's black into the line's green at

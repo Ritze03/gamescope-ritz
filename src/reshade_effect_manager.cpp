@@ -1123,7 +1123,7 @@ bool ReshadeEffectPipeline::init(CVulkanDevice *device, const ReshadeEffectKey &
         VkBufferCreateInfo bufferCreateInfo =
         {
             .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-            .size  = m_module->total_uniform_size,
+            .size  = std::max<VkDeviceSize>(m_module->total_uniform_size, 16),   // an effect may have none, a buffer may not be empty
             .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         };
 

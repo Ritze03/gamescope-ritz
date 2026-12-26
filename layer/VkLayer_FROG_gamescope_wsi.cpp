@@ -1,7 +1,15 @@
 #define VK_USE_PLATFORM_WAYLAND_KHR
 #define VK_USE_PLATFORM_XCB_KHR
 #define VK_USE_PLATFORM_XLIB_KHR
+// vkroots registers every queue a device is created with through vkGetDeviceQueue, which has to give
+// NULL for a queue made with flags, and aborts the game over that (mpv makes such queues). Without
+// its asserts it carries on correctly; GetDeviceQueue2 below registers those queues.
+#pragma push_macro("NDEBUG")
+#undef NDEBUG
+#define NDEBUG
 #include "vkroots.h"
+#pragma pop_macro("NDEBUG")
+#include <cassert>
 #include "xcb_helpers.hpp"
 #include "vulkan_operators.hpp"
 #include "gamescope-swapchain-client-protocol.h"
@@ -1144,6 +1152,43 @@ namespace GamescopeWSILayer {
 
   class VkDeviceOverrides {
   public:
+    static void GetDeviceQueue2(
+      const vkroots::VkDeviceDispatch* pDispatch,
+            VkDevice                   device,
+      const VkDeviceQueueInfo2*        pQueueInfo,
+            VkQueue*                   pQueue) {
+      pDispatch->GetDeviceQueue2(device, pQueueInfo, pQueue);
+      if (*pQueue)
+        vkroots::tables::QueueDispatches.insert(*pQueue, vkroots::tables::RawPointer(pDispatch));
+    }
+
+    static void DestroyDevice(
+      const vkroots::VkDeviceDispatch* pDispatch,
+            VkDevice                   device,
+      const VkAllocationCallbacks*     pAllocator) {
+      // vkDestroyDevice(NULL) is allowed.
+      if (!pDispatch)
+        return;
+
+      // vkroots forgets only the queues vkGetDeviceQueue gives.
+      for (const auto& queueInfo : pDispatch->DeviceQueueInfos) {
+        if (!queueInfo.flags)
+          continue;
+        for (uint32_t i = 0; i < queueInfo.queueCount; i++) {
+          const VkDeviceQueueInfo2 info = {
+            .sType            = VK_STRUCTURE_TYPE_DEVICE_QUEUE_INFO_2,
+            .flags            = queueInfo.flags,
+            .queueFamilyIndex = queueInfo.queueFamilyIndex,
+            .queueIndex       = i,
+          };
+          VkQueue queue = VK_NULL_HANDLE;
+          pDispatch->GetDeviceQueue2(device, &info, &queue);
+          vkroots::tables::QueueDispatches.remove(queue);
+        }
+      }
+      pDispatch->DestroyDevice(device, pAllocator);
+    }
+
     static void DestroySwapchainKHR(
       const vkroots::VkDeviceDispatch* pDispatch,
             VkDevice                   device,

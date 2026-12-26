@@ -243,8 +243,7 @@ row showed as exactly that one-count darkening one pixel outside the
 margin — not changed in this pass, which owned only the HUD's own files.
 **Fixed 2026-09-14 (separate pass):** `*-edge` now applies the same
 visibility floor, converted to a pixel-count delta for its own
-colour/background via `pixel_regression_sample.py`'s
-`coverage_blend_expected()` (`HUD_MARGIN_DIFF_EDGE_DIGIT`/`_OUTLINE` in the
+colour/background (`HUD_MARGIN_DIFF_EDGE_DIGIT`/`_OUTLINE` in the
 script) — see that script's own comment above `assert_hud_margin()` for the
 derivation.
 
