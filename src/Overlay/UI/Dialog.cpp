@@ -77,6 +77,11 @@ namespace gamescope::ui
 		return ImVec2( Of( v.x, 0.62f, 980.0f, 1500.0f ), Of( v.y, 0.75f, 660.0f, 1100.0f ) );
 	}
 
+	float LargeModalScale( ImVec2 v )
+	{
+		return std::min( { 1.0f, v.x / Px( 660.0f ), v.y / Px( 480.0f ) } );
+	}
+
 	bool ClickBeside( const ImRect &rc, double flOpenedAt )
 	{
 		const ImGuiIO &io = ImGui::GetIO();
@@ -219,6 +224,9 @@ namespace gamescope::ui
 			// Only its rows get lower in a small window, its type keeps its size: a dialog has the room.
 			const bool bType = Compact();
 			SetCompact( false );
+			const float flScale = Scale();
+			if ( s.spec.bLarge )
+				SetScale( flScale * LargeModalScale( rcSlab.GetSize() ) );
 			const float flTitle = ur( 60.0f ), flFoot = ur( 68.0f );
 			const ImVec2 vLarge = LargeModalPx( rcSlab.GetSize() );
 			const float flMaxBody = std::max( 0.0f, ( s.spec.bLarge ? vLarge.y : rcSlab.GetHeight() - ur( 16.0f ) ) - flTitle - flFoot );
@@ -257,6 +265,7 @@ namespace gamescope::ui
 			rise.End();
 			kit::FadeVertices( pDl, nVtx, e );
 			SetCompact( bType );
+			SetScale( flScale );
 
 			if ( bLive && s.nFrame != ImGui::GetFrameCount() )
 			{

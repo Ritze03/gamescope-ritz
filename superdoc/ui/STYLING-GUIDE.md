@@ -121,7 +121,8 @@ and `Key` (keycaps).
 - Corners, gaps and paddings are literals at their one call site, in base units, as in the design's
   sheet; only what several files share is in `tok::`.
 - It must work from 1280x720 to 3840x2160 and in 21:9, at UI scale 0.5 to 2. The **UI scale changes
-  only the inside** of the window, never its size.
+  only the inside** of the window, never its size. Export and Import alone get smaller where they would not
+  fit (`LargeModalScale()`).
 
 ## Parts
 

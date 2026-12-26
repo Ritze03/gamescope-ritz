@@ -39,6 +39,8 @@ All notable user-facing changes, newest first. Categories:
   or the window's size are gone.
 - **Export and import**: their windows are much larger, so you see more of the groups,
   the text and the changes at once.
+- **Export and import on a small screen**: with a large UI scale nothing overlaps any
+  more, and the hint about clipboard sync is shown there too.
 - **Scroll bars**: can be dragged and clicked on every page, in the log, in the search
   and in the launcher.
 - **Switches on the right of the menu**: effects and other settings that are off can now

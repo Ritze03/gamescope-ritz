@@ -1219,13 +1219,10 @@ namespace gamescope
 		void DrawImportBody( ui::ModalBodyCtx &ctx )
 		{
 			ImportState &i = s_Import;
-			if ( BodyLeft( ctx ) > 230.0f )   // a small screen with a large UI scale has no line to spare
-				ClipboardOffNote( ctx, /* bExport */ false );
+			ClipboardOffNote( ctx, /* bExport */ false );
 
-			// Two rows of boxes; the lower one, what changes, gets a little more where there is enough. The
-			// upper one never less than its two lines need.
-			const float flBoxes = BodyLeft( ctx ) - 2.0f * 30.0f;
-			const float flTopH = std::max( { flBoxes * 0.42f, std::min( 158.0f, flBoxes * 0.5f ), std::min( 86.0f, flBoxes - 34.0f ) } );
+			// Two rows of boxes; the lower one, what changes, gets a little more where there is enough.
+			const float flBoxes = BodyLeft( ctx ) - 2.0f * 30.0f, flTopH = std::max( flBoxes * 0.42f, std::min( 158.0f, flBoxes * 0.5f ) );
 			const char *apszTop[ 2 ] = { "Source", "Destination" };
 			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, flTopH );
 			ctx.flCursorY = top.rcBox[ 0 ].Max.y;
