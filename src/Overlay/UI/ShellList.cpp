@@ -1067,8 +1067,8 @@ namespace gamescope::ui::shell
 			ImGui::PopClipRect();
 			if ( flAll > rcIn.GetHeight() + 1.0f )
 			{
-				const float hB = ImMax( u( 24.0f ), rcIn.GetHeight() * rcIn.GetHeight() / flAll ), yB = rcIn.Min.y + s_Scroll.flPos / ImMax( 1.0f, s_Scroll.Max() ) * ( rcIn.GetHeight() - hB );
-				Fill( ImRect( rcList.Max.x - ur( 6.0f ), yB, rcList.Max.x - ur( 2.0f ), yB + hB ), White( 0.26f ), 2.0f );
+				if ( ScrollBar( s_Scroll, ImRect( rcList.Max.x - ur( 6.0f ), rcIn.Min.y, rcList.Max.x - ur( 2.0f ), rcIn.Max.y ), ImRect( rcList.Max.x - ur( 14.0f ), rcIn.Min.y, rcList.Max.x, rcIn.Max.y ) ) )
+					s_bFollow = s_Scroll.flGoal >= s_Scroll.Max() - 1.0f;
 			}
 		}
 	}
@@ -1230,8 +1230,8 @@ namespace gamescope::ui::shell
 
 		if ( flAll > flView + 1.0f )
 		{
-			const float x = v.X( f.rail + f.list + ( f.gut - 4.0f ) * 0.5f ), hB = flView * flView / flAll, yB = rcView.Min.y + s_Scroll.flPos / flAll * flView;
-			Fill( ImRect( x, yB, x + ur( 4.0f ), yB + hB ), White( 0.26f ), 2.0f );
+			const float x = v.X( f.rail + f.list + ( f.gut - 4.0f ) * 0.5f );
+			ScrollBar( s_Scroll, ImRect( x, rcView.Min.y, x + ur( 4.0f ), rcView.Max.y ), ImRect( rcView.Max.x, rcView.Min.y, rcView.Max.x + ur( f.gut ), rcView.Max.y ) );
 		}
 		if ( flAlpha < 1.0f )
 			kit::FadeVertices( kit::Dl(), nVtx, flAlpha );

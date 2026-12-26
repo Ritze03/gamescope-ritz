@@ -44,6 +44,49 @@ namespace gamescope::ui::shell
 		return h;
 	}
 
+	bool ScrollBar( kit::Scroll &s, const ImRect &rcBar, const ImRect &rcHit )
+	{
+		if ( s.Max() < 1.0f )
+			return false;
+		// Only one can be held: where in the thumb it was caught, or which way the track pages.
+		static float s_flGrab = 0.0f;
+		static int s_nPage = 0;
+		static double s_flNext = 0.0;
+		const float H = rcBar.GetHeight(), flMin = u( 32.0f ), y = ImGui::GetIO().MousePos.y - rcBar.Min.y;
+		const Hit h = Press( "scrollbar", rcHit );
+		const double flNow = ImGui::GetTime();
+		if ( h.bPressed )
+		{
+			const kit::Thumb t = kit::ThumbAt( s, s.flPos, H, flMin );
+			s_nPage  = y < t.y ? -1 : y >= t.y + t.h ? 1 : 0;
+			s_flGrab = y - t.y;
+			s_flNext = flNow;
+		}
+		if ( h.bHeld && ImGui::IsMousePosValid() )
+		{
+			kit::Thumb t = kit::ThumbAt( s, s.flGoal, H, flMin );
+			if ( !s_nPage )
+			{
+				t.y = y - s_flGrab;
+				s.Jump( kit::ThumbTo( s, t, H ) );
+			}
+			else
+			{
+				if ( flNow >= s_flNext && ( s_nPage < 0 ? y < t.y : y >= t.y + t.h ) )
+				{
+					s.To( s.flGoal + (float)s_nPage * s.flView * 0.9f );
+					s_flNext = flNow + ( h.bPressed ? 0.35 : 0.08 );
+				}
+				kit::NoteMoving();
+			}
+		}
+		const kit::Thumb t = kit::ThumbAt( s, s.flPos, H, flMin );
+		const float k = kit::Hover( h.id, h.bHover || h.bHeld );
+		const ImRect rc( rcBar.Min.x - u( 2.0f ) * k, rcBar.Min.y + t.y, rcBar.Max.x, rcBar.Min.y + t.y + t.h );
+		Fill( rc, White( h.bHeld ? 0.52f : 0.26f + 0.12f * k ), rc.GetWidth() / Scale() * 0.5f );
+		return h.bHeld;
+	}
+
 	void Commit( const Ref &r, const Value &v ) { r.Bind().Set( v ); }
 
 	void Toggle( const Ref &r )

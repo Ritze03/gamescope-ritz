@@ -1856,3 +1856,60 @@ TEST_CASE( "overlay: the right column does what the row does", "[overlay_atoms]"
 	CHECK( nDone > 60 );
 	CHECK( nLocked > 4 );
 }
+
+// The bar beside what scrolls (page, Log, search) is held, not only looked at.
+TEST_CASE( "scroll bar: thumb and place are the same thing", "[overlay_atoms]" )
+{
+	kit::Scroll s;
+	s.flView = 500.0f;
+	s.flContent = 1000.0f;
+	kit::Thumb t = kit::ThumbAt( s, 0.0f, 400.0f, 32.0f );
+	REQUIRE( ( t.y == 0.0f && t.h == 200.0f ) );
+	t = kit::ThumbAt( s, 500.0f, 400.0f, 32.0f );
+	REQUIRE( t.y + t.h == 400.0f );
+	s.flContent = 300000.0f;   // 10000 lines: it stays long enough to catch, and still reaches both ends
+	for ( float at : { 0.0f, 1234.0f, 150000.0f, s.Max() } )
+	{
+		t = kit::ThumbAt( s, at, 400.0f, 32.0f );
+		REQUIRE( t.h == 32.0f );
+		REQUIRE_THAT( kit::ThumbTo( s, t, 400.0f ), WithinAbs( at, 0.5f ) );
+	}
+	t.y = 1e6f;
+	REQUIRE( kit::ThumbTo( s, t, 400.0f ) == s.Max() );
+	s.flContent = 100.0f;   // everything fits
+	t = kit::ThumbAt( s, 0.0f, 400.0f, 32.0f );
+	REQUIRE( ( t.h == 400.0f && t.y == 0.0f && kit::ThumbTo( s, t, 400.0f ) == 0.0f ) );
+}
+
+TEST_CASE( "scroll bar: dragged from where it was caught, paged beside the thumb", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	kit::Scroll s;
+	const ImRect rcBar( 500.0f, 100.0f, 504.0f, 500.0f ), rcHit( 494.0f, 100.0f, 508.0f, 500.0f );
+	bool bInput = true;
+	Session t( [ & ] { shell::s_bInput = bInput; s.Step( 400.0f, 1600.0f, false ); shell::ScrollBar( s, rcBar, rcHit ); shell::s_bInput = true; } );
+	t.To( ImVec2( 495.0f, 150.0f ) );   // beside the drawn bar: 5 px are enough to catch it. The thumb is 100 long.
+	t.Down();
+	REQUIRE( s.flPos == 0.0f );
+	t.To( ImVec2( 900.0f, 250.0f ) );   // far beside it: still held
+	REQUIRE_THAT( s.flPos, WithinAbs( 400.0f, 1.0f ) );
+	bInput = false;                     // something opens over it: still held
+	t.To( ImVec2( 900.0f, 2000.0f ) );
+	REQUIRE( s.flPos == s.Max() );
+	bInput = true;
+	t.To( ImVec2( 900.0f, 150.0f ) );
+	REQUIRE_THAT( s.flPos, WithinAbs( 0.0f, 1.0f ) );
+	t.Up();
+	t.To( ImVec2( 502.0f, 400.0f ) );
+	REQUIRE_THAT( s.flPos, WithinAbs( 0.0f, 1.0f ) );
+	t.Down();                           // the track: one page ...
+	t.Frame( 15 );
+	REQUIRE_THAT( s.flGoal, WithinAbs( 360.0f, 1.0f ) );
+	t.Frame( 120 );                     // ... held: more, until the thumb is there, and no further
+	const kit::Thumb th = kit::ThumbAt( s, s.flGoal, 400.0f, 32.0f );
+	REQUIRE( ( th.y <= 300.0f && th.y + th.h > 300.0f ) );
+	const float fl = s.flGoal;
+	t.Frame( 60 );
+	REQUIRE( s.flGoal == fl );
+	t.Up();
+}

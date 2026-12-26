@@ -209,6 +209,8 @@ namespace gamescope::ui::shell
 	// An area that can be pressed. Nothing but s_bInput and the clip rectangle decide whether it can.
 	struct Hit { bool bHover = false, bHeld = false, bPressed = false; ImGuiID id = 0; };
 	Hit  Press( const char *pszId, const ImRect &rc, bool bEnabled = true );
+	// The scroll bar: rcBar is what is drawn, rcHit what can be caught. True while a hand moves it.
+	bool ScrollBar( kit::Scroll &s, const ImRect &rcBar, const ImRect &rcHit );
 
 	// ---- controls (ShellControl.cpp) ----------------------------------------------------
 	struct At

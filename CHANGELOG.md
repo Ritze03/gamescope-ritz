@@ -13,6 +13,8 @@ All notable user-facing changes, newest first. Categories:
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
 
 ### Fixed
+- **Scroll bars**: can be dragged and clicked on every page, in the log, in the search
+  and in the launcher.
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.
 - **Shaders comparison**: with an effect selected the left half now shows the game with
