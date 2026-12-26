@@ -111,6 +111,14 @@ namespace gamescope::config
     const Settings &LiveSettings();
     uint64_t LiveSettingsSeq();
 
+    // "Ultra low latency" (display.ultra_low_latency): while it is on, what is drawn on or over the
+    // game (Shaders with the own ReShade file, HUD, crosshair, Frame generation, Motion blur) acts
+    // as off and both low-latency switches as on. Never stored: this changes a copy.
+    void HoldOffForUltra( Settings &s );
+    // LiveSettings() with it applied: what is in force.
+    const Settings &LiveInForce();
+    inline bool UltraLowLatency() { return LiveSettings().gamescope.ultra_low_latency; }
+
     // The framegen settings the interpolator is handed: `f` itself while `f.expert` is on, else a copy whose 15 expert
     // values (learned_*, v3_*, search_*, pyramid_min_side) are the defaults. The one place that rule lives; stored values
     // are never changed. Also: while `f.debug` is off, debug_only_generated, debug_stats and debug_view ("off") read as off. superdoc/features/frame-generation-settings.md.

@@ -42,7 +42,7 @@ namespace gamescope::config::profile_export
             // ---- Display
             add( "display.general", "Display", "General", "VRR, tearing, Auto V-Sync, low latency", true,
                  { "gamescope.vrr_enabled", "gamescope.tearing_enabled", "gamescope.auto_vsync",
-                   "gamescope.low_latency_wakeup", "gamescope.low_latency_output",
+                   "gamescope.low_latency_wakeup", "gamescope.low_latency_output", "gamescope.ultra_low_latency",
                    "gamescope.force_windows_fullscreen" } );
             add( "display.resolution", "Display", "Resolution", "depends on this screen", false,
                  { "gamescope.nested_width", "gamescope.nested_height", "gamescope.nested_refresh_hz",

@@ -28,6 +28,7 @@
 #include "UI/Registry.h"
 
 #include "imgui.h"
+#include "UltraLowLatency.h"
 
 namespace gamescope
 {
@@ -341,7 +342,7 @@ namespace gamescope
 	bool Crosshair_IsEnabled()
 	{
 		EnsureConfigLoaded();
-		return s_Settings.crosshair.enabled;
+		return s_Settings.crosshair.enabled && !config::UltraLowLatency();
 	}
 
 	crosshair::ScaleRef Crosshair_ScaleReference( uint32_t uGameW, uint32_t uGameH )
@@ -717,6 +718,7 @@ namespace gamescope
 			return s + ", drawn pixel for pixel";
 		} );
 		a.MainGreysRows();
+		HeldOffByUltra( a, "crosshair.held_off", []{ EnsureConfigLoaded(); return s_Settings.crosshair.enabled; } );
 		a.Card( "Lines", { "crosshair.line_length", "crosshair.line_width", "crosshair.line_gap", "crosshair.line_color" } )
 			.Head( "crosshair.line" ).Caption( "The four arms" );
 		a.Card( "Dot", { "crosshair.dot_size", "crosshair.dot_color" } ).Head( "crosshair.dot" ).Caption( "A square in the middle" );

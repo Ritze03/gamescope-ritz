@@ -48,6 +48,7 @@
 
 #include "Config/ConfigManager.h"
 #include "FrameGen/FrameGenHost.h"
+#include "UltraLowLatency.h"
 
 namespace gamescope
 {
@@ -107,7 +108,9 @@ namespace gamescope
 		// PanelMotionBlur_ApplyStartupConfig().
 		void PushToRenderer( const config::MotionBlurSettings &m )
 		{
-			fghost::SetBlurConfig( ToHostConfig( m ) );
+			fghost::BlurConfig c = ToHostConfig( m );
+			c.enabled = c.enabled && !config::UltraLowLatency();
+			fghost::SetBlurConfig( c );
 		}
 
 		void EnsureConfigLoaded()
@@ -214,6 +217,7 @@ namespace gamescope
 			return "Mixes " + std::to_string( ClampSamples( m.samples ) ) + " moments into every picture";
 		} );
 		a.MainGreysRows();
+		HeldOffByUltra( a, "motion_blur.held_off", []{ EnsureConfigLoaded(); return s_Settings.motion_blur.enabled; } );
 		a.Card( "Blur", { "motion_blur.samples", "motion_blur.amount", "motion_blur.relative", "motion_blur.weights",
 		                  "motion_blur.pause_when_cursor_visible" } );
 

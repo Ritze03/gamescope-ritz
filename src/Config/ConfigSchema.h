@@ -93,6 +93,9 @@ namespace gamescope::config
         // game frames sooner (arrival paint, commit import order, HUD drawing). Mirrors into the
         // ritz_low_latency_output ConVar. Additive, no schema bump: absent = true.
         bool low_latency_output = true;
+        // display.general "Ultra low latency" (2026-12-26): an override, see HoldOffForUltra().
+        // Additive, no schema bump: absent = false.
+        bool ultra_low_latency = false;
         bool force_windows_fullscreen = false; // mirrors --force-windows-fullscreen; per-Xwayland-ctx, genuinely live via steamcompmgr_set_force_windows_fullscreen()
         // input.general's other row (2026-09-27): mirrors -g/--grab's effect
         // on main.hpp's g_bGrabbed. Live on the SDL backend (PanelInput.cpp's

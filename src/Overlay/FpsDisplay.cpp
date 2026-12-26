@@ -75,6 +75,7 @@
 
 #include "imgui.h"
 #include "backends/imgui_impl_vulkan.h"
+#include "UltraLowLatency.h"
 
 // Set in commit.cpp's commit_t::Signal(), the same computation that feeds
 // mangoapp's app_frametime_ns field (DECISIONS.md #16/#17) -- read directly
@@ -181,11 +182,11 @@ namespace gamescope
 	// 500 ms repaints going, so the hint's end reaches the screen even on an idle client.
 	static std::atomic<bool> s_bTrueSensForTimer{ false };
 
-	bool FpsDisplay_ReadoutEnabled() { return s_Settings.fps_display.enabled; }
+	bool FpsDisplay_ReadoutEnabled() { return s_Settings.fps_display.enabled && !config::UltraLowLatency(); }
 
 	static void UpdateTimerFlag()
 	{
-		s_bHudEnabledForTimer.store( s_Settings.fps_display.enabled || Crosshair_IsEnabled(), std::memory_order_relaxed );
+		s_bHudEnabledForTimer.store( FpsDisplay_ReadoutEnabled() || Crosshair_IsEnabled(), std::memory_order_relaxed );
 	}
 
 	static void EnsureRepaintTimerThread()
@@ -1453,6 +1454,7 @@ namespace gamescope
 	void FpsDisplay_AddLayer( FrameInfo_t *pFrameInfo )
 	{
 		EnsureConfigLoaded();
+		UpdateTimerFlag();   // Ultra low latency holds both halves off without a write of theirs
 
 		// This layer carries two independently switchable things: the FPS
 		// readout and the crosshair (Overlay/Crosshair.cpp). It exists when
@@ -1460,7 +1462,7 @@ namespace gamescope
 		// and not at all when neither is, so a run with both off never
 		// creates an ImGui context, a texture or a layer (the same
 		// "nothing enabled -> no layer" guarantee this file always gave).
-		const bool bReadout = s_Settings.fps_display.enabled;
+		const bool bReadout = FpsDisplay_ReadoutEnabled();
 		const bool bCrosshair = Crosshair_IsEnabled();
 		const bool bFgStats = fgstats::Wanted();   // the frame generation stats block (FgStats.cpp), not part of the HUD
 		// True Sens's lasting recording hint (TrueSensHud.cpp): the layer must exist while a recording runs even
@@ -1891,7 +1893,7 @@ namespace gamescope
 	static void MeasureForPreview()
 	{
 		static int s_nFrame = -1;
-		if ( s_Settings.fps_display.enabled || s_nForcedFps >= 0 || s_nFrame == ImGui::GetFrameCount() )
+		if ( FpsDisplay_ReadoutEnabled() || s_nForcedFps >= 0 || s_nFrame == ImGui::GetFrameCount() )
 			return;
 		s_nFrame = ImGui::GetFrameCount();
 		const DisplayRates r = UpdateAndGetDisplayFps();
@@ -2053,6 +2055,7 @@ namespace gamescope
 			return std::string( kStyleOptions[ (int)hudstyle::FromString( f.style ) ].pszLabel ) + ", " + sWhere;
 		} );
 		a.MainGreysRows();
+		HeldOffByUltra( a, "hud.held_off", []{ EnsureConfigLoaded(); return s_Settings.fps_display.enabled; } );
 		a.Card( "Style", { "hud.style" } );
 		a.Card( "Placement", { "hud.anchor", "hud.margin" } );
 		a.Card( "Visibility", { "hud.hide_above", "hud.lag_detection" } );

@@ -4,7 +4,7 @@ The Display > **General** area (`display.general`, `src/Overlay/PanelDisplay.cpp
 `RegisterGeneral()`) holds the switches a user flips mid-game, so it is registered first and sits above
 the other Display areas. Its Summary line reads like `VRR off · tearing off`, plus
 ` · nested windows maximized` when that switch is on and ` · auto v-sync N` while Auto V-Sync
-holds the game at N fps. Six switches persisted per profile in the
+holds the game at N fps. Seven switches persisted per profile in the
 `gamescope.*` config block and mirrored into a live global:
 
 | Row id | Label | Config key | Live target | Launch flag (locks the row) |
@@ -12,6 +12,7 @@ holds the game at N fps. Six switches persisted per profile in the
 | `display.adaptive_sync` | Adaptive sync (VRR) | `gamescope.vrr_enabled` | `cv_adaptive_sync` | `--adaptive-sync` |
 | `display.allow_tearing` | Allow tearing | `gamescope.tearing_enabled` | `cv_tearing_enabled` | `--immediate-flips` |
 | `display.auto_vsync` | Auto V-Sync | `gamescope.auto_vsync` | `cv_ritz_auto_vsync` (`ritz_auto_vsync`) | none |
+| `display.ultra_low_latency` | Ultra low latency | `gamescope.ultra_low_latency` | an override, [below](#ultra-low-latency-displayultra_low_latency) | none |
 | `display.low_latency_wakeup` | Low-latency wake-up | `gamescope.low_latency_wakeup` | `vblank_measured_lead` | none |
 | `display.low_latency_output` | Low-latency output | `gamescope.low_latency_output` | `cv_ritz_low_latency_output` (`ritz_low_latency_output`) | none |
 | `display.force_windows_fullscreen` | Force maximize nested window | `gamescope.force_windows_fullscreen` | `steamcompmgr_set_force_windows_fullscreen()` | `--force-windows-fullscreen` |
@@ -340,6 +341,35 @@ next present. Not covered: Low-latency wake-up above.
 
 What this switch and Low-latency wake-up save right now, and why it is often nothing:
 [delay-profiler.md](delay-profiler.md#savings).
+
+## Ultra low latency (`display.ultra_low_latency`)
+
+Added 2026-12-26. First row of the Low latency card, **default Off**, `gamescope.ultra_low_latency` (per
+profile, inherited and exported like the others; additive, missing or wrong type = Off). The user:
+*"a quick toggle that basically disables everything that draws over the game that introduces
+latency. So the user can just hit that"*. While it is on
+
+- **act as off:** Shaders including the own ReShade file, HUD, crosshair, Frame generation with its stats
+  overlay, Motion blur;
+- **act as on:** Low-latency wake-up and Low-latency output (their rows keep showing the stored value and
+  say that this switch keeps them on);
+- **stay as they are:** Upscaling, the resolution, VRR, tearing, Zoom (only while held), messages, True
+  Sens' picture (only while its page asks for it).
+
+**An override, never a write.** No stored value of what it holds off changes, so off brings back exactly
+what was there. `Why` not a profile or a batch of writes: undoing those would have to remember the
+old values somewhere, and an edit made meanwhile would be lost.
+
+- `config::HoldOffForUltra()` is the rule, applied to a copy; `config::LiveInForce()` is the settings
+  with it applied, `config::UltraLowLatency()` the bare question. Pictures and the delay view read these.
+- Shaders, Frame generation and Motion blur ask where their settings are handed to the renderer
+  (`g_nativeEffects.bAllOff`, `fghost::SetConfig()`, `fghost::SetBlurConfig()`); HUD and crosshair ask in
+  every picture. The switch hands all of them on again itself. It does not go through
+  `ritz_apply_config_live`, which would set the FPS limit again too.
+- The five pages show one line at the top, "Held off by Ultra low latency", with "Open" to the switch
+  (`HeldOffByUltra()`, `src/Overlay/UltraLowLatency.h`), only while their feature is on; their lamp
+  in the rail is off. Their settings stay editable.
+- Test: `tests/test_config.cpp`, "Ultra low latency holds features off ...".
 
 ## Related
 

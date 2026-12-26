@@ -44,6 +44,9 @@
 #include "Fonts.h"
 
 #include "imgui.h"
+#include "UltraLowLatency.h"
+
+extern std::string g_reshade_effect;   // rendervulkan.cpp: the user's own file, "" = none
 
 // Defined in rendervulkan.cpp, updated every frame vulkan_composite() sees a
 // base layer -- see that file's comment on g_eLastBaseLayerColorspace for
@@ -78,7 +81,7 @@ namespace gamescope
 		NativeEffectsState_t &e = g_nativeEffects;
 
 		// The page's main switch: no flag set = no work, and no half of a preview.
-		if ( !r.enabled )
+		if ( !r.enabled || config::UltraLowLatency() )
 		{
 			e = NativeEffectsState_t{};
 			e.bAllOff = true;
@@ -490,9 +493,9 @@ namespace gamescope
 			}
 			return s;
 		} );
-		// Lit while an effect works, not while the switch alone is on.
-		a.OnState( []{ return Cfg().reshade.enabled && EffectsOn() > 0; } );
 		a.MainSwitch( "image.shaders.enabled" );
+		// Lit while an effect works, not while the switch alone is on.
+		HeldOffByUltra( a, "image.shaders.held_off", []{ return Cfg().reshade.enabled && ( EffectsOn() > 0 || !g_reshade_effect.empty() ); } );
 		a.Columns( 2 );
 		a.MainGreysRows();
 		a.Tag( []{ const int n = Cfg().reshade.enabled ? EffectsOn() : 0; return n ? std::to_string( n ) + " on" : std::string(); } );

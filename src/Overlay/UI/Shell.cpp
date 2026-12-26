@@ -258,10 +258,9 @@ namespace gamescope::ui::shell
 			s_bLauncherOnly = true;
 		}
 		if ( const char *pszArea = s_pszAreaRequested.exchange( nullptr, std::memory_order_acq_rel ) )
-			if ( const Area *p = Reg().FindArea( pszArea ); p && p->Available() )
+			if ( const Area *p = Reg().FindArea( pszArea ); p ? p->Available() : Reg().FindEntry( pszArea ) != nullptr )
 			{
-				SetSelectedArea( pszArea );
-				Select( nullptr );
+				GoTo( pszArea );
 				s_eFocusRegion = Region::Sheet;
 				s_bPaletteOpen = false;
 				s_bLauncherOnly = false;

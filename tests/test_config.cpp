@@ -4386,6 +4386,54 @@ TEST_CASE( "gamescope.low_latency_output round-trips and defaults to on", "[conf
     REQUIRE( LoadSections().gamescope.low_latency_output );
 }
 
+TEST_CASE( "Ultra low latency holds features off and changes none of their stored values", "[config]" )
+{
+    TempConfigHome home;
+
+    // Everything it holds off is on, and both low-latency switches are off.
+    Settings s{};
+    REQUIRE_FALSE( s.gamescope.ultra_low_latency );
+    s.gamescope.low_latency_wakeup = s.gamescope.low_latency_output = false;
+    s.gamescope.filter = "FSR";
+    s.reshade.vibrancy.enabled = s.fps_display.enabled = s.crosshair.enabled = s.zoom.enabled = true;
+    s.framegen.enabled = s.motion_blur.enabled = true;
+
+    // Off: nothing is held off.
+    Settings held = s;
+    HoldOffForUltra( held );
+    CHECK( SettingsToSectionsJson( held ) == SettingsToSectionsJson( s ) );
+
+    // On: what is drawn over the game is off, the two switches are on, the rest stays.
+    s.gamescope.ultra_low_latency = true;
+    held = s;
+    HoldOffForUltra( held );
+    CHECK_FALSE( held.reshade.enabled );
+    CHECK_FALSE( held.fps_display.enabled );
+    CHECK_FALSE( held.crosshair.enabled );
+    CHECK_FALSE( held.framegen.enabled );
+    CHECK_FALSE( held.motion_blur.enabled );
+    CHECK( held.gamescope.low_latency_wakeup );
+    CHECK( held.gamescope.low_latency_output );
+    CHECK( held.gamescope.filter == "FSR" );
+    CHECK( held.zoom.enabled );
+    CHECK( held.reshade.vibrancy.enabled );   // only the page's main switch
+
+    // A file without the key, or with a wrong type: off.
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    for ( const char *pszBlock : { R"({ "tearing_enabled": true })", R"({ "tearing_enabled": true, "ultra_low_latency": 1 })" } )
+    {
+        std::ofstream( ProfilePath( "T" ) ) << R"({ "schema_version": 5, "name": "T", "kind": "general", "gamescope": )" << pszBlock << " }";
+        CHECK_FALSE( LoadSections().gamescope.ultra_low_latency );
+    }
+
+    // Saved with it on and read again: every value of its own is still there, and only that key differs.
+    REQUIRE( SaveSections( s ) );
+    Settings back = LoadSections();
+    CHECK( back.gamescope.ultra_low_latency );
+    back.gamescope.ultra_low_latency = s.gamescope.ultra_low_latency = false;
+    CHECK( SettingsToSectionsJson( back ) == SettingsToSectionsJson( s ) );
+}
+
 // ---- requests-2026-09-06 item 1: select loads, and edits land in the selection ----
 
 TEST_CASE( "select B then a routed write: B's file changes and A's does not; ResolvedSettings follows the selection", "[config]" )

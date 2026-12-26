@@ -222,6 +222,7 @@ TEST_CASE( "export: subset, and the file is pretty-printed", "[profile_export]" 
     j = nlohmann::json::parse( ExportOf( "Src", { "display.general" } ) );
     CHECK( !j[ "settings" ][ "gamescope" ].contains( "fps_limit" ) );
     CHECK( j[ "settings" ][ "gamescope" ].contains( "low_latency_output" ) );
+    CHECK( j[ "settings" ][ "gamescope" ].contains( "ultra_low_latency" ) );
     CHECK( !j[ "settings" ][ "gamescope" ].contains( "nested_width" ) );
     CHECK( !j[ "settings" ][ "gamescope" ].contains( "force_grab_cursor" ) );
     j = nlohmann::json::parse( ExportOf( "Src", { "input.general" } ) );

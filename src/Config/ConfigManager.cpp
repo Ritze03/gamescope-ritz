@@ -147,6 +147,7 @@ namespace gamescope::config
                 s.gamescope.low_latency_wakeup = JGetBool( *pGamescope, "low_latency_wakeup", s.gamescope.low_latency_wakeup );
                 s.gamescope.auto_vsync = JGetBool( *pGamescope, "auto_vsync", s.gamescope.auto_vsync );
                 s.gamescope.low_latency_output = JGetBool( *pGamescope, "low_latency_output", s.gamescope.low_latency_output );
+                s.gamescope.ultra_low_latency = JGetBool( *pGamescope, "ultra_low_latency", s.gamescope.ultra_low_latency );
                 s.gamescope.force_windows_fullscreen = JGetBool( *pGamescope, "force_windows_fullscreen", s.gamescope.force_windows_fullscreen );
                 s.gamescope.force_grab_keyboard = JGetBool( *pGamescope, "force_grab_keyboard", s.gamescope.force_grab_keyboard );
                 s.gamescope.force_grab_fullscreen_only = JGetBool( *pGamescope, "force_grab_fullscreen_only", s.gamescope.force_grab_fullscreen_only );
@@ -873,6 +874,7 @@ namespace gamescope::config
             jGamescope[ "low_latency_wakeup" ] = s.gamescope.low_latency_wakeup;
             jGamescope[ "auto_vsync" ] = s.gamescope.auto_vsync;
             jGamescope[ "low_latency_output" ] = s.gamescope.low_latency_output;
+            jGamescope[ "ultra_low_latency" ] = s.gamescope.ultra_low_latency;
             jGamescope[ "force_windows_fullscreen" ] = s.gamescope.force_windows_fullscreen;
             jGamescope[ "force_grab_keyboard" ] = s.gamescope.force_grab_keyboard;
             jGamescope[ "force_grab_fullscreen_only" ] = s.gamescope.force_grab_fullscreen_only;
@@ -3117,6 +3119,27 @@ namespace gamescope::config
             s_ulSeq = LiveSettingsSeq();
         }
         return s_Live;
+    }
+
+    void HoldOffForUltra( Settings &s )
+    {
+        if ( !s.gamescope.ultra_low_latency )
+            return;
+        s.gamescope.low_latency_wakeup = s.gamescope.low_latency_output = true;
+        s.reshade.enabled = s.fps_display.enabled = s.crosshair.enabled = s.framegen.enabled = s.motion_blur.enabled = false;
+    }
+
+    const Settings &LiveInForce()
+    {
+        static Settings s_InForce;
+        static uint64_t s_ulSeq = 0;
+        if ( const uint64_t ulSeq = LiveSettingsSeq(); ulSeq != s_ulSeq )
+        {
+            s_InForce = LiveSettings();
+            HoldOffForUltra( s_InForce );
+            s_ulSeq = LiveSettingsSeq();
+        }
+        return s_InForce;
     }
 
     bool SelectProfile( std::string_view svSanitizedName )

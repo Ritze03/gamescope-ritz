@@ -61,6 +61,7 @@
 #include "FrameGen/MouseWarp.h"   // MouseWarpText(), MouseState()
 #include "FrameGen/FrameGenV3.h"   // MotionFromKeys(): motion_version + variant -> Motion + blend
 #include "main.hpp"   // g_nNestedWidth / g_nNestedHeight, the game-size fallback
+#include "UltraLowLatency.h"
 
 namespace gamescope
 {
@@ -305,7 +306,9 @@ namespace gamescope
 		void PushToRenderer( const config::FrameGenSettings &f )
 		{
 			// The effective values: with Expert settings off the 13 tuning values are the defaults (no "ghost settings").
-			const config::FrameGenSettings e = config::FrameGenEffective( f );
+			config::FrameGenSettings e = config::FrameGenEffective( f );
+			if ( config::UltraLowLatency() )
+				e.enabled = e.debug_stats = false;
 			fghost::SetConfig( ToHostConfig( e ) );
 			// Debug options: the children are already false while the master switch is off.
 			fghost::DebugConfig d;
@@ -611,6 +614,7 @@ namespace gamescope
 			return n == kTargetChoice ? std::string( "fps" ) : std::to_string( n ) + "×";
 		} );
 		a.MainGreysRows();
+		HeldOffByUltra( a, "framegen.held_off", []{ EnsureConfigLoaded(); return s_Settings.framegen.enabled; } );
 
 		a.Card( "Multiplier", { "framegen.mode", "framegen.target_fps" } );
 		a.Card( "Pacing", { "framegen.priority" } );

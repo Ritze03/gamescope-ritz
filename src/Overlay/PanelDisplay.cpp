@@ -67,6 +67,9 @@
 #include "LaunchOptions.h"
 #include "Diagnostics.h"
 #include "FpsLimitApply.h"
+#include "PanelFrameGen.h"
+#include "PanelMotionBlur.h"
+#include "PanelShaders.h"
 #include "Fonts.h"
 #include "Widgets.h"
 
@@ -289,9 +292,10 @@ namespace gamescope
 			cv_hdr_enabled = s_CachedSettings.gamescope.hdr_enabled;
 		if ( !LaunchOptions::Given( LaunchOptions::Opt::ImmediateFlips ) )
 			cv_tearing_enabled = s_CachedSettings.gamescope.tearing_enabled;
-		gamescope::vblank_measured_lead = s_CachedSettings.gamescope.low_latency_wakeup;
+		const bool bUltra = s_CachedSettings.gamescope.ultra_low_latency;
+		gamescope::vblank_measured_lead = s_CachedSettings.gamescope.low_latency_wakeup || bUltra;
 		cv_ritz_auto_vsync = s_CachedSettings.gamescope.auto_vsync;
-		cv_ritz_low_latency_output = s_CachedSettings.gamescope.low_latency_output;
+		cv_ritz_low_latency_output = s_CachedSettings.gamescope.low_latency_output || bUltra;
 		// force_grab_cursor's own push moved with its row to PanelInput.cpp
 		// (2026-09-27, input.general) -- that file's own EnsureConfigLoaded()
 		// re-pushes it now (and gates it the same way), and main.cpp's
@@ -671,6 +675,26 @@ namespace gamescope
 	// calls this file already used for these settings, so the bug classes
 	// issues #25 and #68 came from (a control that renders and does
 	// nothing) cannot reappear here.
+	static std::string UltraKeepsOn()
+	{
+		return config::UltraLowLatency() ? std::string( "Ultra low latency keeps this on right now." ) : std::string();
+	}
+
+	// Everything it holds off reads config::UltraLowLatency() where its settings are handed on, so
+	// they are handed on again here. The HUD and the crosshair ask in every picture.
+	static void SetUltraLowLatency( bool b )
+	{
+		Cfg().gamescope.ultra_low_latency = b;
+		QueueSave();
+		const config::Settings &s = config::LiveSettings();
+		gamescope::vblank_measured_lead = s.gamescope.low_latency_wakeup || b;
+		cv_ritz_low_latency_output = s.gamescope.low_latency_output || b;
+		PanelShaders_ApplyStartupConfig( s );
+		PanelFrameGen_ApplyStartupConfig( s );
+		PanelMotionBlur_ApplyStartupConfig( s );
+		force_repaint();
+	}
+
 	static void RegisterGeneral( ui::Registry &reg )
 	{
 		ui::Area &a = reg.Add( "display.general", "General", ui::Section::Display );
@@ -688,7 +712,7 @@ namespace gamescope
 
 		a.Card( "Added delay" ).Wide().Draws( ui::CardPicture::DelayShort );
 		a.Card( "Refresh", { "display.adaptive_sync", "display.allow_tearing", "display.auto_vsync" } );
-		a.Card( "Low latency", { "display.low_latency_wakeup", "display.low_latency_output" }, 1 );
+		a.Card( "Low latency", { "display.ultra_low_latency", "display.low_latency_wakeup", "display.low_latency_output" }, 1 );
 		a.Card( "Windows", { "display.force_windows_fullscreen" } );
 
 		a.Group( "Quick toggles" );
@@ -766,11 +790,11 @@ namespace gamescope
 		// superdoc/features/display-general.md's "Low-latency wake-up".
 		a.Switch( "display.low_latency_wakeup", "Low-latency wake-up",
 			ui::AnyBind::Of<bool>(
-				[]{ return gamescope::vblank_measured_lead.Get(); },
+				[]{ return config::UltraLowLatency() ? Cfg().gamescope.low_latency_wakeup : gamescope::vblank_measured_lead.Get(); },
 				[]( bool b ) {
 					ApplyEdit(
 						[ b ]( config::Settings &cfg ) { cfg.gamescope.low_latency_wakeup = b; },
-						[ b ] { gamescope::vblank_measured_lead = b; } );
+						[ b ] { gamescope::vblank_measured_lead = b || config::UltraLowLatency(); } );
 				} ) )
 			.Key( "gamescope.low_latency_wakeup" )
 			.Brief( "Starts drawing as late as possible" )
@@ -783,16 +807,17 @@ namespace gamescope
 			       "frame itself (scaling, FSR, shaders, frame generation). If a draw suddenly takes "
 			       "longer than usual, one refresh can repeat the previous image. Off: upstream's "
 			       "cautious timing." )
+			.NoEffectWhen( UltraKeepsOn )
 			.Default( true )
 			.Keywords( "latency wake-up wakeup vblank lead timing delay input lag draw time" );
 
 		a.Switch( "display.low_latency_output", "Low-latency output",
 			ui::AnyBind::Of<bool>(
-				[]{ return cv_ritz_low_latency_output.Get(); },
+				[]{ return config::UltraLowLatency() ? Cfg().gamescope.low_latency_output : cv_ritz_low_latency_output.Get(); },
 				[]( bool b ) {
 					ApplyEdit(
 						[ b ]( config::Settings &cfg ) { cfg.gamescope.low_latency_output = b; },
-						[ b ] { cv_ritz_low_latency_output = b; } );
+						[ b ] { cv_ritz_low_latency_output = b || config::UltraLowLatency(); } );
 				} ) )
 			.Key( "gamescope.low_latency_output" )
 			.Brief( "Shows new pictures sooner" )
@@ -801,8 +826,26 @@ namespace gamescope
 			.Help( "Shows new game frames sooner, mainly with Allow tearing on while the HUD, crosshair, "
 			       "a filter or an effect is on, and keeps an FPS limit from adding delay. Turn it "
 			       "off if a game stutters." )
+			.NoEffectWhen( UltraKeepsOn )
 			.Default( true )
 			.Keywords( "latency low-latency delay input lag stutter tearing hud frame output" );
+
+		// Ultra low latency (2026-12-26): an override over other pages' settings (UltraLowLatency.h).
+		a.Switch( "display.ultra_low_latency", "Ultra low latency",
+			ui::AnyBind::Of<bool>( []{ return Cfg().gamescope.ultra_low_latency; }, SetUltraLowLatency ) )
+			.Key( "gamescope.ultra_low_latency" )
+			.Brief( "Nothing is drawn over the game" )
+			.Short( "Turns off everything drawn on or over the game: Shaders with your own ReShade file, "
+			        "HUD, crosshair, Frame generation and Motion blur. Both low-latency switches act as on. "
+			        "Your settings are kept and come back when you turn it off." )
+			.Help( "For the least delay: turns off everything Gamescope-Ritz draws on or over the game, which is "
+			       "Shaders with your own ReShade file, the HUD, the crosshair, Frame generation and Motion "
+			       "blur. Both low-latency switches act as on. None of these settings is changed, so "
+			       "turning it off brings everything back. Not touched: Upscaling, the resolution, "
+			       "Adaptive sync, Allow tearing, Zoom while you hold it, and messages." )
+			.Default( false )
+			.Keywords( "ultra low latency mode lowest least delay input lag competitive disable all off shaders "
+			           "reshade hud crosshair frame generation motion blur quick toggle" );
 
 		a.Facts( "display.wakeup_lead", "Wake-up lead", []{
 			// Only the number, as every other readout: the frame generation report on the console has the rest.

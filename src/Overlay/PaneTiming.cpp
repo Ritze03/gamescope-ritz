@@ -103,7 +103,7 @@ namespace gamescope::overlay
 
 		bool DrawnOver()
 		{
-			const config::Settings &c = config::LiveSettings();
+			const config::Settings &c = config::LiveInForce();
 			const auto &r = c.reshade;
 			return c.fps_display.enabled || c.crosshair.enabled || r.saturation.enabled || r.vibrancy.enabled || r.color_boost.enabled
 				|| r.sharpener.enabled || r.pre_sharpen.enabled || r.bloom.enabled || r.adaptive_brightness.enabled
@@ -123,7 +123,7 @@ namespace gamescope::overlay
 		constexpr int n = 7;
 		const float x0 = lo ? 14.0f : 20.0f, x1 = w - x0, st = ( x1 - x0 ) / n;
 		const float flHz = RefreshHz(), T = 1000.0f / flHz;
-		const bool bFg = c.framegen.enabled, mid = bFg || c.motion_blur.enabled;
+		const bool bFg = config::LiveInForce().framegen.enabled, mid = bFg || config::LiveInForce().motion_blur.enabled;
 		const bool vrr = cv_adaptive_sync, tear = cv_tearing_enabled && !vrr;
 		const Rate game = GameRate();
 		const bool fast = Has( p.sSel, "auto_vsync" ) || ( game.bMeasured && game.flFps > flHz * 1.1f );

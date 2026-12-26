@@ -10,6 +10,8 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-26
 
 ### Added
+- **Ultra low latency**: one switch in Display > General turns off everything drawn over
+  the game for the least delay; your settings come back when you turn it off.
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
 
 ### Fixed

@@ -674,9 +674,11 @@ static void ritz_apply_config_live(const gamescope::config::Settings &config, bo
 		cv_tearing_enabled = config.gamescope.tearing_enabled;
 	// Low-latency wake-up: a plain ConVar mirror like the three above, so it is in
 	// force from the first vblank (the vblank timer reads it on its own thread).
-	gamescope::vblank_measured_lead = config.gamescope.low_latency_wakeup;
+	// "Ultra low latency" makes both low-latency switches act as on.
+	const bool bUltra = config.gamescope.ultra_low_latency;
+	gamescope::vblank_measured_lead = config.gamescope.low_latency_wakeup || bUltra;
 	cv_ritz_auto_vsync = config.gamescope.auto_vsync;   // Auto V-Sync: the same plain mirror
-	cv_ritz_low_latency_output = config.gamescope.low_latency_output;   // Low-latency output: the same
+	cv_ritz_low_latency_output = config.gamescope.low_latency_output || bUltra;   // Low-latency output: the same
 
 	if ( bStartup )
 		return;
