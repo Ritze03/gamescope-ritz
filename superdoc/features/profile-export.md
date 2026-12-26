@@ -76,6 +76,11 @@ Both are large (`ModalSpec::bLarge`, `LargeModalPx()`): 62 % of the menu's width
 take all the height there is; title and buttons are always in view. `Why:` a deliberate departure from the
 mock-up, whose 860 x 480 was too small for the owner: *"right now they are really small"*.
 
+Where the menu has less than 660 x 480 at the chosen UI scale (1280x720 at 200 %), these two dialogs alone are
+drawn smaller, just enough to fit (`LargeModalScale()`; there about 135 %). `Why:` at full scale Paste covered
+"From profile", the name's field its label, the lower boxes showed half a line, and the clipboard note had no
+room; moving single controls would not have given the lists their height back.
+
 ## Export dialog
 
 Title `Export <profile>`, left **What to export** (the tree, starts from

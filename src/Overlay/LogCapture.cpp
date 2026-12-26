@@ -1,12 +1,11 @@
 // See LogCapture.h. No ImGui here -- PanelLog.cpp owns the drawing.
 #include "LogCapture.h"
+#include "LogStore.h"
 
 #include "steamcompmgr.hpp"   // force_repaint()
 
 #include <atomic>
 #include <ctime>
-#include <deque>
-#include <mutex>
 #include <thread>
 
 #include <fcntl.h>
@@ -19,19 +18,6 @@ namespace gamescope::LogCapture
 {
 	namespace
 	{
-		// ---- Bounded ring buffer --------------------------------------
-		// 4000 lines per tab: generous enough to cover a full boot +
-		// play-session's worth of scrollback (gamescope's own startup log
-		// alone is a few hundred lines; a chatty game can produce a lot
-		// more) while staying trivially bounded in memory -- at a very
-		// pessimistic ~200 bytes/line that's ~800KB per tab, nowhere near
-		// worth trading off against "can scroll back far enough to be
-		// useful." Same "fixed cap, not an ever-growing container" shape
-		// Notifications.cpp's kMaxQueued/kMaxVisible already use for
-		// exactly this class of problem (an unbounded stream that must not
-		// become unbounded memory).
-		constexpr size_t kMaxLines = 4000;
-
 		// ONE sequence for BOTH rings. The panel merges the gamescope and
 		// game buffers into a single view, so a per-ring counter would hand
 		// two different lines the same number. Shared and atomic, it is
@@ -48,26 +34,13 @@ namespace gamescope::LogCapture
 
 		std::atomic<bool> s_bWake{ false };
 
-		class RingBuffer
+		class RingBuffer : public LogRing
 		{
 		public:
 			void Push( LogPriority ePriority, std::string_view svScope, std::string_view svText )
 			{
-				// Stamped BEFORE taking the lock: the clock read and the
-				// sequence bump do not need the ring's mutex, and keeping
-				// them outside it shortens the critical section on a path
-				// every log() call in the process goes through.
 				const uint64_t ulSeq = s_ulNextSeq.fetch_add( 1, std::memory_order_relaxed );
-				const uint64_t ulNow = NowMs();
-
-				{
-					std::lock_guard<std::mutex> lock( m_Mutex );
-					m_Lines.push_back( Line{ ePriority, std::string( svScope ), std::string( svText ),
-						ulSeq, ulNow } );
-					if ( m_Lines.size() > kMaxLines )
-						m_Lines.pop_front();
-					m_ulGeneration++;
-				}
+				LogRing::Push( Line{ ePriority, std::string( svScope ), std::string( svText ), ulSeq, NowMs() } );
 				if ( s_bWake.load( std::memory_order_relaxed ) && s_bWake.exchange( false ) )
 					force_repaint();
 			}
@@ -92,26 +65,6 @@ namespace gamescope::LogCapture
 					nStart = nEnd + 1;
 				}
 			}
-
-			Snapshot GetSnapshot()
-			{
-				std::lock_guard<std::mutex> lock( m_Mutex );
-				Snapshot snap;
-				snap.vecLines.assign( m_Lines.begin(), m_Lines.end() );
-				snap.ulGeneration = m_ulGeneration;
-				return snap;
-			}
-
-			uint64_t Generation()
-			{
-				std::lock_guard<std::mutex> lock( m_Mutex );
-				return m_ulGeneration;
-			}
-
-		private:
-			std::mutex m_Mutex;
-			std::deque<Line> m_Lines;
-			uint64_t m_ulGeneration = 0;
 		};
 
 		RingBuffer &GamescopeRing()
@@ -201,9 +154,9 @@ namespace gamescope::LogCapture
 			} );
 	}
 
-	Snapshot GetGamescopeLog()
+	Snapshot GetGamescopeLog( uint64_t ulSince )
 	{
-		return GamescopeRing().GetSnapshot();
+		return GamescopeRing().Since( ulSince );
 	}
 
 	uint64_t GetGamescopeLogGeneration()
@@ -259,9 +212,9 @@ namespace gamescope::LogCapture
 		return handles;
 	}
 
-	Snapshot GetGameLog()
+	Snapshot GetGameLog( uint64_t ulSince )
 	{
-		return GameRing().GetSnapshot();
+		return GameRing().Since( ulSince );
 	}
 
 	void WakeOnNextLine() { s_bWake.store( true ); }

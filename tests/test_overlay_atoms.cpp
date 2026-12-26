@@ -750,6 +750,35 @@ TEST_CASE( "dialog: widths, and two boxes with a gap", "[overlay_atoms]" )
 	}
 	REQUIRE( LargeModalPx( ImVec2( 1216, 684 ) ).y == 660.0f );
 	REQUIRE( LargeModalPx( ImVec2( 3840, 2160 ) ).x == 1500.0f );
+	// Smaller type only where the boxes would run into each other: 1280x720 with UI scale 200 %.
+	REQUIRE( LargeModalScale( ImVec2( 1152, 648 ) ) == 1.0f );
+	SetScale( 2.0f );
+	REQUIRE( LargeModalScale( ImVec2( 1728, 972 ) ) == 1.0f );
+	const float flSmall = LargeModalScale( ImVec2( 1152, 648 ) );
+	REQUIRE( ( flSmall > 0.65f && flSmall < 0.7f ) );
+	{
+		float flBody = 0.0f;
+		float flRow = 0.0f, flBox = 0.0f, flName = 0.0f;
+		Session t( [ & ] { DrawModal( ImRect( 64.0f, 36.0f, 1216.0f, 684.0f ) ); } );
+		SetScale( 2.0f );
+		ModalSpec s;
+		s.bLarge = true;
+		s.fnBody = [ & ]( ModalBodyCtx &ctx ) {
+			flBody = ctx.flMaxBodyPx / Scale();
+			// Import's widest row (Paste JSON | From profile, then Paste) in one of two boxes.
+			flRow = MeasureText( TypeRole::Control, "Paste JSON" ).x + MeasureText( TypeRole::Control, "From profile" ).x + controls::ButtonWidthPx( "Paste" ) + Px( 6.0f + 2.0f * 22.0f + 2.0f * 12.0f );
+			flBox = LayOutModalPaneRow( ctx.rcBody, 0.0f, 2, 0.0f, 100.0f ).rcBox[ 0 ].GetWidth();
+			flName = MeasureText( TypeRole::Control, "Name" ).x + Px( 210.0f + 2.0f * 16.0f );
+		};
+		OpenModal( s );
+		t.Frame( 20 );
+		REQUIRE( Scale() == 2.0f );   // the rest of the menu keeps its own
+		REQUIRE( ( flRow > 0.0f && flRow + 8.0f < flBox && flName + 8.0f < flBox ) );
+		REQUIRE( flBody > 320.0f );   // two lines above, and two rows of boxes that show a few lines each
+		CloseModal();
+		t.Frame( 60 );
+	}
+	SetScale( 1.0f );
 	const ModalPaneRowLayout l = LayOutModalPaneRow( ImRect( 0.0f, 0.0f, 816.0f, 0.0f ), 10.0f, 2, 0.0f, 200.0f );
 	REQUIRE( l.rcBox[ 0 ].GetWidth() == 400.0f );
 	REQUIRE( l.rcBox[ 1 ].Min.x == 416.0f );

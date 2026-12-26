@@ -37,18 +37,23 @@ facts) or the separate Diagnostics area (checks of the setup around gamescope; s
   seeing the game's output when it was inherited; routing it through a pipe must not remove
   that, and a stalled terminal must never stop the buffering.
 - **One sequence for both rings.** Each `Line` is stamped at `Push()` time with a global
-  atomic `ulSeq` (shared by both rings) and a wall-clock `ulRealtimeMs`. `BuildLines()` in
-  `PanelLog.cpp` merges the two filtered rings sorted on `ulSeq`, so a game line and the
+  atomic `ulSeq` (shared by both rings) and a wall-clock `ulRealtimeMs`. `LogStore`
+  merges the two filtered streams by `ulSeq`, so a game line and the
   gamescope line that caused it stay adjacent. *Why:* appending one ring after the other put
   related lines thousands of rows apart; timestamps alone can tie within a millisecond, a
   sequence cannot. Stamping at push time is required because the ring evicts lines and the
   merge happens out of order.
-- **Cheap while idle.** The panel keeps a cached copy per ring (`RefreshTab`) and re-copies
-  only when the generation moved; `CountShown()` counts matches without building the view.
-  `Lines()` keeps the merged, filtered list until a line comes or a filter changes, and hands it out
-  by reference (`Area::LiveContent`, with a version the Shell compares). `Why:` the list, the right
-  column and the keys each built and sorted it anew in every frame. A steady stream is taken in 30
-  times a second; the glide of the list hides the steps.
+- **Only what is new is added.** `LogStore` (`src/Overlay/LogStore.h`, no ImGui,
+  `tests/test_log_store.cpp`) holds both streams and the one filtered list. `LogRing::Since()` hands out
+  only the lines after the generation the store has; they are cleaned of colour codes once, counted by
+  severity and appended, and what a ring dropped is taken out in front. Only a changed filter builds the
+  list anew. Two threads can store their lines the other way round, so the end is merged, not just
+  appended. The Shell gets the list by reference with a version (`Area::LiveContent`). A steady stream is
+  taken in 30 times a second; the glide of the list hides the steps.
+  Measured offline, 1500 lines a second with 8000 held, share of one core: 0.13 to 0.2 % (copying and
+  sorting everything each time: 1.8 %). Drawing the page: about 0.13 ms of CPU a frame. The whole program
+  was at 106 % in one live reading before this change, so most of that comes from neither; it has not been
+  found out what from.
 - **Severity of game lines.** Raw process output has no priority, so stdout is tagged
   `LOG_INFO` and stderr `LOG_ERROR` purely so the existing colouring and severity filter
   work. This means a game that prints normal messages on stderr shows them as errors.
@@ -60,7 +65,7 @@ with none it says "Nothing unusual in this session".
 
 - **Filter group** (rows live in the Inspector, `RowsInInspector()`, so the sheet is the log
   itself): *Sources* (chip bank: gamescope, game), *Severity* (error, warn, info, debug),
-  *Text filter* (substring, case-sensitive), *Auto-scroll* (`FollowsTail`, see below). Hidden lines
+  *Text filter* (substring of the text as shown, case-sensitive), *Auto-scroll* (`FollowsTail`, see below). Hidden lines
   are still captured; widening a filter brings them back.
 - **Diagnostics group**: *Buffer* facts (lines held, error count, per-ring counts, how many
   are shown).

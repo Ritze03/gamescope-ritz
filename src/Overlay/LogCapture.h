@@ -68,13 +68,11 @@ namespace gamescope::LogCapture
 		uint64_t ulRealtimeMs = 0;
 	};
 
-	// A cheap-to-copy snapshot of one ring buffer. ulGeneration bumps every
-	// time a line is appended -- the panel only needs to re-copy
-	// vecLines when this changed since its last read (see PanelLog.cpp),
-	// so an idle log costs nothing beyond the generation compare.
+	// Lines of one ring, oldest first. ulGeneration counts every line ever stored: handed back as
+	// ulSince it asks for what came after them, so a stream costs what it adds, not what is held.
 	struct Snapshot
 	{
-		std::vector<Line> vecLines; // oldest first, capped -- see LogCapture.cpp's kMaxLines
+		std::vector<Line> vecLines;
 		uint64_t ulGeneration = 0;
 	};
 
@@ -86,13 +84,9 @@ namespace gamescope::LogCapture
 	// as PanelAudio.cpp's EnsureConfigLoaded() pattern.
 	void InitGamescopeCapture();
 
-	// Non-blocking read of the Gamescope tab's current buffer.
-	Snapshot GetGamescopeLog();
+	Snapshot GetGamescopeLog( uint64_t ulSince );
 
-	// Cheap (lock + read one integer, no copy) -- lets a caller that
-	// already has a cached snapshot skip GetGamescopeLog()'s full copy on
-	// every frame the buffer hasn't actually changed since. PanelLog.cpp
-	// is the only real reason this exists.
+	// Cheap (lock + read one integer): whether there is anything to ask for.
 	uint64_t GetGamescopeLogGeneration();
 
 	// ---- Game tab -------------------------------------------------------
@@ -125,7 +119,7 @@ namespace gamescope::LogCapture
 	// long gone.
 	GameCaptureHandles StartGameCapture();
 
-	Snapshot GetGameLog();
+	Snapshot GetGameLog( uint64_t ulSince );
 	uint64_t GetGameLogGeneration();
 
 	// The next line of either ring asks for one frame. Whoever shows the lines says it again in

@@ -186,7 +186,7 @@ steamcompmgr loop described below.
   first in `main()`, a worker thread running `hyprctl`), `DiagnosticsLogic.h` (pure
   parsing and state decisions), `PanelDiagnostics.cpp`; `Diagnostics_Tick()` is called
   every frame from `SettingsOverlay_AddLayer`. See [diagnostics](../features/diagnostics.md).
-- **Log, About, System, Appearance** — `src/Overlay/LogCapture.{h,cpp}`, `PanelLog.cpp`,
+- **Log, About, System, Appearance** — `src/Overlay/LogCapture.{h,cpp}`, `LogStore.h`, `PanelLog.cpp`,
   `PanelChangelog.cpp` (`ChangelogParse.cpp`, `embed_changelog.py`),
   `PanelSystem.cpp`, `PanelConfig.cpp`. See [log](../features/log.md),
   [about](../features/about.md), [system-general](../features/system-general.md) and
