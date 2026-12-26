@@ -14,6 +14,8 @@ All notable user-facing changes, newest first. Categories:
   be turned on there too, not only turned off.
 - **Own effects**: an effect file without any settings of its own no longer crashes at
   the start.
+- **mpv and similar programs**: they no longer stop right away when they draw with
+  Vulkan.
 
 ## 2026-12-25
 
