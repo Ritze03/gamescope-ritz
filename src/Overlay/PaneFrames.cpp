@@ -126,8 +126,20 @@ namespace gamescope::overlay
 			// Measured as long as there is a reading; while it does not work, the last one.
 			const fghost::RenderStatus rs = fghost::GetRenderStatus();
 			v.bCostMeasured = c.enabled && rs.lastPairGpuMs > 0.0f;
+			// The middle one of three readings: the first pair after a change of the Motion version can take
+			// thirty times its time, and the smoothing would show that for seconds.
+			static float s_flRead[ 3 ] = {};
+			if ( v.bCostMeasured && rs.lastPairGpuMs != s_flRead[ 2 ] )
+			{
+				const bool bFirst = s_flRead[ 2 ] <= 0.0f;
+				s_flRead[ 0 ] = bFirst ? rs.lastPairGpuMs : s_flRead[ 1 ];
+				s_flRead[ 1 ] = bFirst ? rs.lastPairGpuMs : s_flRead[ 2 ];
+				s_flRead[ 2 ] = rs.lastPairGpuMs;
+			}
+			else if ( !v.bCostMeasured )
+				s_flRead[ 2 ] = 0.0f;
 			if ( v.bCostMeasured )
-				v.flCost = s_Cost.Step( ulNow, rs.lastPairGpuMs );
+				v.flCost = s_Cost.Step( ulNow, std::max( std::min( s_flRead[ 0 ], s_flRead[ 1 ] ), std::min( std::max( s_flRead[ 0 ], s_flRead[ 1 ] ), s_flRead[ 2 ] ) ) );
 			else
 			{
 				const bool bOwn = all.motion_blur.enabled && !all.motion_blur.same_as_framegen;
