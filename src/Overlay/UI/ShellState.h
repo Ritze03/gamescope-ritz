@@ -251,7 +251,8 @@ namespace gamescope::ui::shell
 	void  WatchRecording( bool bCovered );                       // once per frame, before anything is drawn
 
 	// Dropdowns (ShellControl.cpp): one list at a time, under its button.
-	void  OpenDrop( const Ref &r, Where eWhere );
+	void  OpenDrop( const Ref &r, Where eWhere );   // a choice, or the lines of a List
+	void  HangDrop( const ImRect &rc );            // the button it hangs on, each frame while it is open
 	void  CloseDrop();
 	bool  DropOpen();
 	bool  DropOpenFor( const Ref &r );
@@ -260,6 +261,8 @@ namespace gamescope::ui::shell
 
 	// ---- the parts of the menu --------------------------------------------------------
 	void DrawTopBar();
+	// A badge behind a name, the way a List's sTag is written ("[Game]"); returns its width, room for it included.
+	float TagAt( float x, float cy, const std::string &sTag, bool bDraw = true );
 	void DrawRail();
 	void DrawHeader( const Area &area );
 	void DrawList( const Area &area );

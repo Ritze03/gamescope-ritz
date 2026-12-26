@@ -90,6 +90,144 @@ namespace gamescope
 			return ulElapsedNs < kGlideNs;
 		}
 
+		// Smoothing: a 1-second tumbling window. When it rolls over, the shown
+		// value glides from what is on screen to the new rate over 300 ms
+		// (smoothstep -- DrawReadout()'s lround() then walks the digits through
+		// every intermediate integer) and holds for the remaining 700 ms. Until
+		// the first window completes it shows the Immediate value, so the first
+		// second is a real reading rather than a made-up 60.
+		//
+		// 2026-10-04: all of this state lives in a RateWindows so two independent
+		// copies can run -- the game's (commit counter) and the pacer's
+		// (presentedFps, see below). "FPS shown" = Both draws both numbers, and
+		// each must keep its own smoothing: the game number must not restart when
+		// generation starts or stops, and neither does the pacer's.
+		struct RateWindows
+		{
+			uint64_t ulSmoothingStartNs = 0;
+			uint64_t ulSmoothingStartCount = 0;
+			bool     bSeeded = false;
+			float    flShownFrom = 0.0f;
+			float    flShownTo = 0.0f;
+			uint64_t ulGlideStartNs = 0;
+
+			// Immediate: the count over the last ~100 ms, republished each time
+			// that window rolls over. Jittery by design -- that is what the mode
+			// promises ("the very latest reading, jitter and all").
+			uint64_t ulImmediateStartNs = 0;
+			uint64_t ulImmediateStartCount = 0;
+			float    flImmediateFps = 0.0f;
+
+			// A rate source (presentedFps) is already a rate (published about
+			// every 250 ms), so it has no count to diff: each window averages the
+			// samples taken per call instead. bRateSource remembers which source
+			// the windows were filled from, so a switch restarts both windows
+			// instead of mixing a commit delta with a rate. (Each RateWindows now
+			// keeps one source for life, so this only fires on the very first call.)
+			bool   bRateSource = false;
+			double dImmediateSum = 0.0;
+			int    nImmediateN = 0;
+			double dSmoothingSum = 0.0;
+			int    nSmoothingN = 0;
+			bool   bGliding = false;
+
+			float Step( uint64_t ulNowNanos, uint64_t ulCount, bool bRate, float flRate, bool bImmediateMode )
+			{
+				if ( bRate != bRateSource )
+				{
+					bRateSource = bRate;
+					ulImmediateStartNs = 0;
+					ulSmoothingStartNs = 0;
+					dImmediateSum = dSmoothingSum = 0.0;
+					nImmediateN = nSmoothingN = 0;
+				}
+				if ( bRate )
+				{
+					dImmediateSum += flRate;
+					nImmediateN++;
+					dSmoothingSum += flRate;
+					nSmoothingN++;
+				}
+
+				// ---- Immediate: ~100 ms tumbling window -----------------------
+				if ( ulImmediateStartNs == 0 )
+				{
+					ulImmediateStartNs = ulNowNanos;
+					ulImmediateStartCount = ulCount;
+				}
+				else if ( ulNowNanos - ulImmediateStartNs >= kImmediateWindowNs )
+				{
+					flImmediateFps = bRate
+						? (float)( dImmediateSum / std::max( nImmediateN, 1 ) )
+						: RateFromCounts( ulCount - ulImmediateStartCount, ulNowNanos - ulImmediateStartNs );
+					ulImmediateStartNs = ulNowNanos;
+					ulImmediateStartCount = ulCount;
+					dImmediateSum = 0.0;
+					nImmediateN = 0;
+				}
+
+				// ---- Smoothing: 1 s window -> 300 ms glide -> 700 ms hold ------
+				if ( ulSmoothingStartNs == 0 )
+				{
+					ulSmoothingStartNs = ulNowNanos;
+					ulSmoothingStartCount = ulCount;
+				}
+				else if ( ulNowNanos - ulSmoothingStartNs >= kSmoothingWindowNs )
+				{
+					const float flTarget = bRate
+						? (float)( dSmoothingSum / std::max( nSmoothingN, 1 ) )
+						: RateFromCounts( ulCount - ulSmoothingStartCount, ulNowNanos - ulSmoothingStartNs );
+					dSmoothingSum = 0.0;
+					nSmoothingN = 0;
+					// Glide from whatever is on screen right now. A glide can't
+					// still be in flight here (300 < 1000), so this is the held
+					// value; the first window ever just snaps to its target.
+					flShownFrom = bSeeded
+						? GlideValue( flShownFrom, flShownTo, ulNowNanos - ulGlideStartNs )
+						: flTarget;
+					flShownTo = flTarget;
+					ulGlideStartNs = ulNowNanos;
+					bSeeded = true;
+					ulSmoothingStartNs = ulNowNanos;
+					ulSmoothingStartCount = ulCount;
+				}
+
+				if ( bImmediateMode || !bSeeded )
+				{
+					bGliding = false;
+					return flImmediateFps;
+				}
+
+				const uint64_t ulGlideElapsedNs = ulNowNanos - ulGlideStartNs;
+				bGliding = GlideMoving( ulGlideElapsedNs );
+				return GlideValue( flShownFrom, flShownTo, ulGlideElapsedNs );
+			}
+		};
+
+		// Any other number of the menu that is read anew all the time, shown like the HUD's in its
+		// Smoothing mode: a mean over a second, then the glide. Starts at the first value, also after
+		// a second in which nobody asked. Step() may be called several times a frame.
+		struct SmoothNumber
+		{
+			RateWindows w;
+			uint64_t    ulLast = 0;
+			float Step( uint64_t ulNow, float fl )
+			{
+				if ( ulLast == 0 || ulNow - ulLast > kSmoothingWindowNs )
+				{
+					w = {};
+					w.bRateSource = w.bSeeded = true;
+					w.flShownFrom = w.flShownTo = w.flImmediateFps = fl;
+				}
+				ulLast = ulNow;
+				return w.Step( ulNow, 0, true, fl, false );
+			}
+			// A value that only a click changes: shown at once.
+			float Set( float fl ) { ulLast = 0; w.bGliding = false; return w.flShownTo = fl; }
+			float Target() const { return w.flShownTo; }
+			bool  Gliding() const { return w.bGliding; }
+		};
+
 		// The game counts as "delivering frames" if it committed within the
 		// last 100 ms (a 10 fps floor; below that the HUD falls back to timer
 		// repaints, which at that rate cost nothing noticeable).

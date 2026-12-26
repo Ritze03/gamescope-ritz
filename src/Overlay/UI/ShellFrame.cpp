@@ -28,14 +28,22 @@ namespace gamescope::ui::shell
 			pDl->PathStroke( Col( Role::AccentBase ), ImDrawFlags_Closed, 32.0f * k );
 			pDl->AddRectFilled( P( 192.0f, 212.0f ), P( 320.0f, 300.0f ), Col( Role::IconBlock ), 20.0f * k );
 		}
+	}
 
-		void Tag( float x, float cy, const char *psz, ImU32 colBg, ImU32 colText )
+	float TagAt( float x, float cy, const std::string &sTag, bool bDraw )
+	{
+		std::string s = sTag;
+		std::erase_if( s, []( char c ) { return c == '[' || c == ']'; } );
+		if ( s.empty() )
+			return 0.0f;
+		const float w = W( TypeRole::Meta, s.c_str() ) + ur( 16.0f );
+		const ImRect rc( x, std::round( cy ) - ur( 10.0f ), x + w, std::round( cy ) + ur( 10.0f ) );
+		if ( bDraw )
 		{
-			const ImRect rc( x, std::round( cy ) - ur( 10.0f ), x + W( TypeRole::Meta, psz ) + ur( 16.0f ), std::round( cy ) + ur( 10.0f ) );
-			Fill( rc, colBg, 5.0f );
-			DrawText( rc, TypeRole::Meta, colText, psz, TextAlign::Center );
+			Fill( rc, Accent( 0.18f ), 5.0f );
+			DrawText( rc, TypeRole::Meta, Col( Role::AccentText ), s.c_str(), TextAlign::Center );
 		}
-
+		return w + u( 12.0f );
 	}
 
 	float AreaFade( float *pflRise, float flDelay )
@@ -126,11 +134,20 @@ namespace gamescope::ui::shell
 				CloseShell();
 
 			const bool bWord = flRoom > wP + wDW + w1 + u( 14.0f );
-			const float flName = W( TypeRole::BarStrong, sProfile.c_str() ), flTag = bGame ? u( 8.0f ) + W( TypeRole::Meta, "Game" ) + ur( 16.0f ) : 0.0f;
+			const float flName = W( TypeRole::BarStrong, sProfile.c_str() ), flTag = bGame ? TagAt( 0.0f, 0.0f, "Game", false ) - u( 4.0f ) : 0.0f;
 			const float x1 = rc.Min.x - u( 2.0f ), x0 = ImMax( x1 - u( 20.0f ) - ( bWord ? w1 : 0.0f ) - flName - flTag, v.X( X1 + flSearch ) + u( 8.0f ) );
 			const ImRect rcP = Mid( x0, x1, 32.0f );
 			const Hit hp = Press( "profile", rcP );
-			Fill( rcP, Dim( Col( Role::Field2 ), kit::Hover( hp.id, hp.bHover ) ), 8.0f );
+			// The right button opens the list of the Profiles page here, on any page.
+			const Ref list = FindRef( "profiles.list" );
+			if ( list && hp.bHover && ImGui::IsMouseClicked( ImGuiMouseButton_Right ) )
+				OpenDrop( list, Where::List );
+			const bool bList = list && DropOpenFor( list );
+			if ( bList )
+				HangDrop( rcP );
+			else if ( hp.bHover )
+				kit::Tip( ( "Profile " + sProfile ).c_str(), "Right click to switch. A click opens the Profiles page.", 0.5f );
+			Fill( rcP, Dim( Col( Role::Field2 ), kit::Hover( hp.id, hp.bHover || bList ) ), 8.0f );
 			float x = rcP.Min.x + u( 10.0f );
 			if ( bWord )
 			{
@@ -139,7 +156,7 @@ namespace gamescope::ui::shell
 			}
 			DrawText( ImRect( x, rcP.Min.y, rcP.Max.x - u( 9.0f ) - flTag, rcP.Max.y ), TypeRole::BarStrong, Col( Role::TextPrimary ), sProfile.c_str() );
 			if ( bGame )
-				Tag( rcP.Max.x - u( 10.0f ) - flTag + u( 8.0f ), cy, "Game", Accent( 0.18f ), Col( Role::AccentText ) );
+				TagAt( rcP.Max.x - u( 10.0f ) - flTag + u( 8.0f ), cy, "Game" );
 			if ( hp.bPressed )
 				GoTo( "setup.profiles" );
 		}

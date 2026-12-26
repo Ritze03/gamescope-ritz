@@ -2,6 +2,7 @@
 // PaneDelay). Everything here is measured or says that it is not.
 #pragma once
 
+#include "DelayLive.h"
 #include "Fonts.h"
 #include "Palette.h"
 #include "Pane.h"
@@ -51,11 +52,27 @@ namespace gamescope::overlay::panetime
 	};
 	Free FreeRunning();
 
-	// Frame generation with today's settings: what it shows a second, and what one frame of the
-	// game costs the graphics card by the measured table. (PaneFrames.cpp)
-	// bIdle: it is on, but the game is fast enough alone and nothing is made.
-	struct FrameGenView { float flOut = 60.0f, flCost = 0.0f; bool bMeasured = false, bIdle = false; };
+	// Frame generation's numbers, for its page, its card and its pictures (PaneFrames.cpp): counted
+	// and measured while it works, else worked out from the settings and a measured table. All of
+	// them move like the HUD's number in its Smoothing mode (fpsmath::SmoothNumber).
+	struct FrameGenView
+	{
+		float flGame = 60.0f, flOut = 60.0f;   // frames of the game, and pictures on the screen, a second
+		float flRatio = 1.0f;                  // the one to the other, standing still while the rates only wobble
+		float flCost = 0.0f;                   // ms of the graphics card for one frame of the game
+		bool  bMeasured = false;               // a game runs; else its rate is an example
+		bool  bLive = false;                   // it makes frames right now, flOut is counted
+		bool  bIdle = false;                   // it is on, but the game is fast enough alone and nothing is made
+		bool  bCostMeasured = false;           // flCost is this graphics card's
+		bool  bGliding = false;
+	};
 	FrameGenView FrameGenNow();
+	// What it holds back (delayprofile::HoldNow(), which says when there is no number), smoothed the
+	// same way. flTo: where it glides to. Only from the thread that draws the menu.
+	struct HeldView { delayprofile::LiveHold::State eState = delayprofile::LiveHold::State::Off; float flMs = 0.0f, flTo = 0.0f; };
+	HeldView HeldNow();
+	// What a Priority leads to with a steady game at these rates.
+	float SteadyHoldMs( bool bSmoothness );
 
 	// Sets a row as a click on it would (its limits and locks hold).
 	void SetRow( const char *pszId, int nValue );

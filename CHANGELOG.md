@@ -15,6 +15,8 @@ All notable user-facing changes, newest first. Categories:
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
 - **Frame generation quality**: Quality and Performance is now one choice for every
   Motion version; with Learned, Performance uses half precision.
+- **Switching profiles**: a right click on the profile at the top right opens the list
+  of your profiles.
 
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now
@@ -22,6 +24,10 @@ All notable user-facing changes, newest first. Categories:
 - **Shaders comparison**: with an effect selected the left half now shows the game with
   all your other effects, so you see what this one does.
 - **Frame generation picture**: both rows of frames now show your effects.
+- **Frame generation picture**: what it says about made frames now always fits what you
+  see, and it moves smoothly to new values.
+- **Frame generation numbers**: delay, cost and frame rate no longer flicker and show
+  what really happens.
 - **Soft cursor**: has the same size as the default one now.
 - **Highlight behind tiles**: is equally wide on all sides.
 - **HUD at the screen's edge**: is no longer cut off at the bottom, and the margin is

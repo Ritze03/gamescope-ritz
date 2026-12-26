@@ -126,7 +126,11 @@ inside**; `Frame::For()` turns "less room" into smaller steps instead of a small
 | narrower than 616 | rail with icons only |
 | less than 420 left for the list | the right column is a drawer over the list, only while something is selected |
 
-**Top bar**: icon, "Gamescope-Ritz", the profile being edited, the added delay, search, close.
+**Top bar**: icon, "Gamescope-Ritz", the profile being edited, the added delay, search, close. A click on
+the profile opens its page; the right button opens the page's own list there (2026-12-26), as a dropdown.
+It is the entry `profiles.list` itself (`OpenDrop()` takes a List too), so its lines, its filter, what a pick
+does and what a forced profile (`--profile`) means are the page's. The page one is on stays. The card at
+the pointer says so; `Why no arrow:` it would make the button wider than in the approved design.
 
 **Rail**: groups that open and fold, pages with icon, a filled part in the icon while the page's thing
 is on, `.Tag()` words ("72 fps"), a yellow dot for `WarnWhen()`. Opening a page opens its group.
