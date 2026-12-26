@@ -247,15 +247,13 @@ flowScale 1), plus 7.9 MiB per interior motion-blur sample.
 or constant: the guard budgets from the GPU timings the renderer measures every pair (the
 estimate's and the synths' time, `g_flLastEstimateMs` / `g_flLastSynthMs`, handed to the library's
 `pacing.h` as `Inputs::estimateMs` / `synthMs`), so V3's higher cost lowers the output rate or
-passes through by itself exactly as a large search radius does for V1. One host piece is V3-aware: the profile reader in `FrameGenHost.cpp` splits
+passes through by itself exactly as a large search radius does for V1. One host piece is V3-aware: the profile reader (`FrameGen/ProfileSplit.h`) splits
 the library's timestamp chain into estimate and synth by stamp name, and knew only V1's names. V3's
 synth stamps are `project` (when it has interior samples) then `synth` / `blur synth` (one stamp
 for a whole blurred output); they are now recognised as synth starts. `Why:` without it every V3
 stamp after `luma` counted as estimate time, idle gap included: the Status line read "estimate 15.95 ms,
 synth n/a" at 1080p-class load instead of about 0.6 ms (500x500 test window), which would have made
-the cost guard lower the rate for nothing. V2's `splat` / `coverage` / `morph` stamps are still unknown to
-this parser (V2 showed "estimate 24 ms, synth n/a" in the same test): left alone because nothing may change for V2 in this
-change; see the report note. (The "V1 budget 0.33 ms"
+the cost guard lower the rate for nothing. V2's names were added 2026-12-26 (`ProfileSplit.h`). (The "V1 budget 0.33 ms"
 in the reach help text is the library's own figure for V1, not a host constant.)
 
 ## Scene cut default: Never

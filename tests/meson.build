@@ -20,6 +20,7 @@ foreach src : ['Overlay/UI/Tokens.cpp', 'Overlay/UI/Registry.cpp', 'Overlay/UI/C
 	unittest_src += srcdir / src
 endforeach
 
+unittest_src += files('test_framegen_profile.cpp')   # what counts as GPU time of frame generation (FrameGen/ProfileSplit.h)
 unittest_src += files('test_framegen_stale.cpp')   # frame generation's stale real-frame guard (FrameGen/StaleFrame.h)
 gamescope_tests = executable(
 	'gamescope_tests',
@@ -83,6 +84,7 @@ test('framegen_pair_span', gamescope_tests, args: ['[framegen_pair_span]'])
 test('framegen_pacing', gamescope_tests, args: ['[framegen_pacing]'])
 test('framegen_hold', gamescope_tests, args: ['[framegen_hold]'])
 test('framegen_tearhint', gamescope_tests, args: ['[framegen_tearhint]'])
+test('framegen_profile', gamescope_tests, args: ['[framegen_profile]'])
 test('framegen_stale', gamescope_tests, args: ['[framegen_stale]'])
 test('framegen_debug', gamescope_tests, args: ['[framegen_debug]'])
 

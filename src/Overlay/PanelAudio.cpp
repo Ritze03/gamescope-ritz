@@ -633,7 +633,8 @@ namespace gamescope
 				.Help( "Turns the effects on this page on or off. Off, the game's sound is not touched "
 				       "at all. Your Preset and the values of Custom are kept." )
 				.Default( true )
-				.Keywords( "dynamics compressor limiter all off on main switch" );
+				.Keywords( "dynamics compressor limiter all off on main switch" )
+				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
 
 			a.Choice( "audio.dynamics.preset", "Preset",
 				ui::AnyBind::Of<int>( []{ return DynamicsPresetIndex( Dynamics() ); }, []( int n ) { SetDynamicsPreset( n ); } ),

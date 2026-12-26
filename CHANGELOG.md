@@ -62,6 +62,10 @@ All notable user-facing changes, newest first. Categories:
   see, and it moves smoothly to new values.
 - **Frame generation numbers**: delay, cost and frame rate no longer flicker and show
   what really happens.
+- **Frame generation cost with V2**: is the graphics card's real work now, not the waiting
+  in between, so Limit to GPU speed no longer slows V2 down for nothing.
+- **Audio effects**: the switch of the page is greyed out like the rest, with the reason,
+  while game audio is not captured.
 - **Soft cursor**: has the same size as the default one now.
 - **Highlight behind tiles**: is equally wide on all sides.
 - **HUD at the screen's edge**: is no longer cut off at the bottom, and the margin is

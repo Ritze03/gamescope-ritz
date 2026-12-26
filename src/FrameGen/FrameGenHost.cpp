@@ -10,6 +10,7 @@
 #include "FrameGenReach.h"
 #include "FrameGenV3.h"
 #include "FrameGenCapture.h"
+#include "ProfileSplit.h"
 #include "StaleFrame.h"
 #include "FrameGenDebug.h"
 #include "MouseWarp.h"
@@ -1290,137 +1291,37 @@ namespace fghost
 			if ( !H.interp.readTimings( names, ticks ) || names.size() != ticks.size() )
 				return;
 
-			// The profile is a chain of timestamps, one per pass group, each delta being
-			// "time since the previous stamp". What can be in it, in order (the library
-			// resets the pool at an observe only when no profile is waiting for an
-			// estimate, and at an estimate only when no observe opened one):
-			//   start, [ui_detect, ui_inpaint]*      one pair per observed real frame
-			//   luma .. pixel field                  the motion estimate
-			//   [lookup,] mismatch, resolve, fallback[, ui_patch]    one per synth
-			//   Mouse warp adds "hold" after the estimate's last pass (estimate share) and "turn" behind a turned
-			//   synth's own stamps (synthesis share); neither starts a synth, so neither needs a case below.
-			//   blur lookup, blur mismatch, blur resolve, blur fixup[, ui_patch]
-			//                                        one per BLURRED output: counted as
-			//                                        its sample count (H.nProfileBlurSamples),
-			//                                        so "one synth" stays the cost of one
-			//                                        sample and pacing's blurSamples x synth
-			//                                        budget (pacing.h's cost guard) is right
-			// A delta is only usable when the previous stamp was recorded straight
-			// before it. Idle time (up to a frame) hides in the ones that are not, and
-			// those are dropped -- an under-count of a pass (~0.01-0.05 ms) instead of
-			// an over-count of ~16 ms:
-			//   * ui_detect unless it directly follows `start` (an observe that was
-			//     chained after an earlier one's ui_inpaint, or after a synth);
-			//   * luma behind an ui_inpaint, unless the estimate was recorded in that
-			//     observe's own command buffer (H.bEstContig);
-			//   * the first stamp of a synth, unless it directly follows the estimate
-			//     (the first synth is recorded in the estimate's command buffer).
-			uint64_t ulEstTicks = 0, ulSynthTicks = 0;
-			uint64_t ulDetect = 0, ulInpaint = 0, ulPatch = 0;
-			int nSynth = 0, nBlurOutputs = 0, nDetect = 0, nInpaint = 0, nPatch = 0;
-			bool bHaveEst = false, bInEst = false;
-			const char *pszPrev = "";
-			for ( size_t i = 0; i < names.size(); i++ )
-			{
-				const char *pszName = names[i];
-				const bool bObserve = !strcmp( pszName, "ui_detect" ) || !strcmp( pszName, "ui_inpaint" );
-				// Motion version 3's synth is `project` (when it has interior samples) then `synth` / `blur synth`; its
-				// first stamp of a group starts a synth, and a blurred output is the one `blur synth` stamp
-				// (counted as blurSamples synths below, like V1's `blur lookup`). Without this a V3 synth would be
-				// counted as estimate time, idle gap included (15 ms against 0.9 measured; found 2026-11-19).
-				const bool bV3Project = !strcmp( pszName, "project" );
-				const bool bV3Synth = ( !strcmp( pszName, "synth" ) || !strcmp( pszName, "blur synth" ) )
-					&& strcmp( pszPrev, "project" ) != 0;
-				const bool bV3BlurSynth = !strcmp( pszName, "blur synth" );
-				const bool bSynthStart = !bObserve
-					&& ( !strcmp( pszName, "lookup" ) || !strcmp( pszName, "blur lookup" ) || bV3Project || bV3Synth
-						|| ( !strcmp( pszName, "mismatch" ) && strcmp( pszPrev, "lookup" ) != 0 ) );
-				const bool bLuma = !strcmp( pszName, "luma" );
-				const bool bAfterObserve = !strcmp( pszPrev, "ui_inpaint" );
-				pszPrev = pszName;
-
-				if ( bObserve )
-				{
-					bInEst = false;
-					if ( !strcmp( pszName, "ui_detect" ) )
-					{
-						if ( i == 0 ) { ulDetect += ticks[i]; nDetect++; }
-					}
-					else
-					{
-						ulInpaint += ticks[i];
-						nInpaint++;
-					}
-					continue;
-				}
-				if ( bLuma )
-				{
-					bHaveEst = true;
-					bInEst = true;
-					if ( bAfterObserve && !H.bEstContig )
-						continue;
-				}
-				if ( bV3BlurSynth )
-					nBlurOutputs++;
-				if ( bSynthStart )
-				{
-					nSynth++;
-					if ( !strcmp( pszName, "blur lookup" ) )
-						nBlurOutputs++;
-					const bool bContiguous = bInEst;
-					bInEst = false;
-					if ( !bContiguous )
-						continue;
-				}
-				if ( !strcmp( pszName, "ui_patch" ) )
-				{
-					ulPatch += ticks[i];
-					nPatch++;
-				}
-				if ( nSynth == 0 )
-				{
-					if ( bInEst )
-						ulEstTicks += ticks[i];
-				}
-				else
-				{
-					ulSynthTicks += ticks[i];
-				}
-			}
-
+			// One chain over several command buffers, the waits between them included: ProfileSplit.h takes
+			// them out.
 			const double flToMs = double( g_device.timestampPeriodNs() ) * 1e-6;
-			const double flObserveMs = ( nDetect ? double( ulDetect ) * flToMs / nDetect : 0.0 )
-				+ ( nInpaint ? double( ulInpaint ) * flToMs / nInpaint : 0.0 );
-			const double flPatchMs = nPatch ? double( ulPatch ) * flToMs / nPatch : 0.0;
+			const profile::Split split = profile::SplitChain( names.data(), ticks.data(), names.size(), H.nProfileBlurSamples, H.bEstContig );
+			// Fewer generated frames in it than were recorded: a stamp this code does not know, so their
+			// work and the waits would count as something else. No reading is better than a wrong one: the
+			// cost guard goes by it. (A full pool, 64 stamps, only lacks its end.)
+			if ( split.nSynth < H.nProfileSynths && names.size() < 63 )
+			{
+				static bool s_bSaid = false;
+				if ( !std::exchange( s_bSaid, true ) )
+					fg_log.warnf( "timing: %d generated frame(s) recorded, %d found in the profile: not used", H.nProfileSynths, split.nSynth );
+				return;
+			}
+			const double flObserveMs = std::max( split.flObserve, 0.0 ) * flToMs;
+			const double flPatchMs = std::max( split.flPatch, 0.0 ) * flToMs;
+			const double flSynthMs = split.flSynth * flToMs;
+			// The observe is per real frame, like the estimate: it belongs to the
+			// estimate's share, so the cost guard and "FG x ms" include it.
+			const double flEstMs = split.flEstimate * flToMs + flObserveMs;
+			const double flPairMs = flEstMs + split.Synths( H.nProfileBlurSamples ) * flToMs;
 			// A wrapped counter (timestampValidBits < 64) would show up as an absurd
 			// value; keep the previous reading instead.
-			if ( flObserveMs < 0.0 || flObserveMs > 1000.0 || flPatchMs < 0.0 || flPatchMs > 1000.0 )
+			if ( flObserveMs > 1000.0 || flPatchMs > 1000.0 || flPairMs > 1000.0 )
 				return;
-			if ( nDetect + nInpaint + nPatch > 0 )
+			if ( split.flObserve >= 0.0 || split.flPatch >= 0.0 )
 				g_flLastUiMs.store( float( flObserveMs + flPatchMs ), std::memory_order_relaxed );
-
-			// A blurred output is nProfileBlurSamples synths' worth of work (one more
-			// sample than it costs when its window ends on the real frame: pacing.h's
-			// "conservative count").
-			const int nSynthEquiv = nSynth - nBlurOutputs + nBlurOutputs * std::max( H.nProfileBlurSamples, 1 );
-			const double flSynthMs = nSynth > 0 ? double( ulSynthTicks ) * flToMs / double( nSynthEquiv ) : -1.0;
-			if ( bHaveEst )
-			{
-				// The observe is per real frame, like the estimate: it belongs to the
-				// estimate's share, so the cost guard and "FG x ms" include it.
-				const double flEstMs = double( ulEstTicks ) * flToMs + flObserveMs;
-				const double flPairMs = flEstMs + double( ulSynthTicks ) * flToMs;
-				if ( flPairMs < 0.0 || flPairMs > 1000.0 || flEstMs < 0.0 )
-					return;
-				g_flLastPairGpuMs.store( float( flPairMs ), std::memory_order_relaxed );
-				g_flLastEstimateMs.store( float( flEstMs ), std::memory_order_relaxed );
-			}
-			else if ( flSynthMs < 0.0 )
-			{
-				return;   // an observe-only profile: nothing for the cost guard
-			}
-			// (A profile without an estimate -- the older pair's synths while a newer
-			// observe reset the pool -- still tells the synth cost.)
+			if ( split.flEstimate < 0.0 )
+				return;   // an observe, or an older pair's later frames: nothing for the cost guard
+			g_flLastPairGpuMs.store( float( flPairMs ), std::memory_order_relaxed );
+			g_flLastEstimateMs.store( float( flEstMs ), std::memory_order_relaxed );
 			if ( flSynthMs >= 0.0 )
 				g_flLastSynthMs.store( float( flSynthMs ), std::memory_order_relaxed );
 			g_uCostSeq.fetch_add( 1, std::memory_order_relaxed );
@@ -1431,7 +1332,7 @@ namespace fghost
 			if ( ( s_uLogCount++ % 100 ) == 0 )
 				fg_log.debugf( "timing: estimate %.3f ms (observe %.3f), synth %.3f ms (patch %.3f), %d synth(s) in the profile, %d blurred output(s) x %d samples",
 					g_flLastEstimateMs.load( std::memory_order_relaxed ), flObserveMs,
-					g_flLastSynthMs.load( std::memory_order_relaxed ), flPatchMs, nSynth, nBlurOutputs, H.nProfileBlurSamples );
+					g_flLastSynthMs.load( std::memory_order_relaxed ), flPatchMs, split.nSynth, split.nBlurred, H.nProfileBlurSamples );
 		}
 
 		// UI protection while the renderer is inert (pass-through): the game is fast

@@ -106,8 +106,13 @@ Part of [Frame generation](frame-generation.md). The renderer host (`fghost`) an
   otherwise the status shows "n/a". Per pair the renderer publishes the **estimate's** time
   and the **mean time of one synth** (and their sum, `lastPairGpuMs`), plus a sequence number
   that moves with every new reading; the pair's profile is read once it is over (a pair has a
-  variable number of synths now), and the idle gap before every later synth of a pair is
-  not counted.
+  variable number of synths now). `ProfileSplit.h` splits the chain by stamp name and leaves out every
+  value that holds a wait between two command buffers (2026-12-26); the synth time comes from the frames
+  recorded with their estimate, times all of the pair. `Why:` V2's names were unknown, so the wait counted
+  as estimate (29.8 ms instead of under 1 ms) and the cost guard could thin out V2 for nothing; and an
+  estimate behind an older pair's synths (Low latency) counted as synth, wait included (one 15 ms
+  reading). **A new library stamp that starts a synth must be added there**: with fewer synths found
+  than recorded the reading is dropped and a warning logged once.
 - **`g_device.waitIdle()`** before every Interpolator resize / reconfigure / teardown (the
   library has no deferred free). So a **Quality** change (it alters the flow scale) causes
   one brief pause; the other presets apply live.
