@@ -34,6 +34,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Smoother with the HUD or this menu**: neither can hold up a game frame any more, also
   when the graphics card is fully busy.
+- **Frame generation with Adaptive sync and Allow tearing**: pictures come just below the
+  screen's refresh rate now, so they are shown whole instead of cutting into each other.
 - **Audio effects**: shots and explosions are turned down at once and keep their sound,
   and deep bass no longer turns footsteps down with it.
 - **Audio effects**: switching presets, or turning them on, no longer makes the sound jump up

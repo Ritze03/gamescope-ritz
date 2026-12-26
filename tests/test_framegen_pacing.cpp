@@ -173,6 +173,15 @@ TEST_CASE( "at the refresh the extra timer drives the output where it can exceed
 	REQUIRE( fgatrefresh::TimerIntervalMs( flTick, flTick ) == Catch::Approx( flTick * 0.9 ) );
 	REQUIRE( fgatrefresh::TimerIntervalMs( flTick * 0.5, flTick ) == Catch::Approx( flTick * 0.5 ) );
 
+	// A variable screen the host tears: a little slower than it, so no picture cuts into the last.
+	for ( const double flHz : { 60.0, 144.0, 280.0, 360.0 } )
+	{
+		const double fl = 1000.0 / flHz;
+		REQUIRE( fgatrefresh::TimerIntervalMs( fl, fl, true ) > fl + 0.2 );
+		REQUIRE( fgatrefresh::TimerIntervalMs( fl, fl, true ) < fl + 0.35 );
+	}
+	REQUIRE( fgatrefresh::TimerIntervalMs( flTick * 0.5, flTick, true ) == Catch::Approx( flTick * 0.5 ) );   // a target above the refresh is asked for
+
 	// Late paints: 6.3 ms every 10th paint, 2.6 ms otherwise (the user's journal). A timer
 	// at exactly the tick loses time on each late one; at 0.9 tick the mean leaves slack
 	// and it delivers more than one commit per tick on average.
