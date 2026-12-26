@@ -12,6 +12,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.
+- **Own effects**: an effect file without any settings of its own no longer crashes at
+  the start.
 
 ## 2026-12-25
 

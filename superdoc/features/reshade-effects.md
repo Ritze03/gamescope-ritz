@@ -49,6 +49,24 @@ resource/pipeline lifecycle — different enough in shape to be a separate page.
   to clients — a client sets/enables/disables an effect and pushes uniform values over the
   protocol rather than Gamescope reading files off disk itself at the client's request.
 
+## A file that is empty, broken or has no uniforms
+
+None of them may end the session: an effect that cannot be used is logged (`Failed to parse reshade fx
+shader module`, or `Invalid technique index` for a file without a technique) and the picture stays as
+it is. An effect without any `uniform` works like any other; its uniform buffer gets a minimum size,
+because a Vulkan buffer of size 0 is invalid and crashed the driver call after it (until 2026-12-26).
+
+No unit test: `init()` needs a Vulkan device. To check by hand, put this into the effect folder below
+as `nouniform.fx`, start with `--reshade-effect nouniform.fx`, and expect the picture's colours
+inverted; then the same with an empty file, and with one holding `float4 ps( { broken`.
+
+```hlsl
+texture2D t : COLOR; sampler2D s { Texture = t; };
+void vs(in uint id : SV_VertexID, out float4 pos : SV_Position, out float2 uv : TEXCOORD) { uv = float2(id == 2 ? 2.0 : 0.0, id == 1 ? 2.0 : 0.0); pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1); }
+float4 ps(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return float4(1 - tex2D(s, uv).rgb, 1); }
+technique T { pass { VertexShader = vs; PixelShader = ps; } }
+```
+
 ## Where effect files are searched, and how a stale copy shadows a new one
 
 `ReshadeEffectPipeline::init()` resolves an effect name to a file by trying four
