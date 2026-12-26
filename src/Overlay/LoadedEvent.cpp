@@ -138,7 +138,8 @@ namespace gamescope
 				pDl->PushClipRect( ImVec2( X + q, 0.0f ), ev.vScreen );
 				const float xName = x1 + q + flGap;
 				const kit::Slide slide( ImVec2( X - x1 - ( 1.0f - a ) * ( nw + flGap ), 0.0f ), false, pDl );
-				DrawFace( pDl, name, xName, cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade ), kName );
+				// The last of it fades: a sliver of the last letter beside the frame looks like specks.
+				DrawFace( pDl, name, xName, cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade * std::min( 1.0f, a * 8.0f ) ), kName );
 				pDl->PopClipRect();
 			}
 			const float flIcon = Light( flFade * ( bFull ? LoadedStep( m, 60, 480 ) : 1.0f ) );
