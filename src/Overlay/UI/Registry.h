@@ -509,7 +509,15 @@ namespace gamescope::ui
 		Entry &Short( const char *psz ) { m_sShort = psz ? psz : ""; return *this; }
 		const std::string &DeclaredBrief() const { return m_sBrief; }
 		std::string BriefText() const;
-		const std::string &ShortText() const { return m_sShort.empty() ? m_sHelp : m_sShort; }
+		const std::string &ShortText() const { return HasOther() ? m_sOtherShort : m_sShort.empty() ? m_sHelp : m_sShort; }
+		// Other words for both while fn() is true: a row that means something slightly
+		// different with another row's value.
+		Entry &TextsWhen( std::function<bool()> fn, const char *pszBrief, const char *pszShort )
+		{
+			m_OtherWhen = std::move( fn ); m_sOtherBrief = pszBrief; m_sOtherShort = pszShort;
+			return *this;
+		}
+		bool HasOther() const { return m_OtherWhen && m_OtherWhen(); }
 
 		// PartOf( id ): this row belongs to another row of the same area. It is not on the
 		// page but under that row in the right column (Entry::Parts()), and keeps
@@ -563,6 +571,10 @@ namespace gamescope::ui
 		// This row's value in other settings, where the stored value is not simply the row's (a
 		// percentage of a raw level, a switch kept in a word). For "your parent profile has 72 fps".
 		Entry &FromSettings( std::function<Value( const config::Settings & )> fn ) { m_FromSettings = std::move( fn ); return *this; }
+		// What the row draws while that is not what it stores: a dead row that shows what runs instead
+		// ("Night" and its values). Marks, resets and the lists of changes go by the binding.
+		Entry &Shows( std::function<Value()> fn ) { m_Shows = std::move( fn ); return *this; }
+		Value  Shown() const { return m_Shows ? m_Shows() : m_Bind.Get(); }
 		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
 		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
 
@@ -981,6 +993,8 @@ namespace gamescope::ui
 		                     const Option *pOptions, size_t nOptions );
 
 		std::string m_sId, m_sTitle, m_sHelp, m_sUnit, m_sZeroMeans, m_sKeywords, m_sReason, m_sKey;
+		std::function<bool()> m_OtherWhen;
+		std::string m_sOtherBrief, m_sOtherShort;
 		std::string m_sBrief, m_sShort, m_sPartOf, m_sRowSuffix, m_sAlpha;
 		bool        m_bOnRow = false, m_bBigSlider = false;
 		RowStyle    m_eRowStyle = RowStyle::Plain;
@@ -1026,6 +1040,7 @@ namespace gamescope::ui
 		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
 		std::function<Value()>     m_DefaultFn;             // DefaultFrom()
 		std::function<Value( const config::Settings & )> m_FromSettings;   // FromSettings()
+		std::function<Value()> m_Shows;                                    // Shows()
 		mutable Value m_Default;
 		Value       m_DefaultB;
 		mutable float m_flLo = 0.0f, m_flHi = 0.0f;

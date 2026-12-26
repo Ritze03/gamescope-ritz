@@ -25,6 +25,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 
 #include "Audio/Dynamics.h"
 #include "Config/ConfigSchema.h"
@@ -113,6 +114,24 @@ namespace gamescope
 			p.flCeilingDb = d.ceiling_db;
 		}
 		return p;
+	}
+
+	// The six values the rows show: what is heard, so a preset's own while one is picked, also while
+	// the switch is off. For Off and Custom the stored ones, which are Custom's.
+	inline config::AudioDynamicsSettings AudioDynamicsShown( config::AudioDynamicsSettings d )
+	{
+		if ( d.preset == "off" || d.preset == "custom" )
+			return d;
+		const bool bOn = std::exchange( d.enabled, true );
+		const Audio::Dynamics::Params p = AudioDynamicsParams( d );
+		d.enabled = bOn;
+		d.threshold_db = p.flThresholdDb;
+		d.ratio = p.flRatio;
+		d.attack_ms = p.flAttackMs;
+		d.release_ms = p.flReleaseMs;
+		d.makeup_db = p.flMakeupDb;
+		d.ceiling_db = p.flCeilingDb;
+		return d;
 	}
 
 	// The Dynamics rows' edits, as header-inline functions so a test can drive

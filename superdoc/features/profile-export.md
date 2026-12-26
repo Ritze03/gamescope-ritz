@@ -54,9 +54,9 @@ rows behind more clicks.
 | | Resolution (`display.resolution`, unticked) | `gamescope.nested_*` |
 | | Upscaling, Frame limiter, HDR | filter/scaler/sharpness; fps_limit; hdr_enabled, sdr_gamut_wideness, sdr_on_hdr_brightness_nits, hdr_input_gain, sdr_input_gain |
 | | Shaders: Preview, Saturation, Vibrancy, Color Boost, Pre-Sharpen, Bloom, Shadow Control, Adaptive Brightness, Adaptive Gamma, Adaptive Brightness V2 (`display.shaders.*`) | `reshade.<effect>`, `reshade.preview_split` |
-| Motion | Frame generation (`motion.framegen`) | enabled, mode, multiplier, target_fps, priority, motion_version, v3_hybrid_variant, quality, expert, mouse_warp, mouse_catch_up, mouse_fov, mouse_dynamic (the last four are the Shell's "Mouse warp (EXPERIMENTAL)" group) |
+| Motion | Frame generation (`motion.framegen`) | enabled, mode, multiplier, target_fps, priority, motion_version, v3_hybrid_variant, quality (with learned_half), expert, mouse_warp, mouse_catch_up, mouse_fov, mouse_dynamic (the last four are the Shell's "Mouse warp (EXPERIMENTAL)" group) |
 | | Frame generation: Artifact protection, Pausing and limits, Learned motion, Motion version 3, Motion search, Debug | the matching `framegen.*` rows of that Shell section |
-| | Motion blur, Motion blur: Interpolation | `motion_blur.*` (interpolation: same_as_framegen, motion_version, quality) |
+| | Motion blur, Motion blur: Interpolation | `motion_blur.*` (interpolation: same_as_framegen, motion_version, quality with learned_half) |
 | Overlay | HUD, HUD: Placement, HUD: Appearance | `fps_display.*` (HUD: switch, readout, visibility) |
 | | Crosshair, Crosshair: Auto-hide, Crosshair: Scaling | `crosshair.*` (Crosshair: switch, line, dot, outline) |
 | | Zoom | `zoom` |

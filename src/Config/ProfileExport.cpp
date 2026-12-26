@@ -70,7 +70,8 @@ namespace gamescope::config::profile_export
             // ---- Motion
             add( "motion.framegen", "Motion", "Frame generation", "switch, multiplier, quality", true,
                  { "framegen.enabled", "framegen.mode", "framegen.multiplier", "framegen.target_fps", "framegen.priority",
-                   "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality", "framegen.expert",
+                   "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality", "framegen.learned_half",
+                   "framegen.expert",
                    "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov",
                    "framegen.mouse_dynamic" } );
             add( "motion.framegen_protection", "Motion", "Frame generation: Artifact protection", "", true,
@@ -80,7 +81,7 @@ namespace gamescope::config::profile_export
             add( "motion.framegen_pausing", "Motion", "Frame generation: Pausing and limits", "", true,
                  { "framegen.pause_at_refresh", "framegen.pause_when_cursor_visible", "framegen.gpu_limit" } );
             add( "motion.framegen_learned", "Motion", "Frame generation: Learned motion", "", true,
-                 { "framegen.learned_half", "framegen.learned_zero_test", "framegen.learned_static_guard" } );
+                 { "framegen.learned_zero_test", "framegen.learned_static_guard" } );
             add( "motion.framegen_v3", "Motion", "Frame generation: Motion version 3", "", true,
                  { "framegen.v3_smear", "framegen.v3_occl_soft", "framegen.v3_unsure", "framegen.v3_scene_cut",
                    "framegen.v3_colour_window", "framegen.v3_detail_split" } );
@@ -93,7 +94,8 @@ namespace gamescope::config::profile_export
                  { "motion_blur.enabled", "motion_blur.samples", "motion_blur.amount", "motion_blur.relative",
                    "motion_blur.weights", "motion_blur.pause_when_cursor_visible" } );
             add( "motion.blur_interpolation", "Motion", "Motion blur: Interpolation", "", true,
-                 { "motion_blur.same_as_framegen", "motion_blur.motion_version", "motion_blur.quality" } );
+                 { "motion_blur.same_as_framegen", "motion_blur.motion_version", "motion_blur.quality",
+                   "motion_blur.learned_half" } );
             // ---- Overlay
             add( "overlay.hud", "Overlay", "HUD", "switch, readout, visibility", true,
                  { "fps_display.enabled", "fps_display.hide_above_enabled", "fps_display.hide_above_fps",
@@ -334,6 +336,10 @@ namespace gamescope::config::profile_export
                 p.info.profile = itProfile->get<std::string>();
 
             Flatten( *itSettings, "", p.leaves );
+            // An export of an older build: the blur's own Learned ran with Frame generation's precision.
+            if ( const auto itOwn = p.leaves.find( "motion_blur.motion_version" ), itHalf = p.leaves.find( "framegen.learned_half" );
+                 itOwn != p.leaves.end() && itOwn->second == "learned" && itHalf != p.leaves.end() )
+                p.leaves.emplace( "motion_blur.learned_half", itHalf->second );   // keeps one that is there
             const std::map<std::string, json> &defs = DefaultsFlat();
             const std::vector<ExportGroup> &groups = Groups();
             std::set<std::string> present;

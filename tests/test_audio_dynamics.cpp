@@ -640,3 +640,24 @@ TEST_CASE( "Dynamics panel: Custom keeps its own values, whatever else is picked
 		REQUIRE( ( live.bEnabled && live.flThresholdDb == -60.0f && live.flRatio == 9.0f ) );
 	}
 }
+
+TEST_CASE( "Dynamics panel: the rows show what is heard, and what is stored stays Custom's", "[audio_dynamics]" )
+{
+	gamescope::config::AudioDynamicsSettings d;
+	d.threshold_db = -61.0f;
+	d.ceiling_db = -7.0f;
+	const auto Shown = [ & ]( const char *pszPreset, bool bOn ) { d.preset = pszPreset; d.enabled = bOn; return gamescope::AudioDynamicsShown( d ); };
+	for ( bool bOn : { true, false } )
+	{
+		for ( const char *psz : { "custom", "off" } )
+			REQUIRE( ( Shown( psz, bOn ).threshold_db == -61.0f && Shown( psz, bOn ).ceiling_db == -7.0f ) );
+		for ( Preset e : { Preset::EvenOut, Preset::Night, Preset::LimiterOnly } )
+		{
+			const auto s = Shown( gamescope::kAudioDynamicsPresetKeys[ (int)e ], bOn );
+			const Params p = PresetParams( e );
+			REQUIRE( ( s.threshold_db == p.flThresholdDb && s.ratio == p.flRatio && s.attack_ms == p.flAttackMs && s.release_ms == p.flReleaseMs
+				&& s.makeup_db == p.flMakeupDb && s.ceiling_db == p.flCeilingDb && s.enabled == bOn ) );
+		}
+	}
+	REQUIRE( d.threshold_db == -61.0f );
+}

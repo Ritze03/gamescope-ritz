@@ -192,7 +192,7 @@ namespace gamescope::ui::shell
 	void SliderFor( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bBig )
 	{
 		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
-		const float flNow = AsFloat( r.Bind().Get() );
+		const float flNow = AsFloat( r.Shown() );
 		ImGui::PushID( r.Id().c_str() );
 		const ImGuiID id = Id( "slider" );
 		const bool bWas = ImGui::GetActiveID() == id;
@@ -207,7 +207,7 @@ namespace gamescope::ui::shell
 
 		const bool  bOver = s_bInput && !bDead && ImGui::GetHoveredID() == id;
 		const float hv = kit::Hover( id, bOver || s.bActive );
-		const float f  = KnobAt( id, FracOf( r, AsFloat( r.Bind().Get() ) ), s.bActive );
+		const float f  = KnobAt( id, FracOf( r, AsFloat( r.Shown() ) ), s.bActive );
 		const float x  = rc.Min.x + u( 8.0f ) + f * ( rc.GetWidth() - u( 16.0f ) ), cy = rc.GetCenter().y;
 		const float y0 = std::round( cy - u( 3.0f ) ), y1 = y0 + ur( 6.0f ), flR = u( 3.0f );
 		ImDrawList *pDl = kit::Dl();
@@ -369,7 +369,7 @@ namespace gamescope::ui::shell
 		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		if ( at.eWhere == Where::Search )
 			eRole = TypeRole::SideValue;   // its rows are lower than a page's
-		const std::string s = ValueText( r ), sWhere = WhereId( r.Id(), at.eWhere );
+		const std::string s = ShownText( r ), sWhere = WhereId( r.Id(), at.eWhere );
 		const float w = std::ceil( W( eRole, s.c_str() ) );
 		ImGui::PushID( r.Id().c_str() );
 		if ( s_sEditing == sWhere )
@@ -1128,7 +1128,7 @@ namespace gamescope::ui::shell
 			}
 			case Kind::Slider:
 			{
-				const float w = SliderW( ImClamp( std::round( ImMin( cw * 0.36f, cw - flLabel - W( TypeRole::Value, ValueText( r ).c_str() ) / Scale() - 52.0f ) ), 72.0f, 240.0f ) );
+				const float w = SliderW( ImClamp( std::round( ImMin( cw * 0.36f, cw - flLabel - W( TypeRole::Value, ShownText( r ).c_str() ) / Scale() - 52.0f ) ), 72.0f, 240.0f ) );
 				SliderFor( r, SliderRc( x1, w ), at, bDead, false );
 				x = NumberAt( r, x1 - w - flGap, cy, TypeRole::Value, at, bDead );
 				break;

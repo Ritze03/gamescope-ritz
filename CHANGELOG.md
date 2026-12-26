@@ -13,6 +13,8 @@ All notable user-facing changes, newest first. Categories:
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
 - **Audio effects**: a switch for the whole page that keeps your preset, and Custom keeps
   its own values whichever preset you try in between.
+- **Frame generation quality**: Quality and Performance is now one choice for every
+  Motion version; with Learned, Performance uses half precision.
 
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now

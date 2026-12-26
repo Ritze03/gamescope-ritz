@@ -351,20 +351,15 @@ namespace gamescope
 			       "that one of the two frames hides and never keeps patches of a real frame; smears "
 			       "where it is unsure; costs about three times V1; its settings are Frame "
 			       "generation's V3 rows (shown with its Expert settings on). Learned is an "
-			       "experimental neural-network estimator (several times V1's GPU time, always at "
-			       "Quality's resolution; see Frame generation's Motion version help); its net, "
-			       "precision, zero-motion test and static guard are Frame generation's Learned rows "
+			       "experimental neural-network estimator (several times V1's GPU time; "
+			       "see Frame generation's Motion version help); its "
+			       "zero-motion test and static guard are Frame generation's Learned rows "
 			       "(shown with Expert settings on), this area has none of its own. Switching shows "
 			       "real frames for an instant. Shown greyed out with Frame generation's value while "
 			       "\"Use Frame generation's settings\" is on." )
 			.Default( 0 )
 			.Keywords( "motion blur motion version v1 v2 v3 learned neural network ml morph interpolation algorithm experimental" )
-			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" )
-			.NoEffectWhen( []
-			{
-				EnsureConfigLoaded();
-				return ShownMotionVersion() == "learned" ? std::string( "Learned uses the Precision set in Frame generation." ) : std::string();
-			} );
+			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" );
 
 		a.Choice( "motion_blur.quality", "Quality",
 			ui::AnyBind::Of<int>(
@@ -380,17 +375,17 @@ namespace gamescope
 			.Picture( ui::PictureKind::Cost )
 			.Brief( "Performance is cheaper" )
 			.Short( "Performance is cheaper and a little less clean." )
+			.TextsWhen( []{ return ShownMotionVersion() == "learned"; }, "Performance uses half precision",
+				"Performance runs the network at half precision: about a quarter less time, hardly "
+				"visible." )
 			.Help( "Quality is the default look; Performance is cheaper on the GPU and a little "
-			       "less clean. See Frame generation's Quality help for the V1 and V2 figures. "
+			       "less clean. With Learned, Performance runs the network at half precision. See Frame generation's Quality help for the figures. "
 			       "Shown greyed out with Frame generation's value while \"Use Frame generation's "
 			       "settings\" is on." )
 			.Segmented()
 			.Default( 0 )
-			.Keywords( "motion blur quality performance cost gpu motion estimation v2 mode" )
-			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" )
-			// Learned has one resolution and ignores it.
-			.ShownWhen( []{ return ShownMotionVersion() != "learned"; } )
-			.LeadsTo( "motion_blur.motion_version" );
+			.Keywords( "motion blur quality performance cost gpu motion estimation v2 mode learned precision half full fp16" )
+			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" );
 
 		a.GroupColumn( 1 );
 

@@ -287,7 +287,7 @@ namespace
 	bool  s_bSwitch = false;
 	float s_flSlider = 0.0f;
 	int   s_nChoice = 0, s_nColor = 0;
-	float s_flOpacity = 1.0f;
+	float s_flOpacity = 1.0f, s_flStored = 2.0f, s_flShown = 7.0f;
 	bool s_bLocked = false, s_bLaunch = false;
 	std::string s_sText;
 	struct All { bool bSw = false, bDead = false, bGate = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
@@ -337,6 +337,9 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	Area &c = reg.Add( "t.color", "Colour", Section::Display );
 	c.Slider( "c.op", "Opacity", Bind( &s_flOpacity ) ).Range( 0.0f, 1.0f ).Step( 0.05f ).Default( 1.0f ).Help( "h" ).PartOf( "c.col" );
 	c.Composite( "c.col", "Colour", CompositeKind::Color, Bind( &s_nColor ) ).Default( 0 ).Help( "h" ).Alpha( "c.op" );
+
+	reg.Add( "t.shows", "Shows", Section::Display ).Slider( "s.shows", "Shows", Bind( &s_flStored ) ).Range( 0.0f, 10.0f ).Step( 1.0f )
+		.Default( 2.0f ).Help( "h" ).Shows( []{ return Value{ s_flShown }; } );
 
 	Area &k = reg.Add( "t.keys", "Keys", Section::Display );
 	static std::string s_sKeys;
@@ -1184,6 +1187,23 @@ TEST_CASE( "controls: a typed number is read, kept inside its range, never put o
 	REQUIRE_THAT( s_all.fl, WithinAbs( 4.5f, 1e-4f ) );
 	REQUIRE( shell::s_sEditing.empty() );
 	shell::Select( nullptr );
+}
+
+TEST_CASE( "a row that shows something else than it stores is not marked as changed by it", "[overlay_atoms]" )
+{
+	const shell::Ref r = shell::FindRef( "s.shows" );
+	s_flStored = 2.0f;
+	s_flShown = 7.0f;
+	REQUIRE( shell::ShownText( r ) == "7" );
+	REQUIRE( shell::PaletteValueText( "s.shows" ) == "7" );
+	REQUIRE( shell::ValueText( r ) == "2" );
+	REQUIRE( shell::MarkOf( r ) == shell::Mark::Nothing );
+	REQUIRE( shell::ChangedOn( *shell::Reg().FindArea( "t.shows" ) ).empty() );
+	s_flStored = 3.0f;
+	s_flShown = 2.0f;   // looks like the default and is not
+	REQUIRE( shell::MarkOf( r ) == shell::Mark::Own );
+	REQUIRE( shell::ChangedOn( *shell::Reg().FindArea( "t.shows" ) ).size() == 1 );
+	s_flStored = 2.0f;
 }
 
 TEST_CASE( "colour code: typed or pasted in every form, and the menu goes on afterwards", "[overlay_atoms]" )

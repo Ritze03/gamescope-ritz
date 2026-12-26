@@ -580,6 +580,11 @@ namespace gamescope
 				} );
 		}
 
+		std::function<ui::Value()> DynamicsShown( float config::AudioDynamicsSettings::*pMember )
+		{
+			return [ pMember ]{ return ui::Value{ AudioDynamicsShown( Dynamics() ).*pMember }; };
+		}
+
 		bool CaptureOn() { return s_bCaptureActive; }
 		bool CustomOn() { return Dynamics().preset == "custom"; }
 
@@ -652,6 +657,7 @@ namespace gamescope
 			a.Group( "Custom" );
 
 			a.Slider( "audio.dynamics.threshold_db", "Threshold", DynamicsBind( &config::AudioDynamicsSettings::threshold_db ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::threshold_db ) )
 				.Brief( "Louder sounds are turned down" )
 				.Short( "From this loudness on sounds are turned down. Lower catches more." )
 				.Help( "How loud a sound has to be before it gets turned down. Sounds quieter than this "
@@ -662,6 +668,7 @@ namespace gamescope
 				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.ratio", "Ratio", DynamicsBind( &config::AudioDynamicsSettings::ratio ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::ratio ) )
 				.Brief( "How hard they are turned down" )
 				.Short( "How hard they are turned down. 3 makes 3 dB out of 9 dB too much, 20 is close to "
 				        "a wall, 1 is off." )
@@ -675,6 +682,7 @@ namespace gamescope
 				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.attack_ms", "Attack", DynamicsBind( &config::AudioDynamicsSettings::attack_ms ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::attack_ms ) )
 				.Picture( ui::PictureKind::Envelope )
 				.Brief( "How fast it reacts to a loud sound" )
 				.Short( "Short catches sharp shots but can sound choppy. Long lets the first bang "
@@ -687,6 +695,7 @@ namespace gamescope
 				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.release_ms", "Release", DynamicsBind( &config::AudioDynamicsSettings::release_ms ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::release_ms ) )
 				.Picture( ui::PictureKind::Envelope )
 				.Brief( "How fast the sound comes back" )
 				.Short( "Short follows the game but can pump. Long is smoother, but quiet sounds stay low "
@@ -700,6 +709,7 @@ namespace gamescope
 				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.makeup_db", "Make-up gain", DynamicsBind( &config::AudioDynamicsSettings::makeup_db ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::makeup_db ) )
 				.Brief( "Makes quiet sounds louder again" )
 				.Short( "Lifts everything afterwards, so quiet sounds get louder. The Ceiling still "
 				        "holds." )
@@ -711,6 +721,7 @@ namespace gamescope
 				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.ceiling_db", "Ceiling", DynamicsBind( &config::AudioDynamicsSettings::ceiling_db ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::ceiling_db ) )
 				.Brief( "The loudest the sound may get" )
 				.Short( "The loudest the sound may get. Peaks are pulled down instead of cut off. -1 dB "
 				        "is safe." )

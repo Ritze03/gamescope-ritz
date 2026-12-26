@@ -81,8 +81,10 @@ user doesn't have to change his preset", and Off to stay in the list.
 The six values belong to **Custom** alone: no preset writes them, and the sliders work only while
 Custom is picked ("Works once Preset is Custom"). `Why:` before, picking Night loaded its values into
 them and Custom's were gone ("all of my settings are lost"). Read-only on the presets is the one rule
-that can neither lose Custom nor needs an undo. The rows always show Custom's values; what a preset does
-is in the picture (`AudioDynamicsParams()`, so the picture and the sound cannot differ).
+that can neither lose Custom nor needs an undo. On a preset the greyed rows show that
+preset's own values (`AudioDynamicsShown()`, `Entry::Shows()`): what is shown is what is heard. Marks,
+resets and the lists of changes go by the stored values, so a preset makes nothing look changed. With the
+preset Off the rows show Custom's. The picture draws the values that run.
 
 `audio.dynamics.*` — per profile, default preset **off** (`config::AudioDynamicsSettings`,
 JSON `"audio": { "dynamics": { "enabled", "preset", "preset_kept", "threshold_db", "ratio", "attack_ms",

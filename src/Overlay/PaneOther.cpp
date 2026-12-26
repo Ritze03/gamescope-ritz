@@ -112,11 +112,10 @@ namespace gamescope::overlay
 	// How the volume follows a loud moment.
 	void View_Envelope( Pane &p )
 	{
-		const config::AudioDynamicsSettings &d = config::LiveSettings().audio.dynamics;
-		const Audio::Dynamics::Params q = AudioDynamicsParams( d );
+		const config::AudioDynamicsSettings d = AudioDynamicsShown( config::LiveSettings().audio.dynamics );
 		const float w = p.w, h = p.h;
-		const bool lo = h < 220.0f, off = !q.bEnabled;
-		const float flAt = off ? d.attack_ms : q.flAttackMs, flRe = off ? d.release_ms : q.flReleaseMs;
+		const bool lo = h < 220.0f, off = !d.Active();
+		const float flAt = d.attack_ms, flRe = d.release_ms;
 		const float at = p.Glide( "at", flAt ), re = p.Glide( "re", flRe );
 		const float P = lo ? 14.0f : 20.0f, x0 = P, x1 = w - P, y0 = h * 0.80f, y1 = h * 0.22f, flSpan = std::max( 500.0f, 260.0f + re * 2.2f ), a = 60.0f, b = 220.0f;
 		const auto X = [ & ]( float t ) { return Mix( x0, x1, t / flSpan ); };
