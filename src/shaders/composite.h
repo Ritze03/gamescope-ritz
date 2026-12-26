@@ -182,14 +182,7 @@ vec4 sampleLayerEx(sampler2D layerSampler, uint offsetLayerIdx, uint colorspaceL
 
     uint colorspace = get_layer_colorspace(colorspaceLayerIdx);
     vec4 color;
-    bool premultEncoded = is_layer_premult_encoded(colorspaceLayerIdx);
-    if (premultEncoded) {
-        // Always drawn 1:1, so no filter. The colour is only right to decode and to colour manage
-        // without its alpha; decoding colour * alpha makes a see-through pixel far too dark.
-        color = textureLod(layerSampler, coord, 0);
-        color.rgb = colorspace_plane_degamma_tf(color.a > 0.0f ? min(color.rgb / color.a, vec3(1.0f)) : vec3(0.0f), colorspace);
-    }
-    else if (get_layer_shaderfilter(offsetLayerIdx) == filter_pixel) {
+    if (get_layer_shaderfilter(offsetLayerIdx) == filter_pixel) {
         vec2 output_res = texSize / u_scale[offsetLayerIdx];
         vec2 extent = max((texSize / output_res), vec2(1.0 / 256.0));
         color = sampleBandLimited(layerSampler, coord, unnormalized ? vec2(1.0f) : texSize, unnormalized ? vec2(1.0f) : vec2(1.0f) / texSize, extent, colorspace, unnormalized);
@@ -203,8 +196,6 @@ vec4 sampleLayerEx(sampler2D layerSampler, uint offsetLayerIdx, uint colorspaceL
     // JoshA: AMDGPU applies 3x4 CTM like this, where A is 1.0, but it only affects .rgb.
     color.rgb = vec4(color.rgb, 1.0f) * u_ctm[colorspaceLayerIdx];
     color.rgb = apply_layer_color_mgmt(color.rgb, offsetLayerIdx, colorspace);
-    if (premultEncoded)
-        color.rgb *= color.a;
 
     return color;
 }

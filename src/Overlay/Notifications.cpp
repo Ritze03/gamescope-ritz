@@ -931,7 +931,7 @@ namespace gamescope::Notifications
 		layer->filter = GamescopeUpscaleFilter::LINEAR;
 		layer->blackBorder = false;
 		layer->applyColorMgmt = false;
-		layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED;
+		layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_COVERAGE;
 		layer->ctm = nullptr;
 		layer->hdr_metadata_blob = nullptr;
 		layer->colorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;

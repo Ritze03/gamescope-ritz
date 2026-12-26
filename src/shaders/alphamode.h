@@ -5,19 +5,11 @@ const int alpha_mode_premult = 0;
 const int alpha_mode_coverage = 1;
 const int alpha_mode_none = 2;
 const int alpha_mode_invert = 3;
-const int alpha_mode_premult_encoded = 4;
 
 const int alpha_mode_max_bits = 4;
 
 uint get_layer_alphamode(uint layerIdx) {
     return bitfieldExtract(u_alphaMode, int(layerIdx) * alpha_mode_max_bits, alpha_mode_max_bits);
-}
-
-// Layers ImGui drew into a cleared texture: colour * alpha, multiplied in the encoded domain.
-// sampleLayerEx() turns them into linear light premultiplied, which BlendLayer() then blends.
-bool is_layer_premult_encoded(uint layerIdx) {
-    uint alphaMode = get_layer_alphamode(layerIdx);
-    return alphaMode == alpha_mode_premult_encoded || alphaMode == alpha_mode_invert;
 }
 
 // The FPS HUD's single-sample Inverted colour mode (REDESIGNED 2026-09-27,
@@ -87,7 +79,7 @@ vec4 BlendLayer( uint layerIdx, vec4 outputValue, vec4 layerColor, float opacity
     float layerAlpha = opacity * layerColor.a;
     
     uint alphaMode = get_layer_alphamode( layerIdx );
-    if ( alphaMode == alpha_mode_premult || alphaMode == alpha_mode_premult_encoded )
+    if ( alphaMode == alpha_mode_premult )
     {
         // wl_surfaces come with premultiplied alpha, so that's them being
         // premultiplied by layerColor.a.
@@ -123,7 +115,7 @@ vec4 BlendLayer( uint layerIdx, vec4 outputValue, vec4 layerColor, float opacity
         //   marks "digit (plus black)", R recovers d, and (a - d) is how
         //   much black outline shows around it: the shader
         //   reconstructs the layering exactly. Anything with G > 0 is not
-        //   a digit and blends bit-for-bit as alpha_mode_premult_encoded would.
+        //   a digit and blends bit-for-bit as alpha_mode_coverage would.
         //   The crosshair keeps every colour it can be given at any
         //   opacity, since the HUD nudges a crosshair colour with G == 0 to
         //   G == 1 (a one-count change) and renders the shared texture at
@@ -147,17 +139,16 @@ vec4 BlendLayer( uint layerIdx, vec4 outputValue, vec4 layerColor, float opacity
         if ( layerAlpha <= 0.0f )
             return outputValue;
 
-        // sampleLayerEx() has already made the texel linear light,
-        // premultiplied; alpha is raw. A zero survives that exactly, so
-        // the marker test is an exact compare.
+        // sampleRegular() has already decoded the texel's RGB from sRGB
+        // to linear; alpha is raw. A zero survives the decode exactly
+        // (the linear segment), so the marker test is an exact compare.
         if ( layerColor.g <= 0.0f )
         {
             // Digit coverage, in the ENCODED domain ImGui blended in: the
             // stored R is d * 1 + (1 - d) * 0 for a digit over black or
-            // clear, i.e. d itself; sampleLayerEx() made it
-            // decode( d / a ) * a, so go back the same way. Never more than
-            // the texel's alpha (rounding guard).
-            float flDigit = min( linearToSrgb( vec3( layerColor.r / layerColor.a ) ).r, 1.0f ) * layerAlpha;
+            // clear, i.e. d itself, so re-encode the decoded R to get it
+            // back. Never more than the texel's alpha (rounding guard).
+            float flDigit = min( linearToSrgb( vec3( layerColor.r ) ).r, layerAlpha );
 
             // No contrast guard, on purpose: the user asked for a plain
             // invert of one pixel ("It should capture a single pixel of
@@ -180,8 +171,8 @@ vec4 BlendLayer( uint layerIdx, vec4 outputValue, vec4 layerColor, float opacity
         }
         else
         {
-            // Not a digit: bit-for-bit the alpha_mode_premult_encoded blend above.
-            outputValue.rgb = layerColor.rgb * opacity + outputValue.rgb * ( 1.0f - layerAlpha );
+            // Not a digit: bit-for-bit the alpha_mode_coverage blend above.
+            outputValue.rgb = layerColor.rgb * layerAlpha + outputValue.rgb * ( 1.0f - layerAlpha );
         }
         outputValue.a = layerAlpha + outputValue.a * ( 1.0f - layerAlpha );
     }

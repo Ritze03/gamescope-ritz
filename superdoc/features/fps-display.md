@@ -127,7 +127,9 @@ siblings use:
   (yellow) for a number drawn in `#78DBF6` (cyan), and switching Custom colour
   on turned the number yellow.
 - **Text opacity** (`hud.text_opacity`) is a plain 0–1 `Slider`, the same
-  shape as the crosshair's own opacity sliders.
+  shape as the crosshair's own opacity sliders. **Known:** below 1 the text is fainter than set, because
+  the opacity counts twice for its colour (see [crosshair.md](crosshair.md#opacity) for the reason and why
+  it stays).
 
 **Both are gated to Fixed mode only**, sharing one predicate
 (`FixedColorApplies` in `FpsDisplay.cpp`, `MonitorOn && color_mode !=

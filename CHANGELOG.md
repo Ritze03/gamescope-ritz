@@ -12,8 +12,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.
-- **Opacity**: a see-through crosshair, HUD text or message is now as strong as set, not
-  much too faint.
+- **Crosshair opacity**: a see-through crosshair is now as strong as set, not much too
+  faint.
 - **Own effects**: an effect file without any settings of its own no longer crashes at
   the start.
 - **mpv and similar programs**: they no longer stop right away when they draw with

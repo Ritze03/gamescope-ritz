@@ -184,13 +184,6 @@ offset 0, scale 1, and a shift would move both edges. The data — ink one
 row *shorter*, on whichever end the overshoot phase made faint — is the
 signature of a faint edge row, and the atlas numbers above are that row.
 
-**Changed 2026-12-26:** the composite no longer counts the coverage twice (see
-[crosshair.md's Opacity](crosshair.md#opacity)), so Fixed digits without an
-outline show such a row like Inverted ones do, near 49/255 on black. Their
-floor went from 47/255 to 2/255; the rule below is the same, and digits at
-the sizes named above sit up to 1 px further in. The measurements further
-down are from before.
-
 **The rule.** The margin is now measured to the first row / column of the
 reference glyph that can *actually show*: one whose strongest pixel can
 change what is on screen by at least **1/16 of full scale** over its most
@@ -200,11 +193,16 @@ differently (`fpsmath::InkCoverageFloor()`, `FpsDisplay.h`):
 
 | outermost element | blend | on-screen change of coverage `c` | floor |
 |---|---|---|---|
-| Fixed digits, no outline | linear light | `encode(c)` over black | **2/255** (47/255 until 2026-12-26) |
+| Fixed digits, no outline | coverage blend, colour already × coverage | `encode(decode(c)·c)` over black | **47/255** |
 | the outline ring (either mode) | black stamps, straight alpha | measured on white: darkens by about `c` counts (15→13, 27→42, 54→65, 89→119) | **16/255** |
 | Inverted digits, no outline | `alphamode.h` recovers `c`, applies it in linear light | `encode(c)` over black | **2/255** |
 
-`tests/test_fps_counter.cpp` derives all
+Why the floor has to depend on the mode: in Inverted mode that same 8/255
+top row at 36 px lands near **49/255** on black — plainly visible — because
+the invert path applies coverage as a linear-light mixing ratio, which is
+what coverage is; only the Fixed path multiplies it in twice. One floor for
+all three would either keep placing Fixed digits a pixel in, or start
+placing Inverted ones a pixel out. `tests/test_fps_counter.cpp` derives all
 three constants from the blend formulae, so a change to either the floors
 or the shaders that disagrees with the other fails a test.
 
@@ -245,8 +243,7 @@ row showed as exactly that one-count darkening one pixel outside the
 margin — not changed in this pass, which owned only the HUD's own files.
 **Fixed 2026-09-14 (separate pass):** `*-edge` now applies the same
 visibility floor, converted to a pixel-count delta for its own
-colour/background via `pixel_regression_sample.py`'s
-`coverage_blend_expected()` (`HUD_MARGIN_DIFF_EDGE_DIGIT`/`_OUTLINE` in the
+colour/background (`HUD_MARGIN_DIFF_EDGE_DIGIT`/`_OUTLINE` in the
 script) — see that script's own comment above `assert_hud_margin()` for the
 derivation.
 

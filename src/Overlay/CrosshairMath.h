@@ -780,12 +780,10 @@ namespace gamescope::crosshair
 
 	// The game-resolution raster stretched onto the output, on the CPU
 	// (2026-09-06, request #14): per output pixel the element's colour, and as
-	// alpha its bilinear coverage x its opacity. EncodeStaging() multiplies the
-	// two while copying the raster into the HUD texture, which holds what ImGui's
-	// blend would leave there (ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED), so a
-	// soft edge at coverage w comes out as colour * w + background * (1 - w): a
-	// 1 px game line stretched 2x is two rows at 75 % and two at 25 % of its
-	// colour.
+	// alpha its bilinear coverage x its opacity. The composite reads a HUD texel
+	// as straight alpha, so a soft edge at coverage w comes out as
+	// colour * w + background * (1 - w): a 1 px game line stretched 2x is two rows
+	// at 75 % and two at 25 % of its colour.
 	//
 	// The bilinear mapping is ScaledQuad()'s: texel k's centre sits at
 	// q.x0 + (k + 0.5) * scale; an output pixel centre (ox + 0.5) samples

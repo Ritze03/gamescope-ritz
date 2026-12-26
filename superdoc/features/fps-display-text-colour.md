@@ -239,7 +239,7 @@ digits apart from everything else by a **marker in the texel** (2026-09-06):
 - ImGui's straight-alpha blend over black or clear therefore leaves a digit
   texel as `d · (1, 0, 1) + (a − d) · black` with **G exactly 0**, where
   `d` is the digit's own coverage and `a` the texel's alpha. So in
-  `alphamode.h`'s invert branch: `G == 0` ⇒ digit; the texel's R *is* `d`;
+  `alphamode.h`'s invert branch: `G == 0` ⇒ digit; the encoded R *is* `d`;
   the pixel becomes `bg · (1 − a) + inverted · d`, the black share
   contributing nothing. That reconstructs the layering **exactly** —
   an edge over the outline is a clean ramp from black to the inverted
@@ -248,7 +248,7 @@ digits apart from everything else by a **marker in the texel** (2026-09-06):
   inverted colour, and an outline-only texel is exactly the coverage
   blend of black.
 - `G > 0` ⇒ not a digit; the texel blends **bit-for-bit as
-  `alpha_mode_premult_encoded`** would. That is the crosshair (and, until
+  `alpha_mode_coverage`** would. That is the crosshair (and, until
   2026-09-09, the backdrop's 12 %-white border). A crosshair colour with no green at all
   (pure red, blue, magenta, black) is nudged from `G = 0` to `G = 1` while
   it shares an Inverted layer (`CrosshairFrame::bReserveInvertMarker`,
