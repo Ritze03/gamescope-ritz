@@ -23,6 +23,8 @@ All notable user-facing changes, newest first. Categories:
   Motion version; with Learned, Performance uses half precision.
 - **Switching profiles**: a right click on the profile at the top right opens the list
   of your profiles.
+- **Force-quit game**: holding Ctrl+Alt+Shift+Q now shows a message with a line that fills
+  for three seconds before the game is closed; let go to cancel.
 - **Smoother movement**: scrolling, opening cards, bars and the pictures in the menu now
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 

@@ -57,8 +57,8 @@ larger job with a different risk profile.
 | `autoclicker` | Autoclicker | `Mouse4` |
 | `force_quit` | Force-quit game | `Ctrl+Alt+Shift+Q` |
 
-`force_quit` (2026-12-15) is a third **held** action: hold its chord about two seconds and the
-hosted game is killed, never gamescope. It sits in the In-game hotkeys group. Own page with the
+`force_quit` (2026-12-15) is a third **held** action: hold its chord and, after half a second of nothing and three seconds of a
+message whose line fills, the hosted game is killed, never gamescope. It sits in the In-game hotkeys group. Own page with the
 kill method and the *why*: [force-quit.md](force-quit.md).
 
 `zoom` was added 2026-09-14 with the

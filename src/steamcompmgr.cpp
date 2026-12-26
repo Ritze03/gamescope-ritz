@@ -3633,8 +3633,6 @@ paint_all( global_focus_t *pFocus, bool async )
 		// frame, Shell open or not, so a profile with it on syncs from the start.
 		gamescope::PanelDisplay_ResolutionSyncTick();
 
-		gamescope::ForceQuit_Tick();
-
 		// M1 settings overlay: composites above every layer built above
 		// (including the cursor and the FPS HUD).
 		const int nLayersBeforeMenu = frameInfo.layers.count();

@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 
 #include <stdlib.h>
 
@@ -225,14 +226,14 @@ TEST_CASE("Steam overlay dummy route: install lookup fallback", "[process][steam
 #include <chrono>
 #include "Overlay/ForceQuit.h"
 
-TEST_CASE("force quit hold gate: a tap does nothing, a two second hold fires once", "[process][forcequit]") {
+TEST_CASE("force quit hold gate: a tap does nothing, the whole hold fires once", "[process][forcequit]") {
 	using gamescope::forcequit::HoldGate;
 	using gamescope::forcequit::kHoldMs;
 
 	HoldGate tap;
 	tap.Press( 1000 );
 	CHECK_FALSE( tap.Poll( 1000 + kHoldMs - 1 ) );
-	tap.Release();
+	tap.Release( 1000 + kHoldMs - 1 );
 	CHECK_FALSE( tap.Poll( 1000 + kHoldMs + 500 ) );   // released early: never fires
 
 	HoldGate hold;
@@ -241,9 +242,54 @@ TEST_CASE("force quit hold gate: a tap does nothing, a two second hold fires onc
 	CHECK_FALSE( hold.Poll( 5000 + kHoldMs - 1 ) );
 	CHECK( hold.Poll( 5000 + kHoldMs ) );
 	CHECK_FALSE( hold.Poll( 5000 + kHoldMs + 10 ) );   // once per press
-	hold.Release();
+	hold.Release( 8900 );
 	hold.Press( 9000 );
 	CHECK( hold.Poll( 9000 + kHoldMs ) );              // and again on the next one
+}
+
+TEST_CASE("force quit message: silent at first, a line that fills until the action, back when let go", "[process][forcequit]") {
+	using namespace gamescope::forcequit;
+	CHECK( kQuietMs == 500 );
+	CHECK( kFillMs == 3000 );
+
+	HoldGate g;
+	CHECK( g.At( 0 ).flShow == 0.0f );
+	g.Press( 1000 );
+	CHECK( g.At( 1000 + kQuietMs ).flShow == 0.0f );
+	CHECK( g.At( 1000 + kQuietMs + kFadeMs ).flShow == 1.0f );
+	for ( int i = 1; i < 10; i++ )   // evenly
+		CHECK( g.At( 1000 + kQuietMs + i * 300 ).flFill == Catch::Approx( i * 0.1f ) );
+
+	SECTION( "let go: it runs back, then leaves; a new press starts silent" )
+	{
+		g.Release( 1000 + kQuietMs + 1500 );
+		const double t = 1000 + kQuietMs + 1500;
+		CHECK( g.At( t ).flFill == Catch::Approx( 0.5f ) );
+		CHECK( g.At( t + kBackMs / 2 ).flFill == Catch::Approx( 0.25f ) );
+		CHECK( g.At( t + kBackMs ).flShow == 1.0f );
+		CHECK( g.At( t + kBackMs + kFadeMs ).flShow == 0.0f );
+		g.Press( t + kBackMs / 2 );   // no jump in the message that is leaving
+		CHECK( g.At( t + kBackMs / 2 ).flFill == Catch::Approx( 0.25f ) );
+		CHECK( g.At( t + kBackMs / 2 + kQuietMs ).flShow == 0.0f );
+		CHECK_FALSE( g.Poll( t + kHoldMs - 1 ) );
+	}
+	SECTION( "a short press shows nothing at all" )
+	{
+		g.Release( 1000 + kQuietMs - 1 );
+		for ( int i = 0; i < 1000; i += 50 )
+			CHECK( g.At( 1000 + kQuietMs + i ).flShow == 0.0f );
+	}
+	SECTION( "full exactly when it happens, and it stays while the game quits" )
+	{
+		CHECK( g.At( 1000 + kHoldMs - 1 ).flFill < 1.0f );
+		CHECK_FALSE( g.Poll( 1000 + kHoldMs - 1 ) );
+		CHECK( g.At( 1000 + kHoldMs ).flFill == 1.0f );
+		CHECK( g.Poll( 1000 + kHoldMs ) );
+		g.Release( 1000 + kHoldMs + 10 );
+		CHECK( g.At( 1000 + kHoldMs + 100 ).flFill == 1.0f );
+		CHECK( g.At( 1000 + kHoldMs + 100 ).bFired );
+		CHECK( g.At( 1000 + kHoldMs + kGraceMs + kFadeMs ).flShow == 0.0f );
+	}
 }
 
 TEST_CASE("GetDescendantPids finds grandchildren, not the root", "[process][forcequit]") {

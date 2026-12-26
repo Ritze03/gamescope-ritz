@@ -19,6 +19,7 @@ that stands still it appears, runs down and leaves as well. See `Notifications.h
 independent context, and `superdoc/planning/DECISIONS.md` #25 for the
 global-placement / per-game-mute split.
 
+- The same layer draws the force-quit message, which is no toast: [force-quit.md](force-quit.md).
 - Queue: at most 8 toasts (oldest dropped), 4 drawn at once, text truncated at 240
   chars with `U+2026`. Placement is one of nine anchors, always global; `muted` is
   per-game-eligible like any other setting.
