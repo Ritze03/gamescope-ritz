@@ -2153,3 +2153,96 @@ TEST_CASE( "top bar: the right button on the profile opens the Profiles page's l
 	shell::s_View = viewWas;
 	bShown = false;
 }
+
+TEST_CASE( "kit: what slides moves by less than a pixel, and what stands is drawn as ever", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	struct Drawn { std::vector<ImDrawVert> v, seen; std::vector<ImVec4> clips; };
+	const auto Draw = []( const std::function<void()> &fn, bool bFades = false )
+	{
+		Drawn out;
+		Headless::Get().BeginFrame();
+		kit::BeginFrame();
+		ImDrawList *pDl = kit::Dl();
+		const int n = pDl->VtxBuffer.Size;
+		fn();
+		Headless::Get().EndFrame();
+		if ( bFades )
+			kit::ApplyFades( ImGui::GetDrawData() );
+		out.v.assign( pDl->VtxBuffer.Data + n, pDl->VtxBuffer.Data + pDl->VtxBuffer.Size );
+		for ( const ImDrawCmd &c : pDl->CmdBuffer )
+			if ( c.ElemCount )
+			{
+				out.clips.push_back( c.ClipRect );
+				for ( unsigned i = 0; i < c.ElemCount; i++ )
+					out.seen.push_back( pDl->VtxBuffer[ (int)( c.VtxOffset + pDl->IdxBuffer[ (int)( c.IdxOffset + i ) ] ) ] );
+			}
+		return out;
+	};
+	const auto Things = [ & ]
+	{
+		kit::Box( kit::Dl(), ImVec2( 100.0f, 100.0f ), ImVec2( 200.0f, 120.0f ), IM_COL32_WHITE );
+		DrawText( ImRect( 100.0f, 130.0f, 300.0f, 150.0f ), TypeRole::Label, IM_COL32_WHITE, "Text" );
+		ImGui::PushClipRect( ImVec2( 100.0f, 200.0f ), ImVec2( 200.0f, 220.0f ), true );
+		kit::Box( kit::Dl(), ImVec2( 0.0f, 0.0f ), ImVec2( 400.0f, 400.0f ), IM_COL32_WHITE );
+		ImGui::PopClipRect();
+	};
+
+	// At rest nothing is different, whether something could slide or not.
+	const Drawn a = Draw( Things ), b = Draw( [ & ] { const kit::Slide s( ImVec2( 0.0f, 0.0f ) ); Things(); }, true );
+	REQUIRE( a.v.size() == b.v.size() );
+	REQUIRE( memcmp( a.v.data(), b.v.data(), a.v.size() * sizeof( ImDrawVert ) ) == 0 );
+	REQUIRE( a.clips.size() == b.clips.size() );
+
+	// Moving: the rectangle's edge lies between two pixels and is half there on both sides of it.
+	const Drawn c = Draw( [ & ] { const kit::Slide s( ImVec2( 0.0f, 0.25f ) ); kit::Box( kit::Dl(), ImVec2( 100.0f, 100.4f ), ImVec2( 200.0f, 120.0f ), IM_COL32_WHITE ); } );
+	float lo = 1e9f, hi = -1e9f;
+	for ( const ImDrawVert &v : c.v )
+		if ( v.pos.y < 110.0f )
+			( v.col >> 24 ? hi : lo ) = v.pos.y;
+	REQUIRE( std::fabs( ( lo + hi ) * 0.5f - 100.25f ) < 0.01f );   // 100, its pixel at rest, and what it slid
+	REQUIRE( std::fabs( hi - lo - 1.0f ) < 0.01f );
+
+	// Slides add up, and a clip rectangle comes along with a soft edge; what cuts it from outside stays.
+	const Drawn d = Draw( [ & ]
+	{
+		ImGui::PushClipRect( ImVec2( 0.0f, 0.0f ), ImVec2( 400.0f, 210.0f ), true );
+		{
+			const kit::Slide s( ImVec2( 0.0f, 0.25f ) );
+			const kit::Slide t( ImVec2( 0.0f, 0.5f ) );
+			Things();
+		}
+		ImGui::PopClipRect();
+	}, true );
+	const ImVec4 &clip = d.clips.back();
+	REQUIRE( ( clip.y == 200.0f && clip.w == 210.0f ) );
+	float flTop = 1e9f, flFull = 1e9f;
+	for ( const ImDrawVert &v : d.seen )
+		if ( v.pos.y > 190.0f )
+		{
+			flTop = std::min( flTop, v.pos.y );
+			if ( v.col >> 24 == 255 )
+				flFull = std::min( flFull, v.pos.y );
+		}
+	REQUIRE( std::fabs( flTop - 200.25f ) < 0.01f );
+	REQUIRE( std::fabs( flFull - 201.25f ) < 0.01f );
+
+	// Scrolling ends where the content stands on whole pixels, without a last hop.
+	kit::Scroll s;
+	s.flPos = 0.0f;
+	Session t( [ & ] { s.Step( 200.0f, 1000.0f, false ); } );
+	s.flContent = 1000.0f; s.flView = 200.0f;
+	s.To( 90.4f );
+	float flLast = 0.0f, flHop = 0.0f;
+	for ( int i = 0; i < 200; i++ )
+	{
+		t.Frame();
+		const float fl = s.Pos() - s.Rest().y;
+		flHop = flLast > 89.5f ? std::max( flHop, std::fabs( fl - flLast ) ) : 0.0f;
+		flLast = fl;
+	}
+	REQUIRE( flLast == 90.0f );
+	REQUIRE( s.Rest().y == 0.0f );
+	REQUIRE( flHop < 0.2f );
+}

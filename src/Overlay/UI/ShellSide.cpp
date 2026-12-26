@@ -33,8 +33,9 @@ namespace gamescope::ui::shell
 			for ( int i = 0; i < n; i++ )
 			{
 				const float v = win.pflSamples[ win.nCount - (size_t)n + (size_t)i ], h = ImSaturate( v / win.flCeiling ) * r.GetHeight();
-				kit::Dl()->AddRectFilled( ImVec2( x0 + flPitch * (float)i, r.Max.y - h ), ImVec2( x0 + flPitch * (float)( i + 1 ) - ImMin( 1.0f, flPitch * 0.3f ), r.Max.y ),
-					win.flOutlier > 0.0f && v >= win.flOutlier ? Col( Role::Warn ) : Col( Role::AccentBase ) );
+				// Its height exactly, its sides on whole pixels.
+				kit::Box( kit::Dl(), ImVec2( kit::Whole( x0 + flPitch * (float)i ), r.Max.y - h ), ImVec2( kit::Whole( x0 + flPitch * (float)( i + 1 ) - ImMin( 1.0f, flPitch * 0.3f ) ), r.Max.y ),
+					win.flOutlier > 0.0f && v >= win.flOutlier ? Col( Role::Warn ) : Col( Role::AccentBase ), 0.0f, 0, 1.0f );
 			}
 		}
 
@@ -740,12 +741,14 @@ Graph( rc, win );
 		ImGui::PushClipRect( rcDet.Min, rcDet.Max, true );
 		ImGui::PushID( sShown.c_str() );
 		const int nVtx = kit::Dl()->VtxBuffer.Size;
-		const float flTop = rcDet.Min.y - std::round( s_Scroll.flPos );
+		const float flTop = rcDet.Min.y - s_Scroll.Pos();
+		kit::Slide slide( s_Scroll.Rest() );
 		Flow flow{ rc.Min.x + P, rc.GetWidth() - 2.0f * P, flTop + ur( f.bCompact ? 10.0f : 16.0f ), flTop };
 		if ( pE )
 			Details( *pE, flow );
 		else if ( !area.HasContent() || !LogLine( area, flow ) )
 			AtRest( area, ePic, flow );
+		slide.End();
 		s_flContent = flow.y + ur( f.bCompact ? 6.0f : 14.0f ) - flTop;
 		const float flDur = MotionDuration( tok::kDurRegion, Motion::Fade ), a = flDur > 0.0f ? ImSaturate( ( (float)ImGui::GetTime() - s_flEntryAt ) / flDur ) : 1.0f;
 		if ( a < 1.0f )

@@ -42,7 +42,7 @@ namespace gamescope::ui::shell
 		void Separator( const ImRect &rc )
 		{
 			if ( config::LiveSettings().overlay.separator_lines )
-				kit::Dl()->AddRectFilled( ImVec2( rc.Min.x + ur( Pad() ), rc.Min.y ), ImVec2( rc.Max.x - ur( Pad() ), rc.Min.y + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
+				kit::Box( kit::Dl(), ImVec2( rc.Min.x + ur( Pad() ), rc.Min.y ), ImVec2( rc.Max.x - ur( Pad() ), rc.Min.y + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
 		}
 
 		// What a row can be: it sits in a list of others, or in a small grid.
@@ -306,7 +306,8 @@ namespace gamescope::ui::shell
 				kit::SetGlide( idT, at.x );
 				kit::SetGlide( idT ^ 1u, at.y );
 			}
-			const ImVec2 a( rcP.Min.x + kit::Glide( idT, at.x, 0.22f ) * k, rcP.Min.y + kit::Glide( idT ^ 1u, at.y, 0.22f ) * k ), b( a.x + sz.x * k, a.y + sz.y * k );
+			const kit::Slide slide( ImVec2( ( kit::Glide( idT, at.x, 0.22f ) - at.x ) * k, ( kit::Glide( idT ^ 1u, at.y, 0.22f ) - at.y ) * k ) );
+			const ImVec2 a( rcP.Min.x + at.x * k, rcP.Min.y + at.y * k ), b( a.x + sz.x * k, a.y + sz.y * k );
 			overlay::HudPreview_At( pDl, a, kk * k, -1, bDead ? 0.46f : 1.0f, bDead );
 			kit::Ring( ImRect( a.x - u( 1.5f ), a.y - u( 1.5f ), b.x + u( 1.5f ), b.y + u( 1.5f ) ), u( 5.0f ), bDead ? White( 0.36f ) : Col( Role::AccentBase ), u( 1.5f ) );
 			ImGui::PopID();
@@ -327,7 +328,7 @@ namespace gamescope::ui::shell
 				if ( yy > y )
 				{
 					if ( bDraw && config::LiveSettings().overlay.separator_lines )
-						kit::Dl()->AddRectFilled( ImVec2( x0, yy + ur( 4.0f ) ), ImVec2( x1, yy + ur( 4.0f ) + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
+						kit::Box( kit::Dl(), ImVec2( x0, yy + ur( 4.0f ) ), ImVec2( x1, yy + ur( 4.0f ) + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
 					yy += ur( 14.0f );
 				}
 				else
@@ -818,9 +819,10 @@ namespace gamescope::ui::shell
 			const ImGuiID id = ImGui::GetID( "card" );
 			RevealGrown( id, y, s.H( p.flRow ), flTop );
 			// Cards glide to a new place and a new height.
-			const float h = std::round( kit::Glide( id, s.H( p.flRow ), tok::kDurGlide ) );
-			x = std::round( kit::Glide( id ^ 1u, x, tok::kDurGlide ) );
-			y = std::round( kit::Glide( id ^ 2u, y, tok::kDurGlide ) ) + flTop;
+			const float H = s.H( p.flRow ), h = std::round( H ) + kit::Glide( id, H, tok::kDurGlide ) - H;
+			const kit::Slide slide( ImVec2( kit::Glide( id ^ 1u, x, tok::kDurGlide ) - x, kit::Glide( id ^ 2u, y, tok::kDurGlide ) - y ), h != std::round( H ) );
+			x = std::round( x );
+			y = std::round( y ) + flTop;
 			const ImRect rc( x, y, x + w, y + h );
 			Fill( rc, Col( Role::Card ), 12.0f );
 			kit::Rim( rc, u( 12.0f ), Col( Role::Rim ) );
@@ -930,8 +932,6 @@ namespace gamescope::ui::shell
 			float              flDragY = 0.0f;
 			std::string        sSaid;             // "Copied ..."
 			double             flSaidAt = -10.0;
-			// The scroll position is a fraction; only here does it become the pixel the lines stand on.
-			float Top() const { return std::round( s_Scroll.flPos ); }
 			bool AtEnd() const { return s_Scroll.flGoal >= s_Scroll.Max() - 1.0f; }
 		} s_Log;
 
@@ -1097,7 +1097,7 @@ namespace gamescope::ui::shell
 			ImGui::PushID( "log" );
 			const Hit h = Press( "lines", rcIn );
 			const bool bMouse = ImGui::IsMousePosValid();
-			const auto LineAt = [ & ]( float y ) { return (int)std::floor( ( y - rcIn.Min.y + s_Log.Top() ) / hR ); };
+			const auto LineAt = [ & ]( float y ) { return (int)std::floor( ( y - rcIn.Min.y + s_Scroll.Pos() ) / hR ); };
 			if ( h.bPressed )
 			{
 				Select( nullptr );
@@ -1148,19 +1148,22 @@ namespace gamescope::ui::shell
 					kit::NoteMoving();
 			}
 			ImGui::PushClipRect( rcIn.Min, rcIn.Max, true );
+			kit::Slide slide( s_Log.bScrolls ? ImVec2( 0.0f, s_Scroll.Pos() - s_Scroll.flPos ) : s_Scroll.Rest() );
 			const int n0 = ImMax( 0, (int)( s_Scroll.flPos / hR ) ), n1 = ImMin( (int)lines.size(), n0 + (int)( rcIn.GetHeight() / hR ) + 2 );
 			const float wTime = W( TypeRole::Key, "00:00:00.000" ), wSev = W( TypeRole::Key, "error" ) + u( 3.0f ), wScope = W( TypeRole::Key, "0" ) * (float)s_Log.nScope + u( 4.0f );   // as wide as the longest source: all letters have one width
 			const int nOver = h.bHover && !h.bHeld ? LineAt( io.MousePos.y ) : -1;
 			for ( int i = n0; i < n1; i++ )
 			{
 				const ContentLine &l = lines[ (size_t)i ];
-				const ImRect rc( rcIn.Min.x, rcIn.Min.y + (float)i * hR - s_Log.Top(), rcIn.Max.x, rcIn.Min.y + (float)( i + 1 ) * hR - s_Log.Top() );
-				// Neighbours that are selected are one area.
+				const ImRect rc( rcIn.Min.x, rcIn.Min.y + (float)i * hR - s_Scroll.Pos(), rcIn.Max.x, rcIn.Min.y + (float)( i + 1 ) * hR - s_Scroll.Pos() );
+				// Neighbours that are selected are one area, drawn once: no seams while it moves.
 				const auto On = [ & ]( int n ) { return n >= 0 && n < (int)lines.size() && s_LogSel.Has( lines[ (size_t)n ].ulSeq ); };
-				if ( On( i ) )
+				if ( On( i ) && ( i == n0 || !On( i - 1 ) ) )
 				{
-					const bool bUp = On( i - 1 ), bDown = On( i + 1 );
-					Fill( rc, Col( Role::Selection ), bUp && bDown ? 0.0f : 8.0f, bUp ? ImDrawFlags_RoundCornersBottom : bDown ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll );
+					int n = i + 1;
+					while ( n <= n1 && On( n ) )
+						n++;
+					Fill( ImRect( rc.Min.x, rc.Min.y - ( On( i - 1 ) ? hR : 0.0f ), rc.Max.x, rc.Min.y + (float)( n - i ) * hR ), Col( Role::Selection ), 8.0f );
 				}
 				Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( ImGui::GetID( (void *)(uintptr_t)l.ulSeq ), i == nOver ) ), 8.0f );
 				float xx = rc.Min.x + ur( Pad() );
@@ -1176,6 +1179,7 @@ namespace gamescope::ui::shell
 				Cell( l.sScope.c_str(), wScope, Col( Role::TextMeta ) );
 				DrawText( ImRect( xx, rc.Min.y, rc.Max.x - ur( Pad() ), rc.Max.y ), TypeRole::Key, nSev ? SeverityCol( nSev ) : Col( Role::TextPrimary ), l.sText.c_str() );
 			}
+			slide.End();
 			ImGui::PopID();
 			ImGui::PopClipRect();
 			if ( flAll > rcIn.GetHeight() + 1.0f )
@@ -1326,7 +1330,10 @@ namespace gamescope::ui::shell
 		ImGui::PushID( area.Id().c_str() );
 		if ( area.HasContent() && area.AreRowsInInspector() )
 		{
-			DrawLog( area, ImRect( rcView.Min.x, rcView.Min.y + flRise, rcView.Max.x, rcView.Max.y + flRise ) );
+			{
+				const kit::Slide rise( ImVec2( 0.0f, flRise ) );
+				DrawLog( area, rcView );
+			}
 			ImGui::PopID();
 			if ( flAlpha < 1.0f )
 				kit::FadeVertices( kit::Dl(), nVtx, flAlpha );
@@ -1371,10 +1378,11 @@ namespace gamescope::ui::shell
 		}
 		const ImRect rcClip( rcView.Min.x, rcView.Min.y, rcView.Max.x, rcView.Max.y + ur( f.gut ) );
 		s_Scroll.Step( flView, flAll, Over( rcClip ) );
-		const float flTop = rcView.Min.y - std::round( s_Scroll.flPos ) + flRise;
+		const float flTop = rcView.Min.y - s_Scroll.Pos();
 
 		s_bSelSeen = false;
 		ImGui::PushClipRect( ImVec2( rcClip.Min.x - 1.0f, rcClip.Min.y ), ImVec2( rcClip.Max.x + 1.0f, rcClip.Max.y ), true );
+		kit::Slide slide( ImVec2( 0.0f, flRise + s_Scroll.Rest().y ) );
 		float y = 0.0f;
 		for ( size_t i = 0; i < wide.size(); i++ )
 		{
@@ -1394,6 +1402,7 @@ namespace gamescope::ui::shell
 		}
 		if ( bDoc )
 			DrawDoc( rcView.Min.x, flTop + flAll - s_Doc.flH, w, rcClip );
+		slide.End();
 		ImGui::PopClipRect();
 		ImGui::PopID();
 

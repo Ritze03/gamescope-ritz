@@ -111,7 +111,7 @@ with none it says "Nothing unusual in this session".
   menu starts at the end without a movement.
 - What stands in view stays there when old lines drop out above it (`LogLines()` shifts the position
   with them). `Why:` with a full buffer every new line moved the text one row, also while reading.
-- The position is a fraction; `s_Log.Top()` is the one place that makes a pixel of it.
+- The lines move by less than a pixel while they move and stand on whole ones (`Scroll::Pos()`, `kit::Slide`).
 
 ## Related links
 

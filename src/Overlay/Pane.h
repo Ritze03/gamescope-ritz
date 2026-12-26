@@ -132,6 +132,11 @@ namespace gamescope::overlay
 		void  DrawTips( bool bPlain, int &nCorner, double &flBusy );
 
 		ImRect m_rc;
+		// While something glides or runs, what moves may stand between two pixels; what stands stays crisp.
+		mutable float m_flFree = 0.0f;          // kit::GlideFree()
+		std::vector<ImVec2> *m_pWas = nullptr;  // where the rectangles and lines of text were in the last frame
+		mutable size_t m_nWas = 0;
+		float FreeAt( ImVec2 a, ImVec2 b = {} ) const;
 		bool   m_bInput = true;
 		std::vector<Part> m_Parts;
 		mutable std::vector<pictures::Box> m_Taken;

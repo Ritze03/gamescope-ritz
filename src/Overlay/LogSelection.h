@@ -176,7 +176,7 @@ namespace gamescope
 	{
 		flPos = std::max( flPos, flEnd - flView );
 		const float d = flEnd - flPos;
-		if ( !bGlide || d < 0.5f || flView <= 0.0f )
+		if ( !bGlide || d < 0.1f || flView <= 0.0f )
 			return flEnd;
 		return flEnd - d * std::pow( 0.5f, std::min( flDeltaTime, 0.05f ) * ( 1.0f + 4.0f * d / flView ) / 0.045f );
 	}

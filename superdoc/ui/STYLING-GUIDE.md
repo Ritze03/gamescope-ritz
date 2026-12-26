@@ -185,6 +185,33 @@ const float h = kit::Hover( id, hit.bHover );
   stands does not. A menu at rest over a still game draws nothing.
 - Do NOT use a fixed step per frame: 240 Hz would be four times as fast as 60 Hz.
 
+### Less than a pixel (2026-12-26)
+
+The user: *"do everything with some nice subpixel moving, so it actually shifts around nicely and is as
+precise as possible even though the screen resolution doesn't give that preciseness"*. The rule: **what
+stands is on whole pixels, what moves is not.** One helper, `kit::Slide` (`UI/Kit.h`):
+
+```cpp
+const kit::Slide slide( ImVec2( 0.0f, kit::Glide( id, y, tok::kDurGlide ) - y ) );   // what is still missing
+DrawCard( x, y );                                                                    // where it ENDS
+```
+
+- Lay a thing out where it ends, on whole pixels as ever, and slide it from there. Everything drawn while
+  the Slide lives is moved, text included, and the movement ends exactly on the pixel. At rest the Slide
+  does nothing at all, so nothing that stands looks different. Clip rectangles pushed meanwhile come along
+  with a soft edge (`ApplyFades()` cuts it; the renderer can only cut whole pixels).
+- Scrolling: content at `scroll.Pos()`, inside `kit::Slide slide( scroll.Rest() );`, and `slide.End()`
+  before `FadeEdges()`. Never `std::round( scroll.flPos )` alone.
+- Rectangles: `kit::Box()`, not `AddRectFilled()`. ImGui cuts a rectangle without rounding at whole pixels;
+  Box makes its edges soft in a Slide. `flFree` 1: a value bar that has its true length also at rest.
+  Rounded rectangles, circles and lines are exact anyway. Parts that touch each other: let them overlap or
+  leave a gap, two soft edges on one pixel let the ground through.
+- Pictures (`Pane`) do it by themselves: a rectangle or a line of text that is somewhere else than in the
+  last frame while something glides stands between pixels, everything else stays crisp.
+- `Why text slides too:` looked at in quarter pixels, a line is only a little softer half way between two
+  pixels and does not shimmer, while a text that hops on a card that glides is plainly visible.
+- Not for the HUD and the crosshair over the game: their pixels are chosen.
+
 ## Before you finish
 
 1. Screenshots at 1280x720, 1920x1080, 3440x1440 and 3840x2160, UI scale 0.5, 1, 2, and once with a

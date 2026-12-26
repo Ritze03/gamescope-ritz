@@ -7,6 +7,7 @@
 #include "Overlay/Fonts.h"
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 
 namespace gamescope::ui
@@ -121,6 +122,8 @@ namespace gamescope::ui
 		return lay;
 	}
 
+	static std::optional<kit::Slide> s_PaneSlide;   // of the pane between Begin and End
+
 	ModalPane ModalPaneBegin( const ImRect &rcBox, const char *pszId )
 	{
 		ImGui::PushID( pszId );
@@ -129,7 +132,8 @@ namespace gamescope::ui
 		pane.rcInner = kit::Inset( rcBox, 0.0f, u( 6.0f ) );
 		ImGui::PushClipRect( pane.rcInner.Min, pane.rcInner.Max, true );
 		const kit::Scroll &sc = ScrollFor( ImGui::GetID( "scroll" ) );
-		pane.flOriginY = pane.flCursorY = pane.rcInner.Min.y - std::round( sc.flPos );
+		pane.flOriginY = pane.flCursorY = pane.rcInner.Min.y - sc.Pos();
+		s_PaneSlide.emplace( sc.Rest() );
 		return pane;
 	}
 	ImRect ModalPaneNextRow( ModalPane &pane, float flHeightBase )
@@ -145,6 +149,7 @@ namespace gamescope::ui
 	}
 	void ModalPaneEnd( ModalPane &pane )
 	{
+		s_PaneSlide.reset();
 		kit::Scroll &sc = ScrollFor( ImGui::GetID( "scroll" ) );
 		sc.Step( pane.rcInner.GetHeight(), pane.flCursorY - pane.flOriginY, s_bInput && ImGui::IsMouseHoveringRect( pane.rcInner.Min, pane.rcInner.Max ) );
 		kit::FadeEdges( pane.rcInner, ImMin( sc.flPos, u( 18.0f ) ), ImMin( sc.Max() - sc.flPos, u( 18.0f ) ) );
@@ -192,7 +197,7 @@ namespace gamescope::ui
 		if ( t < 1.0f )
 			kit::NoteMoving();
 		const float e = bLive ? Ease( t ) : 1.0f - t * t;
-		const float flRise = bFull ? std::round( ( 1.0f - e ) * u( 10.0f ) ) : 0.0f;
+		const float flRise = bFull ? ( 1.0f - e ) * u( 10.0f ) : 0.0f;
 
 		ImGui::SetNextWindowPos( rcSlab.Min );
 		ImGui::SetNextWindowSize( rcSlab.GetSize() );
@@ -220,8 +225,9 @@ namespace gamescope::ui
 			if ( s.spec.bLarge )
 				s.flBodyH = flMaxBody;
 			const float w = s.spec.bLarge ? vLarge.x : ModalWidthPx( rcSlab.GetWidth(), s.spec.flWidthBase ), h = flTitle + ImMin( s.flBodyH, flMaxBody ) + flFoot;
-			const ImVec2 v( std::round( rcSlab.GetCenter().x - w * 0.5f ), std::round( rcSlab.GetCenter().y - h * 0.5f ) + flRise );
+			const ImVec2 v( std::round( rcSlab.GetCenter().x - w * 0.5f ), std::round( rcSlab.GetCenter().y - h * 0.5f ) );
 			const ImRect rc( v, ImVec2( v.x + w, v.y + std::round( h ) ) );
+			kit::Slide rise( ImVec2( 0.0f, flRise ) );
 			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::Popup ), 24.0f, 70.0f, 0.5f );
 
 			const float flPad = ur( kPadX );
@@ -248,6 +254,7 @@ namespace gamescope::ui
 			const bool bOk = !s.spec.fnPrimaryEnabled || s.spec.fnPrimaryEnabled();
 			const bool bCancel = ButtonAt( "cancel", rc0, "Cancel" );
 			const bool bGo = ButtonAt( "primary", rc1, pszPrimary, s.spec.bPrimaryDanger ? Look::Danger : Look::Main, !bOk );
+			rise.End();
 			kit::FadeVertices( pDl, nVtx, e );
 			SetCompact( bType );
 
@@ -450,9 +457,10 @@ namespace gamescope::ui
 			}
 			sc.Step( rcIn.GetHeight(), h * (float)nCount, bOver );
 			ImGui::PushClipRect( rcIn.Min, rcIn.Max, true );
+			kit::Slide lines( sc.Rest() );
 			for ( int i = 0; i < nCount; ++i )
 			{
-				const float y = rcIn.Min.y + h * (float)i - std::round( sc.flPos );
+				const float y = rcIn.Min.y + h * (float)i - sc.Pos();
 				if ( y > rcIn.Max.y || y + h < rcIn.Min.y )
 					continue;
 				const ImRect rc( rcIn.Min.x, y, rcIn.Max.x, y + h );
@@ -493,6 +501,7 @@ namespace gamescope::ui
 				DrawText( ImRect( x, rc.Min.y, x1, rc.Max.y ), TypeRole::ControlStrong, Col( Role::TextPrimary ), pszLabel );
 				ImGui::PopID();
 			}
+			lines.End();
 			kit::FadeEdges( rcIn, ImMin( sc.flPos, u( 18.0f ) ), ImMin( sc.Max() - sc.flPos, u( 18.0f ) ) );
 			ImGui::PopClipRect();
 			ImGui::PopID();

@@ -78,7 +78,8 @@ Everything not inside a `Row` or `Keep` fades without knowing about it.
 
 `src/Overlay/UI/Tokens.h`. Appearance > Animations: Full, Reduced, Off. Every duration goes through
 `MotionDuration( seconds, Motion::Move | Motion::Fade )`: Reduced keeps fades (at most 0.09 s) and
-drops movement, Off drops both. `kit::Glide()` does it by itself.
+drops movement, Off drops both. `kit::Glide()` does it by itself. What moves goes through `kit::Slide`
+(STYLING-GUIDE, "Less than a pixel").
 
 ```cpp
 const float flOpen = kit::Glide( id, bOpen ? 1.0f : 0.0f, tok::kDurGlide );                 // moves

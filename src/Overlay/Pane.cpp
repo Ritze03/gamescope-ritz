@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cmath>
 #include <map>
+#include <utility>
 
 extern std::atomic<GamescopeAppTextureColorspace> g_eLastBaseLayerColorspace;   // rendervulkan.cpp
 
@@ -122,7 +123,7 @@ namespace gamescope::overlay
 		float FontPx( const Pane::Style &o ) { return fonts::RasterSize( ui::Px( o.s * kEmToFont ) ); }
 
 		// Since when each kind is on screen; one that was gone for a frame appears again.
-		struct { double flAt = 0.0; int nSeen = -9; int nCorner = 0; double flBusy = 0.0; } s_Shown[ (int)PictureKind::Count ];
+		struct { double flAt = 0.0; int nSeen = -9; int nCorner = 0; double flBusy = 0.0; std::vector<ImVec2> was; } s_Shown[ (int)PictureKind::Count ];
 	}
 
 	bool Pane::IsGame( PictureKind eKind ) { const View &v = ViewOf( eKind ); return v.fnGame && v.fnGame(); }
@@ -132,15 +133,34 @@ namespace gamescope::overlay
 		if ( GetAnimations() != Animations::Full )
 			return 1e6;
 		kit::NoteMoving();
+		m_flFree = 1.0f;
 		return ImGui::GetTime() * 1000.0;
 	}
-	float Pane::Glide( const char *pszName, float flTo ) const { return kit::Glide( ImGui::GetID( pszName ), flTo, tok::kDurSurface ); }
+	float Pane::Glide( const char *pszName, float flTo ) const
+	{
+		const ImGuiID id = ImGui::GetID( pszName );
+		const float fl = kit::Glide( id, flTo, tok::kDurSurface );
+		m_flFree = std::max( m_flFree, kit::GlideFree( id ) );
+		return fl;
+	}
+	float Pane::FreeAt( ImVec2 a, ImVec2 b ) const
+	{
+		if ( !m_pWas )
+			return 0.0f;
+		const size_t n = std::exchange( m_nWas, m_nWas + 2 );
+		if ( m_pWas->size() < n + 2 )
+			m_pWas->resize( n + 2 );
+		const ImVec2 a0 = std::exchange( ( *m_pWas )[ n ], a ), b0 = std::exchange( ( *m_pWas )[ n + 1 ], b );
+		return a0.x != a.x || a0.y != a.y || b0.x != b.x || b0.y != b.y ? m_flFree : 0.0f;
+	}
 
 	// ---- shapes ---------------------------------------------------------------
 	void Pane::Rect( float x, float y, float rw, float rh, ImU32 col, float flRound ) const
 	{
+		const ImVec2 a = Px( x, y ), b = Px( x + rw, y + rh );
+		const float flFree = FreeAt( a, b );
 		if ( rw > 0.0f && rh > 0.0f )
-			kit::Dl()->AddRectFilled( Px( x, y ), Px( x + rw, y + rh ), A( col ), ui::Px( flRound ) );
+			kit::Box( kit::Dl(), a, b, A( col ), ui::Px( flRound ), 0, flFree );
 	}
 	void Pane::Box( float x, float y, float rw, float rh, ImU32 col, float flWidth, float flRound ) const
 	{
@@ -199,7 +219,7 @@ namespace gamescope::overlay
 	{
 		a = A( a );
 		b = A( b );
-		kit::Dl()->AddRectFilledMultiColor( Px( x, y ), Px( x + rw, y + rh ), a, bSideways ? b : a, b, bSideways ? a : b );
+		kit::Grad( kit::Dl(), Px( x, y ), Px( x + rw, y + rh ), a, bSideways ? b : a, b, bSideways ? a : b );
 	}
 	void Pane::Clip( float x, float y, float rw, float rh ) const { kit::Dl()->PushClipRect( Px( x, y ), Px( x + rw, y + rh ), true ); }
 
@@ -210,7 +230,10 @@ namespace gamescope::overlay
 		const float flSize = FontPx( o );
 		const float flX = o.a == Align::Left ? x : x - TextW( s, o ) * ( o.a == Align::Center ? 0.5f : 1.0f );
 		Keep( flX, y - o.s, TextW( s, o ), o.s * 1.3f );
-		kit::Text( kit::Dl(), Px( flX, y ), Spec( o ), flSize, A( o.c ? o.c : Col( Role::OnPane2 ) ), s.c_str() );
+		const ImVec2 v = Px( flX, y );
+		const float flFree = FreeAt( v );
+		const kit::Slide slide( ImVec2( ( v.x - std::round( v.x ) ) * flFree, ( v.y - std::round( v.y ) ) * flFree ) );
+		kit::Text( kit::Dl(), v, Spec( o ), flSize, A( o.c ? o.c : Col( Role::OnPane2 ) ), s.c_str() );
 	}
 	float Pane::Label( float x, float y, const std::string &s, const Style &o_ ) const
 	{
@@ -504,6 +527,8 @@ namespace gamescope::overlay
 		const Animations eAnim = GetAnimations();
 		const float flDur = eAnim == Animations::Full ? 0.42f : eAnim == Animations::Reduced ? tok::kDurState : 0.0f;
 		c.p = flDur > 0.0f ? std::clamp( (float)( flNow - shown.flAt ) / flDur, 0.0f, 1.0f ) : 1.0f;
+		c.m_flFree = std::min( 1.0f, 4.0f * ( 1.0f - c.p ) );
+		c.m_pWas = &shown.was;
 		if ( c.p < 1.0f )
 			kit::NoteMoving();
 		const ImVec2 m = ImGui::GetIO().MousePos;
