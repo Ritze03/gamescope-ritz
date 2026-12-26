@@ -80,7 +80,9 @@ namespace gamescope::ui::shell
 				kit::NoteMoving();
 			}
 		}
-		const kit::Thumb t = kit::ThumbAt( s, s.flPos, H, flMin );
+		kit::Thumb t = kit::ThumbAt( s, s.flPos, H, flMin );
+		if ( s.flPos == s.flGoal && !h.bHeld )   // between two pixels only while it moves
+			t = { std::round( t.y ), std::round( t.h ) };
 		const float k = kit::Hover( h.id, h.bHover || h.bHeld );
 		const ImRect rc( rcBar.Min.x - u( 2.0f ) * k, rcBar.Min.y + t.y, rcBar.Max.x, rcBar.Min.y + t.y + t.h );
 		Fill( rc, White( h.bHeld ? 0.52f : 0.26f + 0.12f * k ), rc.GetWidth() / Scale() * 0.5f );

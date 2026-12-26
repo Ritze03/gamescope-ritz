@@ -5,13 +5,16 @@
 
 #include "LogCapture.h"
 #include "Palette.h"
-#include "UI/Registry.h"
-#include "steamcompmgr.hpp"
+#include "LogSelection.h"
+#include "UI/Controls.h"
+#include "UI/ShellState.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -46,6 +49,8 @@ namespace gamescope
 
 			LogCapture::Snapshot snap = fnFetch();
 			tab.vecLines = std::move( snap.vecLines );
+			// Two threads can take a number and store their lines the other way round.
+			std::sort( tab.vecLines.begin(), tab.vecLines.end(), []( const LogCapture::Line &a, const LogCapture::Line &b ) { return a.ulSeq < b.ulSeq; } );
 			tab.ulLastSeenGeneration = snap.ulGeneration;
 			tab.bHasEverSeenData = tab.bHasEverSeenData || !tab.vecLines.empty();
 		}
@@ -55,8 +60,17 @@ namespace gamescope
 	// tab, no copy unless something actually changed -- matches every other
 	// panel calling its own Ensure*Loaded()/GetState() unconditionally each
 	// frame, the way every panel's own Ensure*Loaded() did.
+	// A steady stream is taken in thirty times a second: the list is rebuilt from up to 8000 lines each
+	// time, and the glide of the list hides the steps.
 	static void RefreshBothTabs()
 	{
+		using Clock = std::chrono::steady_clock;
+		static Clock::time_point s_At{};
+		if ( s_GamescopeTab.ulLastSeenGeneration == LogCapture::GetGamescopeLogGeneration() && s_GameTab.ulLastSeenGeneration == LogCapture::GetGameLogGeneration() )
+			return;
+		if ( Clock::now() - s_At < std::chrono::milliseconds( 33 ) )
+			return ui::kit::NoteMoving();   // the next frame has them
+		s_At = Clock::now();
 		RefreshTab( s_GamescopeTab, LogCapture::GetGamescopeLogGeneration(), LogCapture::GetGamescopeLog );
 		RefreshTab( s_GameTab, LogCapture::GetGameLogGeneration(), LogCapture::GetGameLog );
 	}
@@ -122,9 +136,9 @@ namespace gamescope
 			return true;
 		}
 
-		// One merged, filtered view of both buffers. Rebuilt per call; the
-		// per-tab snapshots underneath it are still generation-gated, so an
-		// idle log copies nothing.
+		// One merged, filtered view of both buffers. Lines() keeps it until a
+		// line comes or a filter changes: the list, the right column and the
+		// keys all read it in every frame.
 		//
 		// THE TWO RINGS ARE MERGED IN ARRIVAL ORDER, not one after the other.
 		// Appending every gamescope line and then every game line -- which is
@@ -136,8 +150,6 @@ namespace gamescope
 		// needed (two lines can share a millisecond; they cannot share a seq).
 		std::vector<ui::ContentLine> BuildLines()
 		{
-			RefreshBothTabs();
-
 			std::vector<ui::ContentLine> vec;
 			vec.reserve( s_GamescopeTab.vecLines.size() + s_GameTab.vecLines.size() );
 
@@ -173,6 +185,35 @@ namespace gamescope
 				[]( const ui::ContentLine &a, const ui::ContentLine &b )
 				{ return a.ulSeq < b.ulSeq; } );
 			return vec;
+		}
+
+		const std::vector<ui::ContentLine> &Lines( uint64_t *pulVersion = nullptr )
+		{
+			static std::vector<ui::ContentLine> s_Lines;
+			static uint64_t s_ulVersion = 0;
+			static std::tuple<uint64_t, uint64_t, uint32_t, uint32_t, std::string> s_Of;
+			RefreshBothTabs();
+			std::tuple of( s_GamescopeTab.ulLastSeenGeneration, s_GameTab.ulLastSeenGeneration, s_nSources, s_nSeverity, s_sFilter );
+			if ( !s_ulVersion || of != s_Of )
+			{
+				s_Of = std::move( of );
+				s_Lines = BuildLines();
+				s_ulVersion++;
+			}
+			if ( pulVersion )
+				*pulVersion = s_ulVersion;
+			return s_Lines;
+		}
+
+		bool HasLine( uint64_t ulSeq )
+		{
+			for ( const TabState *p : { &s_GamescopeTab, &s_GameTab } )
+			{
+				const auto it = std::lower_bound( p->vecLines.begin(), p->vecLines.end(), ulSeq, []( const LogCapture::Line &l, uint64_t ul ) { return l.ulSeq < ul; } );
+				if ( it != p->vecLines.end() && it->ulSeq == ulSeq )
+					return true;
+			}
+			return false;
 		}
 
 		// Counts WITHOUT building the view. CountShown() feeds the area
@@ -317,29 +358,23 @@ namespace gamescope
 		// server, to gamescope's native Wayland clients, and (when nested)
 		// to the host session's clipboard. See
 		// superdoc/features/clipboard-sync.md.
-		a.Action( "log.copy", "Copy to clipboard", "Copy to clipboard", []
+		a.Action( "log.copy", "Copy all lines", "Copy all", []
 			{
-				std::string sOut;
-				for ( const ui::ContentLine &line : BuildLines() )
-				{
-					if ( !line.sScope.empty() )
-					{
-						sOut += line.sScope;
-						sOut += ": ";
-					}
-					sOut += line.sText;
-					sOut += '\n';
-				}
-				gamescope_post_selection( std::move( sOut ) );
+				ui::controls::ClipboardWrite( LogCopyText( Lines() ) );
+				ui::shell::LogCopied( Lines().size() );
 			} )
-			.Short( "Copies all visible lines." )
-			.Help( "Copies every visible line as plain text to the clipboard, where it can be pasted "
-			       "into a game, into another Gamescope-Ritz window, or -- when Gamescope-Ritz is "
-			       "running nested -- into any application on the host session." )
+			.Short( "Copies every line the filters show." )
+			.Help( "Copies every line the filters show as plain text to the clipboard, with its time and "
+			       "level, where it can be pasted into a game, into another Gamescope-Ritz window, or -- "
+			       "when Gamescope-Ritz is running nested -- into any application on the host session. "
+			       "To copy only some of them, select them in the list and press Ctrl+C." )
 			.Keywords( "copy clipboard export text" );
 
 		// ---- the captured text itself ------------------------------------
-		a.Content( []{ return BuildLines(); } );
+		a.Content( ui::Area::LiveContent{
+			.fnLines   = []() -> const std::vector<ui::ContentLine> & { return Lines(); },
+			.fnVersion = []{ uint64_t ul; Lines( &ul ); return ul; },
+			.fnHas     = HasLine } );
 		a.FollowsTail( []{ return s_bAutoScroll; } );
 
 		// THE SHEET IS THE LOG. Everything declared above configures the VIEW

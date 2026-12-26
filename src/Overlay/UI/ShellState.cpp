@@ -419,7 +419,7 @@ namespace gamescope::ui::shell
 		if ( s_sSelectedArea != sAreaId )
 		{
 			s_sSelectedArea = sAreaId;
-			s_ulSelectedLine = 0;
+			s_LogSel.Clear();
 			s_flAreaAt = ImGui::GetCurrentContext() ? (float)ImGui::GetTime() : -1.0f;
 		}
 		if ( const RailGroup e = RailGroupForId( sAreaId ); !GroupOpen( e ) )

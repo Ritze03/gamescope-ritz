@@ -293,6 +293,9 @@ namespace
 	struct All { bool bSw = false, bDead = false, bGate = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
 	struct Side { bool bMain = true, bFx1 = false, bFx2 = false, bKeep1 = false, bKeep2 = false, bKeep3 = false, bLevel = false, bParent = false, bChild = false, bNo = false;
 		float fl1 = 0.5f, fl2 = 0.5f, fl3 = 0.5f, flChild = 5.0f; int nHow = 0, nCount = 4; } s_side;
+	std::vector<ui::ContentLine> s_LogLines;
+	uint64_t s_ulLogVersion = 1, s_ulLogFirst = 1;
+	std::string s_sLogFilter;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
 {
@@ -370,6 +373,15 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	m.Switch( "s.child", "Child", Bind( &s_side.bChild ) ).Default( false ).Help( "h" ).PartOf( "s.parent" ).DisabledUnless( []{ return s_side.bParent; }, "Needs its parent" );
 	m.Slider( "s.childsl", "Child slider", Bind( &s_side.flChild ) ).Range( 0.0f, 10.0f ).Step( 1.0f ).Default( 5.0f ).Help( "h" ).PartOf( "s.parent" );
 	Under( Fx( "s.no", &s_side.bNo, nullptr ).DisabledUnless( []{ return false; }, "Not now" ), &s_side.fl3, &s_side.bKeep3 );
+
+	// A page of lines that keep coming, like the Log.
+	Area &lg = reg.Add( "t.log", "Log", Section::System );
+	lg.Text( "t.log.filter", "Filter", Bind( &s_sLogFilter ) ).Help( "h" );
+	lg.Action( "t.log.copy", "Copy all lines", "Copy all", []{} ).Help( "h" );
+	lg.Content( Area::LiveContent{ .fnLines = []() -> const std::vector<ContentLine> & { return s_LogLines; }, .fnVersion = []{ return s_ulLogVersion; },
+		.fnHas = []( uint64_t ul ) { return ul >= s_ulLogFirst; } } );
+	lg.FollowsTail( []{ return true; } );
+	lg.RowsInInspector();
 
 	// Pages for the left column, under the ids it knows.
 	for ( const char *psz : { "display.general", "display.resolution", "display.upscaling", "image.framegen", "image.motionblur", "system.hud", "system.crosshair", "system.zoom" } )
@@ -1912,4 +1924,143 @@ TEST_CASE( "scroll bar: dragged from where it was caught, paged beside the thumb
 	t.Frame( 60 );
 	REQUIRE( s.flGoal == fl );
 	t.Up();
+}
+
+// The Log's list, by mouse and keys: superdoc/features/log.md.
+TEST_CASE( "log: select, drag with scrolling, copy, and follow new lines", "[overlay_atoms][log_selection]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	const auto Add = []( int n )
+	{
+		for ( ; n > 0; n-- )
+		{
+			ContentLine l;
+			l.ulSeq = s_LogLines.empty() ? 1 : s_LogLines.back().ulSeq + 1;
+			l.sText = "line " + std::to_string( l.ulSeq );
+			s_LogLines.push_back( l );
+		}
+		s_ulLogVersion++;
+	};
+	s_LogLines.clear();
+	s_ulLogFirst = 1;
+	Add( 12000 );
+	static std::string s_sCopied;
+	controls::SetClipboardHooks( []{ return s_sCopied; }, []( std::string s ) { s_sCopied = std::move( s ); } );
+	shell::s_View = shell::View{ Frame::For( 1920.0f, 1080.0f, 1.0f, 1.0f, 2.5f, SideHost::Always, false ), ImVec2( 48.0f, 27.0f ) };
+	shell::SetSelectedArea( "t.log" );
+	shell::Select( nullptr );
+	Session t( [] { shell::RunKeyboard(); shell::DrawList( *shell::SelectedArea() ); } );
+	const auto Mods = [ & ]( bool bCtrl, bool bShift )
+	{
+		ImGui::GetIO().AddKeyEvent( ImGuiMod_Ctrl, bCtrl );
+		ImGui::GetIO().AddKeyEvent( ImGuiMod_Shift, bShift );
+		t.Frame();
+	};
+	LogSelection &sel = shell::s_LogSel;
+	t.Frame( 60 );   // the page has come in
+
+	const Frame &f = shell::s_View.f;
+	const float x = shell::s_View.X( f.rail + 300.0f ), y1 = shell::s_View.Y( f.top + f.head + f.view ) - 45.0f;
+	const float hR = f.bCompact ? 26.0f : 29.0f;
+
+	// It opens at its end, and new lines glide in.
+	t.Click( ImVec2( x, y1 ) );
+	REQUIRE( sel.sel.size() == 1 );
+	REQUIRE( sel.sel[ 0 ] >= 11998 );
+	const uint64_t ulLast = sel.sel[ 0 ], ulBelow = 12000 - ulLast;
+	t.Click( ImVec2( x, y1 - 10.0f * hR ) );
+	REQUIRE( sel.sel == LogSelection::Seqs{ ulLast - 10 } );
+	Mods( false, true );
+	t.Click( ImVec2( x, y1 - 6.0f * hR ) );
+	REQUIRE( ( sel.sel.size() == 5 && sel.sel.front() == ulLast - 10 ) );
+	Mods( true, false );
+	t.Click( ImVec2( x, y1 - 8.0f * hR ) );
+	REQUIRE( ( sel.sel.size() == 4 && !sel.Has( ulLast - 8 ) ) );
+	t.Key( ImGuiKey_C );
+	REQUIRE( std::count( s_sCopied.begin(), s_sCopied.end(), '\n' ) == 4 );
+	REQUIRE( s_sCopied.find( "line " + std::to_string( ulLast - 10 ) + "\n" ) != std::string::npos );
+
+	// New lines come and old ones go: the selection stays on its lines, and these stay where they are.
+	Mods( false, false );
+	Add( 500 );
+	s_LogLines.erase( s_LogLines.begin(), s_LogLines.begin() + 500 );
+	s_ulLogFirst = s_LogLines.front().ulSeq;
+	t.Frame( 30 );
+	REQUIRE( ( sel.sel.size() == 4 && sel.Has( ulLast - 10 ) ) );
+	t.Click( ImVec2( x, y1 - 10.0f * hR ) );
+	REQUIRE( sel.sel == LogSelection::Seqs{ ulLast - 10 } );
+
+	// Drag up and out of the list: it scrolls while the pointer stands still, and back again.
+	t.To( ImVec2( x, y1 - 10.0f * hR ) );
+	t.Down();
+	t.To( ImVec2( x, 60.0f ) );
+	t.Frame( 60 );
+	const size_t nUp = sel.sel.size();
+	REQUIRE( nUp > 40 );
+	REQUIRE( sel.sel.back() == ulLast - 10 );
+	t.Frame( 60 );
+	REQUIRE( sel.sel.size() > nUp );
+	t.To( ImVec2( x, 1079.0f ) );
+	t.Frame( 1500 );
+	REQUIRE( ( sel.sel.front() == ulLast - 10 && sel.sel.back() == s_LogLines.back().ulSeq ) );
+	t.Up();
+
+	// Esc clears, and then it follows again. A wheel up stops that, the very end starts it.
+	t.Key( ImGuiKey_Escape );
+	REQUIRE_FALSE( sel.Any() );
+	const auto Last = [ & ]
+	{
+		t.Click( ImVec2( x, y1 ) );
+		const uint64_t ul = sel.Any() ? sel.sel[ 0 ] : 0;
+		t.Key( ImGuiKey_Escape );
+		return ul;
+	};
+	Add( 3000 );
+	t.Frame( 40 );
+	REQUIRE( Last() + ulBelow == s_LogLines.back().ulSeq );
+	ImGui::GetIO().AddMouseWheelEvent( 0.0f, 3.0f );
+	t.Frame( 40 );
+	const uint64_t ulStay = Last();
+	Add( 100 );
+	t.Frame( 40 );
+	REQUIRE( Last() == ulStay );
+	t.Key( ImGuiKey_End );
+	Add( 100 );
+	t.Frame( 60 );
+	REQUIRE( Last() + ulBelow == s_LogLines.back().ulSeq );
+
+	// Ctrl+A and a big copy. In the field both belong to the field.
+	Mods( true, false );
+	t.Key( ImGuiKey_A );
+	REQUIRE( sel.sel.size() == s_LogLines.size() );
+	t.Key( ImGuiKey_C );
+	REQUIRE( (size_t)std::count( s_sCopied.begin(), s_sCopied.end(), '\n' ) == s_LogLines.size() );
+	Mods( false, false );
+	t.Key( ImGuiKey_Escape );
+	t.Click( ImVec2( x, y1 - 100.0f * hR ) );   // somewhere above the list: nothing
+	shell::s_sEditing = shell::WhereId( "t.log.filter", shell::Where::List );
+	Mods( true, false );
+	t.Key( ImGuiKey_A );
+	REQUIRE_FALSE( sel.Any() );
+	Mods( false, false );
+	shell::s_sEditing.clear();
+	ImGui::ClearActiveID();
+	t.Frame( 3 );
+
+	// Shift and the keys.
+	Mods( false, true );
+	t.Key( ImGuiKey_UpArrow );
+	REQUIRE( sel.sel.size() == 1 );
+	t.Key( ImGuiKey_UpArrow );
+	t.Key( ImGuiKey_UpArrow );
+	REQUIRE( sel.sel.size() == 3 );
+	t.Key( ImGuiKey_DownArrow );
+	REQUIRE( sel.sel.size() == 2 );
+	t.Key( ImGuiKey_Home );
+	REQUIRE( sel.sel.front() == s_LogLines.front().ulSeq );
+	Mods( false, false );
+	controls::SetClipboardHooks( nullptr, nullptr );
+	shell::s_LogSel.Clear();
+	shell::Select( nullptr );
 }

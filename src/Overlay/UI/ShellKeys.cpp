@@ -95,6 +95,8 @@ namespace gamescope::ui::shell
 			}
 			return;
 		}
+		if ( !bTyping && LogKeys() )
+			return;
 		const bool bNav = SettingsOverlay_IsShellKeyboardNavEnabled();
 		if ( bNav && !io.KeyCtrl && !ImGui::IsAnyItemActive() && Down( ImGuiKey_Tab ) )
 		{
@@ -112,10 +114,10 @@ namespace gamescope::ui::shell
 				s_sEditing.clear();
 				ImGui::ClearActiveID();
 			}
-			else if ( SelectedEntry() || !s_sSelectedFold.empty() || s_ulSelectedLine )
+			else if ( SelectedEntry() || !s_sSelectedFold.empty() || s_LogSel.Any() )
 			{
 				Select( nullptr );
-				s_ulSelectedLine = 0;
+				s_LogSel.Clear();
 			}
 			else
 				CloseShell();

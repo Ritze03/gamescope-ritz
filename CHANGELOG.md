@@ -11,8 +11,12 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
+- **Selecting in the log**: click, Shift, Ctrl, Ctrl+A or drag with the mouse to select
+  lines, and copy them with Ctrl+C, now with their time and level.
 
 ### Fixed
+- **Log**: new lines glide into view instead of jumping, and the text you are reading
+  stays where it is.
 - **Scroll bars**: can be dragged and clicked on every page, in the log, in the search
   and in the launcher.
 - **Switches on the right of the menu**: effects and other settings that are off can now

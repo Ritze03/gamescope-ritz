@@ -45,6 +45,10 @@ facts) or the separate Diagnostics area (checks of the setup around gamescope; s
   merge happens out of order.
 - **Cheap while idle.** The panel keeps a cached copy per ring (`RefreshTab`) and re-copies
   only when the generation moved; `CountShown()` counts matches without building the view.
+  `Lines()` keeps the merged, filtered list until a line comes or a filter changes, and hands it out
+  by reference (`Area::LiveContent`, with a version the Shell compares). `Why:` the list, the right
+  column and the keys each built and sorted it anew in every frame. A steady stream is taken in 30
+  times a second; the glide of the list hides the steps.
 - **Severity of game lines.** Raw process output has no priority, so stdout is tagged
   `LOG_INFO` and stderr `LOG_ERROR` purely so the existing colouring and severity filter
   work. This means a game that prints normal messages on stderr shows them as errors.
@@ -56,18 +60,58 @@ with none it says "Nothing unusual in this session".
 
 - **Filter group** (rows live in the Inspector, `RowsInInspector()`, so the sheet is the log
   itself): *Sources* (chip bank: gamescope, game), *Severity* (error, warn, info, debug),
-  *Text filter* (substring, case-sensitive), *Auto-scroll* (`FollowsTail`; scrolling up
-  pauses it regardless). Hidden lines are still captured; widening a filter brings them back.
+  *Text filter* (substring, case-sensitive), *Auto-scroll* (`FollowsTail`, see below). Hidden lines
+  are still captured; widening a filter brings them back.
 - **Diagnostics group**: *Buffer* facts (lines held, error count, per-ring counts, how many
   are shown).
-- **Copy to clipboard** (`log.copy`): sends the *visible* lines as `scope: text` through
+- **Copy all** (`log.copy`) sends every line the filters show, **Copy** and Ctrl+C the selected ones:
+  `12:34:56.789 warn xwm: text`, one per line, whole even where the row cuts it off, without the
+  colour codes of a terminal (`LogCopyText()`). Both go through `controls::ClipboardWrite()` =
   `gamescope_post_selection()`, i.e. to the compositor's clipboard and, nested, the host's.
+  "Copied N lines" stands above the list for two seconds; with Clipboard sync off it says so, and the
+  right column has the Export page's sentence.
   See [clipboard-sync.md](clipboard-sync.md). *Why not `ImGui::SetClipboardText`:* with no
   clipboard callback wired for the overlay's context it wrote to a buffer nothing outside the
   process could read.
 - **Filter state is deliberately not persisted** (statics in `PanelLog.cpp`, no config key):
   a filter that survived a restart would hide a later session's lines for a reason nobody
   remembers setting.
+
+## Selecting lines
+
+`LogSelection` (`src/Overlay/LogSelection.h`, no ImGui, `tests/test_log_selection.cpp`); mouse and list in
+`DrawLog()`, keys in `LogKeys()` (both `src/Overlay/UI/ShellList.cpp`).
+
+| Input | Does |
+|---|---|
+| Click | selects one line; on the empty ground below the lines: none |
+| Ctrl+click | adds or removes one |
+| Shift+click | from the anchor (the last line pressed without Shift) to here; with Ctrl it adds the range |
+| Press and drag | a range, back again when dragged back. With Ctrl it adds, or removes if it began on a selected line |
+| ... beyond the list | the list scrolls by itself, also under a pointer that stands still, faster the further out (`LogDragSpeed()`). It begins 0.4 rows inside: a menu at the screen's edge has no room outside |
+| Ctrl+A, Ctrl+C | all lines the filters show; copy. In a text field both belong to the field |
+| Shift+Up, Down, Page Up, Page Down, Home, End | moves the range's end |
+| Page Up, Page Down, Home, End | scroll |
+| Esc | clears the selection; the next one closes the menu |
+
+- A line is known by its `ulSeq`, not by its place: new lines, evicted ones and other filters leave the
+  selection where it was. Selected lines a filter hides stay selected, are **not** copied, and the count
+  says so. Lines the buffer dropped are forgotten (`Forget()`).
+- With one line selected the right column shows it whole; with several, how many of each level.
+- The whole list is one item to press. `Why:` with one per row a drag ended when its first row
+  scrolled out of view and was no longer submitted.
+
+## Following new lines
+
+- `s_Log.bFollow`: did a hand (wheel, bar, keys, drag) last leave the list at its very end. Up pauses, the
+  end goes on; the stored switch never changes. While something is selected or dragged it waits, and
+  goes on afterwards.
+- New lines glide in (`LogFollow()`): the menu's scrolling, faster the further behind and never more
+  than one view behind, so a flood cannot leave it back. Reduced and Off jump. Opening the page or the
+  menu starts at the end without a movement.
+- What stands in view stays there when old lines drop out above it (`LogLines()` shifts the position
+  with them). `Why:` with a full buffer every new line moved the text one row, also while reading.
+- The position is a fraction; `s_Log.Top()` is the one place that makes a pixel of it.
 
 ## Related links
 

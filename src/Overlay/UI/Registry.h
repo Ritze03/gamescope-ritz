@@ -1337,10 +1337,25 @@ namespace gamescope::ui
 		// "rows or content" -- it is rows AND, optionally, a content body
 		// beneath them.
 		Area &Content( std::function<std::vector<ContentLine>()> fn );
-		bool  HasContent() const { return (bool)m_Content; }
-		std::vector<ContentLine> ContentLines() const
+		// Lines that keep coming (the Log): the area owns them, so nothing copies thousands of strings
+		// in every frame. fnVersion changes whenever fnLines does; fnHas says whether a line that is
+		// hidden right now still exists.
+		struct LiveContent
 		{
-			return m_Content ? m_Content() : std::vector<ContentLine>{};
+			std::function<const std::vector<ContentLine> &()> fnLines;
+			std::function<uint64_t()>       fnVersion;
+			std::function<bool( uint64_t )> fnHas;
+		};
+		Area &Content( LiveContent live );
+		const LiveContent &Live() const { return m_LiveContent; }
+
+		bool  HasContent() const { return m_Content || m_LiveContent.fnLines; }
+		const std::vector<ContentLine> &ContentLines() const
+		{
+			if ( m_LiveContent.fnLines )
+				return m_LiveContent.fnLines();
+			m_ContentNow = m_Content ? m_Content() : std::vector<ContentLine>{};
+			return m_ContentNow;
 		}
 
 		// Whether the content view sticks to its newest line. Read by the
@@ -1522,6 +1537,8 @@ namespace gamescope::ui
 		bool                         m_bRowPicture = false;
 		std::function<bool()>        m_Available;
 		std::function<std::vector<ContentLine>()> m_Content;  // content areas -- see Content()
+		mutable std::vector<ContentLine> m_ContentNow;
+		LiveContent                  m_LiveContent;
 		std::function<bool()>        m_FollowTail;
 		bool                         m_bRowsInInspector = false;  // see RowsInInspector()
 		std::function<uint64_t()>    m_Generation;  // dynamic areas -- see Rebuilds()

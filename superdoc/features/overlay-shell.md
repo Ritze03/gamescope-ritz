@@ -293,6 +293,7 @@ closed while it opens it turns round from where it is.
 | Ctrl+F | search |
 | Ctrl+D | the selected row back to its default; in a game's profile back to the parent's value, as the mark does |
 | Ctrl+I | right column: always, only for a selected row, never |
+| Ctrl+A, Ctrl+C, Shift+Up/Down, Page Up/Down, Home, End | on the Log: select, copy, scroll ([log.md](log.md)) |
 | `?`, Ctrl+/ | the whole help text of the selected row |
 | V, held | the game without the menu |
 | Esc | one step back: question, typing, selection, menu. A click on empty ground lets nothing go |

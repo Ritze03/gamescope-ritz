@@ -14,11 +14,12 @@
 #include "Overlay/Palette.h"
 #include "Overlay/PaneFx.h"
 
+#include "Clipboard/ClipboardSync.h"
 #include "Config/ConfigManager.h"
 
 #include <algorithm>
 #include <cmath>
-#include <ctime>
+#include <utility>
 
 namespace gamescope::ui::shell
 {
@@ -926,6 +927,61 @@ namespace gamescope::ui::shell
 			}
 		}
 
+		// ---- the Log: its lines, what of them is selected, and where the list stands ----
+		struct LogView
+		{
+			uint64_t           ulVersion = ~0ull;
+			LogSelection::Seqs shown;             // the numbers of the lines, ascending
+			size_t             nScope = 9;        // letters of the longest source, within reason
+			float              hR = 0.0f;         // a row, px
+			bool               bFollow = true;    // it stood at its end when a hand last moved it
+			bool               bDrag = false, bScrolls = false;
+			float              flDragY = 0.0f;
+			std::string        sSaid;             // "Copied ..."
+			double             flSaidAt = -10.0;
+			// The scroll position is a fraction; only here does it become the pixel the lines stand on.
+			float Top() const { return std::round( s_Scroll.flPos ); }
+			bool AtEnd() const { return s_Scroll.flGoal >= s_Scroll.Max() - 1.0f; }
+		} s_Log;
+
+		// Takes over new lines. What stood in view stays there, also when old lines drop out above it.
+		const std::vector<ContentLine> &LogLines( const Area &area )
+		{
+			const std::vector<ContentLine> &lines = area.ContentLines();
+			const uint64_t ul = area.Live().fnVersion ? area.Live().fnVersion() : 0;
+			if ( ul == s_Log.ulVersion )
+				return lines;
+			s_Log.ulVersion = ul;
+			const size_t nTop = s_Log.hR > 0.0f ? (size_t)( s_Scroll.flPos / s_Log.hR ) : 0;
+			const uint64_t ulTop = nTop < s_Log.shown.size() ? s_Log.shown[ nTop ] : 0;
+			s_Log.shown.clear();
+			s_Log.nScope = 9;
+			for ( const ContentLine &l : lines )
+			{
+				s_Log.shown.push_back( l.ulSeq );
+				s_Log.nScope = ImMax( s_Log.nScope, ImMin( l.sScope.size(), (size_t)18 ) );
+			}
+			if ( ulTop )
+			{
+				const auto it = std::lower_bound( s_Log.shown.begin(), s_Log.shown.end(), ulTop );
+				const float d = ( (float)( it - s_Log.shown.begin() ) - (float)nTop ) * s_Log.hR;
+				s_Scroll.flPos += d;
+				s_Scroll.flGoal += d;
+			}
+			if ( area.Live().fnHas )
+				s_LogSel.Forget( area.Live().fnHas );
+			return lines;
+		}
+
+		void CopySelected( const std::vector<ContentLine> &lines )
+		{
+			const size_t n = s_LogSel.sel.size() - s_LogSel.Hidden( s_Log.shown );
+			if ( !n )
+				return;
+			controls::ClipboardWrite( LogCopyText( lines, &s_LogSel ) );
+			LogCopied( n );
+		}
+
 		// The Log: what is shown above, the lines below in a card of their own that scrolls.
 		void DrawLog( const Area &area, const ImRect &rcAll )
 		{
@@ -965,6 +1021,31 @@ namespace gamescope::ui::shell
 					DrawText( ImRect( xl - u( 14.0f ) - w - 1.0f, cy1 - hC, xl - u( 14.0f ) + 1.0f, cy1 + hC ), TypeRole::Label, Col( Role::TextBody ), e.Title().c_str(), TextAlign::Right );
 					x1 = xl - u( 28.0f ) - w;
 				}
+			}
+			const std::vector<ContentLine> &lines = LogLines( area );
+			// What is selected, beside the field.
+			const size_t nSel = s_LogSel.sel.size(), nHidden = s_LogSel.Hidden( s_Log.shown );
+			const bool bSaid = ImGui::GetTime() - s_Log.flSaidAt < 2.0;
+			if ( nSel || bSaid )
+			{
+				if ( bSaid )
+					kit::NoteMoving();   // until it goes
+				if ( nSel )
+				{
+					const ImRect rc( xb - ur( ButtonWidth( "Copy" ) ), cy2 - hC * 0.5f, xb, cy2 + hC * 0.5f );
+					if ( ButtonAt( "copysel", rc, "Copy", Look::Plain, nHidden == nSel ) )
+						CopySelected( lines );
+					xb = rc.Min.x - u( 14.0f );
+				}
+				std::string s = bSaid ? s_Log.sSaid : std::to_string( nSel ) + ( nSel == 1 ? " line selected" : " lines selected" ) + ( nHidden ? ", " + std::to_string( nHidden ) + " hidden and not copied" : "" );
+				if ( !bSaid && xb - W( TypeRole::Control, s.c_str() ) - rcTop.Min.x - P < ur( 200.0f ) )
+					s = std::to_string( nSel ) + " selected" + ( nHidden ? ", " + std::to_string( nHidden ) + " hidden" : "" );
+				const float w = ImMin( W( TypeRole::Control, s.c_str() ), ImMax( 0.0f, xb - rcTop.Min.x - P - ur( 120.0f ) ) );
+				const ImRect rc( xb - w - 1.0f, cy2 - hC * 0.5f, xb + 1.0f, cy2 + hC * 0.5f );
+				DrawText( rc, TypeRole::Control, Col( Role::TextBody ), s.c_str(), TextAlign::Right );
+				if ( bSaid && !g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) && Over( rc ) )
+					kit::Tip( "Clipboard sync", kClipboardOff );
+				xb = rc.Min.x - u( 14.0f );
 			}
 			for ( size_t i = 0; i < area.EntryCount(); i++ )
 			{
@@ -1008,35 +1089,89 @@ namespace gamescope::ui::shell
 			Fill( rcList, Col( Role::Card ), 12.0f );
 			kit::Rim( rcList, u( 12.0f ), Col( Role::Rim ) );
 			const ImRect rcIn = kit::Inset( rcList, ur( 8.0f ), ur( 8.0f ) );
-			const std::vector<ContentLine> lines = area.ContentLines();
-			const float hR = ur( f.bCompact ? 26.0f : 29.0f ), flAll = hR * (float)lines.size();
-			const bool bAtEnd = s_Scroll.flGoal >= s_Scroll.Max() - 1.0f;
-			s_Scroll.Step( rcIn.GetHeight(), flAll, Over( rcList ) );
-			// New lines come into view, unless one has scrolled up.
-			static bool s_bFollow = true;
-			if ( ImGui::GetIO().MouseWheel != 0.0f && Over( rcList ) )
-				s_bFollow = s_Scroll.flGoal >= s_Scroll.Max() - hR;
-			else if ( bAtEnd )
-				s_bFollow = true;
-			if ( s_bFollow && area.FollowTail() )
-				s_Scroll.Jump( s_Scroll.Max() );
+			const float hR = s_Log.hR = ur( f.bCompact ? 26.0f : 29.0f ), flAll = hR * (float)lines.size(), flView = rcIn.GetHeight();
+			const ImGuiIO &io = ImGui::GetIO();
+			const float flWas = s_Scroll.flPos;
+			s_Scroll.Step( flView, flAll, Over( rcList ) );
+			if ( io.MouseWheel != 0.0f && Over( rcList ) )
+				s_Log.bFollow = s_Log.AtEnd();
+			if ( std::exchange( s_bLogToEnd, false ) && !s_LogSel.Any() )
+			{
+				s_Log.bFollow = true;
+				if ( area.FollowTail() )
+					s_Scroll.Jump( s_Scroll.Max() );
+			}
+
+			// The whole list is one thing to press: a drag goes on when its first line has scrolled away.
+			ImGui::PushID( "log" );
+			const Hit h = Press( "lines", rcIn );
+			const bool bMouse = ImGui::IsMousePosValid();
+			const auto LineAt = [ & ]( float y ) { return (int)std::floor( ( y - rcIn.Min.y + s_Log.Top() ) / hR ); };
+			if ( h.bPressed )
+			{
+				Select( nullptr );
+				if ( const int n = LineAt( io.MousePos.y ); n >= 0 && n < (int)lines.size() )
+				{
+					s_LogSel.Press( s_Log.shown, s_Log.shown[ (size_t)n ], io.KeyCtrl, io.KeyShift );
+					s_Log.bDrag = true;
+					s_Log.flDragY = io.MousePos.y;
+				}
+				else if ( !io.KeyCtrl && !io.KeyShift )
+					s_LogSel.Clear();   // the empty ground
+			}
+			s_Log.bDrag = s_Log.bDrag && h.bHeld;
+			if ( s_Log.bDrag && !lines.empty() )
+			{
+				bool bMoved = !h.bPressed && ( io.MouseWheel != 0.0f || ( bMouse && io.MousePos.y != s_Log.flDragY ) );
+				if ( bMouse )
+					s_Log.flDragY = io.MousePos.y;
+				// It starts a little inside: at the screen's edge there may be no room outside.
+				const float y = s_Log.flDragY, e = hR * 0.4f;
+				const float flOut = y < rcIn.Min.y + e ? y - rcIn.Min.y - e : y > rcIn.Max.y - e ? y - rcIn.Max.y + e : 0.0f;
+				// A click on the last line is not a drag beyond it.
+				const bool bAway = y < rcIn.Min.y || y >= rcIn.Max.y || s_LogSel.ulCursor != s_LogSel.ulAnchor;
+				if ( flOut != 0.0f && !h.bPressed && ( s_Log.bScrolls || ( bMoved && bAway ) ) )
+				{
+					s_Log.bScrolls = true;
+					const float at = s_Scroll.flPos;
+					s_Scroll.Jump( at + std::copysign( LogDragSpeed( std::fabs( flOut ) / Scale() ) * hR * ImMin( io.DeltaTime, 0.05f ), flOut ) );
+					s_Log.bFollow = s_Log.AtEnd();
+					bMoved = true;
+					kit::NoteMoving();   // the pointer may stand still
+				}
+				else if ( flOut == 0.0f )
+					s_Log.bScrolls = false;
+				if ( bMoved )
+					s_LogSel.RangeTo( s_Log.shown, s_Log.shown[ (size_t)ImClamp( LineAt( ImClamp( y, rcIn.Min.y, rcIn.Max.y - 1.0f ) ), 0, (int)lines.size() - 1 ) ] );
+			}
+			else
+				s_Log.bScrolls = false;
+
+			// New lines come into view, unless one has scrolled up or is selecting.
+			if ( s_Log.bFollow && area.FollowTail() && !s_LogSel.Any() && !s_Log.bDrag )
+			{
+				const float flEnd = s_Scroll.Max();
+				s_Scroll.flGoal = flEnd;
+				s_Scroll.flPos  = LogFollow( ImClamp( flWas, 0.0f, flEnd ), flEnd, flView, io.DeltaTime, MotionDuration( 1.0f, Motion::Move ) > 0.0f );
+				if ( s_Scroll.flPos != flEnd )
+					kit::NoteMoving();
+			}
 			ImGui::PushClipRect( rcIn.Min, rcIn.Max, true );
 			const int n0 = ImMax( 0, (int)( s_Scroll.flPos / hR ) ), n1 = ImMin( (int)lines.size(), n0 + (int)( rcIn.GetHeight() / hR ) + 2 );
-			// As wide as the longest source, within reason: the letters are all of one width.
-			size_t nScope = 9;
-			for ( const ContentLine &l : lines )
-				nScope = ImMax( nScope, ImMin( l.sScope.size(), (size_t)18 ) );
-			const float wTime = W( TypeRole::Key, "00:00:00.000" ), wSev = W( TypeRole::Key, "error" ) + u( 3.0f ), wScope = W( TypeRole::Key, "0" ) * (float)nScope + u( 4.0f );
-			ImGui::PushID( "log" );
+			const float wTime = W( TypeRole::Key, "00:00:00.000" ), wSev = W( TypeRole::Key, "error" ) + u( 3.0f ), wScope = W( TypeRole::Key, "0" ) * (float)s_Log.nScope + u( 4.0f );   // as wide as the longest source: all letters have one width
+			const int nOver = h.bHover && !h.bHeld ? LineAt( io.MousePos.y ) : -1;
 			for ( int i = n0; i < n1; i++ )
 			{
 				const ContentLine &l = lines[ (size_t)i ];
-				const ImRect rc( rcIn.Min.x, rcIn.Min.y + (float)i * hR - std::round( s_Scroll.flPos ), rcIn.Max.x, rcIn.Min.y + (float)( i + 1 ) * hR - std::round( s_Scroll.flPos ) );
-				ImGui::PushID( (int)l.ulSeq );
-				const Hit h = Press( "l", rc );
-				ImGui::PopID();
-				const bool bSel = l.ulSeq && s_ulSelectedLine == l.ulSeq;
-				Fill( rc, bSel ? Col( Role::Selection ) : Dim( Col( Role::Field1 ), kit::Hover( h.id, h.bHover ) ), 8.0f );
+				const ImRect rc( rcIn.Min.x, rcIn.Min.y + (float)i * hR - s_Log.Top(), rcIn.Max.x, rcIn.Min.y + (float)( i + 1 ) * hR - s_Log.Top() );
+				// Neighbours that are selected are one area.
+				const auto On = [ & ]( int n ) { return n >= 0 && n < (int)lines.size() && s_LogSel.Has( lines[ (size_t)n ].ulSeq ); };
+				if ( On( i ) )
+				{
+					const bool bUp = On( i - 1 ), bDown = On( i + 1 );
+					Fill( rc, Col( Role::Selection ), bUp && bDown ? 0.0f : 8.0f, bUp ? ImDrawFlags_RoundCornersBottom : bDown ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll );
+				}
+				Fill( rc, Dim( Col( Role::Field1 ), kit::Hover( ImGui::GetID( (void *)(uintptr_t)l.ulSeq ), i == nOver ) ), 8.0f );
 				float xx = rc.Min.x + ur( Pad() );
 				const auto Cell = [ & ]( const char *psz, float w, ImU32 col )
 				{
@@ -1044,33 +1179,78 @@ namespace gamescope::ui::shell
 					xx += w + u( 16.0f );
 				};
 				if ( l.ulTimeMs )
-				{
-					const time_t t = (time_t)( l.ulTimeMs / 1000 );
-					tm tmNow{};
-					localtime_r( &t, &tmNow );
-					char sz[ 32 ];
-					snprintf( sz, sizeof( sz ), "%02d:%02d:%02d.%03d", tmNow.tm_hour, tmNow.tm_min, tmNow.tm_sec, (int)( l.ulTimeMs % 1000 ) );
-					Cell( sz, wTime, Col( Role::TextMeta ) );
-				}
-				constexpr const char *kSev[] = { "info", "debug", "warn", "error" };
+					Cell( LogClock( l.ulTimeMs ).c_str(), wTime, Col( Role::TextMeta ) );
 				const int nSev = ImClamp( l.nSeverity, 0, 3 );
-				Cell( kSev[ nSev ], wSev, SeverityCol( nSev ) );
+				Cell( LogSeverityName( nSev ), wSev, SeverityCol( nSev ) );
 				Cell( l.sScope.c_str(), wScope, Col( Role::TextMeta ) );
 				DrawText( ImRect( xx, rc.Min.y, rc.Max.x - ur( Pad() ), rc.Max.y ), TypeRole::Key, nSev ? SeverityCol( nSev ) : Col( Role::TextPrimary ), l.sText.c_str() );
-				if ( h.bPressed )
-				{
-					Select( nullptr );
-					s_ulSelectedLine = bSel ? 0 : l.ulSeq;
-				}
 			}
 			ImGui::PopID();
 			ImGui::PopClipRect();
 			if ( flAll > rcIn.GetHeight() + 1.0f )
 			{
 				if ( ScrollBar( s_Scroll, ImRect( rcList.Max.x - ur( 6.0f ), rcIn.Min.y, rcList.Max.x - ur( 2.0f ), rcIn.Max.y ), ImRect( rcList.Max.x - ur( 14.0f ), rcIn.Min.y, rcList.Max.x, rcIn.Max.y ) ) )
-					s_bFollow = s_Scroll.flGoal >= s_Scroll.Max() - 1.0f;
+					s_Log.bFollow = s_Log.AtEnd();
 			}
 		}
+	}
+
+	void LogCopied( size_t n )
+	{
+		s_Log.sSaid = "Copied " + std::to_string( n ) + ( n == 1 ? " line" : " lines" ) + ( g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) ? "" : ", but Clipboard sync is off" );
+		s_Log.flSaidAt = ImGui::GetTime();
+	}
+
+	bool LogKeys()
+	{
+		const Area *pArea = SelectedArea();
+		if ( !pArea || !pArea->Live().fnLines || s_sScrollArea != pArea->Id() )
+			return false;
+		const ImGuiIO &io = ImGui::GetIO();
+		const std::vector<ContentLine> &lines = LogLines( *pArea );
+		if ( io.KeyCtrl )
+		{
+			if ( Down( ImGuiKey_A ) )
+			{
+				Select( nullptr );
+				s_LogSel.All( s_Log.shown );
+				return true;
+			}
+			if ( Down( ImGuiKey_C ) && s_LogSel.Any() )
+			{
+				CopySelected( lines );
+				return true;
+			}
+			return false;
+		}
+		if ( ImGui::IsAnyItemActive() || lines.empty() || s_Log.hR <= 0.0f )
+			return false;
+		const float hR = s_Log.hR;
+		const long nView = std::max( 1l, (long)( s_Scroll.flView / hR ) - 1 ), nAll = (long)lines.size();
+		long nBy = Down( ImGuiKey_PageUp, true ) ? -nView : Down( ImGuiKey_PageDown, true ) ? nView : Down( ImGuiKey_Home ) ? -nAll : Down( ImGuiKey_End ) ? nAll : 0;
+		if ( !io.KeyShift )
+		{
+			if ( nBy )
+			{
+				s_Scroll.To( s_Scroll.flGoal + (float)nBy * hR );
+				s_Log.bFollow = s_Log.AtEnd();
+			}
+			return nBy != 0;
+		}
+		// With a setting selected the arrows are its own.
+		if ( !nBy && ( s_LogSel.Any() || !SelectedEntry() ) )
+			nBy = Down( ImGuiKey_UpArrow, true ) ? -1 : Down( ImGuiKey_DownArrow, true ) ? 1 : 0;
+		if ( !nBy )
+			return false;
+		Select( nullptr );
+		// With nothing selected: from the lowest line that is whole in view.
+		const long nLow = std::clamp( (long)( ( s_Scroll.flPos + s_Scroll.flView ) / hR ) - 1, 0l, nAll - 1 );
+		const size_t n = s_LogSel.Extend( s_Log.shown, nBy, s_Log.shown[ (size_t)nLow ] );
+		const float flGoal = s_Scroll.flGoal;
+		s_Scroll.Reveal( (float)n * hR, (float)( n + 1 ) * hR, 0.0f );
+		if ( s_Scroll.flGoal != flGoal )
+			s_Log.bFollow = s_Log.AtEnd();
+		return true;
 	}
 
 	ImU32 SeverityCol( int n ) { return Col( n == 3 ? Role::Danger : n == 2 ? Role::WarnText : n == 1 ? Role::TextMeta : Role::TextBody ); }
@@ -1146,6 +1326,8 @@ namespace gamescope::ui::shell
 			s_sScrollArea = area.Id();
 			s_Scroll = kit::Scroll{};
 			s_Heights.clear();
+			s_Log = LogView{};
+			s_bLogToEnd = true;
 		}
 		if ( ImGui::IsMouseReleased( 0 ) || ImGui::IsMouseClicked( 0 ) || s_bKeyAct )
 			s_flActAt = (float)ImGui::GetTime();
