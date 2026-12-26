@@ -59,8 +59,8 @@ namespace gamescope::hudstyle
 	// CalcTextSizeA() gives, which has room above and below every digit.
 	struct InkExtent { float left, top, right, bottom; };
 
-	// What counts as visible: the text's own pixels from nFill on and, with an outline, its
-	// ring (fpsmath::InkCoverageFloor() says why the floors differ).
+	// What counts: the text's own pixels from nFill on and, with an outline, everything that is
+	// drawn, from kEdgeFloorDrawn on (FpsDisplay.h says what the floors are).
 	struct InkRule { int nFill = 1; float flOutline = 0.0f; };
 
 	// One glyph, from its bitmap in the font atlas. Kept: the outline's ring takes a while.
@@ -86,8 +86,7 @@ namespace gamescope::hudstyle
 		const uint8_t *pAlpha = (const uint8_t *)pTex->GetPixelsAt( x0, y0 ) + ( nBpp == 4 ? 3 : 0 );
 		box = fpsmath::ScanInk( pAlpha, x1 - x0, y1 - y0, pTex->Width * nBpp, nBpp, rule.nFill );
 		if ( rule.flOutline > 0.0f )
-			box = fpsmath::Union( box, fpsmath::ScanOutline( pAlpha, x1 - x0, y1 - y0, pTex->Width * nBpp, nBpp, fpsmath::OutlineStamps( rule.flOutline ),
-				std::min( rule.flOutline, 1.0f ), fpsmath::kInkFloorOutline ) );
+			box = fpsmath::Union( box, fpsmath::ScanOutline( pAlpha, x1 - x0, y1 - y0, pTex->Width * nBpp, nBpp, fpsmath::OutlineStamps( rule.flOutline ), fpsmath::kEdgeFloorDrawn ) );
 		if ( s_Cache.size() > 8192 )     // a preview draws many sizes
 			s_Cache.clear();
 		s_Cache.emplace( key, box );
@@ -335,7 +334,7 @@ namespace gamescope::hudstyle
 			// A plate is the outermost thing itself; without one the outline is.
 			const float flOutline = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
 			const bool bPlate = !bInverted && cfg.background > 0.0f;
-			m.rule = { fpsmath::InkCoverageFloor( bInverted, false ), bPlate ? 0.0f : flOutline };
+			m.rule = { bPlate ? fpsmath::InkCoverageFloor( bInverted, false ) : fpsmath::EdgeFloor( bInverted ), bPlate ? 0.0f : flOutline };
 			m.nReach = bPlate ? 0 : (int)std::lround( flOutline );
 			m.nBaseFloor = fpsmath::InkCoverageFloor( bInverted, flOutline > 0.0f );
 			if ( m.bPixel )
@@ -650,7 +649,7 @@ namespace gamescope::hudstyle
 			const auto Advance = [ & ]( const char *psz ) { return std::round( pFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, psz ).x ); };
 			flField = Advance( pszPinned );
 			flText = Advance( pszText );
-			const InkRule rule{ fpsmath::InkCoverageFloor( cfg.color_mode == "inverted", false ), flOutline };
+			const InkRule rule{ fpsmath::EdgeFloor( cfg.color_mode == "inverted" ), flOutline };
 			in = { FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX };
 			for ( char sz[2] = { '0', 0 }; sz[0] <= '9'; sz[0]++ )
 			{

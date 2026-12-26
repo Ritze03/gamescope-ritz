@@ -21,12 +21,20 @@ picture, in the Placement picture and for the messages that stand below the HUD.
 
 - **All ten digits** are measured, never the number shown: the box does not depend on the value, so
   nothing moves. The price is that a digit that is flat at that side (a `1` or `4` at the bottom) may end
-  one pixel inside the margin while a round one (`0`, `8`) touches it.
+  one pixel inside the margin while a round one (`0`, `8`) touches it. Only for numbers of flat digits alone
+  (`124`), from 27 px with an outline and 45 px without; below, the dip is a fringe and all touch.
 - **The outline is measured as it is drawn.** `fpsmath::OutlineStamps()` is the one list of stamps for
   both. `fpsmath::ScanOutline()` adds them up as the blending does, so a faint edge row that three
   stamps make visible counts. `Why:` a radius between whole pixels reaches differently far to each side
   (2.5 px: three to the right, two to the left), and "radius" was off by up to a pixel.
-- **What counts as visible** is unchanged: *2026-09-14* below.
+- **What counts at the edge**: a pixel at least **half drawn** (text and outline together 50 % opaque;
+  Inverted: half as bright as full), `fpsmath::kEdgeFloor*`. A fainter row or column may lie past the edge, the
+  solid one next to it touches. `Why:` until 2026-12-26 it was 1/16 of full scale (*2026-09-14* below), which is
+  what can be proven on the screen, not what a person sees. The user at 13 px with an outline: *"right
+  now it's one pixel off the bottom edge"*. The dip of the round digits put 7 to 13 % black into one more row;
+  it counted, so the solid black row stood one pixel too high. The test used the same 1/16
+  and called it right. The old floors still align texts with each other and with the plate.
+- An outline below 1 px is measured like one of 1 px: its slider only changes how dark it is, never the place.
 - On a centred axis the ink is in the middle of the screen, not the font's line height.
 - A **pixel font** is its cells plus the whole-pixel outline.
 - The menu's enlarged HUD is a larger font, which is not taller by exactly the same factor; it is lined
@@ -42,7 +50,9 @@ exactly this since 2026-09-29.
 
 **Tests.** `tests/test_hud_ink.cpp` (`[hud_ink]`) draws with the real fonts into a bitmap and compares:
 nine places x fonts and sizes x outlines x Fixed / Inverted x margins x one or two numbers, and Strip and
-Panel. The smallest gap over the ten digits must equal the margin, and nothing visible may be outside.
+Panel. The smallest gap over the ten digits must equal the margin; the bitmap goes on past the screen's
+edges, so what is cut off counts too, and every quad must lie on whole pixels. The user's case has its own
+test with plain numbers for "solid" and "haze" instead of the code's constant.
 
 # History
 

@@ -32,6 +32,8 @@ All notable user-facing changes, newest first. Categories:
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 
 ### Fixed
+- **In-game HUD**: at margin 0 the number and its outline really touch the edge of the
+  screen; at some sizes they stood one pixel above it.
 - **Audio effects**: shots and explosions are turned down at once and keep their sound,
   and deep bass no longer turns footsteps down with it.
 - **Audio effects**: switching presets, or turning them on, no longer makes the sound jump up
