@@ -87,7 +87,8 @@ Custom is picked ("Works once Preset is Custom"). `Why:` before, picking Night l
 them and Custom's were gone ("all of my settings are lost"). Read-only on the presets is the one rule
 that can neither lose Custom nor needs an undo. On a preset the greyed rows show that
 preset's own values (`AudioDynamicsShown()`, `Entry::Shows()`): what is shown is what is heard. Marks,
-resets and the lists of changes go by the stored values, so a preset makes nothing look changed. With the
+resets and the lists of changes go by the stored values, so a preset makes nothing look changed; the reset arrow is dead while a row shows a
+preset's value, or it would change Custom unseen. With the
 preset Off the rows show Custom's. The picture draws the values that run.
 
 `audio.dynamics.*` — per profile, default preset **off** (`config::AudioDynamicsSettings`,

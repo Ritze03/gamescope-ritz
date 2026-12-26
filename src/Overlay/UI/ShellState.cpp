@@ -333,8 +333,8 @@ namespace gamescope::ui::shell
 	{
 		const auto One = []( const Ref &q )
 		{
-			if ( MarkOf( q ) != Mark::Own || q.Row()->IsLaunchLocked() )
-				return;   // locked: what is stored is not what runs, and stays
+			if ( MarkOf( q ) != Mark::Own || q.Row()->IsResetLocked() )
+				return;
 			const InheritState e = q.pE ? Reg().KeyStateFor( *q.pE ) : Reg().KeyStateFor( *q.pP );
 			if ( e == InheritState::Overridden && Reg().ResetKeyToInherited( q.Key() ) )
 				return;

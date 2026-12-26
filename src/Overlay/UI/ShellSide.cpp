@@ -663,14 +663,14 @@ Graph( rc, win );
 			std::string sKey = bFact ? std::string() : Registry::KeyOf( e );   // nothing of it is in the file
 			if ( sKey == "gamescope.fps_limit_kept" )   // where the limit itself is written; the other one only remembers it
 				sKey = "gamescope.fps_limit";
-			const float w0 = rcSide.GetWidth() - 2.0f * P, w1 = W( TypeRole::Meta, s.c_str() ) + ( m == Mark::Own && !e.IsLaunchLocked() ? u( 16.0f ) + W( TypeRole::Meta, pszReset ) : 0.0f );
+			const float w0 = rcSide.GetWidth() - 2.0f * P, w1 = W( TypeRole::Meta, s.c_str() ) + ( m == Mark::Own && !e.IsResetLocked() ? u( 16.0f ) + W( TypeRole::Meta, pszReset ) : 0.0f );
 			const bool bTwo = !sKey.empty() && !s.empty() && w1 + u( 16.0f ) + W( TypeRole::Key, sKey.c_str() ) > w0;
 			const float h1 = ur( c ? 36.0f : 44.0f ), h = h1 + ( bTwo ? ur( 20.0f ) : 0.0f );
 			const float y0 = rcSide.Max.y - h, x0 = rcSide.Min.x + P, x1 = rcSide.Max.x - P;
 			Fill( ImRect( rcSide.Min.x, y0, rcSide.Max.x, y0 + ImMax( 1.0f, ur( 1.0f ) ) ), Col( Role::Line ) );
 			const float cy = bTwo ? y0 + h * 0.5f - u( 10.0f ) : y0 + h * 0.5f;
 			DrawText( ImRect( x0, cy - u( 12.0f ), x1, cy + u( 12.0f ) ), TypeRole::Meta, Col( Role::TextBody ), s.c_str() );
-			if ( m == Mark::Own && !e.IsLaunchLocked() && Link( pszReset, x0 + W( TypeRole::Meta, s.c_str() ) + u( 16.0f ), cy ) )
+			if ( m == Mark::Own && !e.IsResetLocked() && Link( pszReset, x0 + W( TypeRole::Meta, s.c_str() ) + u( 16.0f ), cy ) )
 				ResetRow( &e );
 			const float cyK = bTwo ? cy + u( 20.0f ) : cy;
 			DrawText( ImRect( bTwo ? x0 : x0 + w1 + u( 12.0f ), cyK - u( 12.0f ), x1, cyK + u( 12.0f ) ), TypeRole::Key, Col( Role::TextMeta ), sKey.c_str(), bTwo ? TextAlign::Left : TextAlign::Right );
