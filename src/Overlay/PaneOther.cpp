@@ -8,6 +8,7 @@
 #include "Config/ConfigManager.h"
 #include "LoadedEvent.h"
 #include "Palette.h"
+#include "PanelAudio.h"
 #include "PictureMath.h"
 #include "color_helpers.h"
 #include "convar.h"
@@ -48,15 +49,15 @@ namespace gamescope::overlay
 	void View_AudioCurve( Pane &p )
 	{
 		const config::AudioSettings &au = config::LiveSettings().audio;
-		const config::AudioDynamicsSettings &q = au.dynamics;
+		const Audio::Dynamics::Params q = AudioDynamicsParams( au.dynamics );   // what plays, not what is stored
 		const float w = p.w, h = p.h;
-		const bool lo = h < 220.0f, off = q.preset == "off", bActs = !off && au.capture;
+		const bool lo = h < 220.0f, off = !q.bEnabled, bActs = !off && au.capture;
 		const float x0 = lo ? 40.0f : 50.0f, x1 = w - ( lo ? 14.0f : 22.0f ), y0 = h - ( lo ? 28.0f : 38.0f ), y1 = lo ? 34.0f : 44.0f;
 		const auto X = [ & ]( float v ) { return Mix( x0, x1, ( v + 60.0f ) / 60.0f ); };
 		const auto Y = [ & ]( float v ) { return Mix( y0, y1, ( std::clamp( v, -60.0f, 0.0f ) + 60.0f ) / 60.0f ); };
 		// The curve glides from one setting to the next; a preset off is the straight line.
-		const float th = p.Glide( "th", off ? 0.0f : q.threshold_db ), ra = p.Glide( "ra", off ? 1.0f : q.ratio ),
-		            mk = p.Glide( "mk", off ? 0.0f : q.makeup_db ), ce = p.Glide( "ce", off ? 0.0f : q.ceiling_db );
+		const float th = p.Glide( "th", off ? 0.0f : q.flThresholdDb ), ra = p.Glide( "ra", off ? 1.0f : q.flRatio ),
+		            mk = p.Glide( "mk", off ? 0.0f : q.flMakeupDb ), ce = p.Glide( "ce", off ? 0.0f : q.flCeilingDb );
 		const auto Out = [ & ]( float v ) { return pictures::DynamicsOutDb( v, th, ra, mk, ce ); };
 
 		for ( float v : { -60.0f, -40.0f, -20.0f, 0.0f } )
@@ -69,16 +70,16 @@ namespace gamescope::overlay
 		for ( int i = 0; (float)i <= 80.0f * p.p; i++ )
 			pts.push_back( ImVec2( X( -60.0f + (float)i * 0.75f ), Y( Out( -60.0f + (float)i * 0.75f ) ) ) );
 		p.Poly( pts, bActs ? Accent( 1.0f ) : White( 0.75f ), 2.75f );
-		if ( !off && q.threshold_db < 0.0f && q.threshold_db >= -60.0f && q.ratio > 1.0f )
+		if ( !off && q.flThresholdDb < 0.0f && q.flThresholdDb >= -60.0f && q.flRatio > 1.0f )
 		{
 			p.Disc( X( th ), Y( Out( th ) ), 4.5f, bActs ? Accent( 1.0f ) : White( 0.75f ) );
-			p.Tip( X( th ) - 9.0f, Y( Out( th ) ) - 9.0f, 18.0f, 18.0f, "Threshold, " + Signed( q.threshold_db ) + " dB", "Louder sounds are turned down from here on." );
+			p.Tip( X( th ) - 9.0f, Y( Out( th ) ) - 9.0f, 18.0f, 18.0f, "Threshold, " + Signed( q.flThresholdDb ) + " dB", "Louder sounds are turned down from here on." );
 		}
 		if ( !off )
 		{
-			p.Tip( X( -8.0f ), Y( Out( -8.0f ) ) - 10.0f, X( 0.0f ) - X( -8.0f ), 20.0f, "The loudest moments", "Never louder than " + Signed( q.ceiling_db ) + " dB." );
+			p.Tip( X( -8.0f ), Y( Out( -8.0f ) ) - 10.0f, X( 0.0f ) - X( -8.0f ), 20.0f, "The loudest moments", "Never louder than " + Signed( q.flCeilingDb ) + " dB." );
 			p.Tip( X( -55.0f ), Y( Out( -55.0f ) ) - 10.0f, X( -40.0f ) - X( -55.0f ), 24.0f, "Quiet sounds",
-			       q.makeup_db > 0.0f ? "Come out " + Signed( q.makeup_db ) + " dB louder." : q.makeup_db < 0.0f ? "Come out " + Signed( -q.makeup_db ) + " dB quieter." : "Left as they are." );
+			       q.flMakeupDb > 0.0f ? "Come out " + Signed( q.flMakeupDb ) + " dB louder." : q.flMakeupDb < 0.0f ? "Come out " + Signed( -q.flMakeupDb ) + " dB quieter." : "Left as they are." );
 		}
 		p.Tip( X( -34.0f ), Y( -34.0f ) - 8.0f, 40.0f, 16.0f, "Dashed line", "The sound without any effect." );
 		p.Text( x0, lo ? 20.0f : 26.0f, "What you hear, in dB" );
@@ -111,10 +112,12 @@ namespace gamescope::overlay
 	// How the volume follows a loud moment.
 	void View_Envelope( Pane &p )
 	{
-		const config::AudioDynamicsSettings &q = config::LiveSettings().audio.dynamics;
+		const config::AudioDynamicsSettings &d = config::LiveSettings().audio.dynamics;
+		const Audio::Dynamics::Params q = AudioDynamicsParams( d );
 		const float w = p.w, h = p.h;
-		const bool lo = h < 220.0f, off = q.preset == "off";
-		const float at = p.Glide( "at", q.attack_ms ), re = p.Glide( "re", q.release_ms );
+		const bool lo = h < 220.0f, off = !q.bEnabled;
+		const float flAt = off ? d.attack_ms : q.flAttackMs, flRe = off ? d.release_ms : q.flReleaseMs;
+		const float at = p.Glide( "at", flAt ), re = p.Glide( "re", flRe );
 		const float P = lo ? 14.0f : 20.0f, x0 = P, x1 = w - P, y0 = h * 0.80f, y1 = h * 0.22f, flSpan = std::max( 500.0f, 260.0f + re * 2.2f ), a = 60.0f, b = 220.0f;
 		const auto X = [ & ]( float t ) { return Mix( x0, x1, t / flSpan ); };
 		const float flFull = 1.0f - std::exp( -( b - a ) / std::max( 0.1f, at ) );
@@ -138,15 +141,15 @@ namespace gamescope::overlay
 			p.Text( X( ( a + b ) * 0.5f ), y0 - 8.0f, "loud", { .s = 12.5f, .a = Align::Center } );
 		p.Line( x0, y1, x1, y1, White( 0.25f ), 1.0f, 4.0f, 4.0f );
 		p.Poly( pts, off ? White( 0.7f ) : Accent( 1.0f ), 2.75f );
-		const std::string sAt = Fmt( q.attack_ms < 9.95f && std::fabs( q.attack_ms - std::round( q.attack_ms ) ) > 0.04f ? "%.1f" : "%.0f", q.attack_ms );
+		const std::string sAt = Fmt( flAt < 9.95f && std::fabs( flAt - std::round( flAt ) ) > 0.04f ? "%.1f" : "%.0f", flAt );
 		if ( !off )
 		{
 			const float xa = X( a + at * 2.2f ), xb = X( std::min( flSpan, b + re * 1.6f ) );
 			p.Tip( X( a ), y1, std::clamp( xa - X( a ), 8.0f, X( b ) - X( a ) ), y0 - y1, "Attack, " + sAt + " ms", "So long it takes to turn the sound down." );
-			p.Tip( X( b ), y1, xb - X( b ), y0 - y1, Fmt( "Release, %.0f ms", q.release_ms ), "So long it takes to come back up." );
-			p.Text( x1, y0 - 8.0f, sAt + Fmt( " ms down, %.0f ms up", q.release_ms ), { .c = Col( Role::OnPane ), .a = Align::Right, .bEven = true } );
+			p.Tip( X( b ), y1, xb - X( b ), y0 - y1, Fmt( "Release, %.0f ms", flRe ), "So long it takes to come back up." );
+			p.Text( x1, y0 - 8.0f, sAt + Fmt( " ms down, %.0f ms up", flRe ), { .c = Col( Role::OnPane ), .a = Align::Right, .bEven = true } );
 		}
-		Caption( p, off ? "No effect is on" : q.release_ms < 80.0f ? "Quick, can pump" : q.release_ms > 400.0f ? "Calm, stays quiet longer" : "In between" );
+		Caption( p, off ? "No effect is on" : flRe < 80.0f ? "Quick, can pump" : flRe > 400.0f ? "Calm, stays quiet longer" : "In between" );
 	}
 
 	// How bright normal and HDR content comes out.

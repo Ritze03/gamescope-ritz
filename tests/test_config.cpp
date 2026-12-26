@@ -2750,8 +2750,67 @@ TEST_CASE( "audio.dynamics: defaults, round-trip of the preset and every Advance
         REQUIRE( l.audio.dynamics.ceiling_db == -3.0f );
     }
 
-    for ( const char *pszKey : { "preset", "threshold_db", "ratio", "attack_ms", "release_ms", "makeup_db", "ceiling_db" } )
+    for ( const char *pszKey : { "enabled", "preset", "preset_kept", "threshold_db", "ratio", "attack_ms", "release_ms", "makeup_db", "ceiling_db" } )
         REQUIRE( IsSettingsKey( std::string( "audio.dynamics." ) + pszKey ) );
+}
+
+TEST_CASE( "audio.dynamics: the switch keeps the preset, and an older build reads its own words", "[config]" )
+{
+    TempConfigHome home;
+    const auto Load = []( const char *psz ) { return SettingsFromSectionsJson( nlohmann::json::parse( std::string( R"({"audio":{"dynamics":)" ) + psz + "}}" ) ).audio.dynamics; };
+    const auto Is = []( const AudioDynamicsSettings &d, bool bOn, const char *pszPreset ) { return d.enabled == bOn && d.preset == pszPreset; };
+
+    // Written before the switch: it is on, and nothing changes for the ear.
+    REQUIRE( Is( Load( R"({"preset":"off","ratio":7})" ), true, "off" ) );
+    REQUIRE( Load( R"({"preset":"off","ratio":7})" ).ratio == 7.0f );
+    REQUIRE( Is( Load( R"({"preset":"night"})" ), true, "night" ) );
+    REQUIRE( Is( Load( "{}" ), true, "off" ) );
+
+    for ( const char *pszPreset : { "off", "even_out", "night", "limiter_only", "custom" } )
+        for ( bool bOn : { true, false } )
+        {
+            Settings s;
+            s.audio.dynamics.enabled = bOn;
+            s.audio.dynamics.preset = pszPreset;
+            s.audio.dynamics.ratio = 7.5f;
+            const nlohmann::json j = SettingsToSectionsJson( s );
+            REQUIRE( j[ "audio" ][ "dynamics" ][ "preset" ] == ( bOn ? pszPreset : "off" ) );
+            const AudioDynamicsSettings d = SettingsFromSectionsJson( j ).audio.dynamics;
+            REQUIRE( Is( d, bOn, pszPreset ) );
+            REQUIRE( d.ratio == 7.5f );
+            // An older build picks another one afterwards and leaves the new keys alone.
+            nlohmann::json jOld = j;
+            jOld[ "audio" ][ "dynamics" ][ "preset" ] = std::string( pszPreset ) == "even_out" ? "night" : "even_out";
+            REQUIRE( Is( SettingsFromSectionsJson( jOld ).audio.dynamics, true, std::string( pszPreset ) == "even_out" ? "night" : "even_out" ) );
+        }
+    REQUIRE( Is( Load( R"({"enabled":true,"preset":"off","preset_kept":"night"})" ), true, "off" ) );     // ... or picks Off
+    REQUIRE( Is( Load( R"({"enabled":false,"preset":"night","preset_kept":"night"})" ), false, "night" ) ); // a game's own preset, switched off in its parent
+    REQUIRE( KeysStoredWith( "audio.dynamics.preset" ) == std::vector<std::string>{ "audio.dynamics.enabled", "audio.dynamics.preset", "audio.dynamics.preset_kept" } );
+}
+
+TEST_CASE( "audio.dynamics: Custom's values survive every preset in the file, also inherited by a game", "[config]" )
+{
+    TempConfigHome home;
+    ScopedSessionAppId scopedAppId( "730" );
+    Settings base;
+    base.audio.dynamics.preset = "night";
+    base.audio.dynamics.ratio = 11.0f;
+    REQUIRE( CreateProfile( ProfileMeta{ "Base", ProfileKind::General, "", "", "" }, &base ).ok );
+    REQUIRE( CreateProfile( ProfileMeta{ "CS", ProfileKind::Game, "730", "", "Base" }, &base ).ok );
+    REQUIRE( SelectProfile( "CS" ) );
+
+    static Settings panel;
+    panel = ResolvedSettings();
+    REQUIRE( ( panel.audio.dynamics.preset == "night" && panel.audio.dynamics.ratio == 11.0f ) );
+    const auto Write = [ & ]( auto fn ) { fn( panel.audio.dynamics ); EnqueueRoutedWrite( panel ); FlushPendingWrites(); BumpConfigGeneration(); panel = ResolvedSettings(); return LoadProfile( "CS" )->audio.dynamics; };
+    AudioDynamicsSettings d = Write( []( auto &q ) { q.preset = "custom"; q.threshold_db = -44.0f; } );
+    REQUIRE( ( d.preset == "custom" && d.threshold_db == -44.0f && d.ratio == 11.0f ) );
+    d = Write( []( auto &q ) { q.preset = "night"; } );
+    d = Write( []( auto &q ) { q.enabled = false; } );
+    REQUIRE( ( !d.enabled && d.preset == "night" && d.threshold_db == -44.0f ) );
+    d = Write( []( auto &q ) { q.enabled = true; q.preset = "custom"; } );
+    REQUIRE( ( d.enabled && d.preset == "custom" && d.threshold_db == -44.0f && d.ratio == 11.0f ) );
+    REQUIRE( LoadProfile( "Base" )->audio.dynamics.threshold_db == base.audio.dynamics.threshold_db );
 }
 
 TEST_CASE( "lag_buffer: look-back and max are clamped on load, an unknown test mode keeps off, a stored min loads as off", "[config]" )

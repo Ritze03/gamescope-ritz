@@ -87,13 +87,14 @@ namespace gamescope
 
 	// The Dynamics group's stored choice -> what the processor runs. `audio.dynamics.preset`
 	// is "off" | "even_out" | "night" | "limiter_only" | "custom". A named preset runs the
-	// library's own values (PresetParams), which the sliders were loaded with when it was
-	// picked; "custom" runs the six stored values; anything else (an unknown string that
-	// somehow got past the loader) is off. Used by main.cpp's ritz_apply_config_live() and
+	// library's own values (PresetParams); "custom" runs the six stored values; anything else
+	// (an unknown string that somehow got past the loader), or the switch off, is off. Used by main.cpp's ritz_apply_config_live() and
 	// by the panel, so what you hear is never different from what the rows say.
 	inline Audio::Dynamics::Params AudioDynamicsParams( const config::AudioDynamicsSettings &d )
 	{
 		using namespace Audio::Dynamics;
+		if ( !d.Active() )
+			return {};
 		if ( d.preset == "even_out" )
 			return PresetParams( Preset::EvenOut );
 		if ( d.preset == "night" )
@@ -114,7 +115,7 @@ namespace gamescope
 		return p;
 	}
 
-	// The Dynamics group's two edits, as header-inline functions so a test can drive
+	// The Dynamics rows' edits, as header-inline functions so a test can drive
 	// them without the panel's translation unit (ImGui, Registry, ConfigManager).
 	// Each writes the stored settings and then hands the resulting processor params
 	// to `fnLive`, which the panel points at Audio::Capture::SetDynamics().
@@ -131,34 +132,28 @@ namespace gamescope
 	// Preset index: 0 Off, 1 Even out, 2 Night, 3 Limiter only, 4 Custom.
 	inline constexpr const char *kAudioDynamicsPresetKeys[] = { "off", "even_out", "night", "limiter_only", "custom" };
 
+	// Picking one never touches the six values: they are Custom's own, so Night and back brings
+	// them all back. That is also why the sliders only work on Custom.
 	template <typename TLive>
 	inline void AudioDynamicsPickPreset( config::AudioDynamicsSettings &d, int n, TLive &&fnLive )
 	{
-		constexpr Audio::Dynamics::Preset kPresets[] = {
-			Audio::Dynamics::Preset::Off, Audio::Dynamics::Preset::EvenOut,
-			Audio::Dynamics::Preset::Night, Audio::Dynamics::Preset::LimiterOnly };
-		n = n < 0 ? 0 : ( n > 4 ? 4 : n );
-		d.preset = kAudioDynamicsPresetKeys[ n ];
-		if ( n >= 1 && n <= 3 )
-		{
-			const Audio::Dynamics::Params p = Audio::Dynamics::PresetParams( kPresets[ n ] );
-			d.threshold_db = p.flThresholdDb;
-			d.ratio = p.flRatio;
-			d.attack_ms = p.flAttackMs;
-			d.release_ms = p.flReleaseMs;
-			d.makeup_db = p.flMakeupDb;
-			d.ceiling_db = p.flCeilingDb;
-		}
+		d.preset = kAudioDynamicsPresetKeys[ n < 0 ? 0 : ( n > 4 ? 4 : n ) ];
 		fnLive( AudioDynamicsParams( d ) );
 	}
 
-	// One Advanced slider: stores the value and flips the preset to Custom.
+	template <typename TLive>
+	inline void AudioDynamicsSwitch( config::AudioDynamicsSettings &d, bool bOn, TLive &&fnLive )
+	{
+		d.enabled = bOn;
+		fnLive( AudioDynamicsParams( d ) );
+	}
+
+	// One slider of Custom.
 	template <typename TLive>
 	inline void AudioDynamicsSetValue( config::AudioDynamicsSettings &d, float config::AudioDynamicsSettings::*pMember,
 	                                   float f, TLive &&fnLive )
 	{
 		d.*pMember = f;
-		d.preset = "custom";
 		fnLive( AudioDynamicsParams( d ) );
 	}
 

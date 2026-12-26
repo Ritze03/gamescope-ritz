@@ -11,6 +11,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
+- **Audio effects**: a switch for the whole page that keeps your preset, and Custom keeps
+  its own values whichever preset you try in between.
 
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now

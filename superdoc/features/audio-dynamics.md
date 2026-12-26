@@ -12,8 +12,8 @@ planes in place → `ClampPlaneSafe()` again over each → `DirectionHook()`. Th
 means whatever the DSP does, what reaches the speakers is within [-1, 1] and finite, so the
 "safe by construction" guarantee ([audio-capture.md](audio-capture.md#the-playback-copy-is-safe-by-construction)) holds with the stage in the path.
 
-User-facing: presets Off / Even out / Night / Limiter only plus six Advanced values, per
-profile, in the Effects area (`audio.effects`; rows `audio.dynamics.*`, see
+User-facing: a switch, presets Off / Even out / Night / Limiter only / Custom and the six values of
+Custom, per profile, in the Effects area (`audio.effects`; rows `audio.dynamics.*`, see
 [audio-mixer.md](audio-mixer.md)). Default
 **Off**: Off is a bit-exact zero-delay pass-through.
 
@@ -72,22 +72,34 @@ callback, and a real meter would need a window and a decay there.
 
 ## Config
 
+**The switch and Custom (2026-12-26).** `enabled` (default on) is the page's main switch. While it is
+off the file says `"preset": "off"`, so every older build leaves the sound untouched too, and
+`preset_kept` holds the choice (the `gamescope.fps_limit_kept` pattern). A file without `enabled` is
+switched on, so preset Off stays Off. A `preset` that is neither off nor `preset_kept` was picked by an
+older build and turns the switch on. `Why both a switch and Off:` the owner wants the switch, "so the
+user doesn't have to change his preset", and Off to stay in the list.
+The six values belong to **Custom** alone: no preset writes them, and the sliders work only while
+Custom is picked ("Works once Preset is Custom"). `Why:` before, picking Night loaded its values into
+them and Custom's were gone ("all of my settings are lost"). Read-only on the presets is the one rule
+that can neither lose Custom nor needs an undo. The rows always show Custom's values; what a preset does
+is in the picture (`AudioDynamicsParams()`, so the picture and the sound cannot differ).
+
 `audio.dynamics.*` — per profile, default preset **off** (`config::AudioDynamicsSettings`,
-JSON `"audio": { "dynamics": { "preset", "threshold_db", "ratio", "attack_ms",
+JSON `"audio": { "dynamics": { "enabled", "preset", "preset_kept", "threshold_db", "ratio", "attack_ms",
 "release_ms", "makeup_db", "ceiling_db" } }`). Additive, no schema bump. Clamped on
 load, by the loader in `src/Config/ConfigManager.cpp`, to these ranges (−80..0 dB, 1..20,
 0.1..500 ms, 1..5000 ms, ±24 dB, −24..0 dB). `AudioDynamicsParams()` (`PanelAudio.h`) turns it into the
 `Dynamics::Params`: a named preset runs the library's own values, `custom` runs the six
 stored ones. Applied at startup and on a profile
 switch by `ritz_apply_config_live()` → `Capture::SetDynamics()`, and on every in-session
-edit by the Effects rows themselves: `AudioDynamicsPickPreset()` / `AudioDynamicsSetValue()`
+edit by the Effects rows themselves: `AudioDynamicsSwitch()` / `AudioDynamicsPickPreset()` / `AudioDynamicsSetValue()`
 (`PanelAudio.h`) write the stored settings and call `SetDynamics()` through a callback.
 `Why:` a routed write does not bump the config generation, so the live-apply hook never
 runs for it; until 2026-10-22 the rows only saved and a preset did nothing until a restart
 or profile switch (the user's "the compressor doesn't work in CS2"). The callback is what
 `tests/test_audio_dynamics.cpp` drives. At ratio 1 the compressor is off and only the
 limiter (ceiling) acts, so Threshold/Attack/Release do nothing there (the Ratio help says
-so); "Limiter only" loads ratio 1.
+so); "Limiter only" has ratio 1.
 
 ## Related
 
