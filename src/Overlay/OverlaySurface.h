@@ -17,6 +17,8 @@ namespace gamescope
 	// Whether the game delivers frames now (one in the last 100 ms): only then a paint has a game
 	// frame it could hold up.
 	bool OverlayGameRuns( uint64_t ulNow );
+	// A paint begins, before any overlay adds its layer.
+	void OverlayPaintBegins();
 
 	class OverlaySurface
 	{
@@ -52,9 +54,8 @@ namespace gamescope
 		void WaitForRender( CVulkanCmdBuffer *pCompositeCmd, bool bWrites = false );
 		void CommitReads();   // once the composite is on its queue
 
-		// While the game runs, asks for a paint of our own: at ulWhen, or when the draw in flight is
-		// finished. Not while Frame generation makes the pictures: there are more than enough then, and
-		// one between them only disturbs its pacing. AskAt() from any thread.
+		// Asks for a paint of our own: at ulWhen, or when the draw in flight is finished. Every paint has to
+		// ask again for what it still needs (PaintAskedFor()). AskAt() from any thread.
 		void AskAt( uint64_t ulWhen );
 		void AskWhenDrawn();
 

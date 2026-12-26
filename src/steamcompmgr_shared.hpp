@@ -328,6 +328,13 @@ namespace gamescope
 			return std::exchange( m_ScreenshotInfo, std::nullopt );
 		}
 
+		// One is wanted from the next paint.
+		bool Pending()
+		{
+			std::unique_lock lock{ m_ScreenshotInfoMutex };
+			return m_ScreenshotInfo.has_value();
+		}
+
 		static CScreenshotManager &Get();
 	private:
 		std::mutex m_ScreenshotInfoMutex;

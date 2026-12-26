@@ -31,6 +31,9 @@ namespace gamescope
 		return s_ulSeen && ulNow < s_ulSeen + fpsmath::kGameRunningNs;
 	}
 
+	static std::atomic<uint64_t> s_ulPaintBegan{ 0 };
+	void OverlayPaintBegins() { s_ulPaintBegan.store( get_time_in_nanos(), std::memory_order_relaxed ); }
+
 	static uint64_t Completed( const std::shared_ptr<VulkanTimelineSemaphore_t> &p )
 	{
 		uint64_t ul = 0;
@@ -104,7 +107,12 @@ namespace gamescope
 	{
 		OverlaySurface &s;
 		const std::function<void( int )> &fnDraw;
-		void Drain() { s.Drain(); }
+		// A still game on an idle card is far inside this. A screenshot has to be of now.
+		void Drain()
+		{
+			if ( s.Finishes( CScreenshotManager::Get().Pending() ? UINT64_MAX : 4'000'000ull ) )
+				s.m_pInFlight.reset();
+		}
 		uint64_t DrawDone() { return Completed( s.m_pDrawn ); }
 		uint64_t ReadDone() { return Completed( s.m_pRead ); }
 		void Draw( int nSlot ) { fnDraw( nSlot ); }
@@ -112,7 +120,10 @@ namespace gamescope
 
 	int OverlaySurface::Step( bool bGameRuns, bool bDraw, const std::function<void( int )> &fnDraw )
 	{
-		return OverlayStep( m_Rotation, Gpu{ *this, fnDraw }, bGameRuns, bDraw );
+		const int nShown = OverlayStep( m_Rotation, Gpu{ *this, fnDraw }, bGameRuns, bDraw );
+		if ( !bGameRuns && Pending() )
+			AskWhenDrawn();   // the wait ended before the draw did
+		return nShown;
 	}
 
 	int OverlaySurface::Free() { return m_Rotation.Target( Completed( m_pDrawn ), Completed( m_pRead ) ); }
@@ -312,6 +323,14 @@ namespace gamescope
 
 	// ---- asking for a paint --------------------------------------------------------------------
 
+	// Said by the paints themselves, so it stays true for up to a second after the last one.
+	static bool PaintsComeAnyway()
+	{
+		const uint64_t ulNow = get_time_in_nanos();
+		const fghost::PacingStatus st = fghost::GetPacingStatus();
+		return st.presentedFps >= 100.0f && fpsmath::GeneratingSignal( fghost::Active(), st.valid, st.generating, st.publishedNs, ulNow );
+	}
+
 	class OverlaySurface::Asker
 	{
 	public:
@@ -319,9 +338,10 @@ namespace gamescope
 		void At( uint64_t ulWhen )
 		{
 			std::scoped_lock lock( m_Mutex );
+			m_ulMade = get_time_in_nanos();
 			if ( m_ulAt && m_ulAt <= ulWhen )
 				return;
-			m_ulAt = ulWhen;
+			m_ulAt = std::max<uint64_t>( ulWhen, 1 );
 			m_Cv.notify_one();
 		}
 		void When( std::shared_ptr<VulkanTimelineSemaphore_t> p, uint64_t ulPoint )
@@ -342,16 +362,17 @@ namespace gamescope
 					const auto p = m_pSemaphore;
 					lock.unlock();
 					WaitFor( p, ulPoint, 1'000'000'000ull );
-					force_repaint();
 					lock.lock();
+					m_ulAt = m_ulMade = get_time_in_nanos();   // now, and as any other from here on
 				}
 				else if ( !m_ulAt )
 					m_Cv.wait( lock );
 				else if ( const uint64_t ulNow = get_time_in_nanos(); ulNow < m_ulAt )
 					m_Cv.wait_for( lock, std::chrono::nanoseconds( m_ulAt - ulNow ) );
-				else
-				{
+				else if ( m_ulAt = PaintAskedFor( ulNow, m_ulMade, s_ulPaintBegan.load( std::memory_order_relaxed ), PaintsComeAnyway() ); m_ulAt == kPaintServed )
 					m_ulAt = 0;
+				else if ( !m_ulAt )
+				{
 					lock.unlock();
 					force_repaint();
 					lock.lock();
@@ -361,15 +382,8 @@ namespace gamescope
 		std::mutex m_Mutex;
 		std::condition_variable m_Cv;
 		std::shared_ptr<VulkanTimelineSemaphore_t> m_pSemaphore;
-		uint64_t m_ulPoint = 0, m_ulAt = 0;
+		uint64_t m_ulPoint = 0, m_ulAt = 0, m_ulMade = 0;
 	};
-
-	static bool PaintsComeAnyway()
-	{
-		const uint64_t ulNow = get_time_in_nanos();
-		const fghost::PacingStatus st = fghost::GetPacingStatus();
-		return st.presentedFps >= 100.0f && fpsmath::GeneratingSignal( fghost::Active(), st.valid, st.generating, st.publishedNs, ulNow );
-	}
 
 	void OverlaySurface::Init()
 	{
@@ -379,12 +393,10 @@ namespace gamescope
 	}
 	void OverlaySurface::AskAt( uint64_t ulWhen )
 	{
-		if ( !PaintsComeAnyway() )
-			m_pAsker->At( ulWhen );
+		m_pAsker->At( ulWhen );
 	}
 	void OverlaySurface::AskWhenDrawn()
 	{
-		if ( !PaintsComeAnyway() )
-			m_pAsker->When( m_pDrawn, m_ulDrawn );
+		m_pAsker->When( m_pDrawn, m_ulDrawn );
 	}
 }

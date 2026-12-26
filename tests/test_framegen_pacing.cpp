@@ -180,6 +180,9 @@ TEST_CASE( "at the refresh the extra timer drives the output where it can exceed
 		REQUIRE( fgatrefresh::TimerIntervalMs( fl, fl, true ) > fl + 0.2 );
 		REQUIRE( fgatrefresh::TimerIntervalMs( fl, fl, true ) < fl + 0.35 );
 	}
+	// All four, and Frame generation is one of them: Motion blur alone keeps every frame of the game.
+	for ( int i = 0; i < 16; i++ )
+		REQUIRE( fgatrefresh::VrrTorn( i & 1, i & 2, i & 4, i & 8 ) == ( i == 15 ) );
 	REQUIRE( fgatrefresh::TimerIntervalMs( flTick * 0.5, flTick, true ) == Catch::Approx( flTick * 0.5 ) );   // a target above the refresh is asked for
 
 	// Late paints: 6.3 ms every 10th paint, 2.6 ms otherwise (the user's journal). A timer

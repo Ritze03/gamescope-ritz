@@ -1092,7 +1092,13 @@ namespace gamescope
 		}
 		s_Surface.Show( nShown );
 		if ( nShown < 0 )
+		{
+			// Opening, and the card has not finished the first picture yet: the fade begins with it, or
+			// the menu would pop in half-way. (1 ms in: at 0 the menu's pass does not get here.)
+			if ( s_bWasVisible && s_flFadeAtAnchor == 0.0f && s_flCurrentAlpha < 1.0f )
+				s_uFadeAnchorTimeMs = get_time_in_milliseconds() - 1;
 			return;
+		}
 		const PictureLook &look = s_Looks[ nShown ];
 
 		FrameInfo_t::Layer_t *layer = pFrameInfo->layers.push();

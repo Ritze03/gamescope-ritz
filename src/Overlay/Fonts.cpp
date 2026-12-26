@@ -282,6 +282,11 @@ namespace gamescope::fonts
 		// true no-op both ways (1.0 * 1.0), so 1.0x rendering is unchanged.
 		io.FontGlobalScale = 1.0f;
 
+		// A letter picture that is full is replaced by a larger one, and the backend waits for the game's
+		// frame then. The first one is made at launch, so it has room at once: the menu (the only one with
+		// a bootstrap) uses many sizes. 4 and 1 MB.
+		io.Fonts->TexMinWidth = io.Fonts->TexMinHeight = std::max( io.Fonts->TexMinHeight, bBootstrap ? 1024 : 512 );
+
 		FontSet &set = g_FontSets[pContext];
 
 		// Issue #87: the scale-equality guard below must not fire against

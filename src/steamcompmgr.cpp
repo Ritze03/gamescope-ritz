@@ -104,6 +104,7 @@
 #include "refresh_rate.h"
 #include "commit.h"
 #include "reshade_effect_manager.hpp"
+#include "Overlay/OverlaySurface.h"
 #include "SettingsOverlay.h"
 #include "Overlay/ForceQuit.h"
 #include "Overlay/LoadedEvent.h"
@@ -3581,6 +3582,8 @@ paint_all( global_focus_t *pFocus, bool async )
 
 	if ( !s_bRitzAbNoOverlay )
 	{
+		gamescope::OverlayPaintBegins();
+
 		// Push order here IS compositing order: the composite shader folds
 		// layers 1..n-1 onto layer 0 strictly in the order they were pushed
 		// (cs_composite_blit.comp's BlendLayer() loop; see BlitPushData_t in
@@ -8535,10 +8538,9 @@ namespace
 		}
 		if ( F.bExtraArmed || !( bWantsPaint || F.bExtraWantNext ) )
 			return;
-		// Proven, and asked for now: a proof from before the hint changed says nothing.
-		const bool bVrrTorn = fghostshown::Get().bAsyncHint.load( std::memory_order_relaxed ) &&
-			fghostshown::Get().bHostTears.load( std::memory_order_relaxed ) &&
-			GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->IsVRRActive();
+		const bool bVrrTorn = fgatrefresh::VrrTorn( fghost::GetConfig().enabled,
+			fghostshown::Get().bAsyncHint.load( std::memory_order_relaxed ), fghostshown::Get().bHostTears.load( std::memory_order_relaxed ),
+			GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->IsVRRActive() );
 		const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs(), bVrrTorn );
 		const uint64_t ulTarget = fgpacing::NextExtraTargetNs( F.ulLastV, get_time_in_nanos(), flOutMs );
 		F.ulArmedTarget = ulTarget;

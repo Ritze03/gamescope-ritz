@@ -52,17 +52,25 @@ The rest:
 - A changed picture appears when its draw has finished: normally the next paint, on a full card after the
   game's job. **Until the first one is finished there is none**: the layer is missing for that long after
   switching it on or a resize. If the set of elements changes, the old picture stays for as long.
-- **While the game delivers no frame** (no commit for 100 ms) a paint waits for what it has just drawn: there
-  is no game frame to hold up, and a changed setting or a screenshot of a still game is then current. `Why:`
-  the pixel regression caught a screenshot with the outline that had just been switched off. The
-  [repaint timer thread](#the-repaint-timer-thread-2026-12-15-109) asks for paints there.
+- **While the game delivers no frame** (no commit for 100 ms) a paint waits for what it has just drawn, so a
+  changed setting over a still game is current. `Why:` the pixel regression caught a screenshot with
+  the outline that had just been switched off. The wait ends after 4 ms (twice at most: the draw before, the new
+  one); then the last picture stays and a paint is asked for when the draw is done. `Why:` a long hitch of the
+  game looks the same, and an endless wait made it longer. Only a paint that a screenshot is taken of waits
+  until the end. The [repaint timer thread](#the-repaint-timer-thread-2026-12-15-109) asks for paints there.
+- **A paint that an overlay asks for always comes** (`OverlaySurface::AskAt()`, `PaintAskedFor()`), unless one
+  began after the asking. While Frame generation makes at least 100 pictures a second it only comes when none
+  has for 20 ms: one between them would disturb their pacing. Until later on 2026-12-26 it was dropped then. `Why`
+  that was wrong: "makes 100 a second" is what the last paint said, true for up to a second after it, so when
+  the game stopped a message froze half-way and a click waited.
 - **The HUD is looked at at most every 6 ms** while the game runs (its ImGui frame and the hash), not at
   every one of 300 paints; only a changed one is drawn.
 - **The composite waits for a picture's semaphore once**, the first time it samples it, when it is already
   complete: that makes the pixels visible to the compute queue. Later composites have no tie to the general queue.
 - **New glyphs** are copied in the overlay's own draw (`UploadGlyphs()`). `Why:` ImGui's backend uploads
-  them in a submission of its own and waits until the queue is idle. A whole new atlas (first use, another
-  scale, a full one) still goes that way.
+  them in a submission of its own and waits until the queue is idle. A whole new atlas (first use, a
+  full one) still goes that way, one hitch each time; it starts with room (menu 1024x1024, the others 512x512,
+  made at launch) so that it is seldom full: the menu's tests fill 0.2 of 1.05 million texels at 1080p.
 - A resize waits for the draw in flight. A **ReShade file** of the user still waits for the general queue at
   every paint: its result is the picture.
 - **VRAM:** one more output-sized texture per overlay while it is used: about 8 MB at 1080p, 15 MB
@@ -76,7 +84,7 @@ The rest:
 picture over (`SettingsOverlay_AfterPaint()`) and is seen in the next one. Only while the card finishes the menu within
 0.5 ms does it draw before, and is in the same picture. `Why:` at 60 Hz the pointer would otherwise be a
 refresh later on a card with room. Input asks for a paint when the next menu picture is due, not per event (a mouse
-sends up to 1000 a second), and nothing asks while Frame generation makes at least 100 pictures a second.
+sends up to 1000 a second). The opening fade begins with the first finished picture.
 The blur behind the menu is part of every composite, as it has to follow the game; it is on the compute queue.
 
 ## History: two phases, both 2026-09-03

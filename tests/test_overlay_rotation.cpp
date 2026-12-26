@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "Overlay/OverlayRotation.h"
 
@@ -97,10 +98,11 @@ namespace
 	{
 		uint64_t ulPaint = 0, ulLag = 0, ulDraw = 0, ulDone = 0, ulDoneAt = 0;
 		int nDraws = 0, nWaits = 0, nLast = -1;
+		bool bLimited = false;   // the wait ends before the draw does
 		gamescope::OverlayRotation<> *pRotation = nullptr;
 
 		void Next() { ulPaint++; if ( ulDone < ulDraw && ulPaint >= ulDoneAt ) ulDone = ulDraw; }
-		void Drain() { if ( ulDone < ulDraw ) { nWaits++; ulDone = ulDraw; } }
+		void Drain() { if ( bLimited ) nWaits++; else if ( ulDone < ulDraw ) { nWaits++; ulDone = ulDraw; } }
 		uint64_t DrawDone() const { return ulDone; }
 		uint64_t ReadDone() const { return ulPaint; }   // the composite before this one is over
 		void Draw( int nSlot )
@@ -157,6 +159,87 @@ TEST_CASE( "while the game stands still a paint shows what it has just drawn", "
 	}
 }
 
+TEST_CASE( "a hitch of the game that looks like a still one: the wait ends, the finished picture stays", "[overlay_rotation]" )
+{
+	gamescope::OverlayRotation<> r;
+	SlowCard card;
+	card.pRotation = &r;
+	card.Next();
+	const int nFirst = OverlayStep( r, card, false, true );   // the card is idle
+	REQUIRE( nFirst >= 0 );
+	r.Read( nFirst, card.ulPaint );
+	card.bLimited = true;
+	card.ulLag = 5;
+	for ( int i = 0; i < 5; i++ )
+	{
+		card.Next();
+		REQUIRE( OverlayStep( r, card, false, true ) == nFirst );
+		REQUIRE( card.nDraws == 2 );   // one at a time
+	}
+	card.Next();
+	card.bLimited = false;             // and the paint that was asked for shows what is new
+	const int nShown = OverlayStep( r, card, false, true );
+	REQUIRE( nShown == card.nLast );
+	REQUIRE( card.nDraws == 3 );
+}
+
+namespace
+{
+	// The asker's thread, on a clock: asked for at ulMade for ulWhen; paints begin at the given times and
+	// (bAgain) each of them asks again, 4 ms on. Returns when it asks for a paint itself, 0 = never.
+	uint64_t AsksAt( uint64_t ulMade, uint64_t ulWhen, const std::vector<uint64_t> &paints, bool bFlow, bool bAgain )
+	{
+		uint64_t ulAt = ulWhen, ulPaint = 0;
+		size_t n = 0;
+		for ( uint64_t t = ulMade; t < ulMade + 1'000'000'000ull && ulAt; t += 100'000 )
+		{
+			for ( ; n < paints.size() && paints[ n ] <= t; n++ )
+			{
+				ulPaint = paints[ n ];
+				if ( bAgain && ulPaint >= ulMade )
+				{
+					ulMade = ulPaint + 1000;
+					ulAt = std::min<uint64_t>( ulAt, ulPaint + 4'000'000 );
+				}
+			}
+			if ( t < ulAt )
+				continue;
+			ulAt = gamescope::PaintAskedFor( t, ulMade, ulPaint, bFlow );
+			if ( !ulAt )
+				return t;
+			if ( ulAt == gamescope::kPaintServed )
+				return 0;
+		}
+		return 0;
+	}
+}
+
+// 2026-12-26: a request was dropped while Frame generation showed 100 pictures a second. When the game
+// stopped then, a message froze half-way and a click waited for up to a second.
+TEST_CASE( "a paint that was asked for comes, also when the generated pictures have just ended", "[overlay_rotation]" )
+{
+	constexpr uint64_t ms = 1'000'000ull, T = 1000 * ms;
+	std::vector<uint64_t> flow;                       // 200 a second, the last one at T
+	for ( uint64_t t = T - 500 * ms; t <= T; t += 5 * ms )
+		flow.push_back( t );
+
+	// Asked for in or after the last paint: it comes within the gap.
+	for ( uint64_t ulMade : { T + 1000, T + 2 * ms, T + 60 * ms } )
+	{
+		const uint64_t t = AsksAt( ulMade, ulMade + 4 * ms, flow, true, true );
+		REQUIRE( t >= ulMade );
+		REQUIRE( t <= ulMade + gamescope::kFlowGapNs + 1 * ms );
+	}
+	// Something that moves all the time: nothing between the pictures, and it goes on after the last.
+	const uint64_t t = AsksAt( T - 400 * ms, T - 396 * ms, flow, true, true );
+	REQUIRE( t > T );
+	REQUIRE( t <= T + gamescope::kFlowGapNs + 1 * ms );
+	// Served by the next picture and not wanted again: no paint of its own.
+	REQUIRE( AsksAt( T - 400 * ms, T - 396 * ms, flow, true, false ) == 0 );
+	// Without the flow: at its time.
+	REQUIRE( AsksAt( T, T + 4 * ms, {}, false, false ) == T + 4 * ms );
+}
+
 // OverlayStep() is told whether the game runs and nothing else. This holds the three overlays to
 // it: a wait of their own, or one that hangs on the Low-latency output switch, is the lag spike of
 // 2026-12-26 again.
@@ -176,6 +259,26 @@ TEST_CASE( "the overlays wait through OverlaySurface only, whatever Low-latency 
 		CHECK( s.find( "cv_ritz_low_latency_output" ) == std::string::npos );
 		CHECK( s.find( "OverlayGameRuns(" ) != std::string::npos );
 	}
+
+	std::ifstream in( GAMESCOPE_SOURCE_ROOT "/src/Overlay/OverlaySurface.cpp" );
+	std::stringstream ss;
+	ss << in.rdbuf();
+	const std::string s = ss.str();
+	REQUIRE( s.size() > 1000 );
+	for ( const char *psz : { "submitInternal", ".submit(", "QueueWaitIdle(", "DeviceWaitIdle(", "g_device.wait(", "cv_ritz_low_latency_output" } )
+	{
+		CAPTURE( psz );
+		CHECK( s.find( psz ) == std::string::npos );
+	}
+	CHECK( s.find( "submitBeside(" ) != std::string::npos );
+	// The composite's tie to the general queue: one place, and only for a picture it has not seen.
+	const size_t nDep = s.find( "AddDependency( m_pDrawn" );
+	REQUIRE( nDep != std::string::npos );
+	CHECK( s.find( "AddDependency( m_pDrawn", nDep + 1 ) == std::string::npos );
+	const size_t nIf = s.rfind( "if (", nDep );
+	REQUIRE( nIf != std::string::npos );
+	CHECK( nDep - nIf < 90 );
+	CHECK( s.substr( nIf, nDep - nIf ).find( "!m_bSeen[ m_nShown ]" ) != std::string::npos );
 }
 
 TEST_CASE( "the menu's pace: every refresh on slow screens, 120 to 240 a second on fast ones", "[overlay_rotation]" )

@@ -91,10 +91,11 @@ namespace gamescope
 	};
 
 	// One paint and its overlay picture. bGameRuns: the game delivers frames, so there is one to
-	// hold up: then this never waits, whatever is or is not finished. Otherwise it does, and shows
-	// what it has just drawn (a changed setting or a screenshot of a still game is then current).
+	// hold up: then this never waits, whatever is or is not finished. Otherwise it does, for a moment,
+	// and shows what it has just drawn (a changed setting over a still game is then current). A long
+	// hitch of the game looks the same from here, so the wait has an end: then the last picture stays.
 	// bDraw: there is something new to draw. Returns the slot to show, -1 = none yet.
-	// Gpu: Drain() waits for the draw in flight, DrawDone() and ReadDone() are the completed values
+	// Gpu: Drain() waits a moment for the draw in flight, DrawDone() and ReadDone() are the completed values
 	// of the two timelines, Draw( nSlot ) submits a draw and reports it to the rotation.
 	template <int N, typename Gpu>
 	int OverlayStep( OverlayRotation<N> &rotation, Gpu &&gpu, bool bGameRuns, bool bDraw )
@@ -107,6 +108,20 @@ namespace gamescope
 		if ( !bGameRuns )
 			gpu.Drain();
 		return rotation.Shown( gpu.DrawDone() );
+	}
+
+	// A paint somebody asked for: what to do when it is due. ulMade: when it was last asked for,
+	// ulPaint: when the last paint began, bFlow: Frame generation makes more than enough pictures, and one
+	// between them only disturbs its pacing. So then only when none has come for a while: the game may
+	// have stopped. A paint that began after the asking has seen why, and has asked again if need be.
+	constexpr uint64_t kPaintServed = ~0ull;
+	constexpr uint64_t kFlowGapNs = 20'000'000ull;
+	// 0 = ask now, kPaintServed = no need any more, else: look again at that time.
+	inline uint64_t PaintAskedFor( uint64_t ulNow, uint64_t ulMade, uint64_t ulPaint, bool bFlow )
+	{
+		if ( ulPaint > ulMade )
+			return kPaintServed;
+		return bFlow && ulNow < ulPaint + kFlowGapNs ? ulPaint + kFlowGapNs : 0;
 	}
 
 	// When the menu draws itself while the game runs. Not for every picture: with frame generation

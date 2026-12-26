@@ -549,7 +549,8 @@ second at 280 Hz cuts into the one before it and every late paint is seen. A use
 47-64 fps, card 84-94 % busy), the 26 intervals the host tore against the 4 it did not, medians: gaps
 39/s against 1.7/s, step error p99 8.8 against 3.1 ms, HUD on or off alike. (Part of that gap is the
 measure: for a torn picture the host reports the time of the last vblank, so two pictures can carry one time.)
-Now, once the host has proven that it tears (`TearProof`), the hint is async and VRR is active, the at-refresh
+Now, while Frame generation is on (not for Motion blur alone, whose pictures are the game's own frames) and
+once the host has proven that it tears (`TearProof`), the hint is async and VRR is active, the at-refresh
 timer runs a little slower than the screen: one refresh + 0.28 ms (`kVrrMarginMs`), 260 a second at 280 Hz. A variable
 screen then waits for each picture instead of being cut, and shows it whole at once. `Why` a fixed time and
 not a share: it has to cover the unevenness of a paint, which does not shrink with the refresh. It costs 0.14 ms of
