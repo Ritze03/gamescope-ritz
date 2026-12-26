@@ -15,6 +15,7 @@ namespace gamescope::Audio::Dynamics
 		constexpr float kKneeDb = 6.0f;             // soft knee, internal
 		constexpr float kLimiterReleaseMs = 50.0f;  // internal: not a user parameter
 		constexpr float kLookaheadMs = 1.5f;
+		constexpr float kSettleMs = 60.0f;          // after a change of the values, see Process()
 		constexpr float kFadeMs = 8.0f;             // dry <-> processed crossfade on a toggle
 		constexpr float kMakeupSmoothMs = 10.0f;    // make-up gain glides, so a preset switch doesn't step
 		constexpr float kMaxInput = 1.0e6f;         // keeps gain * input finite
@@ -98,6 +99,7 @@ namespace gamescope::Audio::Dynamics
 		m_uChannels = uChannels;
 		m_bRunning = false;
 		m_bFresh = true;
+		m_uSettle = 0;
 		Reset();
 		return true;
 	}
@@ -148,12 +150,18 @@ namespace gamescope::Audio::Dynamics
 		// applying those to the still-audible processed signal would step its gain.
 		if ( bOn )
 		{
+			const auto Before = m_Snap;
 			m_Snap.flThresholdDb = Sane( m_flThresholdDb.load( std::memory_order_relaxed ), -80.0f, 0.0f, 0.0f );
 			m_Snap.flRatio = Sane( m_flRatio.load( std::memory_order_relaxed ), 1.0f, 20.0f, 1.0f );
 			m_Snap.flAttackMs = Sane( m_flAttackMs.load( std::memory_order_relaxed ), 0.1f, 500.0f, 10.0f );
 			m_Snap.flReleaseMs = Sane( m_flReleaseMs.load( std::memory_order_relaxed ), 1.0f, 5000.0f, 150.0f );
 			m_Snap.flMakeupDb = Sane( m_flMakeupDb.load( std::memory_order_relaxed ), -24.0f, 24.0f, 0.0f );
 			m_Snap.flCeilingDb = Sane( m_flCeilingDb.load( std::memory_order_relaxed ), -24.0f, 0.0f, -1.0f );
+			// New values, or coming on: for a moment the reduction moves as fast as the make-up
+			// glides. At its own attack and release it lagged behind, and every change of preset
+			// was a jump up (new make-up, no reduction yet) or a hole (the old reduction, no make-up).
+			if ( m_bRunning ? Before != m_Snap : !m_bFresh )
+				m_uSettle = (uint32_t)( kSettleMs * 0.001f * (float)m_uSampleRate );
 		}
 		const float flMakeupTarget = m_Snap.flMakeupDb;
 		if ( !m_bRunning )
@@ -176,8 +184,8 @@ namespace gamescope::Audio::Dynamics
 
 		const float flThresholdDb = m_Snap.flThresholdDb;
 		const float flRatio = m_Snap.flRatio;
-		const float flAttack = TimeCoef( m_Snap.flAttackMs, m_uSampleRate );
-		const float flRelease = TimeCoef( m_Snap.flReleaseMs, m_uSampleRate );
+		const float flAttackOwn = TimeCoef( m_Snap.flAttackMs, m_uSampleRate );
+		const float flReleaseOwn = TimeCoef( m_Snap.flReleaseMs, m_uSampleRate );
 		const float flCeiling = DbToLinear( m_Snap.flCeilingDb );
 		float flMakeup = DbToLinear( m_flMakeupCur );
 		// Ratio 1 stops adding reduction but lets what is already applied release at
@@ -223,8 +231,14 @@ namespace gamescope::Audio::Dynamics
 				flMakeup = DbToLinear( m_flMakeupCur );
 			}
 			float flGain = flMakeup;
+			const bool bSettle = m_uSettle > 0;
+			if ( bSettle )
+				m_uSettle--;
 			if ( bCompress )
 			{
+				// Nothing of the processed signal is heard while the line fills: go straight there.
+				const float flAttack = !bSettle ? flAttackOwn : m_uFill < nLook ? 0.0f : std::min( flAttackOwn, m_flMakeupCoef );
+				const float flRelease = bSettle ? std::min( flReleaseOwn, m_flMakeupCoef ) : flReleaseOwn;
 				float flOver = kDbPerLog2 * log2f( std::max( flPeak, 1.0e-9f ) ) - flThresholdDb;
 				float flReduction = 0.0f;
 				if ( 2.0f * flOver >= kKneeDb )

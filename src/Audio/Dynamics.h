@@ -135,10 +135,12 @@ namespace gamescope::Audio::Dynamics
 		{
 			float flThresholdDb = -24.0f, flRatio = 1.0f, flAttackMs = 10.0f, flReleaseMs = 150.0f;
 			float flMakeupDb = 0.0f, flCeilingDb = -1.0f;
+			bool operator==( const Snapshot & ) const = default;
 		} m_Snap;
 		bool m_bRunning = false; // state is live: on, or fading out
 		bool m_bFresh = true;    // no Process() call since Prepare()
 		uint32_t m_uFill = 0;    // frames since coming on, capped at m_uLookahead
+		uint32_t m_uSettle = 0;  // frames left in which the reduction keeps pace with the make-up
 		float m_flMix = 0.0f;    // 0 dry .. 1 processed
 		float m_flFadeStep = 0.0f;
 		float m_flMakeupCoef = 0.0f;

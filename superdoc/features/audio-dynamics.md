@@ -45,7 +45,11 @@ processed are the same signal 1.5 ms apart) to the processed signal. Turning **o
 the processor keeps running while it ramps back to dry over 8 ms, then stops and costs
 nothing. A processor that has never run since `Prepare()` (stream start) goes straight to
 fully on. The make-up gain glides to its target (10 ms one-pole in dB) so a preset switch is
-not a step in level. `Why:` the first cut started from silence and cut from delayed to live,
+not a step in level, and for 60 ms after any change of the values (or a toggle on) the reduction moves at that
+pace too, whatever Attack and Release say; while the delay line fills it is there at once. `Why
+(2026-12-26, measured on the recorded output):` with its own times the reduction lagged behind the
+make-up, so turning Custom on was 8 dB too loud for 140 ms and picking Limiter only left a hole of 8 dB.
+`Why the crossfade:` the first cut started from silence and cut from delayed to live,
 a tick per toggle, and the user plays a game where a tick at the wrong moment is noise.
 Consequence: during a fade the output is a blend with the *unprocessed* signal, so the
 limiter ceiling is guaranteed only once fully on (and from frame 0 for a never-run

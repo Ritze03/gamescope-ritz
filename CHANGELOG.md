@@ -27,6 +27,8 @@ All notable user-facing changes, newest first. Categories:
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 
 ### Fixed
+- **Audio effects**: switching presets, or turning them on, no longer makes the sound jump up
+  or drop out for a moment.
 - **Added delay**: is measured while this menu is open, always without what the menu
   itself costs, and Frame generation and Motion blur are part of the one number now.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading

@@ -580,6 +580,45 @@ TEST_CASE( "Dynamics: make-up gain glides instead of stepping", "[audio_dynamics
 	REQUIRE( std::fabs( planes[0][20000] - 0.05f * 3.98107f ) < 0.002f );
 }
 
+// A player switches presets while the game plays: the level goes from the old one to the new one, never
+// past either. The compressor's own attack and release made a jump up or a hole of up to 8 dB there.
+TEST_CASE( "Dynamics: switching a preset goes straight to the new level", "[audio_dynamics]" )
+{
+	const uint32_t uRate = 48000;
+	const size_t nPart = 48000, nWin = 960;
+	Params custom = Custom( -52.0f, 8.0f, 14.0f, -6.0f );
+	custom.flAttackMs = 30.0f;
+	custom.flReleaseMs = 400.0f;
+	const std::vector<Params> vAll = { Params{}, PresetParams( Preset::EvenOut ), PresetParams( Preset::Night ), PresetParams( Preset::LimiterOnly ), custom };
+	// Both are in phase after the look-ahead (1.5 ms), or nearly: the crossfade itself is then level.
+	for ( double flHz : { 2000.0 / 3.0, 100.0 } )
+		for ( double flDb : { -10.0, -40.0 } )
+			for ( size_t a = 0; a < vAll.size(); a++ )
+				for ( size_t b = 0; b < vAll.size(); b++ )
+				{
+					Processor proc;
+					REQUIRE( proc.Prepare( uRate, 1 ) );
+					Planes one{ Sine( nPart * 2, uRate, flHz, DbToLin( flDb ) ) };
+					Planes two{ std::vector<float>( one[0].begin() + nPart, one[0].end() ) };
+					one[0].resize( nPart );
+					proc.SetParams( vAll[a] );
+					Run( proc, one, 480 );
+					proc.SetParams( vAll[b] );
+					Run( proc, two, 480 );
+					const double flWas = LinToDb( PeakOf( one[0], nPart - nWin, nPart ) ), flIs = LinToDb( PeakOf( two[0], nPart - nWin, nPart ) );
+					double flLo = 0.0, flHi = -200.0;
+					for ( size_t i = 0; i + nWin <= nPart; i += nWin / 4 )
+					{
+						const double fl = LinToDb( PeakOf( two[0], i, i + nWin ) );
+						flLo = std::min( flLo, fl );
+						flHi = std::max( flHi, fl );
+					}
+					INFO( flHz << " Hz " << flDb << " dB, " << a << " to " << b << ": " << flWas << " -> " << flIs << ", between " << flLo << " and " << flHi );
+					CHECK( flHi < std::max( flWas, flIs ) + 1.5 );
+					CHECK( flLo > std::min( flWas, flIs ) - 2.5 );
+				}
+}
+
 // The Mixer's Dynamics rows (PanelAudio.cpp) must apply live, not only save: a routed
 // write does not bump the config generation, so ritz_apply_config_live() never ran for
 // them and a preset picked in-session did nothing until a restart or profile switch
