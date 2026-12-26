@@ -211,6 +211,14 @@ arrival shares, what is held back, the pacer's own hold, the menu's part and eve
 open a second line `status: delay behind the menu ...` has what the menu shows. `scripts/latency-bench` reads it (`delay` in
 `results.jsonl`) and has the modifiers `+nowake` and `+noout`.
 
+**Open (2026-12-26): not yet run on a live picture.** The stages, Frame generation and Motion blur in the total, the
+menu's projection and Ultra low latency rest on unit tests only (`tests/test_delay_{stages,menu,profile,savings}.cpp`).
+Still to hold against the bench: `fsr+hud+fx+blur`, `fg-ll` and `fg-smooth` at 60 on 144 and 120 on 280 Hz, the same
+with `+ultra`, the two status lines against each other (menu open and closed), and the cost below.
+
+Known gap: behind the menu, an HDR game on a host without colour management counts as passed through although it is
+drawn (`DelayProfile_Drawn()` does not ask the backend for it).
+
 ## Cost
 
 With the menu closed: per new picture a few clock reads, the reason flags, about 40 plain stores and a
