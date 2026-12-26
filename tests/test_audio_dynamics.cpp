@@ -597,7 +597,6 @@ TEST_CASE( "Dynamics panel: picking a preset applies it live", "[audio_dynamics]
 	REQUIRE( vLive.back().bEnabled );
 	REQUIRE( vLive.back().flRatio == PresetParams( Preset::Night ).flRatio );
 	REQUIRE( vLive.back().flThresholdDb == PresetParams( Preset::Night ).flThresholdDb );
-	REQUIRE( d.ratio == vLive.back().flRatio );           // the sliders were loaded with it
 
 	gamescope::AudioDynamicsPickPreset( d, 3, fnLive );   // Limiter only
 	REQUIRE( vLive.size() == 2 );
@@ -614,18 +613,51 @@ TEST_CASE( "Dynamics panel: picking a preset applies it live", "[audio_dynamics]
 	REQUIRE( vLive.back().bEnabled );
 }
 
-TEST_CASE( "Dynamics panel: moving a slider applies it live and makes the preset Custom", "[audio_dynamics]" )
+TEST_CASE( "Dynamics panel: Custom keeps its own values, whatever else is picked, and the switch keeps the preset", "[audio_dynamics]" )
+{
+	using D = gamescope::config::AudioDynamicsSettings;
+	D d;
+	Params live;
+	int nLive = 0;
+	auto fnLive = [&]( const Params &p ) { live = p; nLive++; };
+
+	gamescope::AudioDynamicsPickPreset( d, 4, fnLive );
+	gamescope::AudioDynamicsSetValue( d, &D::threshold_db, -60.0f, fnLive );
+	gamescope::AudioDynamicsSetValue( d, &D::ratio, 9.0f, fnLive );
+	REQUIRE( ( nLive == 3 && live.bEnabled && live.flThresholdDb == -60.0f && live.flRatio == 9.0f ) );
+	for ( int nOther : { 2, 0, 1, 3 } )
+	{
+		gamescope::AudioDynamicsPickPreset( d, nOther, fnLive );
+		REQUIRE( live.flThresholdDb == PresetParams( (Preset)nOther ).flThresholdDb );
+		REQUIRE( live.bEnabled == ( nOther != 0 ) );
+		gamescope::AudioDynamicsSwitch( d, false, fnLive );
+		REQUIRE_FALSE( live.bEnabled );
+		gamescope::AudioDynamicsPickPreset( d, nOther, fnLive );
+		REQUIRE_FALSE( live.bEnabled );   // nothing is heard while the switch is off
+		gamescope::AudioDynamicsSwitch( d, true, fnLive );
+		REQUIRE( live.bEnabled == ( nOther != 0 ) );
+		gamescope::AudioDynamicsPickPreset( d, 4, fnLive );
+		REQUIRE( ( live.bEnabled && live.flThresholdDb == -60.0f && live.flRatio == 9.0f ) );
+	}
+}
+
+TEST_CASE( "Dynamics panel: the rows show what is heard, and what is stored stays Custom's", "[audio_dynamics]" )
 {
 	gamescope::config::AudioDynamicsSettings d;
-	std::vector<Params> vLive;
-	auto fnLive = [&]( const Params &p ) { vLive.push_back( p ); };
-
-	gamescope::AudioDynamicsPickPreset( d, 1, fnLive );   // Even out
-	gamescope::AudioDynamicsSetValue( d, &gamescope::config::AudioDynamicsSettings::threshold_db, -60.0f, fnLive );
-
-	REQUIRE( d.preset == "custom" );
-	REQUIRE( vLive.size() == 2 );
-	REQUIRE( vLive.back().bEnabled );
-	REQUIRE( vLive.back().flThresholdDb == -60.0f );
-	REQUIRE( vLive.back().flRatio == PresetParams( Preset::EvenOut ).flRatio );   // the rest kept
+	d.threshold_db = -61.0f;
+	d.ceiling_db = -7.0f;
+	const auto Shown = [ & ]( const char *pszPreset, bool bOn ) { d.preset = pszPreset; d.enabled = bOn; return gamescope::AudioDynamicsShown( d ); };
+	for ( bool bOn : { true, false } )
+	{
+		for ( const char *psz : { "custom", "off" } )
+			REQUIRE( ( Shown( psz, bOn ).threshold_db == -61.0f && Shown( psz, bOn ).ceiling_db == -7.0f ) );
+		for ( Preset e : { Preset::EvenOut, Preset::Night, Preset::LimiterOnly } )
+		{
+			const auto s = Shown( gamescope::kAudioDynamicsPresetKeys[ (int)e ], bOn );
+			const Params p = PresetParams( e );
+			REQUIRE( ( s.threshold_db == p.flThresholdDb && s.ratio == p.flRatio && s.attack_ms == p.flAttackMs && s.release_ms == p.flReleaseMs
+				&& s.makeup_db == p.flMakeupDb && s.ceiling_db == p.flCeilingDb && s.enabled == bOn ) );
+		}
+	}
+	REQUIRE( d.threshold_db == -61.0f );
 }

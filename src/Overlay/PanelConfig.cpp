@@ -676,11 +676,6 @@ namespace gamescope
 			}
 		}
 
-		float ClipboardNoteRows()
-		{
-			return ClipboardSyncOn() ? 0.0f : 40.0f / ui::tok::kRowH;
-		}
-
 		// The selection tree both dialogs draw into a pane box. Rows: a parent
 		// (checkbox with Off/On/Mixed), its children indented under it, a
 		// child's note muted behind its label. `pUsable` null = all usable.
@@ -762,6 +757,12 @@ namespace gamescope
 			return bChanged;
 		}
 
+		// What a large dialog's body still has, base units.
+		float BodyLeft( const ui::ModalBodyCtx &ctx )
+		{
+			return ( ctx.flMaxBodyPx - ( ctx.flCursorY - ctx.rcBody.Min.y ) ) / ui::Scale();
+		}
+
 		// ---- Export -------------------------------------------------------
 		struct ExportState
 		{
@@ -795,18 +796,15 @@ namespace gamescope
 			x.sPreview   = r.ok ? r.text : r.error;
 		}
 
-		float ExportBodyRows()
-		{
-			return ( 30.0f + ( ui::shell::s_View.f.bCompact ? 230.0f : 300.0f ) + ui::tok::kS ) / ui::tok::kRowH + ClipboardNoteRows() + ( s_Export.bOffersInherited ? 1.0f : 0.0f );
-		}
-
 		void DrawExportBody( ui::ModalBodyCtx &ctx )
 		{
 			ExportState &x = s_Export;
 			ClipboardOffNote( ctx, /* bExport */ true );
 
 			const char *apszTitles[ 2 ] = { "What to export", "Preview" };
-			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 370.0f, ( ui::shell::s_View.f.bCompact ? 230.0f : 300.0f ) );
+			// All the room there is, but for the row below.
+			const float flRow = x.bOffersInherited ? ui::shell::s_View.f.bCompact ? 38.0f : 44.0f : 0.0f;
+			const ui::ModalPaneRowLayout lay = ui::ModalPaneRow( ctx, apszTitles, 2, 400.0f, BodyLeft( ctx ) - 30.0f - ui::tok::kS - flRow );
 			if ( DrawSelectionTree( lay.rcBox[ 0 ], "extree", x.ticked, nullptr, x.nCursor,
 			                        !ImGui::IsAnyItemActive() ) )
 				x.bPreviewDirty = true;
@@ -858,9 +856,8 @@ namespace gamescope
 			ui::ModalSpec spec;
 			spec.sTitle            = "Export " + s_Export.meta.name;
 			spec.sPrimaryLabel     = "Copy to clipboard";
-			spec.flWidthBase = 860.0f;
+			spec.bLarge            = true;
 			spec.bCloseOnBackdrop  = true;
-			spec.flMinBodyRows     = ExportBodyRows();
 			spec.fnBody            = DrawExportBody;
 			spec.fnPrimaryEnabled  = []{ return panelconfig::ExportPrimaryEnabled( s_Export.ticked ); };
 			spec.fnValidate        = ExportValidate;
@@ -1224,14 +1221,16 @@ namespace gamescope
 			ImportState &i = s_Import;
 			ClipboardOffNote( ctx, /* bExport */ false );
 
+			// Two rows of boxes; the lower one, what changes, gets a little more where there is enough.
+			const float flBoxes = BodyLeft( ctx ) - 2.0f * 30.0f, flTopH = std::max( flBoxes * 0.42f, std::min( 158.0f, flBoxes * 0.5f ) );
 			const char *apszTop[ 2 ] = { "Source", "Destination" };
-			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, 158.0f );
+			const ui::ModalPaneRowLayout top = ui::ModalPaneRow( ctx, apszTop, 2, 0.0f, flTopH );
 			ctx.flCursorY = top.rcBox[ 0 ].Max.y;
 			DrawSourceBox( top.rcBox[ 0 ] );
 			DrawDestinationBox( top.rcBox[ 1 ] );
 
 			const char *apszBottom[ 2 ] = { "What to import", "Changes" };
-			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 0.0f, 158.0f );
+			const ui::ModalPaneRowLayout bot = ui::ModalPaneRow( ctx, apszBottom, 2, 0.0f, flBoxes - flTopH );
 			ctx.flCursorY = bot.rcBox[ 0 ].Max.y;
 			const ImVec2 vMouse = ImGui::GetIO().MousePos;
 			const bool bKeys = !ImGui::IsAnyItemActive() && !i.rcDestList.Contains( vMouse ) &&
@@ -1341,9 +1340,8 @@ namespace gamescope
 			ui::ModalSpec spec;
 			spec.sTitle           = "Import settings";
 			spec.sPrimaryLabel    = "Import";
-			spec.flWidthBase = 900.0f;
+			spec.bLarge           = true;
 			spec.bCloseOnBackdrop = true;
-			spec.flMinBodyRows    = ( 30.0f + 158.0f ) * 2.0f / ui::tok::kRowH + ClipboardNoteRows();
 			spec.fnBody           = DrawImportBody;
 			spec.fnPrimaryEnabled = ImportCanPress;
 			spec.fnValidate       = ImportValidate;

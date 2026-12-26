@@ -9,6 +9,7 @@
 #include "Overlay/Palette.h"
 #include "Overlay/Pane.h"
 
+#include "Clipboard/ClipboardSync.h"
 #include "Config/ConfigManager.h"
 #include "main.hpp"
 
@@ -288,27 +289,64 @@ Graph( rc, win );
 			}
 		}
 
-		// ---- the selected line of the Log ---------------------------------------------------------------
+		// ---- what is selected in the Log ----------------------------------------------------------------
 		bool LogLine( const Area &area, Flow &f )
 		{
-			if ( !s_ulSelectedLine )
+			if ( !s_LogSel.Any() )
 				return false;
-			const std::vector<ContentLine> lines = area.ContentLines();
+			const std::vector<ContentLine> &lines = area.ContentLines();
+			const auto Head = [ & ]( const std::string &sTitle )
+			{
+				DrawText( ImRect( f.x, f.y, f.x + f.w, f.y + ur( 32.0f ) ), TypeRole::Setting, Col( Role::TextPrimary ), sTitle.c_str() );
+				f.y += ur( 34.0f );
+			};
+			const size_t nSel = s_LogSel.sel.size();
+			size_t nShown = 0, nOf[ 4 ] = {};
+			const ContentLine *pOne = nullptr;
 			for ( const ContentLine &l : lines )
-				if ( l.ulSeq == s_ulSelectedLine )
+				if ( s_LogSel.Has( l.ulSeq ) )
 				{
-					constexpr const char *kSev[] = { "info", "debug", "warn", "error" };
-					const int n = ImClamp( l.nSeverity, 0, 3 );
-					DrawText( ImRect( f.x, f.y, f.x + f.w, f.y + ur( 32.0f ) ), TypeRole::Setting, Col( Role::TextPrimary ), ( "Line " + std::to_string( l.ulSeq ) ).c_str() );
-					f.y += ur( 34.0f );
-					const float w = W( TypeRole::Control, kSev[ n ] );
-					DrawText( ImRect( f.x, f.y, f.x + w + 2.0f, f.y + ur( 20.0f ) ), TypeRole::Control, Col( n == 3 ? Role::Danger : n == 2 ? Role::WarnText : Role::TextBody ), kSev[ n ] );
-					DrawText( ImRect( f.x + w + u( 5.0f ), f.y, f.x + f.w, f.y + ur( 20.0f ) ), TypeRole::Control, Col( Role::TextBody ), ( "from " + l.sScope ).c_str() );
-					f.y += ur( 32.0f );
-					f.Text( TypeRole::Code, 20.0f, Col( Role::TextPrimary ), l.sText );
-					return true;
+					nShown++;
+					nOf[ ImClamp( l.nSeverity, 0, 3 ) ]++;
+					pOne = &l;
 				}
-			return false;
+			if ( nSel == 1 && pOne )
+			{
+				Head( "Line " + std::to_string( pOne->ulSeq ) );
+				const char *pszSev = LogSeverityName( pOne->nSeverity );
+				const float w = W( TypeRole::Control, pszSev );
+				DrawText( ImRect( f.x, f.y, f.x + w + 2.0f, f.y + ur( 20.0f ) ), TypeRole::Control, SeverityCol( ImClamp( pOne->nSeverity, 0, 3 ) ), pszSev );
+				DrawText( ImRect( f.x + w + u( 5.0f ), f.y, f.x + f.w, f.y + ur( 20.0f ) ), TypeRole::Control, Col( Role::TextBody ), ( "from " + pOne->sScope ).c_str() );
+				f.y += ur( 32.0f );
+				f.Text( TypeRole::Code, 20.0f, Col( Role::TextPrimary ), pOne->sText );
+			}
+			else
+			{
+				Head( std::to_string( nSel ) + ( nSel == 1 ? " line selected" : " lines selected" ) );
+				float x = f.x;
+				for ( int n : { 3, 2, 0, 1 } )   // the order of the chips above the list
+					if ( nOf[ n ] )
+					{
+						const std::string s = std::to_string( nOf[ n ] ) + " " + LogSeverityName( n );
+						const float w = W( TypeRole::Control, s.c_str() );
+						DrawText( ImRect( x, f.y, x + w + 2.0f, f.y + ur( 20.0f ) ), TypeRole::Control, SeverityCol( n ), s.c_str() );
+						x += w + u( 16.0f );
+					}
+				f.y += nShown ? ur( 32.0f ) : 0.0f;
+				if ( nShown < nSel )
+				{
+					f.Text( TypeRole::Body, 20.0f, Col( Role::TextBody ), std::to_string( nSel - nShown ) + ( nSel - nShown == 1 ? " of them is" : " of them are" ) + " hidden by the filters and will not be copied." );
+					f.y += ur( 8.0f );
+				}
+			}
+			f.y += ur( 12.0f );
+			f.Text( TypeRole::Meta, 18.0f, Col( Role::TextMeta ), "Ctrl+C copies, Esc clears the selection. Shift selects a range, Ctrl adds or removes one line, Ctrl+A selects all." );
+			if ( !g_bClipboardSyncEnabled.load( std::memory_order_relaxed ) )
+			{
+				f.y += ur( 8.0f );
+				f.Text( TypeRole::Meta, 18.0f, Col( Role::TextMeta ), kClipboardOff );
+			}
+			return true;
 		}
 
 		// s in at most nLines lines, room for "More" behind the last one, best after a whole sentence.
@@ -430,7 +468,7 @@ Graph( rc, win );
 				if ( bAlone )
 				{
 					DrawText( rcName, TypeRole::SideLabel, Col( Role::TextPrimary ), ( pLead && pLead->Title() != e.Title() ? e.Title() + ", " + pLead->Title() : e.Title() ).c_str() );
-					DrawText( rcName, TypeRole::SideValue, Col( Role::TextPrimary ), ValueText( val ).c_str(), TextAlign::Right );
+					DrawText( rcName, TypeRole::SideValue, Col( Role::TextPrimary ), ShownText( val ).c_str(), TextAlign::Right );
 				}
 				SliderFor( val, rc, at, false, true );
 				f.y += ur( 48.0f + ( c ? 8.0f : 12.0f ) );
@@ -689,7 +727,7 @@ Graph( rc, win );
 		kit::RoundTop( rcPic, u( 12.0f ) );
 
 		const float P = ur( f.bCompact ? 14.0f : 20.0f );
-		const std::string sShown = area.Id() + "/" + ( pE ? pE->Id() : std::to_string( s_ulSelectedLine ) );
+		const std::string sShown = area.Id() + "/" + ( pE ? pE->Id() : !s_LogSel.Any() ? "0" : s_LogSel.sel.size() == 1 ? std::to_string( s_LogSel.sel[ 0 ] ) : "lines" );
 		if ( s_sShown != sShown )
 		{
 			s_sShown = sShown;

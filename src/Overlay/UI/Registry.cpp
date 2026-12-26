@@ -1043,6 +1043,12 @@ namespace gamescope::ui
 		return *this;
 	}
 
+	Area &Area::Content( LiveContent live )
+	{
+		m_LiveContent = std::move( live );
+		return *this;
+	}
+
 	Area &Area::FollowsTail( std::function<bool()> fn )
 	{
 		m_FollowTail = std::move( fn );

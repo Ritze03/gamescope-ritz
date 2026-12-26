@@ -574,6 +574,10 @@ namespace gamescope::ui
 		// This row's value in other settings, where the stored value is not simply the row's (a
 		// percentage of a raw level, a switch kept in a word). For "your parent profile has 72 fps".
 		Entry &FromSettings( std::function<Value( const config::Settings & )> fn ) { m_FromSettings = std::move( fn ); return *this; }
+		// What the row draws while that is not what it stores: a dead row that shows what runs instead
+		// ("Night" and its values). Marks, resets and the lists of changes go by the binding.
+		Entry &Shows( std::function<Value()> fn ) { m_Shows = std::move( fn ); return *this; }
+		Value  ShownValue() const { return m_Shows ? m_Shows() : m_Bind.Get(); }
 		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
 		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
 
@@ -1039,6 +1043,7 @@ namespace gamescope::ui
 		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
 		std::function<Value()>     m_DefaultFn;             // DefaultFrom()
 		std::function<Value( const config::Settings & )> m_FromSettings;   // FromSettings()
+		std::function<Value()> m_Shows;                                    // Shows()
 		mutable Value m_Default;
 		Value       m_DefaultB;
 		mutable float m_flLo = 0.0f, m_flHi = 0.0f;
@@ -1350,10 +1355,25 @@ namespace gamescope::ui
 		// "rows or content" -- it is rows AND, optionally, a content body
 		// beneath them.
 		Area &Content( std::function<std::vector<ContentLine>()> fn );
-		bool  HasContent() const { return (bool)m_Content; }
-		std::vector<ContentLine> ContentLines() const
+		// Lines that keep coming (the Log): the area owns them, so nothing copies thousands of strings
+		// in every frame. fnVersion changes whenever fnLines does; fnHas says whether a line that is
+		// hidden right now still exists.
+		struct LiveContent
 		{
-			return m_Content ? m_Content() : std::vector<ContentLine>{};
+			std::function<const std::vector<ContentLine> &()> fnLines;
+			std::function<uint64_t()>       fnVersion;
+			std::function<bool( uint64_t )> fnHas;
+		};
+		Area &Content( LiveContent live );
+		const LiveContent &Live() const { return m_LiveContent; }
+
+		bool  HasContent() const { return m_Content || m_LiveContent.fnLines; }
+		const std::vector<ContentLine> &ContentLines() const
+		{
+			if ( m_LiveContent.fnLines )
+				return m_LiveContent.fnLines();
+			m_ContentNow = m_Content ? m_Content() : std::vector<ContentLine>{};
+			return m_ContentNow;
 		}
 
 		// Whether the content view sticks to its newest line. Read by the
@@ -1535,6 +1555,8 @@ namespace gamescope::ui
 		bool                         m_bRowPicture = false;
 		std::function<bool()>        m_Available;
 		std::function<std::vector<ContentLine>()> m_Content;  // content areas -- see Content()
+		mutable std::vector<ContentLine> m_ContentNow;
+		LiveContent                  m_LiveContent;
 		std::function<bool()>        m_FollowTail;
 		bool                         m_bRowsInInspector = false;  // see RowsInInspector()
 		std::function<uint64_t()>    m_Generation;  // dynamic areas -- see Rebuilds()

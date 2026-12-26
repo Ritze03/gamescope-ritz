@@ -530,9 +530,8 @@ namespace gamescope
 		// ---- Dynamics rows ---------------------------------------------
 		// audio.dynamics.* (per profile, default off), applied to the capture node
 		// by the setters below calling Capture::SetDynamics() directly (and at startup
-		// and on a profile switch by main.cpp's ritz_apply_config_live()). The Preset row and the six Advanced sliders edit the same
-		// AudioDynamicsSettings: picking a named preset loads its values into the
-		// sliders; moving a slider makes the preset "custom" and keeps the values.
+		// and on a profile switch by main.cpp's ritz_apply_config_live()). The six sliders
+		// are Custom's own values: they work while it is picked, and no preset writes them.
 		constexpr ui::Option kDynamicsPresetOptions[] = {
 			{ 0, "Off" }, { 1, "Even out" }, { 2, "Night" }, { 3, "Limiter only" }, { 4, "Custom" } };
 		constexpr const auto &kDynamicsPresetKeys = kAudioDynamicsPresetKeys;
@@ -540,15 +539,21 @@ namespace gamescope
 			Audio::Dynamics::Preset::Off, Audio::Dynamics::Preset::EvenOut,
 			Audio::Dynamics::Preset::Night, Audio::Dynamics::Preset::LimiterOnly };
 
-		int DynamicsPresetIndex()
+		int DynamicsPresetIndex( const config::AudioDynamicsSettings &d )
 		{
-			EnsureConfigLoaded();
-			const std::string &s = s_CachedSettings.audio.dynamics.preset;
 			for ( int i = 0; i < 5; i++ )
-				if ( s == kDynamicsPresetKeys[ i ] )
+				if ( d.preset == kDynamicsPresetKeys[ i ] )
 					return i;
 			return 0;
 		}
+
+		const config::AudioDynamicsSettings &Dynamics()
+		{
+			EnsureConfigLoaded();
+			return s_CachedSettings.audio.dynamics;
+		}
+
+		void ApplyDynamics( const Audio::Dynamics::Params &p ) { Audio::Capture::SetDynamics( p ); }
 
 		void SetDynamicsPreset( int n )
 		{
@@ -558,13 +563,11 @@ namespace gamescope
 			// routed write does not bump the config generation, so that hook never
 			// runs for it (see AudioDynamicsPickPreset() in PanelAudio.h).
 			EnsureConfigLoaded();
-			AudioDynamicsPickPreset( s_CachedSettings.audio.dynamics, n,
-				[]( const Audio::Dynamics::Params &p ) { Audio::Capture::SetDynamics( p ); } );
+			AudioDynamicsPickPreset( s_CachedSettings.audio.dynamics, n, ApplyDynamics );
 			QueueSave();
 		}
 
-		// One Advanced slider's bind: reads the stored value, writes it, flips
-		// the preset to Custom and applies it to the capture node.
+		// One of Custom's sliders: reads the stored value, writes it and applies it.
 		ui::AnyBind DynamicsBind( float config::AudioDynamicsSettings::*pMember )
 		{
 			return ui::AnyBind::Of<float>(
@@ -572,22 +575,26 @@ namespace gamescope
 				[ pMember ]( float f )
 				{
 					EnsureConfigLoaded();
-					AudioDynamicsSetValue( s_CachedSettings.audio.dynamics, pMember, f,
-						[]( const Audio::Dynamics::Params &p ) { Audio::Capture::SetDynamics( p ); } );
+					AudioDynamicsSetValue( s_CachedSettings.audio.dynamics, pMember, f, ApplyDynamics );
 					QueueSave();
 				} );
 		}
 
+		std::function<ui::Value()> DynamicsShown( float config::AudioDynamicsSettings::*pMember )
+		{
+			return [ pMember ]{ return ui::Value{ AudioDynamicsShown( Dynamics() ).*pMember }; };
+		}
+
 		bool CaptureOn() { return s_bCaptureActive; }
-		bool PresetOn() { return DynamicsPresetIndex() != 0; }
+		bool CustomOn() { return Dynamics().preset == "custom"; }
 
 		// The Diagnostics line: what the stage is doing right now.
 		std::string DynamicsStatusLine()
 		{
 			EnsureConfigLoaded();
 			const Audio::Capture::DynamicsStatus st = Audio::Capture::GetDynamicsStatus();
-			const std::string &sPreset = s_CachedSettings.audio.dynamics.preset;
-			if ( sPreset == "off" )
+			const int nPreset = DynamicsPresetIndex( Dynamics() );
+			if ( !Dynamics().Active() )
 				return "off";
 			if ( !s_bCaptureActive )
 				return "waiting for capture";
@@ -595,7 +602,7 @@ namespace gamescope
 				return "not available for this audio format";
 			char sz[ 128 ];
 			std::snprintf( sz, sizeof( sz ), "%s  ·  adds %.1f ms  ·  limiter backstop hits %llu",
-				DynamicsPresetIndex() == 4 ? "Custom" : Audio::Dynamics::PresetName( kDynamicsPresets[ DynamicsPresetIndex() ] ),
+				nPreset == 4 ? "Custom" : Audio::Dynamics::PresetName( kDynamicsPresets[ nPreset ] ),
 				st.flLatencyMs, (unsigned long long)st.uBackstopHits );
 			return sz;
 		}
@@ -616,27 +623,41 @@ namespace gamescope
 			// dimmed with the reason otherwise; the choice is still saved per profile.
 			a.Group( "Dynamics" );
 
+			a.Switch( "audio.dynamics.enabled", "Audio effects",
+				ui::AnyBind::Of<bool>( []{ return Dynamics().enabled; }, []( bool b )
+				{
+					EnsureConfigLoaded();
+					AudioDynamicsSwitch( s_CachedSettings.audio.dynamics, b, ApplyDynamics );
+					QueueSave();
+				} ) )
+				.Help( "Turns the effects on this page on or off. Off, the game's sound is not touched "
+				       "at all. Your Preset and the values of Custom are kept." )
+				.Default( true )
+				.Keywords( "dynamics compressor limiter all off on main switch" );
+
 			a.Choice( "audio.dynamics.preset", "Preset",
-				ui::AnyBind::Of<int>( []{ return DynamicsPresetIndex(); }, []( int n ) { SetDynamicsPreset( n ); } ),
+				ui::AnyBind::Of<int>( []{ return DynamicsPresetIndex( Dynamics() ); }, []( int n ) { SetDynamicsPreset( n ); } ),
 				kDynamicsPresetOptions, std::size( kDynamicsPresetOptions ) )
+				.FromSettings( []( const config::Settings &s ) { return ui::Value{ DynamicsPresetIndex( s.audio.dynamics ) }; } )
 				.Brief( "Evens out loud and quiet" )
 				.Short( "Even out lifts footsteps next to gunfire. Night keeps everything quiet. Limiter "
-				        "only stops the loudest peaks. Changing a value below makes it Custom. Adds up to "
-				        "1.5 ms of delay." )
+				        "only stops the loudest peaks. Custom uses your own values below. Adds up to 1.5 ms "
+				        "of delay." )
 				.Help( "Evens out the game's sound. Even out brings quiet footsteps up next to loud "
 				       "gunfire without pumping. Night squeezes the range hard so nothing is loud "
 				       "enough to wake anyone. Limiter only leaves the sound alone and just stops "
-				       "peaks from clipping. Off leaves the sound untouched. Picking one fills in "
-				       "the Advanced values below; changing any of them switches to Custom. Adds "
+				       "peaks from clipping. Off leaves the sound untouched. Custom uses "
+				       "your own values below, and no other choice changes them. Adds "
 				       "up to 1.5 ms of delay while it is on, and none while it is off. Works on "
 				       "the captured game audio only (Capture game audio, in Mixer)." )
 				.Default( 0 )
 				.Keywords( "dynamics compressor limiter even out night loudness footsteps normalize preset" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" );
 
-			a.Group( "Dynamics: Advanced" );
+			a.Group( "Custom" );
 
 			a.Slider( "audio.dynamics.threshold_db", "Threshold", DynamicsBind( &config::AudioDynamicsSettings::threshold_db ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::threshold_db ) )
 				.Brief( "Louder sounds are turned down" )
 				.Short( "From this loudness on sounds are turned down. Lower catches more." )
 				.Help( "How loud a sound has to be before it gets turned down. Sounds quieter than this "
@@ -644,9 +665,10 @@ namespace gamescope
 				.Range( -80.0f, 0.0f ).Step( 1.0f ).Unit( " dB" ).Default( -24.0f )
 				.Keywords( "dynamics threshold compressor level db" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
-			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
+				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.ratio", "Ratio", DynamicsBind( &config::AudioDynamicsSettings::ratio ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::ratio ) )
 				.Brief( "How hard they are turned down" )
 				.Short( "How hard they are turned down. 3 makes 3 dB out of 9 dB too much, 20 is close to "
 				        "a wall, 1 is off." )
@@ -657,9 +679,10 @@ namespace gamescope
 				.Range( 1.0f, 20.0f ).Step( 0.5f ).Unit( ":1" ).Default( 3.0f )
 				.Keywords( "dynamics ratio compressor squeeze" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
-			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
+				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.attack_ms", "Attack", DynamicsBind( &config::AudioDynamicsSettings::attack_ms ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::attack_ms ) )
 				.Picture( ui::PictureKind::Envelope )
 				.Brief( "How fast it reacts to a loud sound" )
 				.Short( "Short catches sharp shots but can sound choppy. Long lets the first bang "
@@ -669,9 +692,10 @@ namespace gamescope
 				.Range( 1.0f, 100.0f ).Step( 1.0f ).Unit( " ms" ).Default( 10.0f )
 				.Keywords( "dynamics attack compressor speed" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
-			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
+				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.release_ms", "Release", DynamicsBind( &config::AudioDynamicsSettings::release_ms ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::release_ms ) )
 				.Picture( ui::PictureKind::Envelope )
 				.Brief( "How fast the sound comes back" )
 				.Short( "Short follows the game but can pump. Long is smoother, but quiet sounds stay low "
@@ -682,9 +706,10 @@ namespace gamescope
 				.Range( 10.0f, 1000.0f ).Step( 10.0f ).Unit( " ms" ).Default( 150.0f )
 				.Keywords( "dynamics release compressor recovery pumping" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
-			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
+				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.makeup_db", "Make-up gain", DynamicsBind( &config::AudioDynamicsSettings::makeup_db ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::makeup_db ) )
 				.Brief( "Makes quiet sounds louder again" )
 				.Short( "Lifts everything afterwards, so quiet sounds get louder. The Ceiling still "
 				        "holds." )
@@ -693,9 +718,10 @@ namespace gamescope
 				.Range( -24.0f, 24.0f ).Step( 1.0f ).Unit( " dB" ).Default( 6.0f )
 				.Keywords( "dynamics makeup gain boost louder" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
-			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
+				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 
 			a.Slider( "audio.dynamics.ceiling_db", "Ceiling", DynamicsBind( &config::AudioDynamicsSettings::ceiling_db ) )
+				.Shows( DynamicsShown( &config::AudioDynamicsSettings::ceiling_db ) )
 				.Brief( "The loudest the sound may get" )
 				.Short( "The loudest the sound may get. Peaks are pulled down instead of cut off. -1 dB "
 				        "is safe." )
@@ -705,7 +731,7 @@ namespace gamescope
 				.Range( -24.0f, 0.0f ).Step( 0.5f ).Unit( " dB" ).Default( -1.0f )
 				.Keywords( "dynamics ceiling limiter clip peak max level" )
 				.DisabledUnless( CaptureOn, "Capture game audio is off or not active" )
-			.AlsoDisabledUnless( PresetOn, "Pick a Preset first" );
+				.AlsoDisabledUnless( CustomOn, "Works once Preset is Custom" );
 		}
 
 		// ---- the builder -----------------------------------------------
@@ -918,17 +944,18 @@ namespace gamescope
 		// Mixer (Registry.cpp's kRailOrder). Static, see BuildEffectsArea().
 		ui::Area &fx = reg.Add( "audio.effects", "Effects", ui::Section::System );
 		fx.Picture( ui::PictureKind::AudioCurve, true );
-		fx.OnState( []{ return DynamicsPresetIndex() != 0; } );
+		fx.OnState( []{ return Dynamics().Active(); } );
+		fx.MainSwitch( "audio.dynamics.enabled" );
+		fx.MainGreysRows();
 		fx.Keywords( "audio effects compressor limiter dynamics even out night loudness footsteps sound" );
 		fx.Summary( []{
-			const int n = DynamicsPresetIndex();
-			if ( n == 0 )
-				return std::string( "The sound is left as it is" );
+			if ( !Dynamics().Active() )
+				return std::string( "Off, the sound is untouched" );
 			if ( !s_bCaptureActive )
 				return std::string( "No effect, Capture game audio in the Mixer is off or not active" );
 			if ( !Audio::Capture::GetDynamicsStatus().uChannels )
 				return std::string( "No effect, this audio format is not supported" );
-			return std::string( kDynamicsPresetOptions[ n ].pszLabel );
+			return std::string( kDynamicsPresetOptions[ DynamicsPresetIndex( Dynamics() ) ].pszLabel );
 		} );
 		BuildEffectsArea( fx );
 
@@ -1008,8 +1035,7 @@ namespace gamescope
 		reg.Report( []( ui::Area &a )
 		{
 			a.Facts( "audio.effects.status", "Audio effects", []{
-				EnsureConfigLoaded();
-				return std::string( s_CachedSettings.audio.dynamics.preset == "off" ? "off" : !s_bCaptureActive ? "waiting for capture"
+				return std::string( !Dynamics().Active() ? "off" : !s_bCaptureActive ? "waiting for capture"
 					: Audio::Capture::GetDynamicsStatus().uChannels ? "active" : "not supported" );
 			} )
 				.Live( "now", []{ return ui::Fact{ "", DynamicsStatusLine() }; } )

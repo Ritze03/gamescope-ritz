@@ -136,13 +136,18 @@ and `Key` (keycaps).
   The colour picker's code and numbers too: 3, 4, 6 or 8 digits, with or without #.
 - A value that is not the default has a small arrow in front, a press resets it. In a game profile an
   arrow up means "comes from the parent".
+- **One scroll bar** (`shell::ScrollBar()`: page, Log, search and Launcher): 4 wide, thumb at least 32 long, but at
+  least 14 to catch. The thumb is held where it was caught, the pointer may leave the bar; the track beside it pages
+  towards the pointer, again and again while held. Never draw one that is only a picture. What scrolls without a bar
+  (left and right column, dropdowns, boxes of a dialog) says so with its soft edges.
 - **What opens scrolls into view** (`Scroll::Reveal`), and opens where the pointer is.
 - The ground of a row of tiles or of a full-width control reaches equally far on all four sides of it (`Pad()`);
   with no name line above, it rises into the card's heading (`Opt::bRise`, `ShellList.cpp`).
 - Lists in the middle have separator lines between rows (a setting); the right column has none.
 - Anything that resizes the menu while it is dragged goes through `controls::DeferToRelease()`: or the
   slider moves away from under the pointer (the user: *"it is almost impossible, to adjust"*).
-- **Dialogs** (`OpenModal()`, `Dialog.cpp`): width 440, more only for panes. The button says the verb
+- **Dialogs** (`OpenModal()`, `Dialog.cpp`): width 440; Export and Import, with lists and text
+  to read, are large (`bLarge`, most of the menu). The button says the verb
   ("Delete profile"), not "OK". `fnPrimaryEnabled` for "not yet", `fnValidate` for "no, because".
   The field the dialog is for has the keyboard at once. Names stand without quotes. A deletion says
   what will be lost, not "Are you sure?".

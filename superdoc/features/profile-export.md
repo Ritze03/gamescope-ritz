@@ -69,9 +69,16 @@ Not in a profile, so not exportable (global or per game, outside the profile fil
 the keybinds, the Steam overlay switches, Compatibility switches, the Shell's own look
 (`overlay.*`), per-game selected profile.
 
+## Size
+
+Both are large (`ModalSpec::bLarge`, `LargeModalPx()`): 62 % of the menu's width and 75 % of its height, at least
+980 x 660 and at most 1500 x 1100, never closer than 8 to its edge, so nearly the whole menu at 720p. The boxes
+take all the height there is; title and buttons are always in view. `Why:` a deliberate departure from the
+mock-up, whose 860 x 480 was too small for the owner: *"right now they are really small"*.
+
 ## Export dialog
 
-900 wide, panes 300 high (230 on small screens), title `Export <profile>`, left **What to export** (the tree, starts from
+Title `Export <profile>`, left **What to export** (the tree, starts from
 `DefaultTicks()`; a parent shows Off / On / Mixed and sets all its children; a short note stands behind the name), right **Preview**
 (read-only text of exactly what will be copied, recomputed on a change only). For a game profile
 that inherits, **Include inherited values** (ticked by default): ticked writes the full resolved
@@ -81,7 +88,7 @@ N groups`. When Clipboard sync is off a muted note says the copy stays inside ga
 
 ## Import dialog
 
-900 wide, a 2 x 2 grid of boxes 158 high, so it fits 720p. **Source** (top left) has a
+A 2 x 2 grid of boxes; the upper two get 42 % of the height, but at least 158 where there is that much. **Source** (top left) has a
 Multiselector, `Paste JSON | From profile`, always segmented (`controls::Segmented()`, both labels
 full). `Why:` `Choice` downgrades to a dropdown when cramped, and a modal does not run the
 Shell's popup machinery, so that dropdown could not open (user: *"I can't open the dropdown"*).

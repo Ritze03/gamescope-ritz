@@ -287,12 +287,15 @@ namespace
 	bool  s_bSwitch = false;
 	float s_flSlider = 0.0f;
 	int   s_nChoice = 0, s_nColor = 0;
-	float s_flOpacity = 1.0f;
+	float s_flOpacity = 1.0f, s_flStored = 2.0f, s_flShown = 7.0f;
 	bool s_bLocked = false, s_bLaunch = false;
 	std::string s_sText;
 	struct All { bool bSw = false, bDead = false, bGate = false; float fl = 0.0f; int nStep = 10, nSeg = 0, nDrop = 0, nDropWrites = 0, nGone = 0, nDead = 0; } s_all;
 	struct Side { bool bMain = true, bFx1 = false, bFx2 = false, bKeep1 = false, bKeep2 = false, bKeep3 = false, bLevel = false, bParent = false, bChild = false, bNo = false;
 		float fl1 = 0.5f, fl2 = 0.5f, fl3 = 0.5f, flChild = 5.0f; int nHow = 0, nCount = 4; } s_side;
+	std::vector<ui::ContentLine> s_LogLines;
+	uint64_t s_ulLogVersion = 1, s_ulLogFirst = 1;
+	std::string s_sLogFilter;
 	struct List { bool bShown = false; int nNow = 0, nWrites = 0; std::vector<gamescope::ui::ListItem> lines; } s_list;
 }
 void gamescope::ui::shell::RegisterAll( Registry &reg )
@@ -339,6 +342,9 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	c.Slider( "c.op", "Opacity", Bind( &s_flOpacity ) ).Range( 0.0f, 1.0f ).Step( 0.05f ).Default( 1.0f ).Help( "h" ).PartOf( "c.col" );
 	c.Composite( "c.col", "Colour", CompositeKind::Color, Bind( &s_nColor ) ).Default( 0 ).Help( "h" ).Alpha( "c.op" );
 
+	reg.Add( "t.shows", "Shows", Section::Display ).Slider( "s.shows", "Shows", Bind( &s_flStored ) ).Range( 0.0f, 10.0f ).Step( 1.0f )
+		.Default( 2.0f ).Help( "h" ).Shows( []{ return Value{ s_flShown }; } );
+
 	Area &k = reg.Add( "t.keys", "Keys", Section::Display );
 	static std::string s_sKeys;
 	k.Text( "k.open", "Open", Bind( &s_sKeys ) ).Chord( "launcher" ).Help( "h" );
@@ -372,6 +378,14 @@ void gamescope::ui::shell::RegisterAll( Registry &reg )
 	m.Slider( "s.childsl", "Child slider", Bind( &s_side.flChild ) ).Range( 0.0f, 10.0f ).Step( 1.0f ).Default( 5.0f ).Help( "h" ).PartOf( "s.parent" );
 	Under( Fx( "s.no", &s_side.bNo, nullptr ).DisabledUnless( []{ return false; }, "Not now" ), &s_side.fl3, &s_side.bKeep3 );
 
+	// A page of lines that keep coming, like the Log.
+	Area &lg = reg.Add( "t.log", "Log", Section::System );
+	lg.Text( "t.log.filter", "Filter", Bind( &s_sLogFilter ) ).Help( "h" );
+	lg.Action( "t.log.copy", "Copy all lines", "Copy all", []{} ).Help( "h" );
+	lg.Content( Area::LiveContent{ .fnLines = []() -> const std::vector<ContentLine> & { return s_LogLines; }, .fnVersion = []{ return s_ulLogVersion; },
+		.fnHas = []( uint64_t ul ) { return ul >= s_ulLogFirst; } } );
+	lg.FollowsTail( []{ return true; } );
+	lg.RowsInInspector();
 	// The list the top bar opens; only for its own test.
 	reg.Add( "t.profiles", "Profiles", Section::Setup ).AvailableWhen( []{ return s_list.bShown; } ).Composite( "profiles.list", "Profiles", CompositeKind::List,
 		AnyBind::Of<int>( []{ return s_list.nNow; }, []( int n ) { s_list.nNow = n; s_list.nWrites++; } ) ).Items( []{ return s_list.lines; } ).ShownWhen( []{ return s_list.bShown; } );
@@ -726,6 +740,15 @@ TEST_CASE( "dialog: widths, and two boxes with a gap", "[overlay_atoms]" )
 	REQUIRE( ModalWidthPx( 1632.0f, 0.0f ) == 440.0f );
 	REQUIRE( ModalWidthPx( 1632.0f, 900.0f ) == 900.0f );
 	REQUIRE( ModalWidthPx( 700.0f, 900.0f ) == 684.0f );
+	// Export and Import: a good part of the menu, nearly all of a small one, never more than it.
+	for ( const ImVec2 v : { ImVec2( 1216, 684 ), ImVec2( 1824, 1026 ), ImVec2( 2432, 1368 ), ImVec2( 640, 360 ) } )
+	{
+		const ImVec2 m = LargeModalPx( v );
+		REQUIRE( ( m.x <= v.x - 16.0f && m.y <= v.y - 16.0f ) );
+		REQUIRE( ( m.x >= std::min( v.x * 0.6f, 1500.0f ) && m.y >= std::min( v.y * 0.7f, 1100.0f ) ) );
+	}
+	REQUIRE( LargeModalPx( ImVec2( 1216, 684 ) ).y == 660.0f );
+	REQUIRE( LargeModalPx( ImVec2( 3840, 2160 ) ).x == 1500.0f );
 	const ModalPaneRowLayout l = LayOutModalPaneRow( ImRect( 0.0f, 0.0f, 816.0f, 0.0f ), 10.0f, 2, 0.0f, 200.0f );
 	REQUIRE( l.rcBox[ 0 ].GetWidth() == 400.0f );
 	REQUIRE( l.rcBox[ 1 ].Min.x == 416.0f );
@@ -1189,6 +1212,23 @@ TEST_CASE( "controls: a typed number is read, kept inside its range, never put o
 	REQUIRE_THAT( s_all.fl, WithinAbs( 4.5f, 1e-4f ) );
 	REQUIRE( shell::s_sEditing.empty() );
 	shell::Select( nullptr );
+}
+
+TEST_CASE( "a row that shows something else than it stores is not marked as changed by it", "[overlay_atoms]" )
+{
+	const shell::Ref r = shell::FindRef( "s.shows" );
+	s_flStored = 2.0f;
+	s_flShown = 7.0f;
+	REQUIRE( shell::ShownText( r ) == "7" );
+	REQUIRE( shell::PaletteValueText( "s.shows" ) == "7" );
+	REQUIRE( shell::ValueText( r ) == "2" );
+	REQUIRE( shell::MarkOf( r ) == shell::Mark::Nothing );
+	REQUIRE( shell::ChangedOn( *shell::Reg().FindArea( "t.shows" ) ).empty() );
+	s_flStored = 3.0f;
+	s_flShown = 2.0f;   // looks like the default and is not
+	REQUIRE( shell::MarkOf( r ) == shell::Mark::Own );
+	REQUIRE( shell::ChangedOn( *shell::Reg().FindArea( "t.shows" ) ).size() == 1 );
+	s_flStored = 2.0f;
 }
 
 TEST_CASE( "colour code: typed or pasted in every form, and the menu goes on afterwards", "[overlay_atoms]" )
@@ -1860,6 +1900,202 @@ TEST_CASE( "overlay: the right column does what the row does", "[overlay_atoms]"
 	shell::Select( nullptr );
 	CHECK( nDone > 60 );
 	CHECK( nLocked > 4 );
+}
+
+// The bar beside what scrolls (page, Log, search) is held, not only looked at.
+TEST_CASE( "scroll bar: thumb and place are the same thing", "[overlay_atoms]" )
+{
+	kit::Scroll s;
+	s.flView = 500.0f;
+	s.flContent = 1000.0f;
+	kit::Thumb t = kit::ThumbAt( s, 0.0f, 400.0f, 32.0f );
+	REQUIRE( ( t.y == 0.0f && t.h == 200.0f ) );
+	t = kit::ThumbAt( s, 500.0f, 400.0f, 32.0f );
+	REQUIRE( t.y + t.h == 400.0f );
+	s.flContent = 300000.0f;   // 10000 lines: it stays long enough to catch, and still reaches both ends
+	for ( float at : { 0.0f, 1234.0f, 150000.0f, s.Max() } )
+	{
+		t = kit::ThumbAt( s, at, 400.0f, 32.0f );
+		REQUIRE( t.h == 32.0f );
+		REQUIRE_THAT( kit::ThumbTo( s, t, 400.0f ), WithinAbs( at, 0.5f ) );
+	}
+	t.y = 1e6f;
+	REQUIRE( kit::ThumbTo( s, t, 400.0f ) == s.Max() );
+	s.flContent = 100.0f;   // everything fits
+	t = kit::ThumbAt( s, 0.0f, 400.0f, 32.0f );
+	REQUIRE( ( t.h == 400.0f && t.y == 0.0f && kit::ThumbTo( s, t, 400.0f ) == 0.0f ) );
+}
+
+TEST_CASE( "scroll bar: dragged from where it was caught, paged beside the thumb", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	kit::Scroll s;
+	const ImRect rcBar( 500.0f, 100.0f, 504.0f, 500.0f ), rcHit( 494.0f, 100.0f, 508.0f, 500.0f );
+	bool bInput = true;
+	Session t( [ & ] { shell::s_bInput = bInput; s.Step( 400.0f, 1600.0f, false ); shell::ScrollBar( s, rcBar, rcHit ); shell::s_bInput = true; } );
+	t.To( ImVec2( 495.0f, 150.0f ) );   // beside the drawn bar: 5 px are enough to catch it. The thumb is 100 long.
+	t.Down();
+	REQUIRE( s.flPos == 0.0f );
+	t.To( ImVec2( 900.0f, 250.0f ) );   // far beside it: still held
+	REQUIRE_THAT( s.flPos, WithinAbs( 400.0f, 1.0f ) );
+	bInput = false;                     // something opens over it: still held
+	t.To( ImVec2( 900.0f, 2000.0f ) );
+	REQUIRE( s.flPos == s.Max() );
+	bInput = true;
+	t.To( ImVec2( 900.0f, 150.0f ) );
+	REQUIRE_THAT( s.flPos, WithinAbs( 0.0f, 1.0f ) );
+	t.Up();
+	t.To( ImVec2( 502.0f, 400.0f ) );
+	REQUIRE_THAT( s.flPos, WithinAbs( 0.0f, 1.0f ) );
+	t.Down();                           // the track: one page ...
+	t.Frame( 15 );
+	REQUIRE_THAT( s.flGoal, WithinAbs( 360.0f, 1.0f ) );
+	t.Frame( 120 );                     // ... held: more, until the thumb is there, and no further
+	const kit::Thumb th = kit::ThumbAt( s, s.flGoal, 400.0f, 32.0f );
+	REQUIRE( ( th.y <= 300.0f && th.y + th.h > 300.0f ) );
+	const float fl = s.flGoal;
+	t.Frame( 60 );
+	REQUIRE( s.flGoal == fl );
+	t.Up();
+}
+
+// The Log's list, by mouse and keys: superdoc/features/log.md.
+TEST_CASE( "log: select, drag with scrolling, copy, and follow new lines", "[overlay_atoms][log_selection]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	const auto Add = []( int n )
+	{
+		for ( ; n > 0; n-- )
+		{
+			ContentLine l;
+			l.ulSeq = s_LogLines.empty() ? 1 : s_LogLines.back().ulSeq + 1;
+			l.sText = "line " + std::to_string( l.ulSeq );
+			s_LogLines.push_back( l );
+		}
+		s_ulLogVersion++;
+	};
+	s_LogLines.clear();
+	s_ulLogFirst = 1;
+	Add( 12000 );
+	static std::string s_sCopied;
+	controls::SetClipboardHooks( []{ return s_sCopied; }, []( std::string s ) { s_sCopied = std::move( s ); } );
+	shell::s_View = shell::View{ Frame::For( 1920.0f, 1080.0f, 1.0f, 1.0f, 2.5f, SideHost::Always, false ), ImVec2( 48.0f, 27.0f ) };
+	shell::SetSelectedArea( "t.log" );
+	shell::Select( nullptr );
+	Session t( [] { shell::RunKeyboard(); shell::DrawList( *shell::SelectedArea() ); } );
+	const auto Mods = [ & ]( bool bCtrl, bool bShift )
+	{
+		ImGui::GetIO().AddKeyEvent( ImGuiMod_Ctrl, bCtrl );
+		ImGui::GetIO().AddKeyEvent( ImGuiMod_Shift, bShift );
+		t.Frame();
+	};
+	LogSelection &sel = shell::s_LogSel;
+	t.Frame( 60 );   // the page has come in
+
+	const Frame &f = shell::s_View.f;
+	const float x = shell::s_View.X( f.rail + 300.0f ), y1 = shell::s_View.Y( f.top + f.head + f.view ) - 45.0f;
+	const float hR = f.bCompact ? 26.0f : 29.0f;
+
+	// It opens at its end, and new lines glide in.
+	t.Click( ImVec2( x, y1 ) );
+	REQUIRE( sel.sel.size() == 1 );
+	REQUIRE( sel.sel[ 0 ] >= 11998 );
+	const uint64_t ulLast = sel.sel[ 0 ], ulBelow = 12000 - ulLast;
+	t.Click( ImVec2( x, y1 - 10.0f * hR ) );
+	REQUIRE( sel.sel == LogSelection::Seqs{ ulLast - 10 } );
+	Mods( false, true );
+	t.Click( ImVec2( x, y1 - 6.0f * hR ) );
+	REQUIRE( ( sel.sel.size() == 5 && sel.sel.front() == ulLast - 10 ) );
+	Mods( true, false );
+	t.Click( ImVec2( x, y1 - 8.0f * hR ) );
+	REQUIRE( ( sel.sel.size() == 4 && !sel.Has( ulLast - 8 ) ) );
+	t.Key( ImGuiKey_C );
+	REQUIRE( std::count( s_sCopied.begin(), s_sCopied.end(), '\n' ) == 4 );
+	REQUIRE( s_sCopied.find( "line " + std::to_string( ulLast - 10 ) + "\n" ) != std::string::npos );
+
+	// New lines come and old ones go: the selection stays on its lines, and these stay where they are.
+	Mods( false, false );
+	Add( 500 );
+	s_LogLines.erase( s_LogLines.begin(), s_LogLines.begin() + 500 );
+	s_ulLogFirst = s_LogLines.front().ulSeq;
+	t.Frame( 30 );
+	REQUIRE( ( sel.sel.size() == 4 && sel.Has( ulLast - 10 ) ) );
+	t.Click( ImVec2( x, y1 - 10.0f * hR ) );
+	REQUIRE( sel.sel == LogSelection::Seqs{ ulLast - 10 } );
+
+	// Drag up and out of the list: it scrolls while the pointer stands still, and back again.
+	t.To( ImVec2( x, y1 - 10.0f * hR ) );
+	t.Down();
+	t.To( ImVec2( x, 60.0f ) );
+	t.Frame( 60 );
+	const size_t nUp = sel.sel.size();
+	REQUIRE( nUp > 40 );
+	REQUIRE( sel.sel.back() == ulLast - 10 );
+	t.Frame( 60 );
+	REQUIRE( sel.sel.size() > nUp );
+	t.To( ImVec2( x, 1079.0f ) );
+	t.Frame( 1500 );
+	REQUIRE( ( sel.sel.front() == ulLast - 10 && sel.sel.back() == s_LogLines.back().ulSeq ) );
+	t.Up();
+
+	// Esc clears, and then it follows again. A wheel up stops that, the very end starts it.
+	t.Key( ImGuiKey_Escape );
+	REQUIRE_FALSE( sel.Any() );
+	const auto Last = [ & ]
+	{
+		t.Click( ImVec2( x, y1 ) );
+		const uint64_t ul = sel.Any() ? sel.sel[ 0 ] : 0;
+		t.Key( ImGuiKey_Escape );
+		return ul;
+	};
+	Add( 3000 );
+	t.Frame( 40 );
+	REQUIRE( Last() + ulBelow == s_LogLines.back().ulSeq );
+	ImGui::GetIO().AddMouseWheelEvent( 0.0f, 3.0f );
+	t.Frame( 40 );
+	const uint64_t ulStay = Last();
+	Add( 100 );
+	t.Frame( 40 );
+	REQUIRE( Last() == ulStay );
+	t.Key( ImGuiKey_End );
+	Add( 100 );
+	t.Frame( 60 );
+	REQUIRE( Last() + ulBelow == s_LogLines.back().ulSeq );
+
+	// Ctrl+A and a big copy. In the field both belong to the field.
+	Mods( true, false );
+	t.Key( ImGuiKey_A );
+	REQUIRE( sel.sel.size() == s_LogLines.size() );
+	t.Key( ImGuiKey_C );
+	REQUIRE( (size_t)std::count( s_sCopied.begin(), s_sCopied.end(), '\n' ) == s_LogLines.size() );
+	Mods( false, false );
+	t.Key( ImGuiKey_Escape );
+	t.Click( ImVec2( x, y1 - 100.0f * hR ) );   // somewhere above the list: nothing
+	shell::s_sEditing = shell::WhereId( "t.log.filter", shell::Where::List );
+	Mods( true, false );
+	t.Key( ImGuiKey_A );
+	REQUIRE_FALSE( sel.Any() );
+	Mods( false, false );
+	shell::s_sEditing.clear();
+	ImGui::ClearActiveID();
+	t.Frame( 3 );
+
+	// Shift and the keys.
+	Mods( false, true );
+	t.Key( ImGuiKey_UpArrow );
+	REQUIRE( sel.sel.size() == 1 );
+	t.Key( ImGuiKey_UpArrow );
+	t.Key( ImGuiKey_UpArrow );
+	REQUIRE( sel.sel.size() == 3 );
+	t.Key( ImGuiKey_DownArrow );
+	REQUIRE( sel.sel.size() == 2 );
+	t.Key( ImGuiKey_Home );
+	REQUIRE( sel.sel.front() == s_LogLines.front().ulSeq );
+	Mods( false, false );
+	controls::SetClipboardHooks( nullptr, nullptr );
+	shell::s_LogSel.Clear();
+	shell::Select( nullptr );
 }
 
 TEST_CASE( "top bar: the right button on the profile opens the Profiles page's list", "[overlay_atoms]" )

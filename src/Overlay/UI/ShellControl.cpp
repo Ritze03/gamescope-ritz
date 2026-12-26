@@ -44,6 +44,51 @@ namespace gamescope::ui::shell
 		return h;
 	}
 
+	bool ScrollBar( kit::Scroll &s, const ImRect &rcBar, const ImRect &rcHit )
+	{
+		if ( s.Max() < 1.0f )
+			return false;
+		// Only one can be held: where in the thumb it was caught, or which way the track pages.
+		static float s_flGrab = 0.0f;
+		static int s_nPage = 0;
+		static double s_flNext = 0.0;
+		const float H = rcBar.GetHeight(), flMin = u( 32.0f ), y = ImGui::GetIO().MousePos.y - rcBar.Min.y;
+		const Hit h = Press( "scrollbar", rcHit );
+		const double flNow = ImGui::GetTime();
+		if ( h.bPressed )
+		{
+			const kit::Thumb t = kit::ThumbAt( s, s.flPos, H, flMin );
+			s_nPage  = y < t.y ? -1 : y >= t.y + t.h ? 1 : 0;
+			s_flGrab = y - t.y;
+			s_flNext = flNow;
+		}
+		if ( h.bHeld && ImGui::IsMousePosValid() )
+		{
+			kit::Thumb t = kit::ThumbAt( s, s.flGoal, H, flMin );
+			if ( !s_nPage )
+			{
+				t.y = y - s_flGrab;
+				s.Jump( kit::ThumbTo( s, t, H ) );
+			}
+			else
+			{
+				if ( flNow >= s_flNext && ( s_nPage < 0 ? y < t.y : y >= t.y + t.h ) )
+				{
+					s.To( s.flGoal + (float)s_nPage * s.flView * 0.9f );
+					s_flNext = flNow + ( h.bPressed ? 0.35 : 0.08 );
+				}
+				kit::NoteMoving();
+			}
+		}
+		kit::Thumb t = kit::ThumbAt( s, s.flPos, H, flMin );
+		if ( s.flPos == s.flGoal && !h.bHeld )   // between two pixels only while it moves
+			t = { std::round( t.y ), std::round( t.h ) };
+		const float k = kit::Hover( h.id, h.bHover || h.bHeld );
+		const ImRect rc( rcBar.Min.x - u( 2.0f ) * k, rcBar.Min.y + t.y, rcBar.Max.x, rcBar.Min.y + t.y + t.h );
+		Fill( rc, White( h.bHeld ? 0.52f : 0.26f + 0.12f * k ), rc.GetWidth() / Scale() * 0.5f );
+		return h.bHeld;
+	}
+
 	void Commit( const Ref &r, const Value &v ) { r.Bind().Set( v ); }
 
 	void Toggle( const Ref &r )
@@ -192,7 +237,7 @@ namespace gamescope::ui::shell
 	void SliderFor( const Ref &r, const ImRect &rc, const At &at, bool bDead, bool bBig )
 	{
 		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
-		const float flNow = AsFloat( r.Bind().Get() );
+		const float flNow = AsFloat( r.Shown() );
 		ImGui::PushID( r.Id().c_str() );
 		const ImGuiID id = Id( "slider" );
 		const bool bWas = ImGui::GetActiveID() == id;
@@ -207,7 +252,7 @@ namespace gamescope::ui::shell
 
 		const bool  bOver = s_bInput && !bDead && ImGui::GetHoveredID() == id;
 		const float hv = kit::Hover( id, bOver || s.bActive );
-		const float f  = KnobAt( id, FracOf( r, AsFloat( r.Bind().Get() ) ), s.bActive );
+		const float f  = KnobAt( id, FracOf( r, AsFloat( r.Shown() ) ), s.bActive );
 		const float x  = rc.Min.x + u( 8.0f ) + f * ( rc.GetWidth() - u( 16.0f ) ), cy = rc.GetCenter().y;
 		const float y0 = std::round( cy - u( 3.0f ) ), y1 = y0 + ur( 6.0f ), flR = u( 3.0f );
 		ImDrawList *pDl = kit::Dl();
@@ -369,7 +414,7 @@ namespace gamescope::ui::shell
 		const kit::Of of( WhereId( r.Id(), at.eWhere ) );
 		if ( at.eWhere == Where::Search )
 			eRole = TypeRole::SideValue;   // its rows are lower than a page's
-		const std::string s = ValueText( r ), sWhere = WhereId( r.Id(), at.eWhere );
+		const std::string s = ShownText( r ), sWhere = WhereId( r.Id(), at.eWhere );
 		const float w = std::ceil( W( eRole, s.c_str() ) );
 		ImGui::PushID( r.Id().c_str() );
 		if ( s_sEditing == sWhere )
@@ -1162,7 +1207,7 @@ namespace gamescope::ui::shell
 			}
 			case Kind::Slider:
 			{
-				const float w = SliderW( ImClamp( std::round( ImMin( cw * 0.36f, cw - flLabel - W( TypeRole::Value, ValueText( r ).c_str() ) / Scale() - 52.0f ) ), 72.0f, 240.0f ) );
+				const float w = SliderW( ImClamp( std::round( ImMin( cw * 0.36f, cw - flLabel - W( TypeRole::Value, ShownText( r ).c_str() ) / Scale() - 52.0f ) ), 72.0f, 240.0f ) );
 				SliderFor( r, SliderRc( x1, w ), at, bDead, false );
 				x = NumberAt( r, x1 - w - flGap, cy, TypeRole::Value, at, bDead );
 				break;

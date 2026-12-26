@@ -172,6 +172,7 @@ namespace gamescope::ui::shell
 		}
 		return r.Bind().IsBound() ? ValueTextOf( r, r.Bind().Get() ) : std::string();
 	}
+	std::string ShownText( const Ref &r ) { return r.IsNumber() ? ValueTextOf( r, r.Shown() ) : ValueText( r ); }
 
 	std::string DefaultText( const Ref &r )
 	{
@@ -264,7 +265,7 @@ namespace gamescope::ui::shell
 	std::string PaletteValueText( const std::string &sId )
 	{
 		const Ref r = FindRef( sId );
-		return !r || r.GetKind() == Kind::Action ? std::string() : ValueText( r );
+		return !r || r.GetKind() == Kind::Action ? std::string() : ShownText( r );
 	}
 
 	// ---- marks -----------------------------------------------------------------------------------------
@@ -419,7 +420,7 @@ namespace gamescope::ui::shell
 		if ( s_sSelectedArea != sAreaId )
 		{
 			s_sSelectedArea = sAreaId;
-			s_ulSelectedLine = 0;
+			s_LogSel.Clear();
 			s_flAreaAt = ImGui::GetCurrentContext() ? (float)ImGui::GetTime() : -1.0f;
 		}
 		if ( const RailGroup e = RailGroupForId( sAreaId ); !GroupOpen( e ) )
