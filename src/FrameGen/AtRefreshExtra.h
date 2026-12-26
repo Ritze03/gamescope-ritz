@@ -21,11 +21,6 @@ namespace fgatrefresh
 	// and its successor land in one host vblank, and has no slack to make a late one up.
 	// A little surplus is what the user's 320-on-280 workaround amounted to (0.875 tick).
 	constexpr double kOversupply = 0.9;
-	// A host that really tears a variable screen throws nothing away: every picture that comes
-	// before the last one is fully shown cuts into it, so a surplus tears every picture. With a
-	// little more than a refresh between them the screen waits for each instead. The margin is for
-	// uneven paints, hence a time and no share: 280 Hz -> 260, 144 Hz -> 138, 60 Hz -> 59 a second.
-	constexpr double kVrrMarginMs = 1000.0 / 3600.0;
 
 	inline bool AtRefresh( double flOutMs, double flTickMs )
 	{
@@ -39,20 +34,9 @@ namespace fgatrefresh
 		return bCanExceed && !bPause && AtRefresh( flOutMs, flTickMs );
 	}
 
-	// Do the generated pictures cut into each other? Proven (bHostTears), and asked for now: a proof
-	// from before the hint changed says nothing. Not for Motion blur alone, whose pictures are the
-	// game's own frames: paced below the refresh, one in fourteen would be lost.
-	constexpr bool VrrTorn( bool bFrameGen, bool bAsyncHint, bool bHostTears, bool bVrr )
+	// The interval the extra timer ticks at for plan interval flOutMs.
+	inline double TimerIntervalMs( double flOutMs, double flTickMs )
 	{
-		return bFrameGen && bAsyncHint && bHostTears && bVrr;
-	}
-
-	// The interval the extra timer ticks at for plan interval flOutMs. bVrrTorn: the screen is
-	// variable and the host shows our pictures the moment they come.
-	inline double TimerIntervalMs( double flOutMs, double flTickMs, bool bVrrTorn = false )
-	{
-		if ( bVrrTorn && AtRefresh( flOutMs, flTickMs ) )
-			return flTickMs + kVrrMarginMs;
 		return flOutMs >= flTickMs * ( 1.0 - kBand ) ? std::min( flOutMs, flTickMs * kOversupply ) : flOutMs;
 	}
 }

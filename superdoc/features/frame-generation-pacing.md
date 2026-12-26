@@ -543,20 +543,17 @@ with the verdict forced on (a temporary build), headless sway at 120 Hz went fro
 (2026-11-22):** the generated frames no longer pass the refresh and the stutter is gone;
 `ritz_fg_host_vsync 0` removes the cap and brings it back.
 
-**A host that tears a variable screen (2026-12-26).** With VRR and Allow tearing both in force the
-surplus above works against itself: a host that tears discards nothing, so each of the ~311 pictures a
-second at 280 Hz cuts into the one before it and every late paint is seen. A user's journal (V4, Smoothness, game
-47-64 fps, card 84-94 % busy), the 26 intervals the host tore against the 4 it did not, medians: gaps
-39/s against 1.7/s, step error p99 8.8 against 3.1 ms, HUD on or off alike. (Part of that gap is the
-measure: for a torn picture the host reports the time of the last vblank, so two pictures can carry one time.)
-Now, while Frame generation is on (not for Motion blur alone, whose pictures are the game's own frames) and
-once the host has proven that it tears (`TearProof`), the hint is async and VRR is active, the at-refresh
-timer runs a little slower than the screen: one refresh + 0.28 ms (`kVrrMarginMs`), 260 a second at 280 Hz. A variable
-screen then waits for each picture instead of being cut, and shows it whole at once. `Why` a fixed time and
-not a share: it has to cover the unevenness of a paint, which does not shrink with the refresh. It costs 0.14 ms of
-delay on average. A paint later than the margin still tears. A target above the refresh is the user's wish and
-stays; a fixed-refresh screen keeps the surplus (a tear stands still at the refresh itself). Not yet seen on a
-real screen: the headless test host neither tears nor varies.
+**A host that tears a variable screen (2026-12-26).** With VRR and tearing both in force the surplus above
+has a price: a host that tears discards nothing, so each of the ~311 pictures a second at 280 Hz cuts into
+the one before it and every late paint is seen. A user's journal (V4, Smoothness, game 47-64 fps, card
+84-94 % busy), the 26 intervals the host tore against the 4 it did not, medians: gaps 39/s against 1.7/s,
+step error p99 8.8 against 3.1 ms, HUD on or off alike. (Part of that gap is the measure: for a torn picture
+the host reports the time of the last vblank, so two pictures can carry one time.)
+
+**Tried and taken out the same day:** the extra timer at one refresh + 0.28 ms (260 a second at 280 Hz) once
+the host had proven that it tears, meant to let the variable screen wait for each picture. On the real screen
+with Low latency (one short run, 253 pictures/s, all torn): 64 to 68 gaps/s, no better than the 49 to 52 of
+the torn Smoothness runs with the surplus.
 
 **Smoothness waits for the screen under VRR (2026-12-26)**, `fgtear::WaitsForRefresh()`: while it generates,
 nested, the tearing hint is held at `vsync` even with Allow tearing on, and the host counts as one that does
@@ -567,20 +564,15 @@ alone cannot hide it. (Those four ran with the surplus and had its beat, 30 smal
 no gap; the cap takes the beat away, at the risk of an output lost to a late paint.) The cost: a picture comes on average half a refresh later, one at most (1.8 and 3.6 ms at 280 Hz; the journal's
 means, -1.0 torn and +4.9 ms waiting, are not comparable, see the reported time above). Smoothness
 already holds back about a game frame (~18 ms at 55 fps); who wants the least delay has **Low latency**,
-where nothing changed but the pace above. The delay profiler counts the wait.
+where nothing changed. The delay profiler counts the wait.
 
-**The hint is only a wish: a host window rule can overrule it.** Hyprland's `immediate` rule makes the window
-tear whatever it asks for (as soon as the hardware pointer is hidden, there after 3 s without a move). On such
-a host the wait above does nothing. Measured 2026-12-26 on a real 280 Hz VRR screen, a 57 fps game at 90 %
-GPU load, Smoothness, hint `vsync` for the whole run: 0 to 8 gaps/s in the spells without tearing, 49 to 52 with
-(296 of 296 pictures torn), the same before and after this change. Nothing in gamescope can fix that: without the rule the hint decides,
-and Low latency still tears. Low latency's pace below the refresh, torn: 253 pictures/s, 64 to 68 gaps/s in
-one short run, so no better by that count than the surplus's 49.
-
-`Why the host changes between the two by itself`, with the hint async all along (Hyprland 0.57 source): it does not
-tear while its hardware pointer is visible (`TC_HW_CURSOR`), nor while anything lies over the window. In the
-journal the picture stayed zero-copy during those spells, which rules the second out, so it was the pointer.
-A spell without tearing lasted a few seconds.
+**The hint is only a wish: a host window rule can overrule it.** Seen on a wlroots-based desktop with a window
+rule that forces tearing; the wait above does nothing there. Measured 2026-12-26 on a real 280 Hz VRR screen,
+a 57 fps game at 90 % GPU load, Smoothness, hint `vsync` for the whole run: 0 to 8 gaps/s in the spells
+without tearing, 49 to 52 with (about 296 pictures a second, all torn), as many as in the build before. Nothing in
+gamescope can fix that; without such a rule the hint decides. Such a host also changes between the two by itself, for
+seconds at a time. In that run tearing began after the pointer had been still for a few seconds, about when that
+desktop hides it: observed, not explained.
 
 **Where it can present faster than the refresh** (`FrameGen_CanExceedRefresh()`; no backend-type
 accessor exists and `Backends/` is not ours to extend, so the Wayland backend is recognised by its

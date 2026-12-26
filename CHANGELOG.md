@@ -34,10 +34,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Smoother with the HUD or this menu**: neither can hold up a game frame any more,
   also when the graphics card is fully busy.
-- **Frame generation with Smoothness**: with Adaptive sync it waits for the screen even
-  with Allow tearing on, so late pictures no longer show as jerks.
-- **Frame generation with Adaptive sync and Allow tearing**: pictures come just below
-  the screen's refresh rate now, so they are shown whole instead of cutting into each other.
+- **Frame generation with Smoothness**: it no longer asks for tearing with Adaptive
+  sync.
 - **Typing a number**: every digit stays in view while you type, not only the last one.
 - **In-game HUD**: at margin 0 the number and its outline really touch the edge of the
   screen; at some sizes they stood one pixel above it.

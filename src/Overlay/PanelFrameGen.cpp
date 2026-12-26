@@ -686,8 +686,9 @@ namespace gamescope
 			        "Smoothness spaces all frames evenly and costs about one game frame of delay." )
 			.Help( "Low latency adds the least delay, but motion can stutter when the game's "
 			       "frame times jitter. Smoothness spaces the frames perfectly evenly and adds "
-			       "about one game frame of delay. With Adaptive sync it also waits for the "
-			       "screen, even with Allow tearing on." )
+			       "about one game frame of delay. With Adaptive sync it also asks to wait for "
+			       "the screen, even with Allow tearing on; a window rule of your desktop can "
+			       "still force tearing." )
 			.Segmented()
 			.Default( 1 )
 			.Keywords( "frame generation priority low latency smoothness input lag jitter pacing" )

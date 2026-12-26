@@ -38,7 +38,8 @@ namespace fgtear
 	// Pacing Smoothness on a variable screen: the pictures wait for the refresh even with Allow
 	// tearing on. Shown the moment they come, every late paint is seen; waiting, the screen takes
 	// the newest at each refresh and hides it, for about a refresh of delay on top of the game frame
-	// Smoothness costs anyway. Low latency goes on tearing.
+	// Smoothness costs anyway. Low latency goes on tearing. A window rule of the desktop that forces
+	// tearing overrules the hint; then this does nothing.
 	inline bool WaitsForRefresh( bool bGenerating, bool bVrr, bool bSmoothness )
 	{
 		return bGenerating && bVrr && bSmoothness;

@@ -8538,10 +8538,7 @@ namespace
 		}
 		if ( F.bExtraArmed || !( bWantsPaint || F.bExtraWantNext ) )
 			return;
-		const bool bVrrTorn = fgatrefresh::VrrTorn( fghost::GetConfig().enabled,
-			fghostshown::Get().bAsyncHint.load( std::memory_order_relaxed ), fghostshown::Get().bHostTears.load( std::memory_order_relaxed ),
-			GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->IsVRRActive() );
-		const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs(), bVrrTorn );
+		const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs() );
 		const uint64_t ulTarget = fgpacing::NextExtraTargetNs( F.ulLastV, get_time_in_nanos(), flOutMs );
 		F.ulArmedTarget = ulTarget;
 		F.bExtraArmed = true;
