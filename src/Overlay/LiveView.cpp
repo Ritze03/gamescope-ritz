@@ -3,7 +3,7 @@
 
 #include <array>
 
-#include "backends/imgui_impl_vulkan.h"
+#include "OverlaySurface.h"
 
 #include "UI/Colors.h"
 #include "UI/Controls.h"
@@ -14,12 +14,12 @@
 
 // HOW A PICTURE GETS FROM THE GAME INTO THE MENU WITHOUT ANYBODY WAITING
 //
-// Each picture has two images. The overlay draws the front one on the general queue; the
-// composite that follows, on the compute queue, copies the newest frame into the other; the next
+// Each picture has two images. The overlay draws the front one; the
+// composite that follows copies the newest frame into the other; the next
 // overlay frame turns them round. An overlay frame is only made when the one before it is finished,
 // and its draw waits for the newest composite (OverlaySurface.h), so there is no semaphore, no fence
 // and no readback here. Hence the one rule: an image is turned to the front only when an overlay
-// frame is made, and only the one at the back is written, resized or given a new descriptor.
+// frame is made, and only the one at the back is written or resized.
 namespace gamescope::overlay
 {
 	using namespace gamescope::ui;
@@ -33,8 +33,6 @@ namespace gamescope::overlay
 		struct Image
 		{
 			OwningRc<CVulkanTexture> tex;
-			VkDescriptorSet set = VK_NULL_HANDLE;   // the settings overlay's ImGui context
-			bool bNewView = false;                  // the set still names the image before this one
 		};
 		struct Content
 		{
@@ -86,7 +84,6 @@ namespace gamescope::overlay
 		};
 		Strip s_Strip[ 2 ];
 
-		ImGuiContext *s_pCtx = nullptr;
 		uint64_t s_ulAskedNs = 0;       // by anybody
 		LiveEffect s_eWithout = LiveEffect::Nothing;
 		uint64_t s_ulWithoutNs = 0;     // asked for
@@ -120,14 +117,6 @@ namespace gamescope::overlay
 		void Ask( uint64_t ulPaintNs )
 		{
 			s_ulAskedNs = ulPaintNs;
-			if ( s_pCtx == ImGui::GetCurrentContext() )
-				return;
-			// Sets belong to a context's own pool.
-			const auto Drop = []( Image &i ) { i.set = VK_NULL_HANDLE; };
-			for ( Image ( &a )[ 2 ] : s_Whole.img ) for ( Image &i : a ) Drop( i );
-			for ( Slot &s : s_Region ) for ( Image ( &a )[ 2 ] : s.img ) for ( Image &i : a ) Drop( i );
-			for ( Strip &s : s_Strip ) for ( Image &i : s.img ) Drop( i );
-			s_pCtx = ImGui::GetCurrentContext();
 		}
 
 		// Only for an image no overlay draw under way uses.
@@ -135,18 +124,7 @@ namespace gamescope::overlay
 		{
 			if ( !i.tex )
 				return ImTextureRef();
-			if ( i.set == VK_NULL_HANDLE )
-				i.set = ImGui_ImplVulkan_AddTexture( i.tex->srgbView(), VK_IMAGE_LAYOUT_GENERAL );   // "srgb" = the raw view
-			else if ( i.bNewView )
-			{
-				const VkDescriptorImageInfo info = { .imageView = i.tex->srgbView(), .imageLayout = VK_IMAGE_LAYOUT_GENERAL };
-				const VkWriteDescriptorSet write = {
-					.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = i.set, .descriptorCount = 1,
-					.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .pImageInfo = &info };
-				g_device.vk.UpdateDescriptorSets( g_device.device(), 1, &write, 0, nullptr );
-			}
-			i.bNewView = false;
-			return ImTextureRef( (ImTextureID)i.set );
+			return ImTextureRef( (ImTextureID)OverlayTextureID( i.tex.get() ) );
 		}
 
 		live::Size SizeOf( const Image &i ) { return i.tex ? live::Size{ i.tex->width(), i.tex->height() } : live::Size{}; }
@@ -162,12 +140,10 @@ namespace gamescope::overlay
 				return true;
 			CVulkanTexture::createFlags flags;
 			flags.bStorage = flags.bSampled = true;
-			flags.bGeneralQueueShared = true;   // written by the composite, sampled by the overlay's draw
 			OwningRc<CVulkanTexture> pNew = new CVulkanTexture();
 			if ( !pNew->BInit( cap.w, cap.h, 1u, DRM_FORMAT_ABGR8888, flags ) )
 				return false;
 			i.tex = std::move( pNew );
-			i.bNewView = true;
 			return s_bAllocated = true;
 		}
 
@@ -428,14 +404,13 @@ namespace gamescope::overlay
 	{
 		if ( !Asked( s_ulAskedNs, PaintNs() ) )
 			return;
-		// The semaphore wait on the last composite reaches the compute stage of this queue; carry it
-		// on to where ImGui samples. (Images are always in the GENERAL layout.)
+		// What the composites wrote, for the menu's shader. (Images are always in the GENERAL layout.)
 		const VkMemoryBarrier barrier = {
 			.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
 			.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
 			.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
 		};
-		g_device.vk.CmdPipelineBarrier( cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr );
+		g_device.vk.CmdPipelineBarrier( cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr );
 	}
 
 	// ---- the menu's side -------------------------------------------------------------------

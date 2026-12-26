@@ -34,6 +34,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Smoother with the HUD or this menu**: neither can hold up a game frame any more,
   also when the graphics card is fully busy.
+- **Hiccups with the HUD, a message or this menu**: finished pictures no longer reach the
+  screen late because of them while the graphics card is fully busy.
 - **Frame generation with Smoothness**: it no longer asks for tearing with Adaptive
   sync.
 - **Typing a number**: every digit stays in view while you type, not only the last one.

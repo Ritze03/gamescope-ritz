@@ -61,10 +61,7 @@ namespace gamescope::fonts
 	// Builds the IBM Plex atlas for the *currently current* ImGui context at
 	// the given effective UI scale (every Style's baseline pixel size in
 	// Fonts.cpp's kSpecs, multiplied by flScale) and must be called after
-	// ImGui::CreateContext() but before ImGui_ImplVulkan_Init() -- the
-	// Vulkan backend uploads whatever ImGui::GetIO().Fonts holds at Init()
-	// time, so the atlas has to be finished building before that call, not
-	// after.
+	// ImGui::CreateContext() but before OverlaySurface::Init() (Overlay/OverlaySurface.h).
 	//
 	// Issue #38: no longer idempotent-per-context-only -- safe to call again
 	// later for a context that already has an atlas built, to re-bake it at
@@ -100,7 +97,7 @@ namespace gamescope::fonts
 	// Fonts.cpp's Load() for the full rationale.
 	//
 	// Issue #87: bBootstrap marks the one call SettingsOverlay.cpp makes
-	// before ImGui_ImplVulkan_Init(), before the persisted display_scale is
+	// before OverlaySurface::Init(), before the persisted display_scale is
 	// known (see this function's own file-header note in Fonts.cpp). That
 	// bake is real but provisional -- it must never let its own scale value
 	// satisfy the "already built at this scale" guard against the first
@@ -251,13 +248,11 @@ namespace gamescope::fonts
 	// version bakes glyphs LAZILY, per (font, integer pixel size), the first
 	// time a draw actually needs one: ImFont::RenderText() -> FindGlyph() ->
 	// ImFontBaked_BuildLoadGlyph() rasterises it into the atlas texture and
-	// flags that texture WantCreate/WantUpdates. The Vulkan backend then
-	// services that flag inside the next ImGui_ImplVulkan_RenderDrawData()
-	// with a staging upload followed by a blocking vkQueueWaitIdle() on the
-	// GENERAL queue (imgui_impl_vulkan.cpp's UpdateTexture(), its own
-	// "FIXME-OPT: Suboptimal!"). So every frame that shows a never-before-
-	// drawn glyph at a never-before-drawn size stalls the render thread for
-	// a full queue drain -- that is the mid-game hitch, and it recurs.
+	// flags that texture WantCreate/WantUpdates. OverlaySurface then
+	// uploads it with the next draw. ImGui's own Vulkan backend, in use here
+	// until 2026-12-26, waited for the whole graphics queue at that point: a
+	// hitch in the middle of a game, for every new glyph at every new size.
+	// The upload no longer waits; rasterising many glyphs still takes time.
 	//
 	// Draws every code point in the baked range (kBakedFirst..kBakedLast,
 	// plus U+2026 so the fallback glyph is baked too) with pFont at flSizePx

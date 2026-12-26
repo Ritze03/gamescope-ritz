@@ -70,7 +70,7 @@ directly into `s_sPaletteQuery` (`AppendUtf8()`, `PopUtf8()` for Backspace, `Pop
   the highlighted entry's value in place**;
 - its Esc reverts the buffer instead of dismissing the palette;
 - it buys no IME here anyway: this ImGui context has no platform backend (custom Wayland input,
-  `ImGui_ImplVulkan` for rendering), so the IME-position callback is null either way.
+  this project's own renderer), so the IME-position callback is null either way.
 
 What is lost (selecting a part, caret placement, paste, dead keys) is acceptable for a search box a couple
 of words long. wlserver fills the queue from the compositor's own xkb state, so the text arrives as

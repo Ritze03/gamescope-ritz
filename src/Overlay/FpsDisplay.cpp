@@ -2,8 +2,8 @@
 // "Per-feature sections -> 3. FPS display" for the design this follows.
 //
 // Render shape deliberately mirrors SettingsOverlay.cpp (own offscreen
-// Vulkan texture on the general queue, own timeline semaphore for
-// cross-queue sync with the compute-queue composite/screenshot paths, own
+// Vulkan texture, own timeline semaphores between its draws and the
+// composite/screenshot paths, own
 // Layer_t pushed into paint_all()'s frame) -- see that file's header
 // comment for why that shape is correct here too. The one structural
 // difference that matters: this owns a fully separate Dear ImGui *context*
@@ -74,7 +74,6 @@
 #include "FrameGen/FrameGenHost.h"
 
 #include "imgui.h"
-#include "backends/imgui_impl_vulkan.h"
 #include "OverlaySurface.h"
 #include "UltraLowLatency.h"
 
@@ -532,7 +531,7 @@ namespace gamescope
 	}
 
 	// -------------------------------------------------------------------
-	// Render pipeline: own ImGui context, offscreen texture, general-queue
+	// Render pipeline: own ImGui context, offscreen texture,
 	// submission and timeline semaphore. See the file-level comment for
 	// why this is a second, independent instance of SettingsOverlay.cpp's
 	// pattern rather than sharing it.
@@ -542,15 +541,6 @@ namespace gamescope
 	static bool s_bImguiInitialized = false;
 
 	static OverlaySurface s_Surface;   // two output-sized textures, drawn off the paint's path
-	// The HUD texture's format, and the format ImGui's main pipeline was
-	// last built for -- see ResolveTextureFormat() and EnsureTexture():
-	// B8G8R8A8_UNORM normally, R16G16B16A16_UNORM when the Inverted-mode
-	// digit marker has to survive a low-opacity crosshair in the same
-	// texture. The pipeline is re-created (ImGui_ImplVulkan_CreateMainPipeline)
-	// whenever the two disagree, after the previous submission has drained.
-	static VkFormat s_ePipelineFormat = VK_FORMAT_B8G8R8A8_UNORM;
-	static ImGui_ImplVulkan_PipelineInfo s_PipelineInfo = {};
-
 	static FrameInfo_t::Layer_t s_PlayLayer;   // this paint's layer, as it is without the menu
 	static bool s_bPlayInvert = false;
 	static vec2_t s_vPlayInvertAt = {};
@@ -565,7 +555,7 @@ namespace gamescope
 			return;
 
 		if ( s_pImguiContext != nullptr )
-			return; // a previous ImGui_ImplVulkan_Init() attempt already failed once this run
+			return; // a previous attempt already failed once this run
 
 		ImGuiContext *pPrevContext = ImGui::GetCurrentContext();
 
@@ -580,11 +570,11 @@ namespace gamescope
 		// time this runs (both are driven from the same paint_all() call),
 		// relying on CreateContext() to leave s_pImguiContext current was
 		// wrong -- it silently left SettingsOverlay's context active, so
-		// every line below (GetIO(), fonts::Load(), ImGui_ImplVulkan_Init())
+		// every line below (GetIO(), fonts::Load(), the renderer's init)
 		// was operating on the WRONG context/atlas, corrupting
 		// SettingsOverlay's font atlas and asserting
 		// ("Already initialized a renderer backend!") the moment
-		// ImGui_ImplVulkan_Init() tried to double-init that same IO. Found
+		// that tried to double-init that same IO. Found
 		// while verifying M8's per-context font loading (Overlay/Fonts.cpp)
 		// with both the settings overlay and the FPS HUD enabled together --
 		// a real pre-existing latent bug, not something typography
@@ -598,47 +588,17 @@ namespace gamescope
 		// M8 part 1 (issue #13, typeface swapped to Geist by #53): builds
 		// the Geist font atlas for this context (a separate context/atlas
 		// from SettingsOverlay's own -- see the file-level comment and
-		// Overlay/Fonts.h). Must happen before ImGui_ImplVulkan_Init()
+		// Overlay/Fonts.h). Must happen before s_Surface.Init()
 		// below, same reasoning as SettingsOverlay.cpp's own
 		// EnsureImguiInit().
 		gamescope::fonts::Load();
 
-		s_Surface.Init();
-
-		s_ePipelineFormat = VK_FORMAT_B8G8R8A8_UNORM;
-
-		ImGui_ImplVulkan_InitInfo init_info = {};
-		init_info.ApiVersion = VK_API_VERSION_1_3;
-		init_info.Instance = g_device.instance();
-		init_info.PhysicalDevice = g_device.physDev();
-		init_info.Device = g_device.device();
-		init_info.QueueFamily = g_device.generalQueueFamily();
-		init_info.Queue = g_device.generalQueue();
-		init_info.DescriptorPool = VK_NULL_HANDLE;
-		init_info.DescriptorPoolSize = 64;
-		init_info.MinImageCount = 2;
-		init_info.ImageCount = 2;
-		init_info.PipelineCache = VK_NULL_HANDLE;
-		init_info.UseDynamicRendering = true;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &s_ePipelineFormat;
-		init_info.CheckVkResultFn = []( VkResult err )
+		if ( !s_Surface.Init() )
 		{
-			if ( err != VK_SUCCESS )
-				s_FpsLog.errorf( "ImGui Vulkan backend: VkResult %d", (int)err );
-		};
-
-		if ( !ImGui_ImplVulkan_Init( &init_info ) )
-		{
-			s_FpsLog.errorf( "ImGui_ImplVulkan_Init failed" );
+			s_FpsLog.errorf( "the overlay cannot be drawn on this device" );
 			ImGui::SetCurrentContext( pPrevContext );
 			return;
 		}
-
-		// Kept for EnsureTexture()'s pipeline re-creation on a format
-		// switch: everything but the attachment format is reused as-is.
-		s_PipelineInfo = init_info.PipelineInfoMain;
 
 		s_bImguiInitialized = true;
 		ImGui::SetCurrentContext( pPrevContext );
@@ -666,26 +626,12 @@ namespace gamescope
 	// re-creation below reads the backend data off it).
 	static bool EnsureTexture( uint32_t uWidth, uint32_t uHeight, VkFormat eFormat )
 	{
-		// TRANSFER_DST: the crosshair is copied into the texture (Crosshair_RecordUpload()).
 		bool bNew = false;
-		if ( !s_Surface.Ensure( uWidth, uHeight, eFormat, /* bTransferDst = */ true, &bNew ) )
+		if ( !s_Surface.Ensure( uWidth, uHeight, eFormat, &bNew ) )
 			return false;
 		if ( bNew )
 			s_ulDrawnHash = 0;
 
-		// ImGui's pipeline names its colour attachment format at creation
-		// (dynamic rendering), so a texture in a different format needs the
-		// pipeline rebuilt to match. Safe here: Ensure()
-		// has already waited for the last command buffer that used the old
-		// one. Rare by construction -- only when the Inverted+crosshair
-		// combination is switched on or off.
-		if ( s_ePipelineFormat != eFormat )
-		{
-			s_ePipelineFormat = eFormat;
-			s_PipelineInfo.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
-			s_PipelineInfo.PipelineRenderingCreateInfo.pColorAttachmentFormats = &s_ePipelineFormat;
-			ImGui_ImplVulkan_CreateMainPipeline( &s_PipelineInfo );
-		}
 		return true;
 	}
 
@@ -1091,8 +1037,7 @@ namespace gamescope
 		return Box( at, L.box.size );
 	}
 
-	// What a draw would put in the texture. `Why:` the texture is drawn on the general
-	// queue, the one the game renders on. A HUD that did not change has nothing to queue there.
+	// What a draw would put in the texture. `Why:` a HUD that did not change needs no work on the card.
 	static uint64_t HashDrawData( const ImDrawData *pData, uint64_t ulSeed )
 	{
 		uint64_t ulHash = ulSeed;
@@ -1275,8 +1220,7 @@ namespace gamescope
 			io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 			io.DeltaTime = flDeltaTime;
 
-			ImGui_ImplVulkan_NewFrame();
-			ImGui::NewFrame();
+				ImGui::NewFrame();
 
 			// The crosshair is copied into the texture and the readout drawn on top: if
 			// that is anchored dead centre it sits over the crosshair, not under it.
@@ -1490,7 +1434,6 @@ namespace gamescope
 		io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 		io.DeltaTime = 1.0f / 60.0f;
 
-		ImGui_ImplVulkan_NewFrame();
 		ImGui::NewFrame();
 
 		// The readout draws digits and nothing else (MeasureFpsModule /
@@ -1514,9 +1457,8 @@ namespace gamescope
 		}
 
 		ImGui::Render();
-		// ImGui_ImplVulkan_RenderDrawData() in here performs the atlas
-		// upload (ImGui_ImplVulkan_UpdateTexture -> vkQueueWaitIdle) that
-		// this function exists to pre-pay. The picture itself is not one to
+		// The draw in here performs the atlas upload that this function
+		// exists to pre-pay. The picture itself is not one to
 		// show, so it is invalidated at once.
 		if ( const int nSlot = s_Surface.Free(); nSlot >= 0 )
 			DrawPicture( nSlot );

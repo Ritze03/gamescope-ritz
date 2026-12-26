@@ -15,32 +15,35 @@ game while the panel is closed. Behind the open Shell the whole layer, crosshair
 drawn (2026-12-25, [peek.md](peek.md)): the menu's pictures show it already.
 
 **The layer's texture is redrawn only when it changed** (2026-11-04). `FpsDisplay_AddLayer()`
-hashes the draw data and skips the general-queue draw when it matches
-what the newest picture holds. `Why:` the general queue is the one
-the game renders on, so a draw per paint put every paint behind the game's frame. See
+hashes the draw data and skips the draw when it matches
+what the newest picture holds. `Why:` a HUD that did not change needs no work on the card; when the draws
+still went to the game's queue, one per paint put every paint behind the game's frame. See
 [frame-generation](frame-generation-pacing.md#paints-behind-the-games-gpu-burst-2026-11-04).
 
 ## Drawing off the paint's path (2026-12-22)
 
 The HUD (readout, crosshair, frame generation stats, True Sens hint: one layer), the messages and the
-menu are each drawn on the **general queue**, behind whatever the game has in flight there. **While the
-game delivers frames, no paint waits for that**, whatever
+menu are each drawn in a submission of their own ([overlay-drawing](overlay-drawing.md)). **While the
+game delivers frames, no paint waits for one**, whatever
 [Low-latency output](display-general.md#low-latency-output-displaylow_latency_output) says.
 `src/Overlay/OverlaySurface.{h,cpp}` is the one implementation (until 2026-12-26 three copies): two
 textures, at most one draw in flight, the composite samples the newest **completed** one.
 `src/Overlay/OverlayRotation.h` is the pure part: which texture to draw into, `OverlayStep()` (what a paint
 does) and `MenuPace`; `tests/test_overlay_rotation.cpp` runs them against a card that is slow, and fails if
 one of the three files gets a wait or a look at the Low-latency switch of its own.
+Until later on 2026-12-26 the draws stood on the graphics queue, behind the game's work. That is over
+([why](overlay-drawing.md#why-not-the-graphics-queue)): what follows removed the waits in here, but
+the finished pictures still reached the screen late.
 
 `Why:` the user, 2026-12-26: *"My FPS drop, when i open the GUI"*, *"Disabling the ingame HUD (FPS display)
 removes the lag spikes"*, *"Enabling Low-latency Output doesnt fix it"*. Three waits, all as long as the
 game's job on the card (5-20 ms on a full one):
 
 - **One timeline for two queues.** Every submission signalled the next point of the device's one timeline,
-  the overlays' draws on the general queue too. In the kernel a point counts as reached only when all points
+  the overlays' draws too. In the kernel a point counts as reached only when all points
   submitted before it are (`dma_fence_chain_signaled()`), so the CPU's wait for a composite also waited for
   an overlay's draw submitted before it. The two textures of 2026-12-22 therefore saved nothing, switch on or off.
-  General-queue draws now have no number (`CVulkanDevice::submitBeside()`), only semaphores of their own.
+  Overlay draws now have no number (`CVulkanDevice::submitBeside()`), only semaphores of their own.
 - **Low-latency output off** made every paint wait for the newest picture. Gone: the switch is there to
   show game frames sooner, not to bring spikes back.
 - **The menu and the messages** had one texture: the paint waited on the CPU for the last draw and the
@@ -49,8 +52,7 @@ game's job on the card (5-20 ms on a full one):
 
 The rest:
 
-- A changed picture appears when its draw has finished: normally the next paint, on a full card after the
-  game's job. **Until the first one is finished there is none**: the layer is missing for that long after
+- A changed picture appears when its draw has finished: normally the next paint. **Until the first one is finished there is none**: the layer is missing for that long after
   switching it on or a resize. If the set of elements changes, the old picture stays for as long.
 - **Measured** (2026-12-26, a Vulkan game at 57 fps and 90 % GPU load, 9x Frame generation, 280 Hz, old build
   against new, one after the other): paints more than 8 ms apart, HUD on: 0.5 to 1.2 a second (longest 16 ms) → 0;
@@ -70,10 +72,9 @@ The rest:
 - **The HUD is looked at at most every 6 ms** while the game runs (its ImGui frame and the hash), not at
   every one of 300 paints; only a changed one is drawn.
 - **The composite waits for a picture's semaphore once**, the first time it samples it, when it is already
-  complete: that makes the pixels visible to the compute queue. Later composites have no tie to the general queue.
-- **New glyphs** are copied in the overlay's own draw (`UploadGlyphs()`). `Why:` ImGui's backend uploads
-  them in a submission of its own and waits until the queue is idle. A whole new atlas (first use, a
-  full one) still goes that way, one hitch each time; it starts with room (menu 1024x1024, the others 512x512,
+  complete: that makes the pixels visible to it.
+- **New glyphs**, and a whole new atlas, are copied in the overlay's own draw
+  (`OverlaySurface::UploadTextures()`), nothing waits. The atlas starts with room (menu 1024x1024, the others 512x512,
   made at launch) so that it is seldom full: the menu's tests fill 0.2 of 1.05 million texels at 1080p.
 - A resize waits for the draw in flight. A **ReShade file** of the user still waits for the general queue at
   every paint: its result is the picture.

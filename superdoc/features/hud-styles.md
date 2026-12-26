@@ -87,9 +87,9 @@ CPU load, GPU load. `Why:` the first look at Strip or Panel is then complete, an
 - **The thread's mutex, condition variable, frame ring and paths are never destroyed.** `Why:`
   the detached thread is still waiting when `main()` returns, and glibc's condition variable
   destructor waits for every waiter: gamescope would never exit (2026-12-24).
-- The graph is renewed ten times a second at most. `Why:` a changed HUD is one more draw on the
-  general queue, the game's own ([fps-display](fps-display.md)); so Panel with the graph costs up to
-  10 such draws a second, the rest about one, and none delays a paint.
+- The graph is renewed ten times a second at most. `Why:` every change is one more draw
+  ([overlay-drawing](overlay-drawing.md)); so Panel with the graph costs up to
+  10 a second, the rest about one, and none delays a paint.
 - **Limit:** frame times are taken when a frame is ready (`commit_t::Signal()`). Frames that arrive
   together measure as one short and one long, which lowers the 1% low.
 

@@ -309,6 +309,12 @@ it. When the host's scanout pins and moves the exported image, a gamescope submi
 not list it can make the kernel clear its mapping (`amdgpu_vm_handle_moved()`, reservation held
 by the display side), and a queued write then faults.
 
+**What that costs:** the output images are now listed in every submission of this device, so each leaves its fence on
+them, and without explicit sync a flip waits for all of these. **Nothing of ours may be submitted where it waits for the
+game**: a small job on the graphics queue made finished pictures 15-20 ms late, which was the HUD's hitch until 2026-12-26
+([overlay-drawing](overlay-drawing.md#why-not-the-graphics-queue)). Frame generation's own jobs run on the compute queue,
+a few ms at most.
+
 Evidence (Hyprland nested, scanout on, 300 scripted fullscreen entries, CS2): without the fix a
 GPU reset at entry 78 and again at 85, all 10 logged faults of the second one inside a single
 output image, 0.2 s after a rebuild of the output images. The descriptor ring was ruled out

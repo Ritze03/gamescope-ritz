@@ -749,7 +749,7 @@ is then never served and the hint stays alone). A request is also dropped silent
 3. `TrueSens_DrawHud()` (HUD ImGui context): registers the texture in the current context once,
    queues the upload rectangle (`ImTextureDataQueueUpload`), draws `AddImage`, border, divider
    and marks.
-4. `RenderAndSubmit()` in `FpsDisplay.cpp` uploads (the backend's own `vkQueueWaitIdle`).
+4. `RenderAndSubmit()` in `FpsDisplay.cpp` uploads it with the draw.
 
 **Lifetime.** One `ImTextureData` (768 x 768 RGBA, 2.25 MB CPU and GPU) for the whole process,
 created by the first picture and reused by every later one as a sub-rectangle upload; it is not

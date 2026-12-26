@@ -72,15 +72,11 @@
 // issue), this still implements a real, working rebuild -- just with an
 // honest account of what problem it does and doesn't solve here.
 //
-// No manual texture create/destroy call to pair this with: this ImGui
-// version's Vulkan backend (subprojects/imgui/backends/imgui_impl_vulkan.cpp)
-// removed ImGui_ImplVulkan_CreateFontsTexture()/DestroyFontsTexture() in
-// favour of ImGuiBackendFlags_RendererHasTextures -- each ImTextureData in
+// No manual texture create/destroy call to pair this with: with
+// ImGuiBackendFlags_RendererHasTextures each ImTextureData in
 // ImDrawData::Textures carries its own Create/Update/Destroy status, and
-// ImGui_ImplVulkan_RenderDrawData() walks that list and does the upload/
-// teardown itself, deferring actual destruction until the backend's own
-// ImageCount-frame-old check confirms nothing in flight still samples it
-// (see that file's ImGui_ImplVulkan_UpdateTexture()/DestroyTexture()).
+// OverlaySurface::Draw() walks that list and does the upload/teardown itself;
+// a texture a draw in flight still samples is kept alive by that draw.
 //
 // But this doesn't mean "just call Clear() and re-add fonts" is safe, and
 // that DID need an actual run to find, not just the header: ImFontAtlas::

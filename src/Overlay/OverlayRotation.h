@@ -2,8 +2,8 @@
 // (2026-12-22; superdoc/features/fps-display.md, "Drawing off the paint's path"). Pure: no
 // Vulkan, only the values of two timelines, so tests/test_overlay_rotation.cpp covers it.
 //
-// Why: the overlay is drawn on the general queue, behind whatever the game has in flight
-// there. A paint must not wait for that, so it shows the newest COMPLETE picture and the
+// Why: an overlay's draw is a submission of its own, and until 2026-12-26 it stood behind the
+// game's work on the graphics queue. A paint must not wait for it, so it shows the newest COMPLETE picture and the
 // new one appears a paint later. OverlayStep() is what a paint does about it, the same for the
 // HUD, the messages and the menu; MenuPace is when the menu draws itself.
 #pragma once

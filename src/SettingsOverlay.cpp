@@ -1,43 +1,14 @@
 // M1 ImGui render shell -- see SettingsOverlay.h and
 // superdoc/planning/SPEC.md's Architecture section for the design this
-// follows. Renders a placeholder ImGui window into an offscreen texture on
-// CVulkanDevice's general (graphics+compute) queue, then hands the finished
-// texture to paint_all() as one more FrameInfo_t layer, exactly like the
-// "HACK HACK HACK" blank-overlay layer already does for a client-less
-// texture (src/steamcompmgr.cpp, paint_all()).
+// follows. Renders the menu's ImGui frame into an offscreen texture (Overlay/OverlaySurface.h, on the
+// composites' own queue) and hands the finished texture to paint_all() as one more FrameInfo_t layer,
+// exactly like the "HACK HACK HACK" blank-overlay layer already does for a client-less texture
+// (src/steamcompmgr.cpp, paint_all()).
 //
-// Cross-queue synchronization: ImGui draws on the general queue while
-// vulkan_composite() samples the result on the compute queue, in the same
-// frame. The two are tied together with a dedicated Vulkan timeline
-// semaphore (CVulkanDevice::CreateTimelineSemaphore(), the same primitive
-// CTimeline/Timeline.h wraps for DRM-syncobj cross-process sync -- this is
-// the same mechanism, just not DRM-syncobj-backed since both sides live in
-// the same VkDevice/process and never need to leave it):
-//   - the general-queue command buffer that draws ImGui AddSignal()s it;
-//   - the compute-queue command buffer that composites AddDependency()s on
-//     that exact signal point, via SettingsOverlay_WaitForRender(), before
-//     it can be recorded to sample the overlay texture.
-// That GPU-side wait is what actually prevents vulkan_composite() from ever
-// reading a torn/still-being-drawn overlay frame; nothing here CPU-blocks to
-// achieve that. The one CPU-side wait that does exist (below, before
-// re-recording a new overlay frame) is only to know when it's safe to reuse/
-// free *our own* previous general-queue command buffer -- a Vulkan command
-// buffer must not be freed while it may still be executing -- and is
-// expected to return immediately, since a full vblank period (during which
-// the compute queue's own GPU-side wait already ran) has elapsed by then.
-//
-// ponytail: the overlay texture is created VK_SHARING_MODE_EXCLUSIVE (the
-// only mode CVulkanTexture::BInit() supports) and never gets an explicit
-// queue-family-ownership-transfer barrier pair (a "release" on the general
-// queue, matching "acquire" on the compute queue) when the two queue
-// families genuinely differ (they don't on many current GPUs, where
-// CVulkanDevice collapses to one combined family -- see the queue family
-// selection in rendervulkan.cpp). The timeline semaphore above still fully
-// prevents the actual data race (no torn/stale reads: signal+wait carries
-// its own memory dependency per the Vulkan spec), so this is a validation-
-// layer-level gap, not a functional one, on hardware with genuinely split
-// queue families. Upgrade path: create the texture VK_SHARING_MODE_CONCURRENT
-// across both families, or add the release/acquire barrier pair.
+// A picture is drawn in one submission and sampled in another. Timeline semaphores
+// (CVulkanDevice::CreateTimelineSemaphore()) keep the two apart: the draw signals one, the composite
+// waits for it (SettingsOverlay_WaitForRender()) and signals another when it has read the texture,
+// which the next draw into it waits for (SettingsOverlay_CommitReads()). Nothing here blocks the CPU.
 
 #include "SettingsOverlay.h"
 #include "CursorPolicy.h"
@@ -83,7 +54,6 @@
 #include "convar.h"
 
 #include "imgui.h"
-#include "backends/imgui_impl_vulkan.h"
 
 namespace gamescope
 {
@@ -358,10 +328,8 @@ namespace gamescope
 	// This file's own ImGui context. Held explicitly rather than relying on
 	// whatever happens to be globally current: there are TWO ImGui contexts in
 	// this process (this one and Overlay/FpsDisplay.cpp's independent FPS HUD),
-	// each with its own ImGui_ImplVulkan backend data, font atlas, descriptor
-	// pool and per-frame vertex/index buffers. Rendering one context's draw data
-	// while the other's backend is current would hand ImGui the wrong buffers and
-	// descriptor sets entirely.
+	// each with its own font atlas and OverlaySurface. Rendering one context's draw
+	// data while the other is current would use the wrong ones entirely.
 	//
 	// Previously this file relied on ImGui::CreateContext() leaving its context
 	// current forever and on FpsDisplay always restoring it. That happened to
@@ -398,7 +366,7 @@ namespace gamescope
 			return;
 		}
 
-		// Guards against leaking a context if ImGui_ImplVulkan_Init() below
+		// Guards against leaking a context if s_Surface.Init() below
 		// fails: EnsureImguiInit() is retried every frame while the overlay is
 		// visible (s_bImguiInitialized only ever latches true, never false),
 		// so without this a repeated failure would call CreateContext() again
@@ -443,9 +411,7 @@ namespace gamescope
 
 		// M8 part 1 (issue #13, typeface swapped to Geist by #53): builds
 		// the Geist font atlas for this context. Must happen before
-		// ImGui_ImplVulkan_Init() below -- the Vulkan backend uploads
-		// whatever io.Fonts holds at Init() time, so the atlas has to be
-		// finished first (see Overlay/Fonts.h).
+		// s_Surface.Init() below (see Overlay/Fonts.h).
 		//
 		// Issue #87: bBootstrap = true marks this specific bake as the
 		// provisional pre-config-load one -- the persisted display_scale
@@ -456,35 +422,9 @@ namespace gamescope
 		// even when the persisted scale turns out to also be 1.0.
 		gamescope::fonts::Load( 1.0f, /* bBootstrap = */ true );
 
-		s_Surface.Init();
-
-		static VkFormat s_ColorAttachmentFormat = VK_FORMAT_B8G8R8A8_UNORM;
-
-		ImGui_ImplVulkan_InitInfo init_info = {};
-		init_info.ApiVersion = VK_API_VERSION_1_3;
-		init_info.Instance = g_device.instance();
-		init_info.PhysicalDevice = g_device.physDev();
-		init_info.Device = g_device.device();
-		init_info.QueueFamily = g_device.generalQueueFamily();
-		init_info.Queue = g_device.generalQueue();
-		init_info.DescriptorPool = VK_NULL_HANDLE;
-		init_info.DescriptorPoolSize = 128; // LiveView.cpp takes up to 34; >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE
-		init_info.MinImageCount = 2;
-		init_info.ImageCount = 2;
-		init_info.PipelineCache = VK_NULL_HANDLE;
-		init_info.UseDynamicRendering = true;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &s_ColorAttachmentFormat;
-		init_info.CheckVkResultFn = []( VkResult err )
+		if ( !s_Surface.Init() )
 		{
-			if ( err != VK_SUCCESS )
-				s_OverlayLog.errorf( "ImGui Vulkan backend: VkResult %d", (int)err );
-		};
-
-		if ( !ImGui_ImplVulkan_Init( &init_info ) )
-		{
-			s_OverlayLog.errorf( "ImGui_ImplVulkan_Init failed" );
+			s_OverlayLog.errorf( "the overlay cannot be drawn on this device" );
 			return;
 		}
 
@@ -741,7 +681,6 @@ namespace gamescope
 		// RunKeyboard) -- but it can no longer switch on a second model.
 		io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
 
-		ImGui_ImplVulkan_NewFrame();
 		ImGui::NewFrame();
 		if ( scene.bPanels )
 		{
@@ -868,7 +807,7 @@ namespace gamescope
 		EnsureStartupAnnounceConfigLoaded();
 
 		// Issue #30: warm the one-time ImGui/Vulkan setup (context creation,
-		// font atlas build, ImGui_ImplVulkan_Init()'s descriptor pool/pipeline
+		// font atlas build, s_Surface.Init()'s descriptor pool/pipeline
 		// compilation, and the first offscreen texture allocation) BEFORE
 		// arming the announcement's fade-in timer, not on the same call that
 		// first draws it. Previously EnsureImguiInit()/EnsureTexture() only
@@ -902,8 +841,7 @@ namespace gamescope
 		//
 		//  1. #30's warm-up did no DRAW pass, so this ImGui build's lazy
 		//     glyph baking (Fonts.h's WarmGlyphs() comment: bake on first
-		//     draw -> atlas texture upload -> blocking vkQueueWaitIdle on
-		//     the general queue) still landed on the announcement's first
+		//     draw -> atlas texture upload) still landed on the announcement's first
 		//     visible frame, and again on the first frame of every later
 		//     string that used a new glyph. Two hidden frames now draw the
 		//     whole baked range at every (face, size) the shell and the
@@ -952,8 +890,7 @@ namespace gamescope
 				// on its first use.
 				for ( int i = 0; i < 2; i++ )
 				{
-					ImGui_ImplVulkan_NewFrame();
-					ImGui::NewFrame();
+								ImGui::NewFrame();
 					DrawGlyphWarmUp();
 					ImGui::Render();
 					s_Surface.Drain();   // the launch: here a wait hurts nobody
@@ -1129,7 +1066,7 @@ namespace gamescope
 		// ImGui's blend state produces straight (non-premultiplied) alpha --
 		// true of the *inputs* to each draw call, but not of the *offscreen
 		// target's* accumulated pixels, which is what actually gets sampled
-		// here. ImGui's Vulkan backend blends every draw with
+		// here. cs_overlay.comp blends every draw, as ImGui's own backends do, with
 		// SrcAlpha/OneMinusSrcAlpha for color, standard "over"; cleared to
 		// transparent black (0,0,0,0) (OverlaySurface::Draw())
 		// each frame. "Over" onto a transparent destination always yields a

@@ -101,15 +101,14 @@ namespace gamescope
 	// animation change.
 	bool Crosshair_Draw( bool bShow, const CrosshairFrame &frame, uint64_t ulNowNs );
 
-	// Called by FpsDisplay.cpp's RenderAndSubmit() on the general-queue
-	// command buffer it is about to render the HUD with, OUTSIDE the
-	// render pass, after the previous HUD submission has been drained and
+	// Called by FpsDisplay.cpp's RenderAndSubmit() on the command
+	// buffer it is about to draw the HUD with, before that draw, after the previous HUD submission has been drained and
 	// after pHudTexture's initial layout barrier. When this frame's
 	// Crosshair_Draw() produced a raster: clears pHudTexture,
 	// copies the raster into it (a small host-visible staging buffer this
 	// file owns, rewritten only when the pixels changed) and returns true
-	// -- the caller then LOADs the texture in its render pass instead of
-	// clearing it, so the readout still draws over the crosshair. Returns
+	// -- the caller then draws over the texture instead of starting from an
+	// empty one, so the readout still draws over the crosshair. Returns
 	// false, recording nothing, when there is nothing to copy.
 	//
 	// Why a copy and not ImGui: its SRC_ALPHA blend leaves colour x alpha in the

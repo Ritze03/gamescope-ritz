@@ -262,9 +262,8 @@ digits apart from everything else by a **marker in the texel** (2026-09-06):
   marker keeps `G ≥ 1/514 × opacity` there, i.e. down to ~0.4 % opacity,
   below which the crosshair adds under half a count anyway), and
   `B8G8R8A8_UNORM` in every other configuration, which therefore pays
-  nothing. ImGui's pipeline names its attachment format, so `EnsureTexture()`
-  rebuilds it (`ImGui_ImplVulkan_CreateMainPipeline`) on a switch, after
-  the previous submission has drained. The bytes in that configuration
+  nothing. A switch makes new textures, after the previous submission has
+  drained; the shader that draws them takes either format. The bytes in that configuration
   equal what the retired double-height 8-bit texture used.
 
 > **Why a marker, and why this one.** The selector before it (2026-09-03 to

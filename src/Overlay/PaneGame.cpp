@@ -358,7 +358,7 @@ namespace gamescope::overlay
 			pDl->Flags = nOld;
 		}
 		// The same over the game's picture under this camera. The composite mixes a see-through
-		// crosshair with the game differently from the menu's own mixing (pane_fx_frag.frag).
+		// crosshair with the game differently from the menu's own mixing (pane_fx.h).
 		void CrosshairOnGame( Pane &p, const Pane::Cam &cam, ImVec2 c, float n, float flAlpha, const CrosshairFrame &fr )
 		{
 			const auto &rects = Crosshair_Pixels( fr, {} ).rects;

@@ -265,13 +265,13 @@ TEST_CASE( "the overlays wait through OverlaySurface only, whatever Low-latency 
 	ss << in.rdbuf();
 	const std::string s = ss.str();
 	REQUIRE( s.size() > 1000 );
-	for ( const char *psz : { "submitInternal", ".submit(", "QueueWaitIdle(", "DeviceWaitIdle(", "g_device.wait(", "cv_ritz_low_latency_output" } )
+	for ( const char *psz : { "generalQueue", "generalCommand", "submitInternal", ".submit(", "QueueWaitIdle(", "DeviceWaitIdle(", "g_device.wait(", "cv_ritz_low_latency_output" } )
 	{
 		CAPTURE( psz );
 		CHECK( s.find( psz ) == std::string::npos );
 	}
 	CHECK( s.find( "submitBeside(" ) != std::string::npos );
-	// The composite's tie to the general queue: one place, and only for a picture it has not seen.
+	// The composite's tie to a draw: one place, and only for a picture it has not seen.
 	const size_t nDep = s.find( "AddDependency( m_pDrawn" );
 	REQUIRE( nDep != std::string::npos );
 	CHECK( s.find( "AddDependency( m_pDrawn", nDep + 1 ) == std::string::npos );

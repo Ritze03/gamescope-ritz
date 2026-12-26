@@ -107,7 +107,7 @@ namespace gamescope
 	// submission built with the command buffer passed to
 	// SettingsOverlay_WaitForRender() has been handed to the queue. Publishes
 	// that submission's "done sampling the overlay texture" timeline point so
-	// the overlay's next general-queue render can wait on it before clearing
+	// the overlay's next draw can wait on it before clearing
 	// and redrawing the texture. Safe to call when no overlay render is
 	// pending -- it is then a no-op.
 	void SettingsOverlay_CommitReads();

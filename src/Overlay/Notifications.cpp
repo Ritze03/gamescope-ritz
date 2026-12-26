@@ -31,7 +31,6 @@
 #include "UI/Tokens.h"
 
 #include "imgui.h"
-#include "backends/imgui_impl_vulkan.h"
 
 namespace gamescope::Notifications
 {
@@ -308,7 +307,7 @@ namespace gamescope::Notifications
 		} );
 
 	// -------------------------------------------------------------------
-	// Render pipeline: own ImGui context, offscreen texture, general-queue
+	// Render pipeline: own ImGui context, offscreen texture,
 	// submission and timeline semaphore -- identical shape to
 	// FpsDisplay.cpp's own (see that file's header comment for the full
 	// rationale); this is a second, independent instance of it, not a
@@ -342,7 +341,7 @@ namespace gamescope::Notifications
 			return;
 
 		if ( s_pImguiContext != nullptr )
-			return; // a previous ImGui_ImplVulkan_Init() attempt already failed once this run
+			return; // a previous attempt already failed once this run
 
 		ImGuiContext *pPrevContext = ImGui::GetCurrentContext();
 
@@ -360,35 +359,9 @@ namespace gamescope::Notifications
 
 		gamescope::fonts::Load();
 
-		s_Surface.Init();
-
-		static VkFormat s_ColorAttachmentFormat = VK_FORMAT_B8G8R8A8_UNORM;
-
-		ImGui_ImplVulkan_InitInfo init_info = {};
-		init_info.ApiVersion = VK_API_VERSION_1_3;
-		init_info.Instance = g_device.instance();
-		init_info.PhysicalDevice = g_device.physDev();
-		init_info.Device = g_device.device();
-		init_info.QueueFamily = g_device.generalQueueFamily();
-		init_info.Queue = g_device.generalQueue();
-		init_info.DescriptorPool = VK_NULL_HANDLE;
-		init_info.DescriptorPoolSize = 64;
-		init_info.MinImageCount = 2;
-		init_info.ImageCount = 2;
-		init_info.PipelineCache = VK_NULL_HANDLE;
-		init_info.UseDynamicRendering = true;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
-		init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &s_ColorAttachmentFormat;
-		init_info.CheckVkResultFn = []( VkResult err )
+		if ( !s_Surface.Init() )
 		{
-			if ( err != VK_SUCCESS )
-				s_NotifLog.errorf( "ImGui Vulkan backend: VkResult %d", (int)err );
-		};
-
-		if ( !ImGui_ImplVulkan_Init( &init_info ) )
-		{
-			s_NotifLog.errorf( "ImGui_ImplVulkan_Init failed" );
+			s_NotifLog.errorf( "the overlay cannot be drawn on this device" );
 			ImGui::SetCurrentContext( pPrevContext );
 			return;
 		}
@@ -579,7 +552,6 @@ namespace gamescope::Notifications
 		io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 		io.DeltaTime = 1.0f / 60.0f;
 
-		ImGui_ImplVulkan_NewFrame();
 		ImGui::NewFrame();
 		if ( bDrawGlyphs )
 			DrawGlyphWarmUp();
@@ -621,9 +593,8 @@ namespace gamescope::Notifications
 		// Cost 3: the full-output BGRA8 offscreen texture.
 		if ( s_Surface.Ensure( g_nOutputWidth, g_nOutputHeight ) )
 		{
-			// Cost 1, the big one: the first RenderDrawData() creates and
-			// uploads the font atlas texture and vkQueueWaitIdle()s the
-			// general queue. Drawing the whole baked range here means that
+			// Cost 1, the big one: the first draw creates and uploads the
+			// font atlas texture. Drawing the whole baked range here means that
 			// upload -- and the atlas growth a long toast would otherwise
 			// trigger later -- happens now, once, with nothing on screen.
 			for ( int i = 0; i < kWarmUpFrames; i++ )
@@ -785,7 +756,7 @@ namespace gamescope::Notifications
 		// The resize case ReWarmTextureIfResized() exists to pre-empt, and
 		// the one thing in the timing below that is not steady-state.
 		bool bTextureRecreated = false;
-		if ( !s_Surface.Ensure( g_nOutputWidth, g_nOutputHeight, VK_FORMAT_B8G8R8A8_UNORM, false, &bTextureRecreated ) )
+		if ( !s_Surface.Ensure( g_nOutputWidth, g_nOutputHeight, VK_FORMAT_B8G8R8A8_UNORM, &bTextureRecreated ) )
 		{
 			RestoreContext();
 			return;
@@ -797,8 +768,7 @@ namespace gamescope::Notifications
 			ImGuiIO &io = ImGui::GetIO();
 			io.DisplaySize = ImVec2( (float)s_Surface.Width(), (float)s_Surface.Height() );
 			io.DeltaTime = flDeltaTime;
-			ImGui_ImplVulkan_NewFrame();
-			ImGui::NewFrame();
+				ImGui::NewFrame();
 			DrawToasts();
 			DrawForceQuit( quit );
 			ImGui::Render();

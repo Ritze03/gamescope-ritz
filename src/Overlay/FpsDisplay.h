@@ -18,7 +18,7 @@
 // every composited frame while the settings panel is closed. To keep that
 // guarantee bulletproof against however SettingsOverlay.cpp evolves under
 // other in-flight work, this owns a fully separate ImGui context, offscreen
-// texture, general-queue submission and timeline semaphore from
+// texture, submission and timeline semaphore from
 // SettingsOverlay's -- structurally the same shape (see SettingsOverlay.h's
 // own comments for why that shape looks the way it does), just a second,
 // independent instance of it, so nothing here can accidentally get coupled
@@ -589,9 +589,8 @@ namespace gamescope
 	// 2026-09-05: pre-pays the readout's one-time costs so its first visible
 	// frame does not hitch -- the same lesson as the Shell's startup warm-up
 	// in SettingsOverlay.cpp and Notifications::WarmUp(): ImGui 1.92 bakes
-	// glyphs lazily, and ImGui_ImplVulkan_UpdateTexture() then does a
-	// blocking vkQueueWaitIdle() on the first frame that shows a never-
-	// before-drawn glyph. This creates the HUD's ImGui context and texture,
+	// glyphs lazily, and the first frame that shows a never-before-drawn
+	// glyph uploads a texture for it. This creates the HUD's ImGui context and texture,
 	// draws the digits 0-9 at the configured Hero size in one hidden frame
 	// and submits it -- WITHOUT pushing a layer, so nothing reaches the
 	// screen and the layer count is untouched. A no-op unless the HUD is

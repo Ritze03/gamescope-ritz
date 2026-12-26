@@ -496,8 +496,6 @@ bool CVulkanDevice::selectPhysDev(VkSurfaceKHR surface)
 		vk.GetPhysicalDeviceQueueFamilyProperties( m_physDev, &uQueueFamilyCount, queueFamilyProperties.data() );
 		if ( m_queueFamily < uQueueFamilyCount && queueFamilyProperties[ m_queueFamily ].timestampValidBits > 0 )
 			m_bTimestampsSupported = true;
-		m_bGeneralTimestamps = m_bTimestampsSupported && m_generalQueueFamily < uQueueFamilyCount
-			&& queueFamilyProperties[ m_generalQueueFamily ].timestampValidBits > 0;
 	}
 	vk_log.infof( "GPU timestamps: %s (period %.3f ns)", m_bTimestampsSupported ? "supported" : "unsupported", m_flTimestampPeriodNs );
 
@@ -605,6 +603,8 @@ bool CVulkanDevice::createDevice()
 		// (a shader format outside the base set). Enabled only where offered; without
 		// it 10-bit games simply stay pass-through (FrameGenHost.cpp's FormatCaps).
 		m_bSupportsStorageImageExtendedFormats = features2.features.shaderStorageImageExtendedFormats;
+		// cs_overlay.comp: any target format, one of many textures.
+		m_bSupportsOverlayShader = features2.features.shaderStorageImageWriteWithoutFormat && features2.features.shaderSampledImageArrayDynamicIndexing;
 	}
 
 	float queuePriorities = 1.0f;
@@ -662,7 +662,7 @@ bool CVulkanDevice::createDevice()
 
 	// We chain VkPhysicalDeviceVulkan13Features::dynamicRendering = VK_TRUE below,
 	// but never actually enabled the extension string -- ImGui's Vulkan backend
-	// (imgui_impl_vulkan.h) documents needing VK_KHR_dynamic_rendering enabled
+	// (in use until 2026-12-26) documents needing VK_KHR_dynamic_rendering enabled
 	// explicitly "even for Vulkan 1.3", and conformant 1.3 implementations still
 	// enumerate promoted-to-core extensions, so this is safe to always request.
 	//
@@ -735,6 +735,8 @@ bool CVulkanDevice::createDevice()
 		.pNext = &presentIdFeatures,
 		.features = {
 			.shaderStorageImageExtendedFormats = m_bSupportsStorageImageExtendedFormats,
+			.shaderStorageImageWriteWithoutFormat = m_bSupportsOverlayShader,
+			.shaderSampledImageArrayDynamicIndexing = m_bSupportsOverlayShader,
 			.shaderInt16 = m_bSupportsFp16,
 		},
 	};
@@ -1518,36 +1520,6 @@ std::unique_ptr<CVulkanCmdBuffer> CVulkanDevice::commandBuffer()
 	return cmdBuffer;
 }
 
-std::unique_ptr<CVulkanCmdBuffer> CVulkanDevice::generalCommandBuffer()
-{
-	VkCommandBuffer rawCmdBuffer;
-	VkCommandBufferAllocateInfo commandBufferAllocateInfo = {
-		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-		.commandPool = m_generalCommandPool,
-		.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-		.commandBufferCount = 1
-	};
-
-	VkResult res = vk.AllocateCommandBuffers( device(), &commandBufferAllocateInfo, &rawCmdBuffer );
-	if ( res != VK_SUCCESS )
-	{
-		vk_errorf( res, "vkAllocateCommandBuffers failed" );
-		return nullptr;
-	}
-
-	// ponytail: unlike commandBuffer() above, this always allocates fresh rather
-	// than reusing m_unusedCmdBufs -- that freelist assumes every entry came from
-	// the same VkCommandPool/queue family (m_commandPool/queue()), and mixing in
-	// general-queue buffers would hand them back out through the compute-only
-	// commandBuffer() factory. This path is only exercised once per frame while
-	// the settings overlay is visible/fading, so a fresh alloc+free per frame is
-	// cheap. If this ever needs to be hot, give it its own dedicated freelist
-	// mirroring m_unusedCmdBufs/m_pendingCmdBufs instead.
-	auto cmdBuffer = std::make_unique<CVulkanCmdBuffer>(this, rawCmdBuffer, m_generalCommandPool, generalQueue(), generalQueueFamily());
-	cmdBuffer->begin();
-	return cmdBuffer;
-}
-
 uint64_t CVulkanDevice::submitInternal( CVulkanCmdBuffer* cmdBuffer )
 {
 	// The seq no of the last submission.
@@ -1595,9 +1567,8 @@ void CVulkanDevice::SubmitToQueue( CVulkanCmdBuffer *cmdBuffer, uint64_t ulSeqNo
 	// FpsDisplay_WaitForRender), so the violation fires continuously. Caught by
 	// VK_LAYER_KHRONOS_validation, not by inspection.
 	const bool bGeneralQueue = cmdBuffer->queueFamily() == generalQueueFamily();
-	const VkPipelineStageFlags uWaitStages = bGeneralQueue
-		? ( VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT )
-		: ( VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT );
+	const VkPipelineStageFlags uWaitStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT
+		| ( bGeneralQueue ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT : 0 );
 
 	for ( auto &dep : cmdBuffer->GetExternalDependencies() )
 	{
@@ -1824,10 +1795,7 @@ CVulkanCmdBuffer::CVulkanCmdBuffer(CVulkanDevice *parent, VkCommandBuffer cmdBuf
 
 CVulkanCmdBuffer::~CVulkanCmdBuffer()
 {
-	// Must free from the pool this buffer was actually allocated from -- was
-	// unconditionally m_device->commandPool() (the compute pool) before, which
-	// only happened to be correct because nothing but commandBuffer() ever
-	// constructed one of these. generalCommandBuffer() breaks that assumption.
+	// From the pool it was allocated from.
 	m_device->vk.FreeCommandBuffers(m_device->device(), m_cmdPool, 1, &m_cmdBuffer);
 }
 
@@ -2246,13 +2214,6 @@ void CVulkanCmdBuffer::insertBarrier(bool flush)
 		if (image->queueFamily == VK_QUEUE_FAMILY_IGNORED)
 			image->queueFamily = m_queueFamily;
 
-		// A CONCURRENT image (createFlags::bGeneralQueueShared) is usable from
-		// every family it was created with, so it has no owner to transfer.
-		// Emitting a transfer for one is invalid usage, and the tracked
-		// image->queueFamily would be a lie anyway: these images are written
-		// from the general queue behind insertBarrier()'s back.
-		const bool bConcurrent = image->generalQueueShared();
-
 		VkImageMemoryBarrier memoryBarrier =
 		{
 			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
@@ -2260,8 +2221,8 @@ void CVulkanCmdBuffer::insertBarrier(bool flush)
 			.dstAccessMask = flush ? 0u : read_bits | write_bits,
 			.oldLayout = state.discarded ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
 			.newLayout = isPresent ? GetBackend()->GetPresentLayout() : VK_IMAGE_LAYOUT_GENERAL,
-			.srcQueueFamilyIndex = bConcurrent ? VK_QUEUE_FAMILY_IGNORED : isExport ? image->queueFamily : state.needsImport ? externalQueue : image->queueFamily,
-			.dstQueueFamilyIndex = bConcurrent ? VK_QUEUE_FAMILY_IGNORED : isExport ? externalQueue : state.needsImport ? m_queueFamily : m_queueFamily,
+			.srcQueueFamilyIndex = isExport ? image->queueFamily : state.needsImport ? externalQueue : image->queueFamily,
+			.dstQueueFamilyIndex = isExport ? externalQueue : state.needsImport ? m_queueFamily : m_queueFamily,
 			.image = image->vkImage(),
 			.subresourceRange = subResRange
 		};
@@ -2414,13 +2375,6 @@ bool CVulkanTexture::BInit( uint32_t width, uint32_t height, uint32_t depth, uin
 
 	m_bExternal = pDMA || flags.bExportable == true;
 
-	// See createFlags::bGeneralQueueShared. Only actually go CONCURRENT when
-	// the two families really are distinct -- when they are the same family
-	// (some Intel/NVIDIA setups) EXCLUSIVE is already correct, and CONCURRENT
-	// with duplicate indices is invalid usage.
-	const uint32_t uSharedQueueFamilies[2] = { g_device.queueFamily(), g_device.generalQueueFamily() };
-	m_bGeneralQueueShared = flags.bGeneralQueueShared && uSharedQueueFamilies[0] != uSharedQueueFamilies[1];
-
 	// Possible extensions for below
 	wsi_image_create_info wsiImageCreateInfo = {};
 	VkExternalMemoryImageCreateInfo externalImageCreateInfo = {};
@@ -2442,9 +2396,7 @@ bool CVulkanTexture::BInit( uint32_t width, uint32_t height, uint32_t depth, uin
 		.samples = VK_SAMPLE_COUNT_1_BIT,
 		.tiling = tiling,
 		.usage = usage,
-		.sharingMode = m_bGeneralQueueShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
-		.queueFamilyIndexCount = m_bGeneralQueueShared ? 2u : 0u,
-		.pQueueFamilyIndices = m_bGeneralQueueShared ? uSharedQueueFamilies : nullptr,
+		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
 	};
 
 	assert( imageInfo.format != VK_FORMAT_UNDEFINED );
@@ -6603,9 +6555,8 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 	s_psComposite = bPaintSplit ? cmdBuffer->rawBuffer() : VK_NULL_HANDLE;
 	uint64_t ulPsMenuCpu = 0;
 
-	// Cross-queue sync point: if the settings overlay drew a new frame on the
-	// general queue this vblank, make this (compute-queue) submission wait on
-	// its timeline semaphore before it can be recorded to sample that texture,
+	// If the settings overlay drew a new frame this vblank, make this
+	// submission wait on its timeline semaphore before it can be recorded to sample that texture,
 	// so vulkan_composite() never reads a torn/still-in-progress overlay frame.
 	gamescope::SettingsOverlay_WaitForRender( cmdBuffer.get() );
 	gamescope::FpsDisplay_WaitForRender( cmdBuffer.get() );
@@ -7129,8 +7080,8 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 	// Issue #22: the read-done points recorded by *_WaitForRender() above are
 	// only reachable now that this submission is on the queue. Promoting them
-	// here (and only here) is what lets the overlays' next general-queue
-	// render safely wait on them without any chance of waiting on a signal
+	// here (and only here) is what lets the overlays' next draw
+	// safely wait on them without any chance of waiting on a signal
 	// that will never come.
 	gamescope::SettingsOverlay_CommitReads();
 	gamescope::FpsDisplay_CommitReads();

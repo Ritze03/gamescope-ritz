@@ -1,13 +1,14 @@
 // The picture an ImGui overlay (HUD, messages, menu) draws into and the composite samples: two
-// output-sized textures drawn in turn on the general queue, the game's, without a paint ever
-// waiting for that queue (OverlayRotation.h; superdoc/features/fps-display.md, "Drawing off the
-// paint's path"). Paint thread only, except AskForPaint's own thread.
+// output-sized textures drawn in turn by a compute shader on the composites' own queue, without a
+// paint ever waiting for a draw (OverlayRotation.h, OverlayRaster.h; superdoc/features/
+// overlay-drawing.md). Paint thread only, except AskForPaint's own thread.
 #pragma once
 
 #include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 #include "OverlayRotation.h"
 #include "rendervulkan.hpp"
@@ -20,6 +21,13 @@ namespace gamescope
 	// A paint begins, before any overlay adds its layer.
 	void OverlayPaintBegins();
 
+	// A texture for ImGui to draw: ImTextureRef( OverlayTextureID( p ) ). In the GENERAL layout, and it has
+	// to live until the frame that names it is drawn; the draw itself holds it from there on.
+	inline uint64_t OverlayTextureID( CVulkanTexture *p ) { return (uint64_t)(uintptr_t)p; }
+	// Whether the menu's effects (PaneFx.h) can be drawn. The first time it is asked their shader is made,
+	// on a thread. *pbNever: it cannot be made here.
+	bool OverlayEffectsReady( bool *pbNever );
+
 	class OverlaySurface
 	{
 	public:
@@ -28,11 +36,11 @@ namespace gamescope
 		// that stays, false = it is cleared.
 		using Before = std::function<bool( CVulkanCmdBuffer *, CVulkanTexture * )>;
 
-		void Init();   // once, with the ImGui context
+		bool Init();   // once, with the ImGui context, whose renderer this is; false: not on this device
 
 		// Textures of this size and format. Anything else than before waits for the draw in flight and
 		// drops the pictures; *pbNew says so. false: no memory, the old ones stay.
-		bool Ensure( uint32_t uWidth, uint32_t uHeight, VkFormat eFormat = VK_FORMAT_B8G8R8A8_UNORM, bool bTransferDst = false, bool *pbNew = nullptr );
+		bool Ensure( uint32_t uWidth, uint32_t uHeight, VkFormat eFormat = VK_FORMAT_B8G8R8A8_UNORM, bool *pbNew = nullptr );
 		uint32_t Width() const  { return m_uWidth; }
 		uint32_t Height() const { return m_uHeight; }
 		const OwningRc<CVulkanTexture> &Texture( int nSlot ) const { return m_pTextures[ nSlot ]; }
@@ -61,8 +69,9 @@ namespace gamescope
 
 	private:
 		struct Gpu;
-		bool UploadGlyphs( VkCommandBuffer cmd );
-		uint8_t *Staging( VkDeviceSize ulBytes );
+		VkDeviceSize TextureBytes();
+		void UploadTextures( VkCommandBuffer cmd, VkDeviceSize ulAt );
+		bool Buffer( VkDeviceSize ulBytes );
 
 		std::array<OwningRc<CVulkanTexture>, kSlots> m_pTextures;
 		std::array<bool, kSlots> m_bNew{};   // still in the UNDEFINED layout
@@ -77,11 +86,13 @@ namespace gamescope
 		std::unique_ptr<CVulkanCmdBuffer> m_pInFlight;
 		int m_nShown = -1, m_nReading = -1;
 
-		// Glyphs that are new in this frame. One draw at a time reads it.
-		VkBuffer m_Staging = VK_NULL_HANDLE;
-		VkDeviceMemory m_StagingMemory = VK_NULL_HANDLE;
-		uint8_t *m_pStaging = nullptr;
-		VkDeviceSize m_ulStaging = 0;
+		// What one draw reads: new glyphs, triangles, tiles. Rewritten only once that draw is over.
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		VkDeviceMemory m_BufferMemory = VK_NULL_HANDLE;
+		uint8_t *m_pBuffer = nullptr;
+		VkDeviceSize m_ulBuffer = 0;
+		VkDescriptorSet m_Set = VK_NULL_HANDLE;
+		std::vector<Rc<CVulkanTexture>> m_pSampled;   // by the draw in flight
 
 		class Asker;
 		Asker *m_pAsker = nullptr;   // never destroyed: its thread outlives everything

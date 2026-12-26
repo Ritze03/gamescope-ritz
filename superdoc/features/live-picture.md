@@ -37,10 +37,10 @@ both show the effects.
   draws one, the composites that follow write the other, the next overlay frame turns them round. An overlay frame is
   made only when the last one is finished, and its draw waits for the newest composite, so nothing is added
   that waits. The frame strips have more images than they show: composites go on writing while the menu's
-  draw is still behind the game's work (2026-12-26).
-  `Why` not the copy through the CPU of the first version: ImGui's texture upload waits for the whole
-  graphics queue at every change (`vkQueueWaitIdle` in its Vulkan backend), which held it to ten small
-  pictures a second. `Why` not the game's own texture: its buffer belongs to the game, and sharing it with
+  draw is not finished (2026-12-26).
+  `Why` not the copy through the CPU of the first version: ImGui's texture upload waited for the whole
+  graphics queue at every change (`vkQueueWaitIdle` in its Vulkan backend, in use until 2026-12-26), which held it to
+  ten small pictures a second. `Why` not the game's own texture: its buffer belongs to the game, and sharing it with
   the overlay's queue would need synchronisation on every game frame.
 - **Rate:** the game's own, at most one picture per 13 ms. That gives every paint at 60 Hz and every n-th
   one above it (120: 60, 144: 72, 240: 60), so the steps stay even; a plain "60 a second" would stutter at

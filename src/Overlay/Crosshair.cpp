@@ -632,12 +632,8 @@ namespace gamescope
 		}
 
 		// Record: clear the whole texture, copy the raster's clipped
-		// footprint into it, and hand it to the render pass. The first
-		// barrier's source stage is COLOR_ATTACHMENT_OUTPUT -- the stage
-		// the caller's semaphore wait (Issue #22, the previous composite's
-		// read of this texture) is attached to -- so the clear cannot start
-		// before that read has finished; TRANSFER on its own is not in that
-		// wait mask. Layout stays GENERAL throughout (the caller's initial
+		// footprint into it, and hand it to the overlay's shader, which
+		// draws over it. Layout stays GENERAL throughout (the caller's initial
 		// barrier put it there). The clear and the copy both write the
 		// image, hence the transfer->transfer barrier between them.
 		VkCommandBuffer raw = pCmdBuffer->rawBuffer();
@@ -662,7 +658,7 @@ namespace gamescope
 			g_device.vk.CmdPipelineBarrier( raw, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1, &barrier );
 		};
 
-		ImageBarrier( VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT,
+		ImageBarrier( VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
 		              VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT );
 		const VkClearColorValue clear = { .float32 = { 0.0f, 0.0f, 0.0f, 0.0f } };
 		g_device.vk.CmdClearColorImage( raw, pHudTexture->vkImage(), VK_IMAGE_LAYOUT_GENERAL, &clear, 1, &range );
@@ -681,7 +677,7 @@ namespace gamescope
 		};
 		g_device.vk.CmdCopyBufferToImage( raw, s_Staging.buffer, pHudTexture->vkImage(), VK_IMAGE_LAYOUT_GENERAL, 1, &region );
 		ImageBarrier( VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-		              VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT );
+		              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT );
 		return true;
 	}
 

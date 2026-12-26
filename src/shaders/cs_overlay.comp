@@ -1,0 +1,119 @@
+#version 450
+// cs_overlay.comp -- draws an overlay (HUD, messages, menu) from the tiles and triangles that
+// Overlay/OverlayRaster.cpp made of its ImGui frame, exactly as ImGui's graphics pipeline would:
+// four groups per tile, and in it one triangle after the other.
+// superdoc/features/overlay-drawing.md
+#extension GL_ARB_shading_language_include : require
+#extension GL_EXT_shader_image_load_formatted : require
+#extension GL_EXT_samplerless_texture_functions : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const bool c_bEffects = false;
+
+struct Edge { int a, b, c; uint from; };
+struct Triangle
+{
+    Edge edge[3];
+    float from[2];
+    float uv[6];
+    float weight[4];
+    uint color[3];
+    uint clipMin, clipMax;
+    uint what;
+};
+struct Tile { uint at, first, count; };
+layout(std430, binding = 0) readonly buffer Triangles { Triangle triangles[]; };
+layout(std430, binding = 1) readonly buffer Refs { uint refs[]; };
+layout(std430, binding = 2) readonly buffer Tiles { Tile tiles[]; };
+layout(binding = 3) writeonly uniform image2D dst;
+layout(binding = 4) uniform texture2D uBefore;
+layout(binding = 5) uniform texture2D uTextures[64];
+layout(binding = 6) uniform sampler uSamplers[2];
+layout(push_constant) uniform Push
+{
+    uint u_firstGroup;
+    float u_levels;      // of the target, 255 or 65535
+    bool u_keep;         // draw over what is there
+};
+
+const uint kWholeTile = 1u << 31, kNearest = 1u << 8, kFlat = 1u << 9, kWhite = 1u << 10;
+
+// The triangle being drawn. The same one for the whole group, so indexing with it is allowed.
+uint g_what;
+#define PICTURE sampler2D(uTextures[g_what & 0xffu], uSamplers[(g_what >> 8) & 1u])
+#include "pane_fx.h"
+
+ivec2 pixel16(uint u) { return ivec2(int(u << 16) >> 16, int(u) >> 16); }
+
+// At pixel d from the edge's start. A big triangle does not fit into 32 bits: there only the sign counts.
+int edgeAt(Edge e, ivec2 d)
+{
+    float about = float(e.a) * float(d.x) + float(e.b) * float(d.y);
+    return abs(about) > 1073741824.0 ? (about > 0.0 ? 1073741824 : -1073741824) : e.a * d.x + e.b * d.y + e.c;
+}
+
+// The card's blending, to the last bit: measured on RDNA3, for an 8 bit target over all 16.7 million
+// cases. There, what comes in is cut to 11 significant bits and what is there is rounded to 12; the
+// rest is exact, as all of it is for a 16 bit target. Another card may round one case in 30 by one
+// step the other way.
+vec4 cut(vec4 c)
+{
+    c = clamp(c, 0.0, 1.0);
+    return u_levels > 255.0 ? c : uintBitsToFloat(floatBitsToUint(c) & 0xffffe000u);
+}
+vec4 stored(vec4 c)
+{
+    c = floor(c * u_levels + 0.5) / u_levels;
+    return u_levels > 255.0 ? c : uintBitsToFloat((floatBitsToUint(c) + 0x800u) & 0xfffff000u);
+}
+
+void main()
+{
+    const uint group = u_firstGroup + gl_WorkGroupID.x;
+    const Tile tile = tiles[group >> 2];
+    const ivec2 corner = (pixel16(tile.at) * 2 + ivec2(group & 1u, (group >> 1) & 1u)) * 8, local = ivec2(gl_LocalInvocationID.xy), at = corner + local;
+    vec4 there = u_keep ? texelFetch(uBefore, at, 0) : vec4(0.0);
+
+    for (uint i = 0; i < tile.count; i++)
+    {
+        const uint ref = refs[tile.first + i];
+        const Triangle t = triangles[ref & ~kWholeTile];
+        const ivec2 from = pixel16(t.edge[0].from);
+        if ((ref & kWholeTile) == 0u)
+        {
+            const ivec2 lo = pixel16(t.clipMin), hi = pixel16(t.clipMax);
+            bool inside = all(greaterThanEqual(at, lo)) && all(lessThan(at, hi));
+            for (int e = 0; e < 3; e++)
+                inside = inside && edgeAt(t.edge[e], corner - pixel16(t.edge[e].from)) + t.edge[e].a * local.x + t.edge[e].b * local.y >= 0;
+            if (!inside)
+                continue;
+        }
+        g_what = t.what;
+        const vec2 d = vec2(at - from) - vec2(t.from[0], t.from[1]);
+        const vec2 uv = vec2(t.uv[0], t.uv[1]) + d.x * vec2(t.uv[2], t.uv[3]) + d.y * vec2(t.uv[4], t.uv[5]);
+        vec4 color = unpackUnorm4x8(t.color[0]);
+        if ((t.what & kFlat) == 0u)
+        {
+            const vec2 weight = d.x * vec2(t.weight[0], t.weight[2]) + d.y * vec2(t.weight[1], t.weight[3]);
+            const vec4 first = color;
+            color += weight.x * (unpackUnorm4x8(t.color[1]) - first);
+            color += weight.y * (unpackUnorm4x8(t.color[2]) - first);
+        }
+        const uint effect = t.what >> 16;
+        if (c_bEffects && effect != 0u)
+        {
+            color = paneFx(int(effect) - 1, color, uv);
+            if (effect == 1u)
+            {
+                color = cut(color);
+                there = stored(vec4(color.rgb * (1.0 - there.rgb) + there.rgb * (1.0 - color.rgb), color.a + there.a * (1.0 - color.a)));
+                continue;
+            }
+        }
+        else if ((t.what & kWhite) == 0u)
+            color *= textureLod(PICTURE, uv, 0.0);
+        color = cut(color);
+        there = stored(vec4(color.rgb * color.a, color.a) + there * (1.0 - color.a));
+    }
+    imageStore(dst, at, there);
+}

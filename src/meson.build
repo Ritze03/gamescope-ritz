@@ -100,8 +100,7 @@ shader_src = [
   'shaders/cs_fg_copy.comp',
   'shaders/cs_fg_crop.comp',
   'shaders/cs_fg_stale_probe.comp',
-  'shaders/pane_fx_frag.frag',
-  'shaders/pane_fx_vert.vert',
+  'shaders/cs_overlay.comp',
 ]
 
 spirv_shaders = glsl_generator.process(shader_src)
@@ -544,6 +543,7 @@ src = [
   'Overlay/PanelSystem.cpp',
   'Overlay/PanelKeybinds.cpp',
   'Overlay/FpsDisplay.cpp',
+  'Overlay/OverlayRaster.cpp',
   'Overlay/OverlaySurface.cpp',
   'Overlay/HudSensors.cpp',
   'Overlay/HudStyles.cpp',

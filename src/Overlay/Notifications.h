@@ -12,7 +12,7 @@
 // settings panel would be pointless if it vanished the instant the panel
 // that triggered it closes. So this follows FpsDisplay.cpp's established
 // pattern exactly: its own fully independent ImGui context, offscreen
-// texture, general-queue submission and timeline semaphore, and its own
+// texture, submission and timeline semaphore, and its own
 // Layer_t pushed into paint_all()'s frame -- above the FPS HUD and
 // above the settings overlay/Shell (see steamcompmgr.hpp's
 // g_zposNotifications) -- not a second, competing shape.
@@ -88,9 +88,8 @@ namespace gamescope::Notifications
 	// creates the ImGui context + Vulkan pipeline (EnsureImguiInit()),
 	// allocates the offscreen texture (EnsureTexture()), then runs hidden
 	// frames that draw the whole baked glyph range at the toast font size
-	// and submit -- which forces the font-atlas texture create/upload and
-	// its blocking vkQueueWaitIdle (see Fonts.h's WarmGlyphs()) and the
-	// vertex/index buffer allocations to happen now. It never pushes a
+	// and submit -- which forces the font-atlas texture create/upload (see
+	// Fonts.h's WarmGlyphs()) and the buffer allocations to happen now. It never pushes a
 	// Layer_t: nothing it draws is ever composited, and an extra layer
 	// would force full composition every frame and defeat direct scanout.
 	void WarmUp();

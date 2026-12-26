@@ -102,6 +102,8 @@ indented under it.
 
 - [Peek](features/peek.md) — seeing the game while changing a value: right button on a slider, or V.
 - [Live game picture](features/live-picture.md) — the running game as a texture in the menu.
+- [How the overlays are drawn](features/overlay-drawing.md) — HUD, messages and menu by a compute shader; why not on
+  the graphics queue, what is exact, what it costs.
 - [Overlay shell](features/overlay-shell.md) — the settings menu: rail, page, right column,
   keyboard, files under `src/Overlay/UI/`, and how to register a page or a setting.
 - [Command palette and Launcher](features/command-palette.md) — the ranked search over

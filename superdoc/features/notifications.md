@@ -30,16 +30,15 @@ global-placement / per-game-mute split.
 ## The lazy-init hazard (requests-2026-09-05 item 6)
 
 Everything the toast needs used to be created on the frame the first toast was drawn:
-the ImGui context and font parse, `ImGui_ImplVulkan_Init()`'s shader modules and
-`vkCreateGraphicsPipelines` (no pipeline cache), the offscreen texture, and two blocking
+the ImGui context and font parse, the renderer's pipeline, the offscreen texture, and two blocking
 JSON reads in `EnsureConfigLoaded()`. The dominant cost, and the one that *recurs*, is
 the font atlas: this ImGui build bakes glyphs **lazily**, per (font, size),
 on the first draw that needs them. Baking flags the atlas texture `WantCreate` /
-`WantUpdates`, and `ImGui_ImplVulkan_RenderDrawData()` services that flag with a staging
-upload followed by **`vkQueueWaitIdle()` on the general queue** (`imgui_impl_vulkan.cpp`'s
-`UpdateTexture()`, its own "FIXME-OPT"). That queue is shared with the HUD's and Shell's
-submissions, so the render thread stalls for a full drain -- on the first toast, and
-again on every later toast whose text uses a glyph nobody has drawn yet.
+`WantUpdates`, and ImGui's Vulkan backend, in use until 2026-12-26, serviced that flag with a
+staging upload followed by **`vkQueueWaitIdle()` on the graphics queue**: the render thread stalled
+for a full drain, on the first toast, and again on every later toast whose text used a glyph
+nobody had drawn yet. The upload no longer waits ([overlay-drawing](overlay-drawing.md)); the
+rasterising of the glyphs is still worth doing at launch.
 
 Issue #30 had looked at exactly this and left it lazy on the theory that "nothing calls
 `Show()` at startup, so first use is genuine first use". The user's report is why that
@@ -61,16 +60,15 @@ enabled. In order:
 4. Two hidden frames (`RunHiddenFrame(true)`): `NewFrame` -> `fonts::WarmGlyphs()` draws
    `U+0020..U+00FF` plus `U+2026` (the fallback glyph) with `ToastFont()` at
    `ToastFontSize()`, wrapped to the display width -> `Render` -> `RenderAndSubmit()`.
-   The first frame does the atlas texture create/upload and its `vkQueueWaitIdle` once,
+   The first frame does the atlas texture create/upload once,
    at launch, with every glyph a later toast can use already resident (so the atlas
-   never grows mid-game either). Two frames because the backend rotates through
-   `ImageCount` (2) vertex/index buffer slots and allocates each on first use; the glyph
-   string is longer than any toast, so those buffers never hit the resize path later.
+   never grows mid-game either). The glyph string is longer than any toast, so the draw's
+   buffer has its size from then on too.
 5. **No `Layer_t` is pushed.** `AddLayer()` still early-outs on an empty queue, nothing
    composites the warm-up's pixels, and `s_bHasPendingWaitPoint` is cleared so
    `WaitForRender()` stays a no-op. Pushing a layer would make `layers.count() > 1` and
    force full composition every frame, defeating direct scanout for the whole session.
-   The general-queue work is still fenced: the next real `RenderAndSubmit()`'s
+   The draw is still fenced: the next real `RenderAndSubmit()`'s
    `DrainPrevSubmission()` waits on it before clearing the texture.
 
 `WarmUp()` logs one info line with its wall time and the texture size. If it never runs

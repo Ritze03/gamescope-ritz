@@ -157,7 +157,6 @@ public:
 			bExportable = false;
 			bOutputImage = false;
 			bColorAttachment = false;
-			bGeneralQueueShared = false;
 			imageType = VK_IMAGE_TYPE_2D;
 		}
 
@@ -171,24 +170,6 @@ public:
 		bool bExportable : 1;
 		bool bOutputImage : 1;
 		bool bColorAttachment : 1;
-		// Set for images that are WRITTEN on the general/graphics queue
-		// (CVulkanDevice::generalCommandBuffer(), ie. the settings overlay and
-		// FPS HUD's ImGui render targets) and SAMPLED on the compute queue in
-		// vulkan_composite(). On a device where those are two different queue
-		// families -- AMD exposes a compute-only family, so this is the normal
-		// case, not a corner case -- a VK_SHARING_MODE_EXCLUSIVE image accessed
-		// from a second family without an explicit queue family ownership
-		// transfer has UNDEFINED contents (Vulkan 1.3 spec 7.7.4). A timeline
-		// semaphore does NOT satisfy this: it gives execution + memory
-		// dependency, but ownership transfer is a separate, additional
-		// requirement. Declaring the image CONCURRENT over both families
-		// removes the requirement entirely, which is what we want here: the
-		// number of vulkan_composite() reads per frame is variable (one
-		// normally, two when commit_t::ShouldPreemptivelyUpscale() fires, zero
-		// when the connector is not visible), so hand-matched release/acquire
-		// barrier pairs would be fragile in exactly the way that matters.
-		// The cost is losing DCC on these two UI textures, which is noise.
-		bool bGeneralQueueShared : 1;
 		VkImageType imageType;
 	};
 
@@ -218,11 +199,6 @@ public:
 	inline VkImage vkImage() { return m_vkImage; }
 	inline bool outputImage() { return m_bOutputImage; }
 	inline bool externalImage() { return m_bExternal; }
-	// See createFlags::bGeneralQueueShared. True once the image was actually
-	// created CONCURRENT (ie. the flag was asked for AND the two families
-	// really differ); insertBarrier() uses it to skip ownership transfers,
-	// which are meaningless -- and wrong to emit -- for a concurrent image.
-	inline bool generalQueueShared() const { return m_bGeneralQueueShared; }
 	inline VkDeviceSize totalSize() const { return m_size; }
 	inline uint32_t drmFormat() const { return m_drmFormat; }
 
@@ -250,7 +226,6 @@ private:
 	bool m_bInitialized = false;
 	bool m_bExternal = false;
 	bool m_bOutputImage = false;
-	bool m_bGeneralQueueShared = false;
 
 	uint32_t m_drmFormat = DRM_FORMAT_INVALID;
 
@@ -1422,18 +1397,10 @@ public:
 	VkPipeline pipeline(ShaderType type, uint32_t layerCount = 1, uint32_t ycbcrMask = 0, uint32_t blur_layers = 0, uint32_t colorspace_mask = 0, uint32_t output_eotf = EOTF_Gamma22, bool itm_enable = false);
 	int32_t findMemoryType( VkMemoryPropertyFlags properties, uint32_t requiredTypeBits );
 	std::unique_ptr<CVulkanCmdBuffer> commandBuffer();
-	// A command buffer allocated against the general (graphics+compute) queue/pool
-	// instead of the compute-only queue commandBuffer() above uses. Callers own the
-	// buffer directly (submitBeside(), not submit()) rather than handing it into
-	// the compute-queue-only m_unusedCmdBufs/m_pendingCmdBufs freelist below, which
-	// assumes every entry came from the same VkCommandPool/queue family.
-	std::unique_ptr<CVulkanCmdBuffer> generalCommandBuffer();
 	uint64_t submit( std::unique_ptr<CVulkanCmdBuffer> cmdBuf);
 	uint64_t submitInternal( CVulkanCmdBuffer* cmdBuf );
-	// Without a sequence number: nobody can wait() for it, it has signals of its own. For what is drawn
-	// on the general queue beside the composites. `Why:` the numbers are the points of ONE timeline, and
-	// the kernel counts a point as reached only when all that were submitted before it are. With a
-	// number, every wait() for a composite also waited for the overlay's draw behind the game's work.
+	// Without a sequence number: nobody can wait() for it, it has signals of its own. For the overlays'
+	// draws. `Why:` a wait() for a composite then never waits for a draw that was submitted before it.
 	void submitBeside( CVulkanCmdBuffer *pCmd ) { SubmitToQueue( pCmd, 0 ); }
 	void wait(uint64_t sequence, bool reset = true);
 	void waitIdle(bool reset = true);
@@ -1470,6 +1437,7 @@ public:
 	// device offers it: storage images of rgb10_a2 / r8 / rg8 / r16 / rg16 (frame
 	// generation's 10-bit ring and copy shader; src/FrameGen/FrameGenHost.cpp).
 	inline bool supportsStorageImageExtendedFormats() {return m_bSupportsStorageImageExtendedFormats;}
+	inline bool supportsOverlayShader() {return m_bSupportsOverlayShader;}
 	inline std::vector<VkExtensionProperties>& supportedExtensions() {return m_supportedExts;}
 	// GPU timestamps (NEW 2026-09-14, adaptive-brightness-v2-plan.md Stage
 	// 0): true only when the device advertises timestampComputeAndGraphics
@@ -1478,7 +1446,6 @@ public:
 	// else in the codebase when false, per the plan's own "no-op if
 	// unsupported" instruction.
 	inline bool supportsTimestamps() {return m_bTimestampsSupported;}
-	inline bool supportsGeneralTimestamps() {return m_bGeneralTimestamps;}   // on the general queue
 	inline float timestampPeriodNs() {return m_flTimestampPeriodNs;}
 	// The highest submission sequence number the GPU has finished (the timeline
 	// semaphore's counter), read without waiting. A submission whose sequence
@@ -1552,12 +1519,13 @@ protected:
 
 	bool m_bSupportsFp16 = false;
 	bool m_bSupportsStorageImageExtendedFormats = false;
+	bool m_bSupportsOverlayShader = false;
 	bool m_bHasDrmPrimaryDevId = false;
 	bool m_bSupportsModifiers = false;
 	bool m_bInitialized = false;
 
 	// GPU timestamps (NEW 2026-09-14) -- see supportsTimestamps() above.
-	bool  m_bTimestampsSupported = false, m_bGeneralTimestamps = false;
+	bool  m_bTimestampsSupported = false;
 	float m_flTimestampPeriodNs = 0.0f;
 
 

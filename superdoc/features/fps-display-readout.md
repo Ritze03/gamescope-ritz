@@ -403,9 +403,9 @@ for the measured before/after edge positions.
 
 ## Warm-up: `FpsDisplay_WarmUp()`
 
-ImGui 1.92 bakes glyphs lazily, per (font, size), and
-`ImGui_ImplVulkan_UpdateTexture()` then does a blocking `vkQueueWaitIdle()`
-on the first frame that shows a never-before-drawn glyph — the same first-
+ImGui 1.92 bakes glyphs lazily, per (font, size), on the first frame that shows a
+never-before-drawn one (and until 2026-12-26 its backend then waited for the
+whole graphics queue) — the same first-
 frame hitch the Shell's startup warm-up (`SettingsOverlay.cpp`, issue #30)
 and `Notifications::WarmUp()` exist to pre-pay. `FpsDisplay_WarmUp()`
 (2026-09-05) is the HUD's version, meant to be called from the Shell's
@@ -423,10 +423,9 @@ startup warm-up block. Its steps, exactly:
    and size; the crosshair draws rects only and has no glyphs to warm.
    Opaque colour on purpose: `AddText()` early-outs on alpha 0 and would
    bake nothing.
-4. `ImGui::Render()` + `RenderAndSubmit()` — the atlas upload, and its
-   `vkQueueWaitIdle`, happen here.
+4. `ImGui::Render()` + `RenderAndSubmit()` — the atlas upload happens here.
 5. **Stop. No `layers.push()`.** Nothing reaches the screen; the next real
-   frame's `LOAD_OP_CLEAR` wipes the texture. This is the whole contract: a
+   frame's clear wipes the texture. This is the whole contract: a
    pushed layer would composite the warm-up frame, and a second layer on
    the stack every frame forces the full composite path for every frame
    after.

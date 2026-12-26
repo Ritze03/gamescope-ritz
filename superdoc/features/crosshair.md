@@ -398,7 +398,7 @@ transparent margin (`crosshair::RasterRect()`, `kRasterMargin = 1`), then
 stretched to the output by a **CPU bilinear resample**
 (`crosshair::ResampleToOutput()`, placed by `crosshair::ScaledQuad()`) at
 layer 0's per-axis scale, and **copied straight into the HUD texture**
-ahead of the HUD's render pass. Nothing of it goes through ImGui.
+ahead of the HUD's own draw. Nothing of it goes through ImGui.
 
 > **Why a copy and not an image quad (2026-09-06, request #14).** From 2026-09-05 to 2026-09-06 the
 > raster was a small texture drawn as one `AddImage` quad through ImGui's linear sampler. The
@@ -452,19 +452,15 @@ Machinery, and why this much and no more:
   when the HUD is 16-bit — see the Inverted note above), rewritten only
   when the pixels or the format changed (the drain guarantees the previous
   submission, the buffer's last reader, is done), and the command buffer
-  gets: a `COLOR_ATTACHMENT_OUTPUT → TRANSFER` image barrier (that source
-  stage is the one the HUD's Issue-#22 semaphore wait is attached to, so
-  the clear cannot start before the previous composite has finished
-  reading the texture — `TRANSFER` alone is not in that wait mask), a
+  gets: a `COMPUTE_SHADER → TRANSFER` image barrier, a
   `vkCmdClearColorImage` of the whole texture, a `TRANSFER → TRANSFER`
   barrier, a `vkCmdCopyBufferToImage` of the footprint clipped to the
   texture (`bufferRowLength` = the unclipped width), and a `TRANSFER →
-  COLOR_ATTACHMENT_OUTPUT` barrier. The hook returns **true** and
-  `RenderAndSubmit()` then opens its render pass with `LOAD_OP_LOAD`
-  instead of `CLEAR`, so the readout still draws **over** the crosshair;
+  COMPUTE_SHADER` barrier. The hook returns **true** and the overlay's shader
+  then reads what is there instead of starting from nothing
+  ([overlay-drawing](overlay-drawing.md)), so the readout still draws **over** the crosshair;
   a frame without a raster records
-  nothing and the pass clears as before. The HUD texture carries
-  `bTransferDst` for this. Why its own staging buffer and not
+  nothing and the texture is cleared as before. Why its own staging buffer and not
   `g_device.uploadBufferData()`: that bump allocator is only reset by a
   device wait, and with the fade baked into the texels an animation
   re-uploads every frame. No texture, no descriptor set, no ImGui object
@@ -761,7 +757,7 @@ digits visibly bolder and moved them, at the default settings.
 - **Where the readout covers a see-through crosshair** (anchor `center`) what shines through a digit's
   edge or a background plate is a little brighter than ideal: ImGui mixes the two texels as if both were
   opaque. Under an opaque digit nothing shines through, and an opaque crosshair is as before.
-- **The menu's picture** (`pane_fx_frag.frag`'s `BLEND`) mixes the same way.
+- **The menu's picture** (`pane_fx.h`'s `BLEND`) mixes the same way.
 - **HDR output:** the same arithmetic on the colour after its conversion to the output's range, so 0.5
   is half the light there too. By the formula; not measured on an HDR display.
 - **There is always a composite.** The HUD's texture is no buffer that a host or a display plane could

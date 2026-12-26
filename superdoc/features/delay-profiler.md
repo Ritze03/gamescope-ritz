@@ -121,8 +121,8 @@ informative number"*, *"the added delay doesn't update live"*. So the menu's pic
 out for play:
 
 - **The menu's work is taken out**: its CPU time before and inside the composite, and its passes. What is
-  taken out is the line **This menu**. Its drawing on the general queue holds no picture up
-  ([fps-display](fps-display.md#drawing-off-the-paints-path-2026-12-22)).
+  taken out is the line **This menu**. Its drawing holds no picture up
+  ([overlay-drawing](overlay-drawing.md)).
 - **The passes it changes are measured as play has them.** `FrameInfo_t::pPlay` is the picture without the menu
   and with the HUD it hides. At most ten times a second `record_play_passes()` draws scaling and final pass for it
   into images of its own and times them. The images are freed when the menu closes; the pipelines are compiled
