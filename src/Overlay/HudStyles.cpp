@@ -10,6 +10,7 @@
 #include <cfloat>
 #include <cmath>
 #include <map>
+#include <tuple>
 
 #include "imgui.h"
 
@@ -53,6 +54,208 @@ namespace gamescope::hudstyle
 		return v;
 	}
 
+	// ---- ink ---------------------------------------------------------------------
+	// Where a text's visible pixels are, relative to its pen: not the advance box
+	// CalcTextSizeA() gives, which has room above and below every digit.
+	struct InkExtent { float left, top, right, bottom; };
+
+	// What counts as visible: the text's own pixels from nFill on and, with an outline, its
+	// ring (fpsmath::InkCoverageFloor() says why the floors differ).
+	struct InkRule { int nFill = 1; float flOutline = 0.0f; };
+
+	// One glyph, from its bitmap in the font atlas. Kept: the outline's ring takes a while.
+	static fpsmath::InkBox GlyphInk( ImFont *pFont, const ImFontBaked *pBaked, const ImFontGlyph *pGlyph, const InkRule &rule )
+	{
+		using Key = std::tuple<const void *, float, ImWchar, int, float>;
+		static std::map<Key, fpsmath::InkBox> s_Cache;
+		// By the font's data, not its ImFont: that one is made anew with every UI scale.
+		const Key key{ pFont->Sources.Size > 0 ? pFont->Sources[0]->FontData : pFont, pBaked->Size, (ImWchar)pGlyph->Codepoint, rule.nFill, rule.flOutline };
+		if ( const auto it = s_Cache.find( key ); it != s_Cache.end() )
+			return it->second;
+
+		fpsmath::InkBox box;
+		ImTextureData *pTex = pFont->OwnerAtlas ? pFont->OwnerAtlas->TexData : nullptr;
+		if ( !pTex || !pTex->Pixels )
+			return box;
+		// The rect in the atlas from the UVs, which lie on texel edges.
+		const int x0 = (int)std::lround( pGlyph->U0 * (float)pTex->Width ), x1 = (int)std::lround( pGlyph->U1 * (float)pTex->Width ),
+		          y0 = (int)std::lround( pGlyph->V0 * (float)pTex->Height ), y1 = (int)std::lround( pGlyph->V1 * (float)pTex->Height );
+		if ( x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 || x1 > pTex->Width || y1 > pTex->Height )
+			return box;
+		const int nBpp = pTex->BytesPerPixel;
+		const uint8_t *pAlpha = (const uint8_t *)pTex->GetPixelsAt( x0, y0 ) + ( nBpp == 4 ? 3 : 0 );
+		box = fpsmath::ScanInk( pAlpha, x1 - x0, y1 - y0, pTex->Width * nBpp, nBpp, rule.nFill );
+		if ( rule.flOutline > 0.0f )
+			box = fpsmath::Union( box, fpsmath::ScanOutline( pAlpha, x1 - x0, y1 - y0, pTex->Width * nBpp, nBpp, fpsmath::OutlineStamps( rule.flOutline ),
+				std::min( rule.flOutline, 1.0f ), fpsmath::kInkFloorOutline ) );
+		if ( s_Cache.size() > 8192 )     // a preview draws many sizes
+			s_Cache.clear();
+		s_Cache.emplace( key, box );
+		return box;
+	}
+
+	static InkExtent MeasureInkExtent( ImFont *pFont, float flFontSize, const char *text, const InkRule &rule )
+	{
+		ImFontBaked *pBaked = pFont->GetFontBaked( flFontSize );
+		const float k = pBaked->Size > 0.0f ? flFontSize / pBaked->Size : 1.0f;
+		InkExtent ext{ FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX };
+		float flPenX = 0.0f;
+		for ( const char *p = text; *p; )
+		{
+			ImFontGlyph *pGlyph = pBaked->FindGlyph( (ImWchar)hudpixel::DecodeUtf8( p ) );   // bakes it on demand
+			if ( !pGlyph )
+				continue;
+			if ( pGlyph->Visible )
+			{
+				const fpsmath::InkBox box = GlyphInk( pFont, pBaked, pGlyph, rule );
+				// Without a readable bitmap: the glyph's own box.
+				const float x0 = pGlyph->X0 + ( box.bAny ? (float)box.x0 : 0.0f ), x1 = box.bAny ? pGlyph->X0 + (float)box.x1 : pGlyph->X1,
+				            y0 = pGlyph->Y0 + ( box.bAny ? (float)box.y0 : 0.0f ), y1 = box.bAny ? pGlyph->Y0 + (float)box.y1 : pGlyph->Y1;
+				ext = { std::min( ext.left, flPenX + x0 * k ), std::min( ext.top, y0 * k ), std::max( ext.right, flPenX + x1 * k ), std::max( ext.bottom, y1 * k ) };
+			}
+			flPenX += pGlyph->AdvanceX * k;
+		}
+		return ext.left <= ext.right ? ext : InkExtent{};
+	}
+
+	// ---- drawing -------------------------------------------------------------------
+	// Pixel font draw (hud-pixel-font.md): every lit font pixel is a scale x
+	// scale square on whole screen pixels (AddRectFilled without rounding is not
+	// anti-aliased). The black outline is each lit pixel's square grown by the
+	// outline width, all drawn first and fully opaque, so overlaps cannot
+	// darken; the fills (no two overlap) go on top with the text colour.
+	// Opacity is the text colour's own alpha, as in the vector path.
+	static void DrawPixelText( ImDrawList *pDrawList, ImVec2 pos, const hudpixel::Step &step, const char *text, ImU32 color, int nOutline )
+	{
+		const hudpixel::Face &face = hudpixel::kFaces[step.face];
+		const float x0 = std::round( pos.x );
+		const float y0 = std::round( pos.y );
+		const float flAdv = (float)hudpixel::Advance( step );
+		const float flScale = (float)step.scale;
+		const float flOut = (float)nOutline;
+
+		for ( int nPass = nOutline > 0 ? 0 : 1; nPass < 2; nPass++ )
+		{
+			const char *p = text;
+			for ( int nCell = 0; *p; nCell++ )
+			{
+				const char *const *rows = hudpixel::GlyphRows( step.face, hudpixel::DecodeUtf8( p ) );
+				if ( !rows )
+					continue; // no glyph: a blank cell
+				for ( int r = 0; r < face.h; r++ )
+					for ( int c = 0; c < face.w; c++ )
+					{
+						if ( rows[r][c] != '#' )
+							continue;
+						const float px = x0 + (float)nCell * flAdv + (float)c * flScale;
+						const float py = y0 + (float)r * flScale;
+						if ( nPass == 0 )
+							pDrawList->AddRectFilled( ImVec2( px - flOut, py - flOut ), ImVec2( px + flScale + flOut, py + flScale + flOut ), IM_COL32( 0, 0, 0, 255 ) );
+						else
+							pDrawList->AddRectFilled( ImVec2( px, py ), ImVec2( px + flScale, py + flScale ), color );
+					}
+			}
+		}
+	}
+
+	static void DrawTextOutlined( ImDrawList *pDrawList, ImFont *pFont, float flFontSize, ImVec2 textPos, const char *text, ImU32 color, float flOutline )
+	{
+		// ---- outline --------------------------------------------------
+		// The digits stamped again in black, offset onto a set of rings
+		// around the real text position; the fill then covers the middle,
+		// leaving a solid black stroke of flOutline px. This is
+		// the technique injected overlays (RTSS, MangoHud) use, because it
+		// reads over any background instead of only over a darker one. It
+		// replaced the old single-offset drop shadow on 2026-09-03.
+		//
+		// Why rings rather than the four axis-aligned offsets this started
+		// with: four offsets only look solid while the radius is about a
+		// pixel. Past that they read as a cross with open diagonals. So
+		// the ring spacing is capped at 1px (concentric rings out to the
+		// radius) and each ring's stamps are spaced at most ~0.75px apart
+		// along it, which is what keeps a 4px outline continuous instead
+		// of dotted. A 1px outline still costs only its single 8-stamp
+		// ring, so the small end stays as cheap and as crisp as before.
+		//
+		// Bug (2026-09-04): the outline read visibly offset up-left of the
+		// digits, worse at a bigger font AND a bigger outline. Root cause is
+		// NOT this ring's own geometry -- the stamp angles are a full,
+		// evenly-spaced sweep (i in [0, nStamps) over the full 2*pi), so
+		// their float positions are provably symmetric around textPos
+		// (confirmed both analytically -- an n-point evenly spaced ring
+		// always sums to its centre -- and empirically, rendering the real
+		// embedded Geist Mono SemiBold font at this module's actual min/max
+		// settings and diffing the outline's ink bbox against the fill's:
+		// exactly `radius` px on all four sides, every time).
+		//
+		// The real cause is downstream, in ImFont::RenderText() itself
+		// (imgui_draw.cpp's "Align to be pixel perfect": `x =
+		// IM_TRUNC(x); y = IM_TRUNC(y);`). Every AddText() call -- each of
+		// these stamps, and the plain fill draw below -- independently
+		// floors its OWN position to a whole pixel before rendering.
+		// Flooring does not distribute over adding a fractional offset:
+		// floor(textPos + r) generally != floor(textPos) + r for a
+		// non-integer r, so a stamp offset by, say, +2.6px can floor to a
+		// *different* pixel than textPos's own floor plus 2.6 would
+		// suggest -- while a stamp offset by -2.6px floors the other way.
+		// That is a real, per-stamp, direction-dependent rounding bias
+		// (candidate 1's "wrong rounding, biasing toward negative x/y"),
+		// and it is exactly why a bigger outline radius (more, farther-
+		// flung stamps, more chances for one to floor the "wrong" way) and
+		// a bigger font (the same sub-pixel misalignment is a larger
+		// fraction of a thinner stroke, and more visible on more glyph
+		// pixels) both make it read as more offset -- even though the
+		// ideal, unrounded stamp cloud was centred the whole time.
+		//
+		// Fix: round each stamp's *offset* from textPos to a whole pixel
+		// before adding it. That makes every stamp's own IM_TRUNC an exact
+		// no-op relative to textPos's (floor(a + integer) == floor(a) +
+		// integer, always) -- so every stamp lands on precisely the same
+		// pixel grid as the fill, by construction, for any textPos,
+		// font size or radius, rather than by the luck of where textPos's
+		// fractional part happened to land.
+		// Bug (2026-09-04, part 2): rounding each stamp's offset to a whole
+		// pixel (above) is exactly what makes outline 1 and outline 4 land
+		// flush -- but below radius 0.5 every one of the 8 stamps on the
+		// only ring rounds to (0, 0), lands on textPos itself, and is
+		// painted over by the fill. So anything under outline_strength 0.5
+		// drew nothing, where a sub-pixel outline used to draw a faint
+		// one -- the slider's 0.25 step makes that a reachable, live
+		// setting.
+		//
+		// The geometry that fixed the lean must not regress, so keep it:
+		// a sub-pixel radius is not a smaller solid ring (there is no such
+		// thing on a whole-pixel grid), it is a physically faint 1px ring.
+		// Below radius 1, stamp the SAME whole-pixel radius-1 ring the
+		// solid path would use at outline_strength 1, and carry the
+		// fractional radius as the ring's alpha instead of its size. At
+		// radius 1.0 that alpha is exactly 255 -- bit-for-bit the solid
+		// path's own colour -- so the transition across 1.0px has no
+		// visible jump, and outline_strength 1 and 4 take the untouched
+		// `else` geometry and are byte-for-byte unchanged.
+		//
+		// This can't be misread as glyph fill under Inverted mode's
+		// luma selector (alphamode.h's alpha_mode_invert): the outline is
+		// always drawn in pure black onto this layer, and blending black
+		// at ANY alpha only ever pulls the destination's RGB (and so its
+		// luma) toward zero, never up -- so a faint outline cannot cross
+		// smoothstep(0.25, 0.80, layerLuma) into invert-select territory
+		// regardless of how low its alpha goes. No Inverted-mode special
+		// case needed.
+		if ( flOutline > 0.0f )
+		{
+			const bool bSubPixel = flOutline < 1.0f;
+			const ImU32 outlineColor = bSubPixel
+				? IM_COL32( 0, 0, 0, (int)std::round( std::clamp( flOutline, 0.0f, 1.0f ) * 255.0f ) )
+				: IM_COL32( 0, 0, 0, 255 );
+
+			for ( const fpsmath::Stamp &s : fpsmath::OutlineStamps( flOutline ) )
+				pDrawList->AddText( pFont, flFontSize, ImVec2( textPos.x + (float)s.x, textPos.y + (float)s.y ), outlineColor, text );
+		}
+
+		pDrawList->AddText( pFont, flFontSize, textPos, color, text );
+	}
+
 	// ---- metrics ---------------------------------------------------------------
 	namespace
 	{
@@ -73,11 +276,13 @@ namespace gamescope::hudstyle
 			std::array<ImFont *, 4> fonts{};
 			std::array<float, 4> sizes{};
 			std::array<hudpixel::Step, 4> steps{};
-			int nFloor = 0;
+			InkRule rule;            // what is measured for the box
+			int nReach = 0;          // the same for the pixel fonts
+			int nBaseFloor = 0;      // for the cap height and the baseline, always without the outline
 
 			bool operator==( const Metrics &o ) const
 			{
-				return bPixel == o.bPixel && fonts == o.fonts && sizes == o.sizes && nFloor == o.nFloor;
+				return bPixel == o.bPixel && fonts == o.fonts && sizes == o.sizes && nReach == o.nReach && nBaseFloor == o.nBaseFloor && rule.nFill == o.rule.nFill && rule.flOutline == o.rule.flOutline;
 			}
 
 			float Advance( Role e, const std::string &s ) const
@@ -91,13 +296,16 @@ namespace gamescope::hudstyle
 			// answer does not depend on the value shown.
 			hudlayout::Ink InkOf( Role e, const std::string &s ) const
 			{
+				const bool bBaseline = s == "1";   // Builder's reference for cap height and baseline: exactly a 1
 				if ( bPixel )
-					return { 0.0f, 0.0f, (float)hudpixel::LineWidth( hudpixel::CountCells( s.c_str() ), steps[(int)e] ), (float)steps[(int)e].height };
+				{
+					const float r = bBaseline ? 0.0f : (float)nReach;
+					return { -r, -r, (float)hudpixel::LineWidth( hudpixel::CountCells( s.c_str() ), steps[(int)e] ) + r, (float)steps[(int)e].height + r };
+				}
 				const auto key = std::make_pair( (int)e, s );
 				if ( const auto it = m_Cache.find( key ); it != m_Cache.end() )
 					return it->second;
 				hudlayout::Ink ink{ FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX };
-				const bool bBaseline = s == "1";   // Builder's reference for cap height and baseline: exactly a 1
 				const bool bDigits = !bBaseline && s.find_first_of( "0123456789" ) != std::string::npos;
 				for ( char c = '0'; c <= ( bDigits ? '9' : '0' ); c++ )
 				{
@@ -106,7 +314,7 @@ namespace gamescope::hudstyle
 						for ( char &ch : t )
 							if ( ch >= '0' && ch <= '9' )
 								ch = c;
-					const InkExtent x = MeasureInkExtent( fonts[(int)e], sizes[(int)e], t.c_str(), nFloor );
+					const InkExtent x = MeasureInkExtent( fonts[(int)e], sizes[(int)e], t.c_str(), bBaseline ? InkRule{ nBaseFloor } : rule );
 					ink.l = std::min( ink.l, std::round( x.left ) );
 					ink.t = std::min( ink.t, std::round( x.top ) );
 					ink.r = std::max( ink.r, std::round( x.right ) );
@@ -124,7 +332,12 @@ namespace gamescope::hudstyle
 			Metrics m;
 			const bool b3x5 = cfg.font == "3x5";
 			m.bPixel = b3x5 || cfg.font == "5x7";
-			m.nFloor = fpsmath::InkCoverageFloor( bInverted, cfg.outline_strength > 0.0f );
+			// A plate is the outermost thing itself; without one the outline is.
+			const float flOutline = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
+			const bool bPlate = !bInverted && cfg.background > 0.0f;
+			m.rule = { fpsmath::InkCoverageFloor( bInverted, false ), bPlate ? 0.0f : flOutline };
+			m.nReach = bPlate ? 0 : (int)std::lround( flOutline );
+			m.nBaseFloor = fpsmath::InkCoverageFloor( bInverted, flOutline > 0.0f );
 			if ( m.bPixel )
 			{
 				// Whole scales only. The small text is about half the number; the 3x5
@@ -328,16 +541,15 @@ namespace gamescope::hudstyle
 		const Style eStyle = FromString( cfg.style );
 		const float flSize = p.m.sizes[(int)Role::Number];
 
-		// The outline reaches at least one whole pixel once it is on; the pixel fonts
-		// round it (see MeasureFpsModule()).
+		// The outline reaches at least one whole pixel once it is on; the pixel fonts round it.
 		p.flOutline = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
 		const float flReach = p.m.bPixel ? std::round( p.flOutline ) : p.flOutline > 0.0f ? std::max( p.flOutline, 1.0f ) : 0.0f;
 
 		// No plate behind inverted text: it would darken what the text is sampled over.
 		const float flPlate = bInverted ? 0.0f : std::clamp( cfg.background, 0.0f, 1.0f );
 		const hudlayout::Spacing s = hudlayout::Spacing::For( flSize );
-		const float flPadX = flPlate > 0.0f ? std::max( s.padX, flReach + 1.0f ) : std::ceil( flReach );
-		const float flPadY = flPlate > 0.0f ? std::max( s.padY, flReach + 1.0f ) : std::ceil( flReach );
+		const float flPadX = flPlate > 0.0f ? std::max( s.padX, flReach + 1.0f ) : 0.0f;
+		const float flPadY = flPlate > 0.0f ? std::max( s.padY, flReach + 1.0f ) : 0.0f;
 
 		hudlayout::Content c = BuildContent( cfg, v, eStyle );
 		if ( p.m.bPixel )   // capitals only
@@ -411,6 +623,59 @@ namespace gamescope::hudstyle
 			else
 				DrawTextOutlined( pDrawList, p.m.fonts[i], p.m.sizes[i], pos, r.text.c_str(), p.colors[i], p.flOutline );
 		}
+	}
+
+	// ---- Number ------------------------------------------------------------------
+	static hudpixel::Step PixelStep( const config::FpsDisplaySettings &cfg )
+	{
+		return cfg.font == "3x5" ? hudpixel::MakeStep( 0, std::clamp( cfg.font_scale_3x5, 1, 4 ) ) : hudpixel::MakeStep( 1, std::clamp( cfg.font_scale_5x7, 1, 4 ) );
+	}
+
+	NumberBox LayOutNumber( const config::FpsDisplaySettings &cfg, const char *pszText, const char *pszPinned, int nHoriz )
+	{
+		const float flOutline = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
+		float flField, flText;        // the room of the widest number, and this one
+		InkExtent in{};               // how far the ink stays inside that room at each side
+		if ( cfg.font == "3x5" || cfg.font == "5x7" )
+		{
+			const hudpixel::Step step = PixelStep( cfg );
+			const float r = -std::round( flOutline );
+			flField = (float)hudpixel::LineWidth( hudpixel::CountCells( pszPinned ), step );
+			flText = (float)hudpixel::LineWidth( hudpixel::CountCells( pszText ), step );
+			in = { r, r, r, (float)step.height - r };
+		}
+		else
+		{
+			ImFont *pFont = fonts::Get( fonts::Style::Hero );
+			const auto Advance = [ & ]( const char *psz ) { return std::round( pFont->CalcTextSizeA( cfg.font_size, FLT_MAX, 0.0f, psz ).x ); };
+			flField = Advance( pszPinned );
+			flText = Advance( pszText );
+			const InkRule rule{ fpsmath::InkCoverageFloor( cfg.color_mode == "inverted", false ), flOutline };
+			in = { FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX };
+			for ( char sz[2] = { '0', 0 }; sz[0] <= '9'; sz[0]++ )
+			{
+				const InkExtent x = MeasureInkExtent( pFont, cfg.font_size, sz, rule );
+				in.left = std::min( in.left, std::round( x.left ) );
+				in.top = std::min( in.top, std::round( x.top ) );
+				in.right = std::min( in.right, Advance( sz ) - std::round( x.right ) );
+				in.bottom = std::max( in.bottom, std::round( x.bottom ) );
+			}
+		}
+		const float flGap = flField - flText;
+		NumberBox b;
+		b.size = ImVec2( flField - in.left - in.right, in.bottom - in.top );
+		b.pen = ImVec2( ( nHoriz == 0 ? 0.0f : nHoriz == 1 ? std::floor( flGap * 0.5f ) : flGap ) - in.left, -in.top );
+		return b;
+	}
+
+	void DrawNumber( ImDrawList *pDrawList, ImVec2 origin, const config::FpsDisplaySettings &cfg, const NumberBox &box, const char *pszText, ImU32 color )
+	{
+		const float flOutline = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
+		const ImVec2 pos( std::floor( origin.x ) + box.pen.x, std::floor( origin.y ) + box.pen.y );
+		if ( cfg.font == "3x5" || cfg.font == "5x7" )
+			DrawPixelText( pDrawList, pos, PixelStep( cfg ), pszText, color, (int)std::lround( flOutline ) );
+		else
+			DrawTextOutlined( pDrawList, fonts::Get( fonts::Style::Hero ), cfg.font_size, pos, pszText, color, flOutline );
 	}
 
 	void WarmGlyphs( const config::FpsDisplaySettings &cfg, ImDrawList *pDrawList )

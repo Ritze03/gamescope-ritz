@@ -254,12 +254,13 @@ namespace gamescope::overlay
 		else
 			p.Rect( s0.x, s0.y, screen.x * k, screen.y * k, White( 0.06f ) );
 
-		// Drag it anywhere: the third of the screen it is in decides the place, the rest the margin.
+		// Drag it anywhere, but only while the Placement row is the selected one: the third of the
+		// screen it is in decides the place, the rest the margin.
 		ImVec2 at = OnPane( HudPreview_At( place, screen ) );
 		const float hw = size.x * k, hh = size.y * k;
-		static ImVec2 s_vGrip;
+		const bool bPlace = hudlayout::Draggable( c.enabled, p.sSel );
 		static HudPlace s_Before;
-		const Pane::Drag d = c.enabled ? p.Grab( "hud", at.x - 6.0f, at.y - 6.0f, hw + 12.0f, hh + 12.0f, 1.0f ) : Pane::Drag{};
+		const Pane::Drag d = bPlace ? p.Grab( "hud", at.x - 6.0f, at.y - 6.0f, hw + 12.0f, hh + 12.0f, 1.0f ) : Pane::Drag{};
 		if ( d && !s_bDragging )
 			s_Before = place;
 		const bool bMoved = d && ( s_bDragging || std::hypot( d.dx, d.dy ) > 3.0f );
@@ -329,7 +330,7 @@ namespace gamescope::overlay
 		}
 		p.Tip( at.x, at.y, hw, hh, bNumber ? "Frame rate" : "The HUD",
 			( c.fps_shown == "both" ? "First what the game draws, then what reaches your screen." : c.fps_shown == "output" ? "How many frames reach your screen per second."
-			  : "How many frames the game draws per second." ) + std::string( " Drag it to another place." ), 0.7f );
+			  : "How many frames the game draws per second." ) + std::string( bPlace ? " Drag it to another place." : "" ), 0.7f );
 
 		const auto Note = [ & ]( const std::string &s ) { p.Label( w * 0.5f, place.nVert == 2 ? 12.0f : h - 34.0f, s, { .a = A::Center, .bEven = true } ); };
 		if ( !c.enabled )

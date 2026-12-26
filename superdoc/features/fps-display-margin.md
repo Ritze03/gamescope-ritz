@@ -1,6 +1,6 @@
 # FPS display: margin
 
-Margin: the measured-to-first-visible-row rule, the bottom-anchor nudge and the worst-case digit correction. Part of [fps-display](fps-display.md); sections below are moved verbatim from that page.
+The HUD's distance to the screen's edges: measured from the pixels that can be seen. Part of [fps-display](fps-display.md); sections below are moved verbatim from that page.
 
 ## Margin
 
@@ -11,6 +11,43 @@ touches the screen edge exactly; with margin 10 there are exactly 10 blank
 pixels between the edge and it. Same rule on both axes, at every anchor.
 An older config can hold two different margins (`margin_x`, `margin_y`): both stay in force and the row
 says "10 / 80 px" until the one margin is set.
+
+## How it is done (2026-12-26)
+
+`hudstyle::LayOutNumber()` (`src/Overlay/HudStyles.cpp`) gives the Number style a **box around
+exactly the pixels it can draw**, and `hudlayout::PlaceAxis()` puts that box the margin away from the
+edge: the same rule as for Strip and Panel ([hud-styles](hud-styles.md)), in the game, in the menu's
+picture, in the Placement picture and for the messages that stand below the HUD.
+
+- **All ten digits** are measured, never the number shown: the box does not depend on the value, so
+  nothing moves. The price is that a digit that is flat at that side (a `1` or `4` at the bottom) may end
+  one pixel inside the margin while a round one (`0`, `8`) touches it.
+- **The outline is measured as it is drawn.** `fpsmath::OutlineStamps()` is the one list of stamps for
+  both. `fpsmath::ScanOutline()` adds them up as the blending does, so a faint edge row that three
+  stamps make visible counts. `Why:` a radius between whole pixels reaches differently far to each side
+  (2.5 px: three to the right, two to the left), and "radius" was off by up to a pixel.
+- **What counts as visible** is unchanged: *2026-09-14* below.
+- On a centred axis the ink is in the middle of the screen, not the font's line height.
+- A **pixel font** is its cells plus the whole-pixel outline.
+- The menu's enlarged HUD is a larger font, which is not taller by exactly the same factor; it is lined
+  up at the anchored side.
+
+**The bug it replaced.** The user: *"it should properly measure the height of the font so it doesn't go
+over the screen's edge"*. The vertical axis was measured on the `0` alone and then moved down by a
+constant pixel (*2026-09-28* below). The `0` was right already, so at every bottom place the last row of
+the round digits was one pixel below the margin, and at margin 0 off the screen. `Why the pixel was
+there:` the flat digits end one row higher, which read as a gap at margin 0. It could not be both; not
+cutting a digit wins. `hud-margin-bottom-*-m8-edge` in `scripts/pixel-regression.sh` had failed for
+exactly this since 2026-09-29.
+
+**Tests.** `tests/test_hud_ink.cpp` (`[hud_ink]`) draws with the real fonts into a bitmap and compares:
+nine places x fonts and sizes x outlines x Fixed / Inverted x margins x one or two numbers, and Strip and
+Panel. The smallest gap over the ten digits must equal the margin, and nothing visible may be outside.
+
+# History
+
+What follows is how it came to this. Names in it that no longer exist: `EdgeShift()`,
+`ResolveAnchoredOrigin()`, `CachedWorstCaseDigitBearingsHoriz()`, `kBottomAnchorNudgePx`.
 
 **Which element the measurement lands on:**
 

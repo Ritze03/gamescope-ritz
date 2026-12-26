@@ -36,9 +36,8 @@ The **box** is the outermost thing drawn: the plate, or the text with its outlin
    at the right and bottom (seen with a 96 px Panel on a 320x200 output, 2026-12-24).
 
 The test runs it over 9 positions x 2 styles x 3 fonts x 4 sizes x plate / outline / nothing x
-720p / 1080p / 4K. **Number is the exception**: it keeps its own approved corrections (1 px bottom
-nudge, worst-case digits left and right, see [margin](fps-display-margin.md)). Measured 2026-12-24
-at the centre, 10 to 48 px and both pixel fonts: its digits are centred to within 1 px per side.
+720p / 1080p / 4K. **Number follows the same rule** since 2026-12-26 (`LayOutNumber()`). How the ink
+is measured, the outline included: [margin](fps-display-margin.md).
 
 ## Look
 
@@ -106,7 +105,9 @@ CPU load, GPU load. `Why:` the first look at Strip or Panel is then complete, an
   times, by a larger font; a pixel font only in whole steps). The game behind it is enlarged by the same factor,
   which a label names. In Placement's small screen the HUD is enlarged up to 4 times (27 % of the width, 42 % of the height), so that one can read and drag it. The rate in it is the real one also while the HUD
   is off: `MeasureForPreview()` measures it once for each paint of the menu, nothing with the menu closed. With
-  the HUD off the style tiles and Placement are grey (`PaneFx.h`'s `Grey`) and the nine places stay. While it is dragged the whole
+  the HUD off the style tiles and Placement are grey (`PaneFx.h`'s `Grey`) and the nine places stay. It can be dragged only while the
+  **Placement** row is selected (2026-12-26). `Why:` the user: "I should only be able to drag it around if I'm
+  actually on placement"; else a press on the picture shows the game. While it is dragged the whole
   screen is shown with its nine places; the third of the way decides the place, the nearer edge the margin, in
   steps of 4 px. Inverted text differs pixel by pixel here, in the game one sample decides for the whole text.
 - `fps_display_force "<n>"` also replaces the other values and the graph by fixed samples, for

@@ -5,8 +5,8 @@ The HUD's **Font** setting (`fps_display.font`, area `system.hud`, buttons, adde
 (two separate pixel fonts, this page). Hub: [fps-display.md](fps-display.md).
 
 Code: `src/Overlay/HudPixelFont.h` (tables, `MakeStep`, `LineWidth`, UTF-8 decode, glyph lookup;
-pure, no ImGui), the `bPixel` branch of `MeasureFpsModule()` and `hudstyle::DrawPixelText()` in
-`src/Overlay/FpsDisplay.cpp`. Test: `tests/test_hud_pixel_font.cpp` (`[hud_pixel_font]`).
+pure, no ImGui), `hudstyle::LayOutNumber()` and `DrawPixelText()` in
+`src/Overlay/HudStyles.cpp`. Test: `tests/test_hud_pixel_font.cpp` (`[hud_pixel_font]`).
 
 ## Spec
 

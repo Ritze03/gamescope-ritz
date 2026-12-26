@@ -203,6 +203,11 @@ void View_MyThing( Pane &p )                          // base units from the pan
 - The fourth column `fnGame` says the picture **is** the game (so pressing it shows the game without
   the menu). `Why:` on a drawing that press would make no sense, so only the game itself has it.
 - `p.sSel` is the selected row. A picture reads the settings each frame and never keeps a copy.
+- The "?" stands at the bottom right and moves to a free corner (top right, bottom left, top left) when
+  a text, a label or a named part (`p.Tip`) lies there; what fills half of the pane does not count. A
+  picture calls `p.Keep( x, y, w, h )` for anything else that must stay visible. It moves only after
+  0.3 s, so a glide past it does nothing, never during a drag, and stays where it is while that corner
+  is free (`pictures::HelpCorner()`).
 - `p.Now()` only for what moves by itself: it asks for the next frame and stands still unless
   Animations is Full.
 - A kind without a line shows the game. `Area::AtRest( kind )` is what the page shows while nothing is
@@ -248,7 +253,7 @@ The pictures with the game or this menu in them (`src/Overlay/PaneGame.cpp`, `Pa
 | --- | --- | --- |
 | `LiveCompare`, `SharpCompare`, `AdaptiveBrightness` | the game before and after the Shaders effects, line to drag, right click: middle; a "sharp" row shows whole game pixels | live picture |
 | `SplitPreview` | the whole game as "Preview (split screen)" shows it | live picture |
-| `Hud` | the HUD in its corner enlarged to be readable, drag it anywhere, margins while they are set | `HudPreview.h` |
+| `Hud` | the HUD in its corner enlarged to be readable, to drag while Placement is selected, margins while they are set | `HudPreview.h` |
 | `Crosshair`, `CrosshairHide` | the real crosshair pixels over game pixels, one whole factor; five moments of hiding | `Crosshair_Pixels()` |
 | `Zoom`, `Aim` | the lens in its shape, size and factor; how far the aim moves | `Zoom.h`'s sizes, live picture |
 | `UiBox` | the UI protection box in game pixels, or stand-ins for a HUD (Whole screen, Static HUD protection) | `fghost::UiBoxPixels()` |

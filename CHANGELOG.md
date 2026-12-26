@@ -20,6 +20,11 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation picture**: both rows of frames now show your effects.
 - **Soft cursor**: has the same size as the default one now.
 - **Highlight behind tiles**: is equally wide on all sides.
+- **HUD at the screen's edge**: is no longer cut off at the bottom, and the margin is
+  exact with every font, size and outline.
+- **HUD picture**: you can drag the HUD in it only while Placement is selected.
+- **Question mark in the pictures**: moves to a free corner instead of covering
+  something.
 - **Crosshair opacity**: a see-through crosshair is now as strong as set, not much too
   faint.
 - **Own effects**: an effect file without any settings of its own no longer crashes at

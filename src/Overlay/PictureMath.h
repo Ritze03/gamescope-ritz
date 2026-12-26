@@ -3,9 +3,11 @@
 #pragma once
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace gamescope::pictures
 {
@@ -64,6 +66,36 @@ namespace gamescope::pictures
 			return { in.x + in.w * 0.5f, in.y + in.h * 0.5f, 0.0f, 0.0f };
 		const float s = std::min( in.w / w, in.h / h );
 		return { in.x + ( in.w - w * s ) * 0.5f, in.y + ( in.h - h * s ) * 0.5f, w * s, h * s };
+	}
+
+	// ---- the "?" -----------------------------------------------------------------------
+	// It stands in a corner of the picture: 0 bottom right, 1 top right, 2 bottom left, 3 top left.
+	inline Box HelpAt( int nCorner, float w, float h )
+	{
+		const float r = 10.0f, e = 17.0f;
+		return { ( nCorner & 2 ? e : w - e ) - r, ( nCorner & 1 ? e : h - e ) - r, 2.0f * r, 2.0f * r };
+	}
+	// The one that hides nothing of `taken` (texts and named parts): where it is, as long as that is
+	// free, else the first free one; if none is, where it covers least. What fills half of the
+	// picture is its ground and counts for nothing.
+	inline int HelpCorner( int nNow, float w, float h, const std::vector<Box> &taken )
+	{
+		int nBest = nNow;
+		float flBest = FLT_MAX;
+		for ( const int n : { nNow, 0, 1, 2, 3 } )
+		{
+			const Box at = HelpAt( n, w, h );
+			float flHidden = 0.0f;
+			for ( const Box &b : taken )
+				if ( b.w * b.h < 0.5f * w * h )
+					flHidden += std::max( 0.0f, std::min( at.x + at.w, b.x + b.w ) - std::max( at.x, b.x ) ) * std::max( 0.0f, std::min( at.y + at.h, b.y + b.h ) - std::max( at.y, b.y ) );
+			if ( flHidden < flBest )
+			{
+				flBest = flHidden;
+				nBest = n;
+			}
+		}
+		return nBest;
 	}
 
 }

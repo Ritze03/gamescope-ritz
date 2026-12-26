@@ -233,7 +233,7 @@ This page is the hub; the detail lives in these sub-pages (sections moved verbat
 |---|---|
 | [fps-display-readout.md](fps-display-readout.md) | FPS shown, update modes, Hide-if-above hysteresis, the removed backdrop, outline, lag-spike detection, pinned digit width and warm-up. |
 | [fps-display-text-colour.md](fps-display-text-colour.md) | Fixed vs. Inverted text colour: history, root cause, what is not inverted, and the pixel verification recipe. |
-| [fps-display-margin.md](fps-display-margin.md) | Margin: the measured-to-first-visible-row rule, the bottom-anchor nudge and the worst-case digit correction. |
+| [fps-display-margin.md](fps-display-margin.md) | Margin: measured from the pixels that can be seen, over all ten digits; its history. |
 | [hud-styles.md](hud-styles.md) | Strip and Panel: placement rule, look, modules and sensors, the settings page's picture and preview. |
 | [hud-pixel-font.md](hud-pixel-font.md) | The 3x5 and 5x7 pixel fonts: two bitmap faces, whole-number scales, layout and outline rules, glyph tables. |
 

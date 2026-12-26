@@ -157,7 +157,10 @@ namespace gamescope::overlay
 		p.Text( P, h - 26.0f, o.cursor_enabled ? Fmt( "Size in the menu, %.1f %s", paint.flScale, X ) : std::string( "Only where there is no other" ) );
 		const float q = p.Glide( "size", std::min( paint.flScale, 2.2f ) );
 		// The real one: exactly as the pointer over the menu is drawn.
-		Draw( now, w - P - 60.0f - 8.0f * q, h - 34.0f - 10.0f * q, q, paint.flStroke );
+		const ImRect e = Extent( now, paint.flStroke );
+		const float nx = w - P - 60.0f - 8.0f * q, ny = h - 34.0f - 10.0f * q;
+		p.Keep( nx + e.Min.x * q, ny + e.Min.y * q, e.GetWidth() * q, e.GetHeight() * q );
+		Draw( now, nx, ny, q, paint.flStroke );
 	}
 
 	// ---- this menu -------------------------------------------------------------------

@@ -379,23 +379,22 @@ What's actually *drawn* is the plain unpadded digits (`"%d"`), not the
 padded string — drawing a padded string put the leading blank glyph's
 advance inside the text draw, which left a visible empty gutter on the
 left of a two-digit number and shoved the digits against the box's right
-edge (fixed 2026-09-03). `MeasureFpsModule()` measures both the pinned
-field and the plain digits and derives `flTextOffsetX`, the width
+edge (fixed 2026-09-03). `hudstyle::LayOutNumber()` measures both the pinned
+field and the plain digits and takes the width
 difference (or half of it for a centre anchor), added to the text origin
 so the digits sit at the side of the pinned-width box that faces the
 anchor. The outline and the digits themselves both draw at that same
 offset origin, so they track together.
 
 **Digits hug the anchor's side, not always the box's centre (2026-09-06
-fix).** `flTextOffsetX` used to always be half the pinned-vs-unpadded
+fix).** That offset used to always be half the pinned-vs-unpadded
 width gap, i.e. always centred, regardless of anchor — so with a
 right-hand anchor a reading like `60` (2 digits in the pinned 3-cell box)
 sat centred rather than flush with the screen edge, and visibly drifted
-sideways as the digit count changed (e.g. `60` → `144`). `MeasureFpsModule()`
+sideways as the digit count changed (e.g. `60` → `144`). It
 now takes the anchor's horizontal side (`ParsePlacement()`'s `nHoriz`) and
 places the digits flush left, flush right, or centred to match — left and
-right anchors flush, centre anchor unchanged. The box itself (size and
-`ResolveAnchoredOrigin()`'s placement of it) is untouched by this; only
+right anchors flush, centre anchor unchanged. The box itself is untouched by this; only
 where the digits sit inside it changed. `fps_display_force "<n>"` (a debug
 ConCommand, `-1` or no argument releases it) forces the displayed reading
 to an exact integer, bypassing smoothing, for pixel-measuring this without

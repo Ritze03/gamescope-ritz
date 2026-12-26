@@ -163,8 +163,8 @@ namespace gamescope::config
         // nothing drawn behind the text it had no job left. The readout's
         // invisible box grew by 2*padding and the draw origin moved in by
         // padding, so the padding cancelled out of every placement it took
-        // part in -- exactly (see FpsDisplay.cpp's MeasureFpsModule() and
-        // fpsmath::EdgeShift()) -- and removing it is a pixel-for-pixel
+        // part in -- exactly (see
+        // hudstyle::LayOutNumber()) -- and removing it is a pixel-for-pixel
         // no-op on where the digits land.
         //
         // A stale `"backdrop_opacity"` / `"backdrop_padding"` in somebody's
@@ -230,8 +230,8 @@ namespace gamescope::config
         // justified by backdrop_padding's 6px instead -- the outline stayed
         // inside the backdrop box at any setting -- but with the backdrop
         // gone (above) there is no box to stay inside, and nothing about
-        // the range needs one: MeasureFpsModule() feeds the outline's own
-        // geometric reach into fpsmath::EdgeShift(), so a thicker outline
+        // the range needs one: hudstyle::LayOutNumber() measures the outline
+        // too, so a thicker outline
         // moves the digits in rather than pushing past the margin.
         float outline_strength = 0.0f;
 
@@ -302,7 +302,7 @@ namespace gamescope::config
         std::optional<int> color_fps;
 
         // Placement (scope reduction 2026-09-03): a 9-point anchor plus
-        // pixel margins -- FpsDisplay.cpp's kPlacements/ResolveAnchoredOrigin().
+        // pixel margins -- FpsDisplay.cpp's kPlacements, hudlayout::PlaceAxis().
         // Replaces the named-layout system (HudLayout/HudLayoutModule/
         // HudLayoutFpsModule, and this field's own former `layout_name`),
         // removed the same day as the profiler modules it existed to place

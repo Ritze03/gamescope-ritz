@@ -113,7 +113,7 @@ def cmd_blackcount(a):
 
 
 def cmd_margin(a):
-    """HUD margin fix (2026-09-07, FpsDisplay.cpp's MeasureFpsModule() and
+    """HUD margin fix (2026-09-07, HudStyles.cpp LayOutNumber() and
     superdoc/features/fps-display.md's "Margin"): the configured margin is
     the distance from the screen edge to the OUTERMOST drawn pixel --
     asserted here as the bounding box of every pixel in `box` that differs

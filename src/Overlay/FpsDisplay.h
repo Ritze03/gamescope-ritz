@@ -26,10 +26,12 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
+#include <vector>
 
 class CVulkanCmdBuffer;
 struct FrameInfo_t;
@@ -244,45 +246,9 @@ namespace gamescope
 			}
 		};
 
-		// 2026-09-07 margin fix's pure arithmetic (FpsDisplay.cpp's
-		// MeasureFpsModule(), "margin fix" comment, and fps-display.md's
-		// "Margin" section carry the full reasoning): how far to shift the
-		// digits, along one axis, so that the OUTERMOST drawn pixel on the
-		// side facing the anchored edge -- glyph ink, or the outline's
-		// ink-plus-radius when an outline is drawn -- lands exactly the
-		// configured margin's own distance from the screen edge. Nothing
-		// else pins it there: the readout's box is invisible (the backdrop
-		// that used to fill it is gone, 2026-09-09) and a glyph's ink sits
-		// inside its advance cell by its own side bearing.
-		//
-		// `nSide` is ParsePlacement's own axis numbering: 0 = the near
-		// edge (left/top), 2 = the far edge (right/bottom), 1 = centred
-		// (no edge to hug, so no shift). `flBearing` is the glyph's own
-		// ink offset on this side (MeasureInkExtent()'s left/top, or the
-		// numSize-relative right/bottom gap) -- rounded to a whole pixel
-		// by the caller, see that comment for why; `flOutlineGeomRadius`
-		// is the outline's actual geometric reach (0 when no outline is
-		// drawn), which the ink must sit that far inside of so the ring
-		// itself lands on the margin.
-		//
-		// Until 2026-09-09 this also took the drawn-backdrop flag (a
-		// backdrop pinned the margin with its own crisp rect edge, so the
-		// correction had to be 0 there) and backdrop_padding, which the
-		// draw origin added and the box's size subtracted again -- it
-		// cancelled out of this expression exactly, which is why dropping
-		// it moved no pixel.
-		inline float EdgeShift( int nSide, float flBearing, float flOutlineGeomRadius )
-		{
-			if ( nSide == 1 )
-				return 0.0f;
-			const float flInset = flBearing - flOutlineGeomRadius;
-			return ( nSide == 0 ) ? -flInset : flInset;
-		}
-
 		// ---- the visibility floor (2026-09-14) ---------------------------
 		//
-		// The bearing EdgeShift() cancels used to be read straight off the
-		// glyph's metric box (ImFontGlyph::X0/Y0/X1/Y1). That box is the
+		// The ink used to be read straight off the glyph's metric box (ImFontGlyph::X0/Y0/X1/Y1). That box is the
 		// rasteriser's tight bitmap, and its edge row is whatever slice of
 		// the outline's curve fell into the last pixel -- for a round '0'
 		// (the pinned reference) that is the cap-height / baseline
@@ -378,6 +344,74 @@ namespace gamescope
 			box.y1 = y1 + 1;
 			box.bAny = true;
 			return box;
+		}
+
+		// ---- the outline -------------------------------------------------
+		// Where the text is stamped again in black, in the order it is drawn: rings one pixel
+		// apart out to the radius, each stamp on a whole pixel. Below 1 px the ring keeps its
+		// one pixel and gets fainter instead. Drawn and measured from this one list: a radius
+		// between two whole pixels reaches differently far to each side.
+		struct Stamp { int x, y; };
+		inline std::vector<Stamp> OutlineStamps( float flRadius )
+		{
+			std::vector<Stamp> v;
+			if ( flRadius <= 0.0f )
+				return v;
+			const float flGeom = std::max( flRadius, 1.0f );
+			const int nRings = (int)std::ceil( flGeom );
+			for ( int nRing = 1; nRing <= nRings; nRing++ )
+			{
+				const float r = flGeom * (float)nRing / (float)nRings;
+				const int n = std::clamp( (int)std::ceil( 2.0f * 3.14159265f * r / 0.75f ), 8, 48 );
+				for ( int i = 0; i < n; i++ )
+				{
+					const float a = 2.0f * 3.14159265f * (float)i / (float)n;
+					v.push_back( { (int)std::lround( std::cos( a ) * r ), (int)std::lround( std::sin( a ) * r ) } );
+				}
+			}
+			return v;
+		}
+
+		// ScanInk() for the outline of a glyph: every stamp of opacity flAlpha over the others,
+		// so faint rows add up. The box is in the same bitmap pixels and may start below 0.
+		inline InkBox ScanOutline( const uint8_t *pAlpha, int nWidth, int nHeight, int nStride, int nStep, const std::vector<Stamp> &stamps, float flAlpha, int nFloor )
+		{
+			InkBox box;
+			int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+			for ( const Stamp &s : stamps )
+			{
+				x0 = std::min( x0, s.x ); x1 = std::max( x1, s.x );
+				y0 = std::min( y0, s.y ); y1 = std::max( y1, s.y );
+			}
+			x1 += nWidth;
+			y1 += nHeight;
+			const auto Shows = [ & ]( int x, int y )
+			{
+				float flLeft = 1.0f;
+				for ( const Stamp &s : stamps )
+				{
+					const int a = x - s.x, b = y - s.y;
+					if ( a >= 0 && b >= 0 && a < nWidth && b < nHeight )
+						flLeft *= 1.0f - flAlpha * (float)pAlpha[ (ptrdiff_t)b * nStride + (ptrdiff_t)a * nStep ] / 255.0f;
+				}
+				return ( 1.0f - flLeft ) * 255.0f >= (float)nFloor;
+			};
+			const auto Row = [ & ]( int y ) { for ( int x = x0; x < x1; x++ ) if ( Shows( x, y ) ) return true; return false; };
+			const auto Column = [ & ]( int x ) { for ( int y = y0; y < y1; y++ ) if ( Shows( x, y ) ) return true; return false; };
+			while ( y0 < y1 && !Row( y0 ) ) y0++;
+			if ( stamps.empty() || y0 >= y1 )
+				return box;
+			while ( !Row( y1 - 1 ) ) y1--;
+			while ( !Column( x0 ) ) x0++;
+			while ( !Column( x1 - 1 ) ) x1--;
+			return { x0, y0, x1, y1, true };
+		}
+
+		inline InkBox Union( const InkBox &a, const InkBox &b )
+		{
+			if ( !a.bAny || !b.bAny )
+				return a.bAny ? a : b;
+			return { std::min( a.x0, b.x0 ), std::min( a.y0, b.y0 ), std::max( a.x1, b.x1 ), std::max( a.y1, b.y1 ), true };
 		}
 	}
 

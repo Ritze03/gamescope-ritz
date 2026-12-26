@@ -122,7 +122,7 @@ namespace gamescope::overlay
 		float FontPx( const Pane::Style &o ) { return fonts::RasterSize( ui::Px( o.s * kEmToFont ) ); }
 
 		// Since when each kind is on screen; one that was gone for a frame appears again.
-		struct { double flAt = 0.0; int nSeen = -9; } s_Shown[ (int)PictureKind::Count ];
+		struct { double flAt = 0.0; int nSeen = -9; int nCorner = 0; double flBusy = 0.0; } s_Shown[ (int)PictureKind::Count ];
 	}
 
 	bool Pane::IsGame( PictureKind eKind ) { const View &v = ViewOf( eKind ); return v.fnGame && v.fnGame(); }
@@ -209,6 +209,7 @@ namespace gamescope::overlay
 	{
 		const float flSize = FontPx( o );
 		const float flX = o.a == Align::Left ? x : x - TextW( s, o ) * ( o.a == Align::Center ? 0.5f : 1.0f );
+		Keep( flX, y - o.s, TextW( s, o ), o.s * 1.3f );
 		kit::Text( kit::Dl(), Px( flX, y ), Spec( o ), flSize, A( o.c ? o.c : Col( Role::OnPane2 ) ), s.c_str() );
 	}
 	float Pane::Label( float x, float y, const std::string &s, const Style &o_ ) const
@@ -219,6 +220,7 @@ namespace gamescope::overlay
 		o.c = o.c ? o.c : Col( Role::OnPane );
 		o.a = Align::Left;
 		const float flW = TextW( s, o ) + 14.0f, x0 = o_.a == Align::Right ? x - flW : o_.a == Align::Center ? x - flW * 0.5f : x;
+		Keep( x0, y, flW, 22.0f );
 		Rect( x0, y, flW, 22.0f, palette::Black( o.bg ), 5.0f );
 		Text( x0 + 7.0f, y + 15.5f, s, o );
 		return flW;
@@ -264,6 +266,7 @@ namespace gamescope::overlay
 		if ( rw < 0.0f ) { x += rw; rw = -rw; }
 		if ( rh < 0.0f ) { y += rh; rh = -rh; }
 		m_Parts.push_back( { x, y, rw, rh, sTitle, sText, flDelay } );
+		Keep( x, y, rw, rh );
 	}
 
 	namespace
@@ -310,7 +313,7 @@ namespace gamescope::overlay
 	}
 
 	// The part under the pointer, its card, and the "?" that says there is one.
-	void Pane::DrawTips( bool bPlain )
+	void Pane::DrawTips( bool bPlain, int &nCorner, double &flBusy )
 	{
 		static Part  s_Shown;
 		static float s_flShown = 0.0f;
@@ -320,7 +323,24 @@ namespace gamescope::overlay
 			s_flShown = 0.0f;
 			return;
 		}
-		Tip( w - 28.0f, h - 28.0f, 28.0f, 28.0f, "What is this?", "Point at a line, a block or a colour: each part says what it means." );
+		// The "?" stays while its corner is free. It leaves one that is taken for longer than a glide
+		// takes, but never during a drag nor from under the pointer. flBusy: since when, 0 = it is free.
+		pictures::Box at = pictures::HelpAt( nCorner, w, h );
+		const int nFree = pictures::HelpCorner( nCorner, w, h, m_Taken );
+		const double flNow = ImGui::GetTime();
+		if ( nFree == nCorner || ImGui::IsAnyItemActive() || Over( at.x - 7.0f, at.y - 7.0f, at.w + 14.0f, at.h + 14.0f ) )
+			flBusy = 0.0;
+		else if ( flBusy == 0.0 )
+			flBusy = flNow;
+		if ( flBusy < 0.0 || ( flBusy > 0.0 && flNow - flBusy > 0.3 ) )
+		{
+			nCorner = nFree;
+			flBusy = 0.0;
+			at = pictures::HelpAt( nCorner, w, h );
+		}
+		else if ( flBusy > 0.0 )
+			kit::NoteMoving();
+		Tip( at.x - 1.0f, at.y - 1.0f, 28.0f, 28.0f, "What is this?", "Point at a line, a block or a colour: each part says what it means." );
 		const Part *pAt = nullptr;
 		for ( const Part &q : m_Parts )
 		{
@@ -351,7 +371,7 @@ namespace gamescope::overlay
 			Box( x0, y0, x1 - x0, y1 - y0, Accent( 1.0f ), 1.5f, 5.0f );
 			flAlpha = 1.0f;
 		}
-		const float x = w - 17.0f, y = h - 17.0f;
+		const float x = at.x + at.w * 0.5f, y = at.y + at.h * 0.5f;
 		Disc( x, y, 10.0f, bHelp ? Accent( 1.0f ) : bInside ? Col( Role::OnPane ) : WithAlpha( Col( Role::PaneGround ), 0.72f ) );
 		if ( !bHelp && !bInside )
 			Ring( x, y, 9.4f, palette::White( 0.34f ), 1.2f );
@@ -469,7 +489,11 @@ namespace gamescope::overlay
 		const double flNow = ImGui::GetTime();
 		auto &shown = s_Shown[ (int)v.eKind ];
 		if ( ImGui::GetFrameCount() - shown.nSeen > 1 )
+		{
 			shown.flAt = flNow;
+			shown.nCorner = 0;
+			shown.flBusy = -1.0;      // finds its corner at once
+		}
 		shown.nSeen = ImGui::GetFrameCount();
 		Pane c;
 		c.m_rc = rc;
@@ -499,7 +523,7 @@ namespace gamescope::overlay
 		if ( bGame )
 			Item( c, "all", 0.0f, 0.0f, c.w, c.h, bInput, &bHover, &bHeld );
 		v.fn( c );
-		c.DrawTips( v.bPlain );
+		c.DrawTips( v.bPlain, shown.nCorner, shown.flBusy );
 		ImGui::PopClipRect();
 		ImGui::PopID();
 		ImGui::PopID();

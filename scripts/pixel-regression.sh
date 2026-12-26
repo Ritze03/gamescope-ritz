@@ -417,13 +417,13 @@ CH_GAPINV_MAX_OFF=12
 # Shrink-rate / Animate-back (crosshair-shrink-rate, crosshair-reverse): the
 # pixel path at 1:1, width 1 and the outline off so an arm is one exact run of
 # CH_LINE_COLOR along its ray (pixel_regression_sample.py gap_len()). Slow
-# animations so screenshot latency (~50-150 ms observed) is a fraction of a
-# pixel: 20 px of edge travel over 4 s is 5 px/s.
+# animations so screenshot latency (~50-150 ms observed) is about a pixel at
+# most: 20 px of edge travel over 2 s, the longest "Time to hide", is 10 px/s.
 CH_ANIM_LINE_WIDTH=1
-CH_SHRINK_HIDE_MS=4000
-CH_SHRINK_T1_MS=400;  CH_SHRINK_T2_MS=1200   # phase 1 (gap closes over the first 8/20 = 1600 ms)
-CH_SHRINK_T3_MS=2400; CH_SHRINK_T4_MS=3200   # phase 2 (arms shorten)
-CH_SHRINK_T5_MS=2000                          # the 50 % capture (taken between T2 and T3)
+CH_SHRINK_HIDE_MS=2000
+CH_SHRINK_T1_MS=200;  CH_SHRINK_T2_MS=600    # phase 1 (gap closes over the first 8/20 = 800 ms)
+CH_SHRINK_T3_MS=1200; CH_SHRINK_T4_MS=1600   # phase 2 (arms shorten)
+CH_SHRINK_T5_MS=1000                          # the 50 % capture (taken between T2 and T3)
 CH_SHRINK_TOL_PX=1                            # rate difference over the phase-1 interval, and the 50 % state
 CH_REVERSE_HIDE_MS=2000
 CH_REVERSE_RELEASE_MS=1000                    # release at 50 %
@@ -1127,33 +1127,9 @@ assert_hud_margin() {
 	local tol_edge="$HUD_MARGIN_TOL_EXACT"
 	if [[ "$outline" == "1" ]]; then
 		diff_edge="$HUD_MARGIN_DIFF_EDGE_OUTLINE"
-		# 2026-09-29: the outline-on *-edge case can no longer be tol 0 on
-		# the LEFT/RIGHT edges specifically. The horizontal margin
-		# correction now comes from the WORST-reaching digit across
-		# '0'..'9' (FpsDisplay.cpp's CachedWorstCaseDigitBearingsHoriz(),
-		# the hud-side-gap fix), not from '0' alone -- deliberately, so no
-		# digit can ever overflow the margin on that axis (fps-display.md's
-		# "Margin"). This capture displays "60" (this script's
-		# FORCED_FPS), and '6'/'0' are not always the deepest-reaching
-		# digit at every size/outline combination, so the horizontal
-		# *-edge floor can land up to 1px inside the margin here even
-		# though the fix is working exactly as intended -- the same slack
-		# the *-ink case below has always carried. tol 0 would only be
-		# meaningful again if this capture always displayed the actual
-		# worst-case digit for its own font size, which is neither
-		# knowable at config-write time nor stable across a resize.
-		#
-		# The VERTICAL (top/bottom) correction is UNCHANGED -- still the
-		# single '0'-reference plus the 2026-09-28 bottom-anchor nudge, at
-		# the user's explicit request to keep that axis exactly as
-		# approved ("The FPS display looks perfectly fine"). tol 1 is
-		# applied to the whole outline-edge assertion regardless of axis
-		# only because assert_hud_margin() checks both edges of a corner
-		# in one call; it does not mean the vertical axis needs the extra
-		# slack on its own -- and it does not hide a real vertical
-		# regression here, since -- see below -- the top/bottom axis
-		# already carries an unrelated, pre-existing exact-tol0 gap on
-		# margin 8 that predates this task entirely.
+		# The box is measured over all ten digits (hudstyle::LayOutNumber()), so the
+		# number shown here may stay up to 1px inside it: tol 1. That it never reaches
+		# past the margin at any size is tests/test_hud_ink.cpp's job.
 		tol_edge="$HUD_MARGIN_TOL_INK"
 	fi
 	run_sampler margin "$shot" "$bx0" "$by0" "$bx1" "$by1" \
@@ -1187,8 +1163,7 @@ check_hud_margin() {
 				"$mval" "$mval" "hud-margin-${anchor}-m${mval}" 0
 
 			# Outline on: the outermost drawn pixel is now the outline's own
-			# outer ring, not the digits' ink, and MeasureFpsModule() has to
-			# subtract its reach for the margin to still land. This is the
+			# outer ring, not the digits' ink; the box includes it. This is the
 			# case that replaced the retired backdrop-on one.
 			set_val "hud.outline_strength" "$HUD_OUTLINE_STRENGTH"
 			shot="$(take_screenshot "21-hud-margin-${anchor}-m${mval}-outline")"
@@ -1219,10 +1194,9 @@ check_hud_margin() {
 # HUD side-edge bearing sweep (2026-09-29, diagnostic) -- reproduces, then
 # stays as a way to re-check, the "1px gap at the right edge with the
 # outline on" residual fps-display.md's "Margin" section used to carry as a
-# known limitation (traced to MeasureFpsModule() assuming the pinned '0'
-# reference is always the font's deepest-reaching digit, which turned out
-# false for the outline path at some sizes -- see FpsDisplay.cpp's
-# CachedWorstCaseDigitBearings() comment for the fix). NOT part of the
+# known limitation (traced to the pinned '0' being taken for
+# the font's deepest-reaching digit, which it is not at some sizes with the
+# outline; hudstyle::LayOutNumber() measures all ten). NOT part of the
 # default run: it is roughly a 13-size x 2-outline x 3-value sweep per edge
 # pair, which would noticeably slow every ordinary invocation for a defect
 # class hud-margin's own compact check (below) already pins at one size.
@@ -1289,23 +1263,10 @@ check_hud_side_sweep() {
 	write_config
 }
 
-# HUD side-edge bearing regression (2026-09-29, permanent, compact) --
-# HORIZONTAL AXIS ONLY, see CachedWorstCaseDigitBearingsHoriz()'s own
-# comment in FpsDisplay.cpp for why the vertical axis is untouched (the
-# user had already approved that axis's behaviour going into this task).
-#
-# Right/top edges: pins the sizes the pre-fix sweep (HUD_SIDE_SWEEP=1)
-# measured actually failing with the outline on and "14" forced -- 20 and
-# 36 had a 1px top gap (vertical axis, unaffected by this fix, kept here
-# only as part of the same "right,top" edge pair the sampler checks in one
-# call), 28 and 40 a 1px right OVERFLOW -- so a regression back to the
-# single-'0'-reference measurement on the RIGHT edge fails loudly without
-# paying the full sweep's runtime on every invocation. tol 1, not 0: the
-# worst-case-digit fix is explicitly allowed to leave a shallower digit up
-# to 1px inside the margin on the axis it actually corrects (right) --
-# what this pins is the absence of the pre-fix RIGHT-edge OVERFLOW
-# (measured right=23 at these exact sizes), which a tol-1 check around
-# expect=24 still catches (22 or below fails).
+# HUD side-edge bearing regression (2026-09-29, permanent, compact): the sizes
+# where a single reference digit once put another one past the margin. The box is
+# measured over all ten digits now (hudstyle::LayOutNumber()), so a digit may stay
+# up to 1px inside: tol 1.
 HUD_SIDE_SIZES=(20 28 36 40)
 HUD_SIDE_TOL=1
 
@@ -1327,19 +1288,12 @@ check_hud_side_bearing() {
 			"$HUD_SIDE_MARGIN" "$HUD_SIDE_MARGIN" "$HUD_SIDE_TOL" "hud-side-bearing-s${size}-outline-edge"
 	done
 
-	# Vertical-axis sanity check, at the user's explicit request: the
-	# approved bottom-right/margin-0/plain-HUD behaviour (single '0'
-	# reference, no worst-case-digit scan on this axis) stays exact for
-	# values that are NOT "60" (this script's own FORCED_FPS) -- "12" and
-	# "88" -- proving the untouched vertical axis is genuinely
-	# value-independent too, the same property `hud-margin`'s own
-	# digits4 case already pins for the horizontal one. tol 0: at margin 0
-	# with the outline off, 7d5c689's own check (see fps-display.md's
-	# "2026-09-14" measurements) has always read this exact.
+	# At margin 0 the round digits stand on the screen's last row, whatever the
+	# value: 68 and 88, tol 0. (Flat ones like 12 may end one row higher.)
 	write_config_hud_margin "bottom-right" 0 0
 	start_instance "$BG_MID_HEX"
 	local value
-	for value in 12 88; do
+	for value in 68 88; do
 		gsctl fps_display_force "$value" >/dev/null 2>&1 || true
 		sleep "$SETTLE_S"
 		shot="$(take_screenshot "24-hud-side-bearing-bottomright-m0-v${value}")"

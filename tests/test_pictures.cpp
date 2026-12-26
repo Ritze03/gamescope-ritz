@@ -80,3 +80,21 @@ TEST_CASE( "the HUD's number against the rate: a steady game is a flat line at a
 		CHECK( t.Hud( nLast, true ) == Approx( fps ).epsilon( 0.01 ) );
 	}
 }
+
+TEST_CASE( "the ? of a picture stands in a free corner and stays there", "[pictures]" )
+{
+	const float w = 480.0f, h = 270.0f;
+	const Box hudBR{ 400, 230, 70, 30 }, hudTL{ 10, 10, 70, 30 }, label{ 10, 12, 110, 22 }, ground{ 0, 0, w, h };
+	REQUIRE( HelpCorner( 0, w, h, {} ) == 0 );
+	REQUIRE( HelpCorner( 0, w, h, { ground, hudTL } ) == 0 );       // the ground counts for nothing
+	REQUIRE( HelpCorner( 0, w, h, { ground, hudBR, label } ) == 1 );
+	REQUIRE( HelpCorner( 1, w, h, { hudTL } ) == 1 );               // free where it is: it does not go back
+	REQUIRE( HelpCorner( 0, w, h, { hudBR, label, { 380, 10, 90, 22 } } ) == 2 );
+	REQUIRE( HelpCorner( 0, w, h, { hudBR, label, { 380, 10, 90, 22 }, { 10, 240, 60, 22 } } ) >= 0 );
+	for ( int n = 0; n < 4; n++ )
+	{
+		const Box b = HelpAt( n, w, h );
+		REQUIRE( HelpCorner( n, w, h, { b } ) != n );
+		REQUIRE( b.x >= 0 ); REQUIRE( b.y >= 0 ); REQUIRE( b.x + b.w <= w ); REQUIRE( b.y + b.h <= h );
+	}
+}

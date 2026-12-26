@@ -13,6 +13,7 @@
 #include "UI/Colors.h"
 #include "UI/Kit.h"
 #include "UI/Registry.h"
+#include "PictureMath.h"
 
 #include <string>
 #include <vector>
@@ -83,6 +84,9 @@ namespace gamescope::overlay
 		// "What is this?": names a part of the picture. The smallest part under the pointer wins, its
 		// card comes after flDelay seconds; in a plain drawing the rest of the picture steps back.
 		void Tip( float x, float y, float rw, float rh, const std::string &sTitle, const std::string &sText = "", float flDelay = 0.0f );
+		// The "?" goes to a corner without texts, labels and named parts. For anything else that
+		// must not be hidden:
+		void Keep( float x, float y, float rw, float rh ) const { m_Taken.push_back( { x, y, rw, rh } ); }
 
 		// An area to click.
 		bool Click( const char *pszId, float x, float y, float rw, float rh, bool *pbHover = nullptr );
@@ -125,10 +129,11 @@ namespace gamescope::overlay
 	private:
 		struct Part { float x, y, w, h; std::string sTitle, sText; float flDelay; };
 		ImU32 A( ImU32 col ) const { return flAlpha >= 1.0f ? col : ui::Dim( col, std::max( 0.0f, flAlpha ) ); }
-		void  DrawTips( bool bPlain );
+		void  DrawTips( bool bPlain, int &nCorner, double &flBusy );
 
 		ImRect m_rc;
 		bool   m_bInput = true;
 		std::vector<Part> m_Parts;
+		mutable std::vector<pictures::Box> m_Taken;
 	};
 }

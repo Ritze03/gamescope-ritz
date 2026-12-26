@@ -983,30 +983,6 @@ namespace gamescope
 		{
 			return kPlacements[std::clamp( nVert, 0, 2 )][std::clamp( nHoriz, 0, 2 )];
 		}
-
-		// Resolves `anchor`'s named 3x3 cell, offset by the independent
-		// margin_x/margin_y, into the box's top-left pixel position --
-		// replaces the old per-module HudLayout::x/y/origin resolution
-		// (ResolveModuleOrigin(), deleted with the rest of the module
-		// framework) now that there is only ever one box to place. Clamped
-		// fully on-screen so a large margin can never push the box off the
-		// edge of the display.
-		ImVec2 ResolveAnchoredOrigin( const std::string &sAnchor, float flMarginX, float flMarginY, ImVec2 boxSize, ImVec2 ioDisplay )
-		{
-			int nVert = 0, nHoriz = 2;
-			ParsePlacement( sAnchor, nVert, nHoriz );
-
-			const float flX = ( nHoriz == 0 ) ? flMarginX
-				: ( nHoriz == 1 ) ? ( ioDisplay.x - boxSize.x ) * 0.5f
-				: ( ioDisplay.x - flMarginX - boxSize.x );
-			const float flY = ( nVert == 0 ) ? flMarginY
-				: ( nVert == 1 ) ? ( ioDisplay.y - boxSize.y ) * 0.5f
-				: ( ioDisplay.y - flMarginY - boxSize.y );
-
-			return ImVec2(
-				std::clamp( flX, 0.0f, std::max( 0.0f, ioDisplay.x - boxSize.x ) ),
-				std::clamp( flY, 0.0f, std::max( 0.0f, ioDisplay.y - boxSize.y ) ) );
-		}
 	}
 
 	// -------------------------------------------------------------------
@@ -1017,219 +993,15 @@ namespace gamescope
 	// -------------------------------------------------------------------
 
 	// Measured layout: every string/size the draw half needs, computed once
-	// so the readout's own box size is known before DrawFpsModuleContent()
+	// so the readout's own box size is known before hudstyle::DrawNumber()
 	// draws into it.
 	struct FpsModuleLayout
 	{
-		bool bDrawOutline = false;
-		float flOutlineRadius = 0.0f; // px, 0 = no outline
 		ImU32 textColor = 0;
-		char szNum[32] = ""; // unpadded text actually drawn ("144" or "40 > 280") -- see flTextOffsetX
+		char szNum[32] = ""; // unpadded text actually drawn ("144" or "40 > 280")
 		char szPinned[24] = ""; // the widest it can get at this digit count ("000 > 000"), what the box is sized from
-		ImVec2 numSize{};
-		ImVec2 textSize{};
-		float flContentWidth = 0.0f;
-		float flContentHeight = 0.0f;
-		// The gap between the pinned field width (>= 3 glyph cells,
-		// fpsmath::PinnedDigitCount) and this number's own (unpadded) width,
-		// added to the draw origin so the digits sit at the side of the
-		// pinned-width box that faces the anchor -- see MeasureFpsModule()'s
-		// own comment (2026-09-06: was always half this gap, i.e. always
-		// centred, regardless of anchor).
-		float flTextOffsetX = 0.0f;
-		// 2026-09-07 margin fix: the extra shift (on top of flTextOffsetX)
-		// that pulls the digits toward the anchor's facing edge, since
-		// nothing else pins them to the readout's own invisible box -- see
-		// MeasureFpsModule()'s own comment below and fps-display.md's
-		// "Margin" section. Zero on an axis the anchor centres rather than
-		// hugs an edge on.
-		float flEdgeShiftX = 0.0f;
-		float flEdgeShiftY = 0.0f;
-		// Pixel font (fps_display.font == "pixel", hud-pixel-font.md): the
-		// step the line is drawn at and the whole-pixel outline width. When
-		// bPixel is set the ink-extent fields above are unused (bearing 0).
-		bool bPixel = false;
-		hudpixel::Step pixelStep{};
-		int nPixelOutline = 0;
+		hudstyle::NumberBox box;    // style Number: its size and where its text starts in it
 	};
-
-	// The ink bounding box of `text` at `flFontSize`, in the same pixel
-	// space AddText()/RenderText() place glyphs in relative to the pen
-	// position they are drawn at (i.e. BEFORE that position's own per-draw
-	// IM_TRUNC snap -- see DrawFpsModuleContent()'s outline comment for why
-	// that snap does not disturb offsets measured relative to the pen
-	// itself). This is NOT what ImFont::CalcTextSizeA() returns: that is
-	// the ADVANCE box (cursor-to-cursor cell width, full line height from
-	// the font's ascent/descent), whereas this is the tight box the glyphs'
-	// own ink actually occupies -- the two differ by each glyph's side
-	// bearing (left/right) and by how far short of the font's full
-	// ascent/descent a digit's cap-height/no-descender ink falls (top/
-	// bottom). That gap is exactly what let the margin land wrong before
-	// 2026-09-07 -- see MeasureFpsModule()'s own
-	// comment for how this is used to correct it, and fps-display.md's
-	// "Margin" section for the measured numbers.
-	//
-	// 2026-09-14: "ink" is no longer the glyph's metric box
-	// (ImFontGlyph::X0/Y0/X1/Y1) but the box of the atlas pixels whose
-	// coverage reaches `nFloor` -- fpsmath::ScanInk() over the glyph's own
-	// baked bitmap, fpsmath::InkCoverageFloor() for why the floor depends
-	// on how the readout is blended. The metric box is the rasteriser's
-	// tight bitmap and its edge row can be a few-percent sliver of a round
-	// glyph's overshoot that never survives the composite's blend, which
-	// put the digits 1 px further in than the margin at the sizes where
-	// the overshoot's pixel phase produced such a row (FpsDisplay.h's own
-	// comment above the floors carries the numbers). The metric box is
-	// kept as the fallback for a glyph whose bitmap cannot be read (no
-	// CPU pixels, or an empty rect) so the correction never disappears.
-	using hudstyle::InkExtent;
-	InkExtent hudstyle::MeasureInkExtent( ImFont *pFont, float flFontSize, const char *text, int nFloor )
-	{
-		ImFontBaked *pBaked = pFont->GetFontBaked( flFontSize );
-		const float flScale = pBaked->Size > 0.0f ? flFontSize / pBaked->Size : 1.0f;
-
-		InkExtent ext{ FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX };
-		float flPenX = 0.0f;
-		bool bAny = false;
-		for ( const char *p = text; *p; )
-		{
-			// FindGlyph() bakes the glyph on demand, so its atlas rect is
-			// live in the atlas's current texture by the time it returns.
-			ImFontGlyph *pGlyph = pBaked->FindGlyph( (ImWchar)hudpixel::DecodeUtf8( p ) );
-			if ( pGlyph && pGlyph->Visible )
-			{
-				// The metric box: what this measured until 2026-09-14, and
-				// the fallback below.
-				float flX0 = pGlyph->X0, flY0 = pGlyph->Y0, flX1 = pGlyph->X1, flY1 = pGlyph->Y1;
-
-				ImFontAtlas *pAtlas = pFont->OwnerAtlas;
-				ImTextureData *pTex = pAtlas ? pAtlas->TexData : nullptr;
-				if ( pTex && pTex->Pixels && pTex->Width > 0 && pTex->Height > 0 )
-				{
-					// The glyph's rect in the atlas, from its UVs (the same
-					// texels the quad samples; U/V are texel-edge aligned
-					// so rounding recovers the packed rect exactly).
-					const int nTexX0 = (int)std::lround( pGlyph->U0 * (float)pTex->Width );
-					const int nTexX1 = (int)std::lround( pGlyph->U1 * (float)pTex->Width );
-					const int nTexY0 = (int)std::lround( pGlyph->V0 * (float)pTex->Height );
-					const int nTexY1 = (int)std::lround( pGlyph->V1 * (float)pTex->Height );
-					const int nRectW = nTexX1 - nTexX0;
-					const int nRectH = nTexY1 - nTexY0;
-					if ( nRectW > 0 && nRectH > 0 && nTexX0 >= 0 && nTexY0 >= 0 && nTexX1 <= pTex->Width && nTexY1 <= pTex->Height )
-					{
-						const int nBpp = pTex->BytesPerPixel;
-						// RGBA32 keeps coverage in the alpha byte; Alpha8 is
-						// coverage alone.
-						const uint8_t *pAlpha = (const uint8_t *)pTex->GetPixelsAt( nTexX0, nTexY0 ) + ( nBpp == 4 ? 3 : 0 );
-						const fpsmath::InkBox box = fpsmath::ScanInk( pAlpha, nRectW, nRectH, pTex->Width * nBpp, nBpp, nFloor );
-						if ( box.bAny )
-						{
-							// Map bitmap pixels back onto the metric box: the
-							// quad stretches the rect linearly onto
-							// [X0,X1) x [Y0,Y1), 1:1 when baked at this size.
-							const float flPxW = ( pGlyph->X1 - pGlyph->X0 ) / (float)nRectW;
-							const float flPxH = ( pGlyph->Y1 - pGlyph->Y0 ) / (float)nRectH;
-							flX1 = pGlyph->X0 + (float)box.x1 * flPxW;
-							flY1 = pGlyph->Y0 + (float)box.y1 * flPxH;
-							flX0 = pGlyph->X0 + (float)box.x0 * flPxW;
-							flY0 = pGlyph->Y0 + (float)box.y0 * flPxH;
-						}
-					}
-				}
-
-				ext.left   = std::min( ext.left,   flPenX + flX0 * flScale );
-				ext.right  = std::max( ext.right,  flPenX + flX1 * flScale );
-				ext.top    = std::min( ext.top,    flY0 * flScale );
-				ext.bottom = std::max( ext.bottom, flY1 * flScale );
-				bAny = true;
-			}
-			flPenX += pGlyph ? pGlyph->AdvanceX * flScale : 0.0f;
-		}
-		return bAny ? ext : InkExtent{ 0.0f, 0.0f, 0.0f, 0.0f };
-	}
-
-	// ---- worst-case digit bearings, HORIZONTAL AXIS ONLY, computed once
-	// per setting (2026-09-29 fix) ---------------------------------------
-	//
-	// The report this fixes: with the outline ON, certain (font size,
-	// digit) pairs sit 1px short of the margin at the RIGHT edge -- e.g.
-	// "14" at 14px, and (measured during the fix) some sizes overflow PAST
-	// the margin instead. Cause: the margin correction below used to be
-	// measured off a SINGLE reference glyph, the pinned '0'-run (szPadded),
-	// on the theory that a round '0' carries the font's deepest
-	// cap-height/baseline overshoot in every direction, so any other digit
-	// sits a safe pixel further IN, never further out. That theory is false
-	// on the horizontal axis at some (size, outline) combinations, specific
-	// to the outline's coverage floor (kInkFloorOutline, FpsDisplay.h): at
-	// some sizes a different digit's own bitmap clears that floor's
-	// threshold one column further toward the edge than '0's does (a real,
-	// measured case: digit '4' at 14px/floor 16 has ext.right = 7 against
-	// its own 6px advance -- its ink genuinely overshoots its own cell),
-	// which made '0' understate how far the real digit can reach.
-	//
-	// **Scope: LEFT and RIGHT only.** The VERTICAL axis (top/bottom) keeps
-	// the single-'0'-reference measurement and the 2026-09-28
-	// `kBottomAnchorNudgePx` fix below UNCHANGED -- the user had already
-	// signed off on that behaviour ("The FPS display looks perfectly fine",
-	// re: the bottom edge, immediately before this task) and this task's
-	// own report was specifically "the one pixel gap towards the SIDE".
-	// Extending the worst-case scan to the vertical axis (an earlier cut of
-	// this fix did exactly that) reopened the approved bottom-edge
-	// behaviour: it produced a 1px bottom gap for the common case (a
-	// leading/trailing digit set without an '8' in it) that the approved
-	// 7d5c689 nudge did not have. Caught in review before merge; left
-	// exactly as approved.
-	//
-	// The fix: compute the correction from ALL TEN digits, once, and cache
-	// it -- never from whichever digit happens to be on screen. For LEFT
-	// and RIGHT this takes the SMALLEST bearing (deepest ink reach) any of
-	// '0'..'9' produces at the current (font size, ink floor) pair -- ink
-	// floor already encodes both outline on/off and Fixed/Inverted colour
-	// mode (InkCoverageFloor()), so no other input changes which digit is
-	// deepest. Whichever digit is actually displayed, its own true bearing
-	// is >= this minimum, so it can never overflow past the margin; a
-	// shallower digit simply sits up to a few pixels further in, same trade
-	// the single-'0' scheme always made, just now bounded by a real worst
-	// case instead of an assumed one. The on-screen position therefore
-	// still never depends on the displayed VALUE -- it depends only on the
-	// settings that change glyph ink, the same contract the pinned-width
-	// box sizing above already relies on.
-	struct HorizDigitBearings { float left = 0.0f, right = 0.0f; };
-
-	static HorizDigitBearings MeasureWorstCaseDigitBearingsHoriz( ImFont *pFont, float flFontSize, int nInkFloor )
-	{
-		HorizDigitBearings out;
-		out.left = out.right = FLT_MAX;
-		char szDigit[2] = { '0', '\0' };
-		for ( char c = '0'; c <= '9'; c++ )
-		{
-			szDigit[0] = c;
-			const ImVec2 adv = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, szDigit );
-			const InkExtent ext = hudstyle::MeasureInkExtent( pFont, flFontSize, szDigit, nInkFloor );
-			out.left  = std::min( out.left,  std::round( ext.left ) );
-			out.right = std::min( out.right, std::round( adv.x - ext.right ) );
-		}
-		return out;
-	}
-
-	// Cached until (font, font size, ink floor) changes -- a slider release
-	// or a Fixed/Inverted/outline toggle recomputes it once, every other
-	// frame (and every value change) just reads the cache. Not a config
-	// generation counter: these three inputs are exactly the ones that can
-	// change which digit's bitmap is deepest, and comparing them directly is
-	// cheaper and cannot go stale the way a missed invalidation could.
-	static const HorizDigitBearings &CachedWorstCaseDigitBearingsHoriz( ImFont *pFont, float flFontSize, int nInkFloor )
-	{
-		struct Cache { ImFont *pFont = nullptr; float flFontSize = -1.0f; int nInkFloor = -1; HorizDigitBearings bearings; };
-		static Cache s_Cache;
-		if ( s_Cache.pFont != pFont || s_Cache.flFontSize != flFontSize || s_Cache.nInkFloor != nInkFloor )
-		{
-			s_Cache.pFont = pFont;
-			s_Cache.flFontSize = flFontSize;
-			s_Cache.nInkFloor = nInkFloor;
-			s_Cache.bearings = MeasureWorstCaseDigitBearingsHoriz( pFont, flFontSize, nInkFloor );
-		}
-		return s_Cache.bearings;
-	}
 
 	// Phase 2's spike reaction used to have two halves: Fixed mode inverts
 	// the number's own colour (below, still there), and Inverted mode --
@@ -1257,9 +1029,9 @@ namespace gamescope
 	// edge and visibly drifted sideways as the digit count changed (e.g.
 	// 60 -> 144). Left/right anchors now flush the digits to that same
 	// side of the box; centre keeps the old centred behaviour. The box
-	// itself (boxSize, and so ResolveAnchoredOrigin's placement of it) is
+	// itself (and so its placement) is
 	// unchanged by this -- only where the digits sit inside it.
-	static FpsModuleLayout MeasureFpsModule( int nFps, int nOut, bool bGenerating, int nVert, int nHoriz )
+	static FpsModuleLayout MeasureFpsModule( int nFps, int nOut, bool bGenerating, int nHoriz )
 	{
 		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
 		FpsModuleLayout L;
@@ -1313,22 +1085,6 @@ namespace gamescope
 			L.textColor = ImGui::ColorConvertFloat4ToU32( col );
 		}
 
-		// ---- outline --------------------------------------------------
-		// A SIZE in pixels, not an opacity: the setting is the outline's
-		// radius, 0 to 4 px (the user asked for "the max outline size
-		// should be 4.0"). It is always solid black -- an outline that
-		// fades out as it grows would read as a blur, which is exactly
-		// what the drop shadow it replaced was rejected for. Stacking
-		// translucent offset copies could not stay solid at 4px anyway:
-		// the overlapping copies would saturate the alpha byte long
-		// before the ring closed.
-		//
-		// Black is also what Inverted mode's marker requires of anything
-		// under a digit's edge (alphamode.h): pure black has G == 0 and
-		// R == 0, so it never reads as digit coverage.
-		L.flOutlineRadius = std::clamp( cfg.outline_strength, 0.0f, 4.0f );
-		L.bDrawOutline = L.flOutlineRadius > 0.0f;
-
 		// The box is sized off a run of '0' cells as long as the current
 		// digit count, never fewer than 3 (fpsmath::PinnedDigitCount): 0-999
 		// share one box that never resizes, and a four- or five-digit rate
@@ -1342,7 +1098,7 @@ namespace gamescope
 		// the text draw, leaving a visible gutter on the left of a two-
 		// digit number (fixed 2026-09-03) -- so the pinned field is measured
 		// for box sizing only, and the plain digits are placed within it
-		// via flTextOffsetX (side depends on nHoriz -- see below).
+		// by hudstyle::LayOutNumber() (the side depends on nHoriz).
 		nFps = std::max( nFps, 0 );
 		const int nDigits = fpsmath::PinnedDigitCount( nFps ); // 3..7; szPadded/szNum hold 7 digits + NUL
 		char szPadded[8];
@@ -1361,12 +1117,6 @@ namespace gamescope
 		// states, so a flip of the separator never moves the box (the HUD sits
 		// bottom-right: the user's "so it doesn't move around"). Plain ASCII: the
 		// overlay font atlas is Latin-1 only, an arrow glyph would be missing.
-		// szInkRef stays the game number's zero run in every mode: the vertical
-		// ink bearings are measured off digits only (the '>' glyph
-		// must not move the top/bottom correction), and the horizontal ones
-		// come from the worst-case digit cache, so Game mode is byte-identical.
-		char szInkRef[8];
-		memcpy( szInkRef, szPadded, sizeof( szInkRef ) );
 		char szPaddedFull[24];
 		snprintf( szPaddedFull, sizeof( szPaddedFull ), "%s", szPadded );
 		if ( nOut >= 0 )
@@ -1394,313 +1144,8 @@ namespace gamescope
 		}
 		memcpy( L.szPinned, szPaddedFull, sizeof( L.szPinned ) );
 
-		if ( bPixel )
-		{
-			// Pixel font: the ink box is exactly the cell grid, so there are no
-			// bearings to correct (bearing 0 into EdgeShift) and the vector
-			// font's ink measurement is bypassed. The outline is whole screen
-			// pixels, so the margin lands on the outline's outer edge.
-			const hudpixel::Step step = cfg.font == "3x5" ? hudpixel::MakeStep( 0, std::clamp( cfg.font_scale_3x5, 1, 4 ) )
-				: hudpixel::MakeStep( 1, std::clamp( cfg.font_scale_5x7, 1, 4 ) );
-			L.bPixel = true;
-			L.pixelStep = step;
-			L.nPixelOutline = (int)std::lround( L.flOutlineRadius );
-			L.bDrawOutline = L.nPixelOutline > 0;
-			L.numSize = ImVec2( (float)hudpixel::LineWidth( hudpixel::CountCells( szPaddedFull ), step ), (float)step.height );
-			const float flUnpaddedW = (float)hudpixel::LineWidth( hudpixel::CountCells( L.szNum ), step );
-			const float flGapPx = L.numSize.x - flUnpaddedW;
-			L.flTextOffsetX = ( nHoriz == 0 ) ? 0.0f : ( nHoriz == 1 ) ? std::floor( flGapPx * 0.5f ) : flGapPx;
-			L.textSize = L.numSize;
-			L.flContentWidth = L.textSize.x;
-			L.flContentHeight = L.textSize.y;
-			L.flEdgeShiftX = fpsmath::EdgeShift( nHoriz, 0.0f, (float)L.nPixelOutline );
-			L.flEdgeShiftY = fpsmath::EdgeShift( nVert, 0.0f, (float)L.nPixelOutline );
-			return L;
-		}
-
-		ImFont *pFont = gamescope::fonts::Get( gamescope::fonts::Style::Hero );
-		const float flFontSize = cfg.font_size; // still user-configurable (M4's own font-size slider) -- ImGui scales the baked Hero glyphs to whatever size is requested
-		L.numSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, szPaddedFull );
-		const ImVec2 unpaddedSize = pFont->CalcTextSizeA( flFontSize, FLT_MAX, 0.0f, L.szNum );
-		const float flGap = L.numSize.x - unpaddedSize.x;
-		// 0 (left anchor): flush against the box's left edge.
-		// 1 (centre anchor): centred, as before this fix.
-		// 2 (right anchor): flush against the box's right edge.
-		L.flTextOffsetX = ( nHoriz == 0 ) ? 0.0f
-			: ( nHoriz == 1 ) ? flGap * 0.5f
-			: flGap;
-
-		L.textSize = L.numSize;
-		L.flContentWidth = L.textSize.x;
-		L.flContentHeight = L.textSize.y;
-
-		// ---- margin fix (2026-09-07) -----------------------------------
-		// The rule (fps-display.md's "Margin"): the configured margin is
-		// the distance from the screen edge to the OUTERMOST drawn pixel --
-		// the outline's outer ring if an outline is drawn, else the glyph
-		// ink's. ResolveAnchoredOrigin()/boxSize already put the BOX's own
-		// edge exactly `margin` px from the screen edge (that math is exact
-		// regardless of any of this -- boxSize cancels out of a far-edge
-		// placement algebraically), but the box is INVISIBLE: nothing is
-		// drawn behind the digits any more (the backdrop that used to fill
-		// it went 2026-09-09), so nothing pins their own ink to it.
-		//
-		// They sit inset from it by each glyph's own side bearing /
-		// cap-height-vs-ascent gap, since CalcTextSizeA measures the
-		// ADVANCE box, not the tight ink MeasureInkExtent() above returns.
-		// Measured 2026-09-07 at font size 36, outline off, margin 24
-		// (build-release/verify-shots/hud-margin-2026-09-07/): the digit
-		// ink landed at 31px from the left/right edges and 37-38px from the
-		// top/bottom -- the 6px backdrop_padding of the time plus ~1px of
-		// horizontal bearing and ~7-8px of vertical headroom the digits'
-		// own cap-height/no-descender ink never uses. (That padding is gone
-		// too; it cancelled out of this correction and out of the centred
-		// axis alike, so removing it moved no pixel.)
-		//
-		// The correction: on whichever axis the anchor hugs an edge (not
-		// centred), shift the digits by exactly enough to cancel that
-		// bearing gap, so the outermost drawn pixel -- ink, or the
-		// outline's ink-plus-radius when the outline is on and drawn
-		// instead -- lands exactly `margin` px out.
-		//
-		// LEFT/RIGHT (horizontal): measured across every digit '0'..'9' and
-		// cached (CachedWorstCaseDigitBearingsHoriz(), 2026-09-29) -- a
-		// single pinned '0' reference used to stand in for "the font's
-		// deepest digit" on the theory that its round overshoot is always
-		// the worst case, which turned out false on this axis, with the
-		// outline on, at some sizes -- see that function's own comment.
-		// Taking the minimum bearing across all ten digits is
-		// value-independent in exactly the same sense the pinned-width
-		// scheme above already is: it depends on the font, size and ink
-		// floor, never on which digit is actually being displayed.
-		//
-		// TOP/BOTTOM (vertical): still the single pinned '0'-run reference,
-		// UNCHANGED since 7d5c689 (2026-09-28) -- the user had already
-		// signed off on this axis's behaviour going into the 2026-09-29
-		// task, which asked only about the horizontal side (see
-		// CachedWorstCaseDigitBearingsHoriz()'s own comment for why the
-		// worst-case scan does not extend here).
-		//
-		// The outline's own outward reach is never less than 1px once it
-		// is drawn at all -- DrawFpsModuleContent()'s own sub-pixel-radius
-		// path always stamps a whole-pixel ring and carries a radius under
-		// 1.0 as that ring's alpha instead of shrinking its geometry (see
-		// that function's comment), so a "radius 0.25" outline still
-		// reaches exactly 1px out, not 0.25px.
-		// Rounded to a whole pixel: RenderText() truncates the WHOLE pen
-		// position to a pixel before adding each glyph's (unrounded) X0/Y0,
-		// so a fractional bearing here would otherwise carry a fractional
-		// pen position through that truncation and land the ink a
-		// sub-pixel off from the intended column/row, so there is nothing
-		// to gain from keeping this sub-pixel-precise and a whole pixel to
-		// lose from not rounding it.
-		//
-		// 2026-09-14: the ink is measured to the first row/column that can
-		// actually show on screen, not to the glyph's metric box -- the
-		// floor depends on how this configuration blends (FpsDisplay.h's
-		// InkCoverageFloor() and the comment above it). With an outline
-		// the outermost drawn pixel is the ring, i.e. the same glyph
-		// bitmap shifted out by the radius, so the ring's own visible edge
-		// is this floor applied to the same bitmap: one measurement covers
-		// both, and EdgeShift() adds the radius as before.
-		const int nInkFloor = fpsmath::InkCoverageFloor( bInvertedMode, L.bDrawOutline );
-		const HorizDigitBearings &horizBearings = CachedWorstCaseDigitBearingsHoriz( pFont, flFontSize, nInkFloor );
-		const InkExtent inkPinned = hudstyle::MeasureInkExtent( pFont, flFontSize, szInkRef, nInkFloor );
-		const float flBearingLeft   = horizBearings.left;
-		const float flBearingRight  = horizBearings.right;
-		const float flBearingTop    = std::round( inkPinned.top );
-		const float flBearingBottom = std::round( L.numSize.y - inkPinned.bottom );
-		const float flOutlineGeomRadius = L.bDrawOutline ? std::max( L.flOutlineRadius, 1.0f ) : 0.0f;
-
-		// fpsmath::EdgeShift (FpsDisplay.h) is the pure arithmetic under
-		// test in tests/test_fps_counter.cpp; this just supplies the two
-		// sides' own bearings per axis.
-		const float flBearingHoriz = ( nHoriz == 0 ) ? flBearingLeft : flBearingRight;
-		const float flBearingVert  = ( nVert  == 0 ) ? flBearingTop  : flBearingBottom;
-		L.flEdgeShiftX = fpsmath::EdgeShift( nHoriz, flBearingHoriz, flOutlineGeomRadius );
-		L.flEdgeShiftY = fpsmath::EdgeShift( nVert,  flBearingVert,  flOutlineGeomRadius );
-
+		L.box = hudstyle::LayOutNumber( cfg, L.szNum, L.szPinned, nHoriz );
 		return L;
-	}
-
-	// Pixel font draw (hud-pixel-font.md): every lit font pixel is a scale x
-	// scale square on whole screen pixels (AddRectFilled without rounding is not
-	// anti-aliased). The black outline is each lit pixel's square grown by the
-	// outline width, all drawn first and fully opaque, so overlaps cannot
-	// darken; the fills (no two overlap) go on top with the text colour.
-	// Opacity is the text colour's own alpha, as in the vector path.
-	void hudstyle::DrawPixelText( ImDrawList *pDrawList, ImVec2 pos, const hudpixel::Step &step, const char *text, ImU32 color, int nOutline )
-	{
-		const hudpixel::Face &face = hudpixel::kFaces[step.face];
-		const float x0 = std::round( pos.x );
-		const float y0 = std::round( pos.y );
-		const float flAdv = (float)hudpixel::Advance( step );
-		const float flScale = (float)step.scale;
-		const float flOut = (float)nOutline;
-
-		for ( int nPass = nOutline > 0 ? 0 : 1; nPass < 2; nPass++ )
-		{
-			const char *p = text;
-			for ( int nCell = 0; *p; nCell++ )
-			{
-				const char *const *rows = hudpixel::GlyphRows( step.face, hudpixel::DecodeUtf8( p ) );
-				if ( !rows )
-					continue; // no glyph: a blank cell
-				for ( int r = 0; r < face.h; r++ )
-					for ( int c = 0; c < face.w; c++ )
-					{
-						if ( rows[r][c] != '#' )
-							continue;
-						const float px = x0 + (float)nCell * flAdv + (float)c * flScale;
-						const float py = y0 + (float)r * flScale;
-						if ( nPass == 0 )
-							pDrawList->AddRectFilled( ImVec2( px - flOut, py - flOut ), ImVec2( px + flScale + flOut, py + flScale + flOut ), IM_COL32( 0, 0, 0, 255 ) );
-						else
-							pDrawList->AddRectFilled( ImVec2( px, py ), ImVec2( px + flScale, py + flScale ), color );
-					}
-			}
-		}
-	}
-
-	// Draws the FPS module's content into the box [origin, origin+boxSize).
-	//
-	// Outline and digits both go into the SAME layer, drawn in that order.
-	// Inverted mode does not change that: alphamode.h's invert blend tells
-	// the digits apart from the black outline by the marker in the texel
-	// (see MeasureFpsModule()'s textColor note), so there is nothing to
-	// split across two layers -- and splitting it was what broke the
-	// inversion, see FpsDisplay_AddLayer().
-	static void DrawFpsModuleContent( ImDrawList *pDrawList, ImVec2 origin, ImVec2 boxSize, const FpsModuleLayout &L )
-	{
-		const config::FpsDisplaySettings &cfg = s_Settings.fps_display;
-
-		if ( L.bPixel )
-		{
-			hudstyle::DrawPixelText( pDrawList, ImVec2( origin.x + L.flTextOffsetX + L.flEdgeShiftX, origin.y + L.flEdgeShiftY ),
-				L.pixelStep, L.szNum, L.textColor, L.nPixelOutline );
-			return;
-		}
-
-		const ImVec2 rectMin = origin;
-		// L.flTextOffsetX places the unpadded digits within the pinned
-		// field width, on the side the anchor faces -- see
-		// MeasureFpsModule()'s own comment. L.flEdgeShiftX/Y is the
-		// 2026-09-07 margin fix's own correction (zero on a centred axis).
-		const ImVec2 textPos( rectMin.x + L.flTextOffsetX + L.flEdgeShiftX,
-		                       rectMin.y + L.flEdgeShiftY );
-
-		hudstyle::DrawTextOutlined( pDrawList, gamescope::fonts::Get( gamescope::fonts::Style::Hero ), cfg.font_size,
-			textPos, L.szNum, L.textColor, L.flOutlineRadius );
-	}
-
-	void hudstyle::DrawTextOutlined( ImDrawList *pDrawList, ImFont *pFont, float flFontSize, ImVec2 textPos, const char *text, ImU32 color, float flOutline )
-	{
-		// ---- outline --------------------------------------------------
-		// The digits stamped again in black, offset onto a set of rings
-		// around the real text position; the fill then covers the middle,
-		// leaving a solid black stroke of L.flOutlineRadius px. This is
-		// the technique injected overlays (RTSS, MangoHud) use, because it
-		// reads over any background instead of only over a darker one. It
-		// replaced the old single-offset drop shadow on 2026-09-03.
-		//
-		// Why rings rather than the four axis-aligned offsets this started
-		// with: four offsets only look solid while the radius is about a
-		// pixel. Past that they read as a cross with open diagonals. So
-		// the ring spacing is capped at 1px (concentric rings out to the
-		// radius) and each ring's stamps are spaced at most ~0.75px apart
-		// along it, which is what keeps a 4px outline continuous instead
-		// of dotted. A 1px outline still costs only its single 8-stamp
-		// ring, so the small end stays as cheap and as crisp as before.
-		//
-		// Bug (2026-09-04): the outline read visibly offset up-left of the
-		// digits, worse at a bigger font AND a bigger outline. Root cause is
-		// NOT this ring's own geometry -- the stamp angles are a full,
-		// evenly-spaced sweep (i in [0, nStamps) over the full 2*pi), so
-		// their float positions are provably symmetric around textPos
-		// (confirmed both analytically -- an n-point evenly spaced ring
-		// always sums to its centre -- and empirically, rendering the real
-		// embedded Geist Mono SemiBold font at this module's actual min/max
-		// settings and diffing the outline's ink bbox against the fill's:
-		// exactly `radius` px on all four sides, every time).
-		//
-		// The real cause is downstream, in ImFont::RenderText() itself
-		// (imgui_draw.cpp's "Align to be pixel perfect": `x =
-		// IM_TRUNC(x); y = IM_TRUNC(y);`). Every AddText() call -- each of
-		// these stamps, and the plain fill draw below -- independently
-		// floors its OWN position to a whole pixel before rendering.
-		// Flooring does not distribute over adding a fractional offset:
-		// floor(textPos + r) generally != floor(textPos) + r for a
-		// non-integer r, so a stamp offset by, say, +2.6px can floor to a
-		// *different* pixel than textPos's own floor plus 2.6 would
-		// suggest -- while a stamp offset by -2.6px floors the other way.
-		// That is a real, per-stamp, direction-dependent rounding bias
-		// (candidate 1's "wrong rounding, biasing toward negative x/y"),
-		// and it is exactly why a bigger outline radius (more, farther-
-		// flung stamps, more chances for one to floor the "wrong" way) and
-		// a bigger font (the same sub-pixel misalignment is a larger
-		// fraction of a thinner stroke, and more visible on more glyph
-		// pixels) both make it read as more offset -- even though the
-		// ideal, unrounded stamp cloud was centred the whole time.
-		//
-		// Fix: round each stamp's *offset* from textPos to a whole pixel
-		// before adding it. That makes every stamp's own IM_TRUNC an exact
-		// no-op relative to textPos's (floor(a + integer) == floor(a) +
-		// integer, always) -- so every stamp lands on precisely the same
-		// pixel grid as the fill, by construction, for any textPos,
-		// font size or radius, rather than by the luck of where textPos's
-		// fractional part happened to land.
-		// Bug (2026-09-04, part 2): rounding each stamp's offset to a whole
-		// pixel (above) is exactly what makes outline 1 and outline 4 land
-		// flush -- but below radius 0.5 every one of the 8 stamps on the
-		// only ring rounds to (0, 0), lands on textPos itself, and is
-		// painted over by the fill. So anything under outline_strength 0.5
-		// drew nothing, where a sub-pixel outline used to draw a faint
-		// one -- the slider's 0.25 step makes that a reachable, live
-		// setting.
-		//
-		// The geometry that fixed the lean must not regress, so keep it:
-		// a sub-pixel radius is not a smaller solid ring (there is no such
-		// thing on a whole-pixel grid), it is a physically faint 1px ring.
-		// Below radius 1, stamp the SAME whole-pixel radius-1 ring the
-		// solid path would use at outline_strength 1, and carry the
-		// fractional radius as the ring's alpha instead of its size. At
-		// radius 1.0 that alpha is exactly 255 -- bit-for-bit the solid
-		// path's own colour -- so the transition across 1.0px has no
-		// visible jump, and outline_strength 1 and 4 take the untouched
-		// `else` geometry and are byte-for-byte unchanged.
-		//
-		// This can't be misread as glyph fill under Inverted mode's
-		// luma selector (alphamode.h's alpha_mode_invert): the outline is
-		// always drawn in pure black onto this layer, and blending black
-		// at ANY alpha only ever pulls the destination's RGB (and so its
-		// luma) toward zero, never up -- so a faint outline cannot cross
-		// smoothstep(0.25, 0.80, layerLuma) into invert-select territory
-		// regardless of how low its alpha goes. No Inverted-mode special
-		// case needed.
-		if ( flOutline > 0.0f )
-		{
-			const bool bSubPixel = flOutline < 1.0f;
-			const float flGeomRadius = bSubPixel ? 1.0f : flOutline;
-			const ImU32 outlineColor = bSubPixel
-				? IM_COL32( 0, 0, 0, (int)std::round( std::clamp( flOutline, 0.0f, 1.0f ) * 255.0f ) )
-				: IM_COL32( 0, 0, 0, 255 );
-
-			const int nRings = (int)std::ceil( flGeomRadius );
-			for ( int nRing = 1; nRing <= nRings; nRing++ )
-			{
-				const float flRadius = flGeomRadius * (float)nRing / (float)nRings;
-				const int nStamps = std::clamp( (int)std::ceil( 2.0f * 3.14159265f * flRadius / 0.75f ), 8, 48 );
-				for ( int i = 0; i < nStamps; i++ )
-				{
-					const float flAngle = 2.0f * 3.14159265f * (float)i / (float)nStamps;
-					const ImVec2 pos( textPos.x + std::round( std::cos( flAngle ) * flRadius ),
-					                  textPos.y + std::round( std::sin( flAngle ) * flRadius ) );
-					pDrawList->AddText( pFont, flFontSize, pos, outlineColor, text );
-				}
-			}
-		}
-
-		pDrawList->AddText( pFont, flFontSize, textPos, color, text );
 	}
 
 	// What Strip and Panel show: the number as the Number style formats it, and the
@@ -1807,81 +1252,37 @@ namespace gamescope
 
 		ImDrawList *pDrawList = ImGui::GetBackgroundDrawList();
 
-		// nHoriz/nVert decide which side(s) of the pinned-width box the
-		// digits hug (and, since 2026-09-07, which side(s) get the margin
-		// correction) -- see MeasureFpsModule()'s own
-		// comment. ResolveAnchoredOrigin() re-parses the same anchor string
-		// for the box's own placement.
 		int nVert = 0, nHoriz = 2;
 		ParsePlacement( cfg.anchor, nVert, nHoriz );
 
 		const config::FpsMargins margin = config::FpsMarginsOf( cfg );   // both edges, from the outermost drawn pixel
-		const FpsModuleLayout L = MeasureFpsModule( nFps, s_nLastOut, rates.bGenerating, nVert, nHoriz );
+		const FpsModuleLayout L = MeasureFpsModule( nFps, s_nLastOut, rates.bGenerating, nHoriz );
 
-		// Strip and Panel: laid out and drawn by HudStyles.cpp, placed by one rule for
-		// all nine positions (hudlayout::PlaceAxis). Number stays below, untouched.
+		// Every style is a box around exactly what it can draw (HudStyles.cpp), placed by one
+		// rule for all nine positions (hudlayout::PlaceAxis).
+		const auto Place = [ & ]( ImVec2 size )
+		{
+			return ImVec2( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, (float)margin.x ),
+			               hudlayout::PlaceAxis( nVert, io_display.y, size.y, (float)margin.y ) );
+		};
+		// The Inverted sample point stays on the screen, also under a HUD larger than it.
+		const auto Box = [ & ]( ImVec2 at, ImVec2 size )
+		{
+			return ReadoutBox{ ImVec2( std::min( at.x + size.x * 0.5f, io_display.x - 1.0f ), std::min( at.y + size.y * 0.5f, io_display.y - 1.0f ) ), at.y + size.y };
+		};
 		if ( hudstyle::FromString( cfg.style ) != hudstyle::Style::Number )
 		{
 			const hudstyle::Hud hud( cfg, StyledValues( L, s_nForcedFps >= 0 ), nHoriz );
 			const ImVec2 size = hud.Size();
 			if ( size.x <= 0.0f )
 				return kNotDrawn;
-			const ImVec2 at( hudlayout::PlaceAxis( nHoriz, io_display.x, size.x, (float)margin.x ),
-			                 hudlayout::PlaceAxis( nVert, io_display.y, size.y, (float)margin.y ) );
+			const ImVec2 at = Place( size );
 			hud.Draw( pDrawList, at );
-			// The Inverted sample point stays on the screen, also under a HUD larger than it.
-			return { ImVec2( std::min( at.x + size.x * 0.5f, io_display.x - 1.0f ), std::min( at.y + size.y * 0.5f, io_display.y - 1.0f ) ), at.y + size.y };
+			return Box( at, size );
 		}
-
-		// The box is the pinned text field itself -- it used to be that
-		// plus backdrop_padding on every side, which the draw origin then
-		// added back in; both went with the backdrop (2026-09-09), and the
-		// two cancelled exactly, so the digits land where they always did.
-		const ImVec2 boxSize( L.flContentWidth, L.flContentHeight );
-		const ImVec2 origin = ResolveAnchoredOrigin( cfg.anchor, (float)margin.x, (float)margin.y, boxSize, io_display );
-
-		// Bottom-anchored placements (bottom-left/-centre/-right) sat 1px
-		// above the true bottom edge at margin 0. 2026-09-28 first tried
-		// fixing this by re-measuring the ink bearing off the actual drawn
-		// digits every frame instead of the pinned '0'-run reference --
-		// reverted the same day (see MeasureFpsModule()'s bearing comment
-		// and fps-display.md's "Margin" section) because it made the
-		// readout's position change by a pixel whenever the displayed
-		// value changed, which the user called "definitely wrong". Their
-		// own fix, verbatim: "The way it was previously was almost right,
-		// you just had to add a single pixel offset, hardcoded, no logic
-		// changes needed." So: a constant, value-independent nudge, bottom
-		// anchors only.
-		//
-		// The gap is an EMPTY pixel row inside the box, below the ink --
-		// the box itself is exactly `boxSize.y` tall and already sits flush
-		// against ResolveAnchoredOrigin()'s own bound
-		// (`ioDisplay.y - boxSize.y`) at margin 0, so nudging `origin.y`
-		// down and then re-clamping to that SAME bound (as a first cut of
-		// this fix did) just clamps the nudge straight back out -- nothing
-		// moves. The fix has to widen the bound by the nudge amount, i.e.
-		// deliberately let the box's own bottom edge sit 1px past the
-		// screen edge, since it is that empty row -- not the box's
-		// position -- that needs to leave the visible area.
-		//
-		// KEPT AS-IS through the 2026-09-29 horizontal-only fix above: the
-		// user, immediately before that task, on this exact axis --
-		// "The FPS display looks perfectly fine" -- and that task's own
-		// report was specifically the SIDE ("the one pixel gap towards the
-		// side"). An earlier cut of that fix extended the worst-case-digit
-		// scan to top/bottom too and dropped this nudge; caught in review
-		// before merge because it reopened this approved behaviour (a
-		// leading/trailing digit set without an '8' in it landed with a
-		// fresh 1px bottom gap the approved nudge did not have) -- reverted
-		// back to exactly this block, unchanged since 7d5c689.
-		constexpr float kBottomAnchorNudgePx = 1.0f;
-		const ImVec2 nudgedOrigin = ( nVert == 2 && !L.bPixel )
-			? ImVec2( origin.x, std::min( origin.y + kBottomAnchorNudgePx, std::max( 0.0f, io_display.y - boxSize.y ) + kBottomAnchorNudgePx ) )
-			: origin;
-
-		DrawFpsModuleContent( pDrawList, nudgedOrigin, boxSize, L );
-
-		return { ImVec2( nudgedOrigin.x + boxSize.x * 0.5f, nudgedOrigin.y + boxSize.y * 0.5f ), nudgedOrigin.y + boxSize.y };
+		const ImVec2 at = Place( L.box.size );
+		hudstyle::DrawNumber( pDrawList, at, cfg, L.box, L.szNum, L.textColor );
+		return Box( at, L.box.size );
 	}
 
 	// What a draw would put in the texture. `Why:` the texture is drawn on the general
@@ -2368,7 +1769,7 @@ namespace gamescope
 		ImGui::NewFrame();
 
 		// The readout draws digits and nothing else (MeasureFpsModule /
-		// DrawFpsModuleContent: the fill and every outline stamp are the
+		// hudstyle::DrawNumber: the fill and every outline stamp are the
 		// same digit string in the same Hero face at cfg.font_size), and
 		// ImGui 1.92 bakes glyphs per (font, size) -- so this is exactly the
 		// set the first real frame would otherwise bake, no more. The
@@ -2504,7 +1905,7 @@ namespace gamescope
 		MeasureForPreview();
 		const bool bBoth = s_Settings.fps_display.fps_shown == "both", bLive = overlay::HudPreview_Live();
 		return MeasureFpsModule( overlay::HudPreview_Fps(), !bBoth ? -1 : bLive ? s_nLastOut : 288, bLive ? s_bLastGenerating : true,
-			overlay::HudPreview_Place().nVert, overlay::HudPreview_Place().nHoriz );
+			overlay::HudPreview_Place().nHoriz );
 	}
 	bool overlay::HudPreview_Live() { return s_nForcedFps < 0; }
 	int overlay::HudPreview_Fps() { return s_nForcedFps >= 0 ? s_nForcedFps : std::max( 0, s_nLastFps ); }
@@ -2530,7 +1931,7 @@ namespace gamescope
 		EnsureConfigLoaded();
 		const FpsModuleLayout L = PreviewLayout();
 		if ( hudstyle::FromString( s_Settings.fps_display.style ) == hudstyle::Style::Number )
-			return ImVec2( L.flContentWidth, L.flContentHeight );
+			return L.box.size;
 		return hudstyle::Hud( s_Settings.fps_display, StyledValues( L, !HudPreview_Live() ), HudPreview_Place().nHoriz ).Size();
 	}
 	ImVec2 overlay::HudPreview_At( const HudPlace &at, ImVec2 vScreen )
@@ -2566,8 +1967,8 @@ namespace gamescope
 		ImVec2 size;
 		if ( bNumber )
 		{
-			size = ImVec2( L.flContentWidth, L.flContentHeight );
-			DrawFpsModuleContent( pDl, ImVec2( 0, 0 ), size, L );
+			size = L.box.size;
+			hudstyle::DrawNumber( pDl, ImVec2( 0, 0 ), cfg, L.box, L.szNum, L.textColor );
 		}
 		else
 		{
@@ -2579,10 +1980,12 @@ namespace gamescope
 		}
 		cfg = saved;
 		const float k = size.x > 0.0f ? want.x * flScale / size.x : 1.0f;
+		// The larger font is not taller by exactly the same factor: the side at the edge fits.
+		const float dy = ( want.y * flScale - size.y * k ) * 0.5f * (float)HudPreview_Place().nVert;
 		for ( int i = nFirst; i < pDl->VtxBuffer.Size; i++ )
 		{
 			ImDrawVert &v = pDl->VtxBuffer[i];
-			v.pos = ImVec2( at.x + v.pos.x * k, at.y + v.pos.y * k );
+			v.pos = ImVec2( at.x + v.pos.x * k, at.y + dy + v.pos.y * k );
 			v.col = ui::Dim( v.col, flAlpha );
 		}
 		for ( int i = nFirstCmd; i < pDl->CmdBuffer.Size; i++ )
@@ -2766,10 +2169,7 @@ namespace gamescope
 			       "distance from the edges." )
 			.AnchorPicture( []
 				{
-					// For the plain number about the digits themselves.
-					ImVec2 v = overlay::HudPreview_Size();
-					if ( const auto &c = s_Settings.fps_display; hudstyle::FromString( c.style ) == hudstyle::Style::Number && c.font == "current" )
-						v.y = std::round( c.font_size * 0.72f );
+					const ImVec2 v = overlay::HudPreview_Size();
 					return ui::Entry::AnchorScene{ (float)g_nOutputWidth, (float)g_nOutputHeight, v.x, v.y };
 				}, ui::AnyBind::Of<int>( []{ EnsureConfigLoaded(); return config::FpsMarginsOf( s_Settings.fps_display ).x; }, SetMargin ),
 				   ui::AnyBind::Of<int>( []{ EnsureConfigLoaded(); return config::FpsMarginsOf( s_Settings.fps_display ).y; }, SetMargin ) )

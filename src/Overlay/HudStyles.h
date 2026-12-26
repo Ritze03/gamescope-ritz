@@ -1,6 +1,5 @@
-// HudStyles.h -- draws the HUD's Strip and Panel styles (fps_display.style). The
-// Number style stays in FpsDisplay.cpp, pixel for pixel. Used by the HUD itself and
-// by the settings page's preview, so the two cannot disagree. See
+// HudStyles.h -- measures and draws the HUD's styles (fps_display.style).
+// Used by the HUD itself and by the settings page's previews, so they cannot disagree. See
 // superdoc/features/hud-styles.md; the geometry is HudLayout.h's.
 #pragma once
 
@@ -54,9 +53,10 @@ namespace gamescope::hudstyle
 		Impl *m_p;
 	};
 
-	// ---- shared with the Number style (FpsDisplay.cpp) -----------------------
-	struct InkExtent { float left, top, right, bottom; };
-	InkExtent MeasureInkExtent( ImFont *pFont, float flFontSize, const char *text, int nFloor );
-	void DrawTextOutlined( ImDrawList *pDrawList, ImFont *pFont, float flFontSize, ImVec2 pos, const char *text, ImU32 color, float flOutline );
-	void DrawPixelText( ImDrawList *pDrawList, ImVec2 pos, const hudpixel::Step &step, const char *text, ImU32 color, int nOutline );
+	// ---- the Number style ----------------------------------------------------
+	// The box around everything the line can draw: every digit in every place, the outline
+	// included. Its size and `pen` (where the text starts in it) do not depend on the value.
+	struct NumberBox { ImVec2 size{}, pen{}; };
+	NumberBox LayOutNumber( const config::FpsDisplaySettings &cfg, const char *pszText, const char *pszPinned, int nHoriz );
+	void DrawNumber( ImDrawList *pDrawList, ImVec2 origin, const config::FpsDisplaySettings &cfg, const NumberBox &box, const char *pszText, ImU32 color );
 }

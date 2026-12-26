@@ -240,3 +240,11 @@ TEST_CASE( "hud graph: bars scroll without changing, and a long frame fills its 
 	CHECK( c[9] == 5.0f );
 	CHECK( c[8] == 0.0f );
 }
+
+TEST_CASE( "hud layout: the large picture lets go of the HUD without its Placement row", "[hud_layout]" )
+{
+	REQUIRE( Draggable( true, "hud.anchor" ) );
+	REQUIRE_FALSE( Draggable( false, "hud.anchor" ) );
+	for ( const char *psz : { "", "hud.margin", "hud.style", "hud.enabled", "notifications.placement" } )
+		REQUIRE_FALSE( Draggable( true, psz ) );
+}

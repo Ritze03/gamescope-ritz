@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace gamescope::hudlayout
@@ -38,6 +39,10 @@ namespace gamescope::hudlayout
 		int nVert = 0, nHoriz = 2;
 		int nMarginX = 0, nMarginY = 0;
 	};
+
+	// The menu's large picture of the HUD: it can be dragged only while the row that sets its place
+	// is the selected one, else a press on the picture shows the game.
+	inline bool Draggable( bool bEnabled, std::string_view sSelected ) { return bEnabled && sSelected.starts_with( "hud.anchor" ); }
 
 	// One axis of a dragged box: the side by which third of its travel it is in (of
 	// its travel, not of the screen, so a very wide box can still reach every side),

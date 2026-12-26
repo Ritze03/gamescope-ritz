@@ -154,59 +154,6 @@ TEST_CASE( "update mode: two choices, and legacy per_second maps to Smoothing", 
         REQUIRE( std::string( UpdateModeFromInt( UpdateModeToInt( psz ) ) ) == psz );
 }
 
-// ---- margin fix (2026-09-07): EdgeShift ------------------------------------
-//
-// FpsDisplay.cpp's MeasureFpsModule() comment and superdoc/features/
-// fps-display.md's "Margin" section carry the full reasoning: the
-// configured margin is the distance from the screen edge to the outermost
-// DRAWN pixel. Nothing pins the digits to the readout's own box -- it is
-// invisible (the backdrop that used to fill it, and the backdrop_padding
-// that inflated it, were both removed 2026-09-09) -- so they sit inset from
-// it by the glyph's own side bearing / cap-height gap (`flBearing`).
-// EdgeShift is the pure correction that cancels exactly that, pulling the
-// ink (or the outline's own outer ring, `flOutlineGeomRadius` px further
-// out) flush to the margin instead.
-
-TEST_CASE( "EdgeShift is zero on a centred axis", "[fps_counter][margin]" )
-{
-    // nSide == 1 (centre) has no edge to hug -- and so no margin claim to
-    // satisfy -- whatever the bearing or the outline.
-    REQUIRE( EdgeShift( 1, 1.0f, 0.0f ) == 0.0f );
-    REQUIRE( EdgeShift( 1, 8.0f, 4.0f ) == 0.0f );
-}
-
-TEST_CASE( "EdgeShift with no outline cancels the glyph's own bearing", "[fps_counter][margin]" )
-{
-    // Near edge (left/top, nSide 0): moving the ink OUTWARD (toward the
-    // edge) by exactly the bearing is a NEGATIVE shift (smaller x/y).
-    REQUIRE( EdgeShift( 0, 1.0f, 0.0f ) == -1.0f );
-    // Far edge (right/bottom, nSide 2): moving the ink outward is a
-    // POSITIVE shift (larger x/y, i.e. toward the far screen edge).
-    REQUIRE( EdgeShift( 2, 1.0f, 0.0f ) == 1.0f );
-    // Measured 2026-09-07 (build-release/verify-shots/hud-margin-2026-09-07/):
-    // ~8px of vertical cap-height headroom on the top edge, over and above
-    // the 6px of backdrop_padding that also had to be cancelled then.
-    REQUIRE( EdgeShift( 0, 8.0f, 0.0f ) == -8.0f );
-    // A zero bearing needs no correction at all.
-    REQUIRE( EdgeShift( 0, 0.0f, 0.0f ) == 0.0f );
-}
-
-TEST_CASE( "EdgeShift with an outline reduces the correction by the outline's own reach", "[fps_counter][margin]" )
-{
-    // The outline pokes `flOutlineGeomRadius` px further out than the fill
-    // ink on every side, so the ink itself needs to sit that much LESS far
-    // toward the edge than the no-outline case for the outline's own outer
-    // ring to land on the margin.
-    REQUIRE( EdgeShift( 0, 8.0f, 2.0f ) == -6.0f );
-    REQUIRE( EdgeShift( 2, 8.0f, 2.0f ) == 6.0f );
-    // An outline that reaches further out than the bearing flips the
-    // shift's sign: the ink moves INWARD so the ring itself lands on the
-    // margin. Reachable in practice now that backdrop_padding is gone --
-    // a 1px horizontal bearing under a 4px outline is exactly this.
-    REQUIRE( EdgeShift( 0, 1.0f, 4.0f ) == 3.0f );
-    REQUIRE( EdgeShift( 2, 1.0f, 4.0f ) == -3.0f );
-}
-
 // ---- the visibility floor (2026-09-14) -------------------------------------
 // fps-display.md's "Margin" section, 2026-09-14: the bearing is measured to
 // the first glyph row/column that can actually show on screen, not to the
@@ -578,4 +525,27 @@ TEST_CASE( "repaint timer: silent while the game commits, resumes when it idles"
     REQUIRE( TimerShouldRepaint( true, 100 * kMs, 16 * kMs ) );
     REQUIRE_FALSE( TimerShouldRepaint( false, 1000 * kMs, 499 * kMs ) );
     REQUIRE( TimerShouldRepaint( false, 1000 * kMs, 500 * kMs ) );
+}
+
+TEST_CASE( "ScanOutline: the ring is measured as it is drawn, faint rows add up", "[fps_counter][margin]" )
+{
+    // One solid pixel: the ring's reach to each side is that of the stamps.
+    const uint8_t one = 255;
+    for ( float r = 0.25f; r <= 4.0f; r += 0.25f )
+    {
+        const auto v = OutlineStamps( r );
+        int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+        for ( const Stamp &s : v )
+        {
+            x0 = std::min( x0, s.x ); x1 = std::max( x1, s.x ); y0 = std::min( y0, s.y ); y1 = std::max( y1, s.y );
+        }
+        const InkBox b = ScanOutline( &one, 1, 1, 1, 1, v, std::min( r, 1.0f ), kInkFloorOutline );
+        REQUIRE( b.bAny );
+        REQUIRE( b.x0 == x0 ); REQUIRE( b.x1 == x1 + 1 ); REQUIRE( b.y0 == y0 ); REQUIRE( b.y1 == y1 + 1 );
+        REQUIRE( x1 <= (int)std::ceil( r ) );
+    }
+    // A row too faint by itself (8 of 255) shows once three stamps lie on it.
+    const uint8_t row[9] = { 8, 8, 8, 255, 255, 255, 255, 255, 255 };
+    REQUIRE( ScanInk( row, 3, 3, 3, 1, kInkFloorOutline ).y0 == 1 );
+    REQUIRE( ScanOutline( row, 3, 3, 3, 1, OutlineStamps( 1.0f ), 1.0f, kInkFloorOutline ).y0 == -1 );
 }
