@@ -1,4 +1,5 @@
 // The arithmetic behind the menu's pictures (src/Overlay/PictureMath.h).
+#include <numeric>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
@@ -120,4 +121,53 @@ TEST_CASE( "the cost of a Motion version follows Quality and the pictures made",
 		REQUIRE( MotionCostMs( i, false, 3.0f ) > MotionCostMs( i, false ) );
 	}
 	REQUIRE( std::fabs( MotionCostMs( 3, false, 3.0f ) - 1.66f ) < 0.001f );   // V3 at 4x, as measured
+}
+
+// ---- a bar whose parts come and go (LayBar) -------------------------------------
+TEST_CASE( "the parts of a bar are shares of one length at every moment", "[pictures]" )
+{
+	// The shares from one state (ms) to another, each at its own pace, as the glides are.
+	std::vector<std::vector<float>> states = { { 0, 0, 0, 3.5f, 0.4f, 1.4f }, { 0, 9.5f, 0, 5.9f, 0.3f, 0 }, { 0, 9.5f, 1.8f, 5.9f, 0.3f, 0 },
+		{ 0, 0, 0, 0, 0.1f, 0 }, { 14.0f, 0, 0, 3.0f, 0.1f, 1.5f } };
+	for ( auto &s : states )
+	{
+		const float flAll = std::accumulate( s.begin(), s.end(), 0.0f );
+		for ( float &fl : s )
+			fl /= flAll;
+	}
+	for ( const auto &from : states )
+		for ( const auto &to : states )
+			for ( const auto &[ w, gap ] : { std::pair{ 44.0f, 1.5f }, { 800.0f, 3.0f } } )
+			{
+				std::vector<BarPart> last;
+				for ( int i = 0; i <= 200; i++ )
+				{
+					std::vector<BarPart> v( from.size() );
+					for ( size_t n = 0; n < v.size(); n++ )
+						v[ n ].flSize = from[ n ] + ( to[ n ] - from[ n ] ) * std::min( 1.0f, (float)i / ( 120.0f + 15.0f * (float)n ) );
+					LayBar( v, w, gap );
+					float at = 0.0f, flSeen = 0.0f, flHoles = 0.0f;
+					for ( const BarPart &p : v )
+						if ( p.W > 0.0f )
+						{
+							REQUIRE( p.x >= at - 1e-3f );                    // in order, never one over the other
+							flHoles += p.x - at;
+							REQUIRE( p.x - at <= 3.0f * gap + 1e-3f );       // no hole but the gap (and up to two parts in it that are thinner than a gap)
+							at = p.x + p.W;
+							flSeen += p.W;
+						}
+					REQUIRE( at <= w + 1e-3f );                              // nothing leaves the frame ...
+					REQUIRE( at >= w - gap );                                // ... and it is always filled to its end
+					REQUIRE( flSeen + flHoles + ( w - at ) == Catch::Approx( w ).margin( 1e-2f ) );
+					// No jump: a step of 1/200 of the way moves an edge by a few hundredths of the bar at most.
+					for ( size_t n = 0; n < last.size(); n++ )
+						if ( v[ n ].W > 0.0f && last[ n ].W > 0.0f )
+							REQUIRE( std::abs( v[ n ].x - last[ n ].x ) < 0.06f * w );
+					last = v;
+				}
+			}
+	std::vector<BarPart> none( 3 );
+	LayBar( none, 44.0f, 1.5f );
+	for ( const BarPart &p : none )
+		CHECK( p.W == 0.0f );
 }

@@ -12,7 +12,8 @@
 namespace delayprofile
 {
 	constexpr uint64_t kSteadyEvery = 2'000'000'000ull;    // the calm number: one mean per window
-	constexpr uint64_t kSteadyFirst =   700'000'000ull;    // ... the first after a change comes sooner
+	constexpr uint64_t kSteadyFirst =   350'000'000ull;    // ... the first ones after a change come sooner
+	constexpr int      kSteadyQuick = 5;                   // ... so many of them
 	constexpr double   kSteadyStay = 0.08;                 // ... and a smaller difference than this is none
 	constexpr size_t   kHistory = 256;
 	constexpr uint64_t kHistoryEvery = 100'000'000ull;
@@ -66,8 +67,9 @@ namespace delayprofile
 			}
 			if ( !m_ulWindow )
 				m_ulWindow = ulNow;
-			if ( ulNow - m_ulWindow >= ( m_Shown.bPlayed ? kSteadyEvery : kSteadyFirst ) )
+			if ( ulNow - m_ulWindow >= ( m_nWindows < kSteadyQuick ? kSteadyFirst : kSteadyEvery ) )
 			{
+				m_nWindows++;
 				const Snapshot s = Finish( m_Steady.Read( &play ) );
 				if ( !m_Shown.bPlayed || s.uWhy != m_Shown.uWhy || std::abs( s.flTotal - m_Shown.flTotal ) >= kSteadyStay )
 					m_Shown = s;
@@ -83,14 +85,23 @@ namespace delayprofile
 			m_Live.Restart();
 			m_Steady.Restart();
 			m_ulWindow = 0;
+			m_nWindows = 0;
 			m_Shown = {};
 			m_flDraw = -1;
 			m_uDraws = 0;
 			m_Pass = {};
 		}
 
-		// Frame generation's settings are the ones it was played with.
-		void FrameGenAsPlayed( bool b ) { std::scoped_lock lock( m_Mutex ); m_bFgSame = b; }
+		// Frame generation's and Motion blur's settings are the ones they were played with. If not, and this
+		// menu pauses them, what they come to is worked out: how far the pictures run behind the game, and
+		// half of what the blur mixes (ms; < 0 = nobody knows).
+		void FrameGenAsPlayed( bool b, double flHeld = -1, double flBlur = -1 )
+		{
+			std::scoped_lock lock( m_Mutex );
+			m_bFgSame = b;
+			m_flHeld = flHeld;
+			m_flBlur = flBlur;
+		}
 
 		// Live, gliding. !bPlayed: not measured yet.
 		Snapshot Live( const Snapshot &play ) const
@@ -123,6 +134,7 @@ namespace delayprofile
 			m_Shown = {};
 			m_ulWindow = m_ulHistoryAt = 0;
 			m_uHistory = 0;
+			m_nWindows = 0;
 			m_flDraw = -1;
 			m_uDraws = 0;
 			m_Pass = {};
@@ -182,7 +194,7 @@ namespace delayprofile
 			{
 				f.eCause = Cause::Arrival;
 				p.bOnArrival = true;
-				const double flWait = play.flArrivalShare > 0.5 ? std::max( 0.0, play.flWait - std::max( 0.0, play.flMissed ) ) : 0.05;
+				const double flWait = play.flArrivalShare > 0.5 ? std::max( 0.0, play.flWait - std::max( 0.0, play.flMissed ) - play.flRest ) : 0.05;
 				p.ulReady = p.ulStart - uint64_t( flWait * 1e6 );
 				f.ulNextWake = p.ulStart + f.ulRefresh / 2;   // on average
 				f.bReadySamePass = false;
@@ -201,14 +213,26 @@ namespace delayprofile
 				Move( f.ulTarget - ulLead );
 			}
 			p.ulEnd = p.ulStart + ulDraw;
+			if ( ( p.uWhy & kMotionBlur ) && !p.bPaced )
+				p.flBlurMs = float( m_bFgSame && play.flBlur >= 0 ? play.flBlur : std::max( 0.0, m_flBlur ) );
 			if ( bPaused )
 			{
 				p.bPaced = f.bGenerating = true;
-				const double flOwn = std::max( 0.0, play.flWait - std::max( 0.0, play.flMissed ) );
+				if ( play.flExtraShare > 0.5 )   // on its own timer: the wait for the refresh is behind the paint
+				{
+					f.eCause = Cause::Extra;
+					f.ulTarget = 0;
+				}
+				const double flOwn = std::max( 0.0, play.flWait - std::max( 0.0, play.flMissed ) - play.flRest );
 				p.flOwnWaitMs = float( flOwn );
 				p.ulReady = p.ulStart - uint64_t( ( flOwn + play.flHold ) * 1e6 );
-				if ( play.flBlur >= 0 )
-					p.flBlurMs = float( play.flBlur );
+			}
+			else if ( m_bFgUnknown && m_flHeld >= 0 )
+			{
+				const double flOwn = Ms( p.ulStart - std::min( p.ulReady, p.ulStart ) );
+				p.bPaced = f.bGenerating = true;
+				p.flOwnWaitMs = float( flOwn );
+				p.ulReady = p.ulStart - uint64_t( std::max( flOwn, m_flHeld ) * 1e6 );
 			}
 			return p;
 		}
@@ -217,7 +241,8 @@ namespace delayprofile
 		Profiler m_Live{ Smooth::Glide }, m_Steady{ Smooth::SinceDrop };
 		Snapshot m_Shown;
 		PlayPass m_Pass;
-		double   m_flDraw = -1;
+		double   m_flDraw = -1, m_flHeld = -1, m_flBlur = -1;
+		int      m_nWindows = 0;
 		bool     m_bDrawnAsComposite = false, m_bPaused = false, m_bFgSame = true, m_bFgUnknown = false;
 		std::array<double, 60> m_aflDraws{};
 		size_t   m_uDraws = 0;

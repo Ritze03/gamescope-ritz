@@ -727,7 +727,7 @@ namespace gamescope::overlay
 		const Pane::Cam cam{ 0.5f, 0.55f, w / flPixels * gs.x };
 		panefx::Fx eFx = panefx::Fx::Linear;
 		const char *pszName = "linear: soft";
-		switch ( g_wantedUpscaleFilter )
+		switch ( UpscaleFilterInForce( g_wantedUpscaleFilter, config::UltraLowLatency() ) )
 		{
 			case GamescopeUpscaleFilter::NEAREST: eFx = panefx::Fx::Nearest; pszName = "nearest: hard pixels"; break;
 			case GamescopeUpscaleFilter::PIXEL:   eFx = panefx::Fx::Pixel; pszName = "pixel: even pixels"; break;

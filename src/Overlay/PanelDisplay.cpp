@@ -70,6 +70,7 @@
 #include "PanelFrameGen.h"
 #include "PanelMotionBlur.h"
 #include "PanelShaders.h"
+#include "UltraLowLatency.h"
 #include "Fonts.h"
 #include "Widgets.h"
 
@@ -836,16 +837,19 @@ namespace gamescope
 			.Key( "gamescope.ultra_low_latency" )
 			.Brief( "Nothing is drawn over the game" )
 			.Short( "Turns off everything drawn on or over the game: Shaders with your own ReShade file, "
-			        "HUD, crosshair, Frame generation and Motion blur. Both low-latency switches act as on. "
-			        "Your settings are kept and come back when you turn it off." )
-			.Help( "For the least delay: turns off everything Gamescope-Ritz draws on or over the game, which is "
+			        "HUD, crosshair, Frame generation and Motion blur. FSR and NIS act as Linear, both "
+			        "low-latency switches as on. Your settings are kept and come back when you turn it off." )
+			.Help( "Turns off everything Gamescope-Ritz draws on or over the game, which is "
 			       "Shaders with your own ReShade file, the HUD, the crosshair, Frame generation and Motion "
-			       "blur. Both low-latency switches act as on. None of these settings is changed, so "
-			       "turning it off brings everything back. Not touched: Upscaling, the resolution, "
+			       "blur. FSR and NIS act as Linear, both low-latency switches as on. None of these "
+			       "settings is changed, so turning it off brings everything back. Frame generation and "
+			       "Motion blur add milliseconds; the rest adds next to nothing on a fast graphics card, and "
+			       "the line below says how much it is for you right now. Not touched: the "
+			       "other scaling filters, the resolution, "
 			       "Adaptive sync, Allow tearing, Zoom while you hold it, and messages." )
 			.Default( false )
 			.Keywords( "ultra low latency mode lowest least delay input lag competitive disable all off shaders "
-			           "reshade hud crosshair frame generation motion blur quick toggle" );
+			           "reshade hud crosshair frame generation motion blur fsr nis upscaling linear quick toggle" );
 
 		a.Facts( "display.wakeup_lead", "Wake-up lead", []{
 			// Only the number, as every other readout: the frame generation report on the console has the rest.
@@ -920,6 +924,7 @@ namespace gamescope
 			     + SizeText( (int)g_nOutputWidth, (int)g_nOutputHeight );
 		} );
 
+		HeldOffByUltra( a, "display.upscaling.held_off", SharpnessApplies, "Linear is used instead of FSR and NIS" );
 		a.Group( "Scaling filter" );
 
 		a.Choice( "display.filter", "Filter",

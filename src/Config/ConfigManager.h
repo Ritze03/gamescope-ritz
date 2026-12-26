@@ -113,7 +113,7 @@ namespace gamescope::config
 
     // "Ultra low latency" (display.ultra_low_latency): while it is on, what is drawn on or over the
     // game (Shaders with the own ReShade file, HUD, crosshair, Frame generation, Motion blur) acts
-    // as off and both low-latency switches as on. Never stored: this changes a copy.
+    // as off, FSR and NIS as Linear and both low-latency switches as on. Never stored: this changes a copy.
     void HoldOffForUltra( Settings &s );
     // LiveSettings() with it applied: what is in force.
     const Settings &LiveInForce();

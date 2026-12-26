@@ -498,7 +498,7 @@ namespace gamescope
 		HeldOffByUltra( a, "image.shaders.held_off", []{ return Cfg().reshade.enabled && ( EffectsOn() > 0 || !g_reshade_effect.empty() ); } );
 		a.Columns( 2 );
 		a.MainGreysRows();
-		a.Tag( []{ const int n = Cfg().reshade.enabled ? EffectsOn() : 0; return n ? std::to_string( n ) + " on" : std::string(); } );
+		a.Tag( []{ const int n = Cfg().reshade.enabled && !config::UltraLowLatency() ? EffectsOn() : 0; return n ? std::to_string( n ) + " on" : std::string(); } );
 		a.Card( "Preview", { "image.shaders.preview_split" } );
 		a.Card( "Colour", { "image.shaders.saturation", "image.shaders.vibrancy", "image.shaders.color_boost" } ).CountsOn();
 		a.Card( "Sharpening", { "image.shaders.presharpen", "image.shaders.sharpener" } ).CountsOn();
@@ -677,9 +677,10 @@ namespace gamescope
 			.StatusWhen( []() -> std::string {
 				if ( !Cfg().reshade.sharpener.enabled || !EffectsUsable() )
 					return {};
-				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::FSR )
+				const GamescopeUpscaleFilter eFilter = UpscaleFilterInForce( g_wantedUpscaleFilter, config::UltraLowLatency() );
+				if ( eFilter == GamescopeUpscaleFilter::FSR )
 					return "FSR sharpens too";
-				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::NIS )
+				if ( eFilter == GamescopeUpscaleFilter::NIS )
 					return "NIS sharpens too";
 				return {};
 			} )

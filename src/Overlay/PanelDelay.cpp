@@ -45,7 +45,7 @@ namespace gamescope
 		a.Columns( 2 );
 		a.Picture( ui::PictureKind::Live, true );
 		a.Keywords( "delay latency input lag profiler breakdown milliseconds performance waterfall graph live" );
-		a.Summary( []{ return "Everything Gamescope-Ritz adds while you play: " + Total(); } );
+		a.Summary( []{ return "Everything Gamescope-Ritz adds while you play"; } );   // the number stands right below, live
 
 		a.Group( "Added delay" );
 		a.Facts( "diagnostics.delay_profiler", "Added delay", []{ return Total(); } )

@@ -353,9 +353,11 @@ latency. So the user can just hit that"*. While it is on
 
 - **act as off:** Shaders including the own ReShade file, HUD, crosshair, Frame generation with its stats
   overlay, Motion blur;
+- **act as Linear:** the scaling filters FSR and NIS, which are a pass of their own (the user, after trying it: *"should
+  also disable FSR, and switch to Linear"*); `UpscaleFilterInForce()` (`src/main.hpp`), asked once per main-loop pass;
 - **act as on:** Low-latency wake-up and Low-latency output (their rows keep showing the stored value and
   say that this switch keeps them on);
-- **stay as they are:** Upscaling, the resolution, VRR, tearing, Zoom (only while held), messages, True
+- **stay as they are:** the other scaling filters, the scaler, the resolution, VRR, tearing, Zoom (only while held), messages, True
   Sens' picture (only while its page asks for it).
 
 **An override, never a write.** No stored value of what it holds off changes, so off brings back exactly
@@ -370,9 +372,9 @@ old values somewhere, and an edit made meanwhile would be lost.
   `ritz_apply_config_live`, which would set the FPS limit again too.
 - Under the switch stands what it would save right now, measured while the menu is open, and while it is on what
   it saved ([delay-profiler.md](delay-profiler.md#savings)).
-- The five pages show one line at the top, "Held off by Ultra low latency", with "Open" to the switch
-  (`HeldOffByUltra()`, `src/Overlay/UltraLowLatency.h`), only while their feature is on; their lamp
-  in the rail is off. Their settings stay editable.
+- The six pages (Upscaling only with FSR or NIS chosen) show one line at the top, "Held off by Ultra low latency", with "Open" to the switch
+  (`HeldOffByUltra()`, `src/Overlay/UltraLowLatency.h`), only while their feature is on; the lamp
+  in the rail of the five that stop is off. Their settings stay editable.
 - Test: `tests/test_config.cpp`, "Ultra low latency holds features off ...".
 
 ## Related

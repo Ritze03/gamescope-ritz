@@ -11,7 +11,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Ultra low latency**: one switch in Display > General turns off everything drawn over
-  the game for the least delay; your settings come back when you turn it off.
+  the game, and FSR and NIS, for the least delay; your settings come back when you turn
+  it off.
 - **Delay profiler page**: Other > Delay profiler shows live what adds delay; click a
   cause such as Drawing to see each step in it and the setting that changes it.
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
@@ -37,6 +38,8 @@ All notable user-facing changes, newest first. Categories:
   or drop out for a moment.
 - **Added delay**: is measured while this menu is open, always without what the menu
   itself costs, and Frame generation and Motion blur are part of the one number now.
+- **Added delay at the top**: stands still while its value changes, is measured again right
+  after you change a setting, and its bar redistributes smoothly.
 - **Start animation**: the edge of its opening window no longer tears while Allow tearing
   is on; the game itself runs as before.
 - **Closing the game**: Gamescope-Ritz ends properly after Autoclicker or Null binds was

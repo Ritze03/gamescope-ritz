@@ -606,7 +606,7 @@ namespace gamescope
 		a.Tag( []
 		{
 			EnsureConfigLoaded();
-			if ( !s_Settings.framegen.enabled )
+			if ( !s_Settings.framegen.enabled || config::UltraLowLatency() )
 				return std::string();
 			const int n = ModeChoice( s_Settings.framegen );
 			return n == kTargetChoice ? std::string( "fps" ) : std::to_string( n ) + "×";

@@ -48,6 +48,7 @@ MODS = {
     'nowake': ([], {'gamescope': {'low_latency_wakeup': False}}),
     'noout': ([], {'gamescope': {'low_latency_output': False}}),
     'hud': ([], HUD),
+    'small': (['-w', '1280', '-h', '720'], {}),   # the game at 720p, so that FSR and NIS have something to do
     'fx': ([], {'reshade': {k: {'enabled': True} for k in ('vibrancy', 'bloom', 'sharpener')}}),
     'blur': ([], {'motion_blur': {'enabled': True}}),
     'ultra': ([], {'gamescope': {'ultra_low_latency': True}}),
@@ -248,7 +249,9 @@ def run_one(a, tools, builds, case, outdir):
                     gpu0, gpu1 = gpu0 or now, now
             if tick % 5 == 0 and compiling():
                 info['disturbed'] = True
-            if not asked and os.path.exists(f'{outdir}/host.log') and '\nI 1 ' in '\n' + open(f'{outdir}/host.log').read():
+            # Well before the first sample: one slow picture at the start (probably the first status line)
+            # keeps the wake-up lead wide for a second.
+            if not asked and os.path.exists(f'{outdir}/host.log') and open(f'{outdir}/host.log').read().count('\nF ') > 60:
                 asked = True
                 if config != 'floor':
                     ctl = os.path.join(os.path.dirname(builds[build]), 'gamescopectl')

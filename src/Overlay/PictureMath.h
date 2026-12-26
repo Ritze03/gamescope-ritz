@@ -20,6 +20,26 @@ namespace gamescope::pictures
 		return v[ v.size() / 2 ];
 	}
 
+	// ---- a bar whose parts come and go -------------------------------------------
+	// Every part is a share of one fixed length, whatever the sizes are at this moment: a part that grows
+	// takes from the others and nothing leaves the bar. The gap between two parts is cut out of both; at
+	// the ends of the bar it fades out, so that a last part that vanishes does not leave a hole there.
+	struct BarPart { float flSize = 0.0f, x = 0.0f, W = 0.0f; };   // flSize: what glides, any unit
+	inline void LayBar( std::span<BarPart> v, float w, float flGap )
+	{
+		float flAll = 0.0f, at = 0.0f;
+		for ( const BarPart &p : v )
+			flAll += std::max( 0.0f, p.flSize );
+		const auto Cut = [ & ]( float x ) { return flGap * 0.5f * std::min( 1.0f, std::max( 0.0f, std::min( x, w - x ) ) / std::max( flGap, 0.001f ) ); };
+		for ( BarPart &p : v )
+		{
+			const float a = std::min( at, w ), b = std::min( w, a + ( flAll > 0.0f ? std::max( 0.0f, p.flSize ) / flAll * w : 0.0f ) );
+			at = &p == &v.back() && flAll > 0.0f ? w : b;
+			p.x = a + Cut( a );
+			p.W = std::max( 0.0f, at - Cut( at ) - p.x );
+		}
+	}
+
 	// ---- frame generation -------------------------------------------------------
 	// The hold the settings lead to with a steady game (LowLatencyDelayMs / SmoothnessDelayMs in
 	// gpu/pacing.h without their jitter share).
