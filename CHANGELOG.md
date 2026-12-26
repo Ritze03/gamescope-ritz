@@ -25,6 +25,8 @@ All notable user-facing changes, newest first. Categories:
   of your profiles.
 - **Force-quit game**: holding Ctrl+Alt+Shift+Q now shows a message with a line that fills
   for three seconds before the game is closed; let go to cancel.
+- **Back and forward**: the side buttons of the mouse, or Alt+Left and Alt+Right, walk
+  through the pages you had open in this menu, like in a browser.
 - **Smoother movement**: scrolling, opening cards, bars and the pictures in the menu now
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 

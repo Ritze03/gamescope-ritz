@@ -42,6 +42,9 @@ namespace gamescope::ui::shell
 	// keyboard map (SPEC §8.2); and hosts whatever the selected area is.
 	void Draw();
 
+	// The side buttons of the mouse, as ImGui counts them: back and forward through the pages.
+	constexpr int kMouseBack = 3, kMouseForward = 4;
+
 	// D22: ask for the command palette to be open on the next frame.
 	//
 	// The second function on this header, and the file comment above still

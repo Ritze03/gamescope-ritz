@@ -1547,6 +1547,9 @@ namespace gamescope
 
 	void SettingsOverlay_QueueMouseButton( uint32_t uLinuxButton, bool bPressed )
 	{
+		// A side button that is being recorded as a keybind does not turn the page as well.
+		if ( bPressed && uLinuxButton > BTN_MIDDLE && keybinds::CaptureActive() )
+			return;
 		QueueEvent( { .kind = QueuedInputEvent::Kind::MouseButton, .uCode = uLinuxButton, .bPressed = bPressed } );
 	}
 
@@ -1724,6 +1727,9 @@ namespace gamescope
 			case BTN_LEFT:   return ImGuiMouseButton_Left;
 			case BTN_RIGHT:  return ImGuiMouseButton_Right;
 			case BTN_MIDDLE: return ImGuiMouseButton_Middle;
+			// Back and forward: mice send one name or the other for the same two buttons.
+			case BTN_SIDE:   case BTN_BACK:    return ui::shell::kMouseBack;
+			case BTN_EXTRA:  case BTN_FORWARD: return ui::shell::kMouseForward;
 			default:         return -1;
 		}
 	}

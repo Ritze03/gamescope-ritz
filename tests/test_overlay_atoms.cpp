@@ -30,6 +30,7 @@
 #include "Overlay/UI/Colors.h"
 #include "Overlay/UI/Controls.h"
 #include "Overlay/UI/Peek.h"
+#include "Overlay/UI/Shell.h"
 #include "Overlay/UI/ShellState.h"
 #include "Overlay/HudPreview.h"
 #include "Overlay/PaneFx.h"
@@ -2265,4 +2266,82 @@ TEST_CASE( "kit: what slides moves by less than a pixel, and what stands is draw
 	REQUIRE( flLast == 90.0f );
 	REQUIRE( s.Rest().y == 0.0f );
 	REQUIRE( flHop < 0.2f );
+}
+
+TEST_CASE( "pages: back and forward walk them like a browser's", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	PageAt();
+	shell::s_View.f.bTwo = false;
+	shell::s_View.f.view = 150.0f;
+	const std::vector<RailGroup> groups = shell::s_OpenGroups;
+	Session t( [] { shell::RunKeyboard(); shell::DrawList( *shell::SelectedArea() ); } );
+	const auto Walk = [ & ]( int n ) { t.Down( n ); t.Up( n ); };
+	const auto At = [] { return shell::s_sSelectedArea; };
+	for ( int i = 0; i < 60; i++ )   // whatever was open before: the list is full of these
+		shell::GoTo( i & 1 ? "t.page" : "t.gate" );
+
+	// Any way to a page is a step; the row and the place on the page come back.
+	shell::GoTo( "a.go" );
+	t.Frame( 60 );
+	const float flAt = shell::s_flListAt;
+	REQUIRE( flAt > 10.0f );
+	REQUIRE( shell::s_sSelectedEntry == "a.go" );
+	shell::GoTo( "a.sw" );   // the same page: no step
+	shell::GoTo( "a.go" );
+	t.Frame( 60 );
+	shell::GoTo( "t.color" );
+	t.Frame( 2 );
+	shell::GoTo( "t.page" );
+	t.Frame( 2 );
+	Walk( shell::kMouseBack );
+	REQUIRE( At() == "t.color" );
+	Walk( shell::kMouseBack );
+	REQUIRE( At() == "t.all" );
+	REQUIRE( shell::s_sSelectedEntry == "a.go" );
+	REQUIRE( std::fabs( shell::s_flListAt - flAt ) < 1.0f );
+	Walk( shell::kMouseForward );
+	REQUIRE( At() == "t.color" );
+	REQUIRE( shell::s_sSelectedEntry.empty() );
+
+	// The keys do the same, and never touch the selected row's value.
+	ImGui::GetIO().AddKeyEvent( ImGuiMod_Alt, true );
+	t.Key( ImGuiKey_LeftArrow );
+	REQUIRE( At() == "t.all" );
+	t.Key( ImGuiKey_RightArrow );
+	REQUIRE( At() == "t.color" );
+	ImGui::GetIO().AddKeyEvent( ImGuiMod_Alt, false );
+	t.Frame( 2 );
+
+	// Another page from here: what lay ahead is gone.
+	shell::GoTo( "t.gate" );
+	t.Frame( 2 );
+	Walk( shell::kMouseForward );
+	REQUIRE( At() == "t.gate" );
+	Walk( shell::kMouseBack );
+	REQUIRE( At() == "t.color" );
+
+	// The list ends: as many steps as it keeps, then nothing happens.
+	int n = 0;
+	while ( shell::WalkPages( -1 ) )
+		n++;
+	REQUIRE( n > 40 );
+	REQUIRE( n < 50 );
+	const std::string sFirst = At();
+	Walk( shell::kMouseBack );
+	REQUIRE( At() == sFirst );
+
+	// A dialog: the buttons do nothing.
+	ModalSpec m;
+	m.sTitle = "Sure?";
+	OpenModal( m );
+	Walk( shell::kMouseForward );
+	REQUIRE( At() == sFirst );
+	CloseModal();
+
+	shell::GoTo( "t.page" );
+	shell::s_OpenGroups = groups;
+	PageAt();
+	t.Frame( 2 );
 }

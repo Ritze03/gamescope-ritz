@@ -415,10 +415,58 @@ namespace gamescope::ui::shell
 		}
 	}
 
+	namespace
+	{
+		struct Visit { std::string sArea, sEntry, sFold; float flScroll = -1.0f; };
+		constexpr size_t kMaxVisits = 50;
+		std::vector<Visit> s_Visits;   // the one that is open is among them, at s_nVisit
+		size_t s_nVisit = 0;
+		bool   s_bWalking = false;
+
+		void NoteLeft()   // where the page stands, to come back to it
+		{
+			if ( s_nVisit < s_Visits.size() )
+				s_Visits[ s_nVisit ] = { s_sSelectedArea, s_sSelectedEntry, s_sSelectedFold, s_flListAt };
+		}
+	}
+
+	bool WalkPages( int nDir )
+	{
+		size_t n = s_nVisit;
+		do
+			n += (size_t)nDir;   // below 0 is past the end too
+		while ( n < s_Visits.size() && ( !Reg().FindArea( s_Visits[ n ].sArea ) || !Reg().FindArea( s_Visits[ n ].sArea )->Available()
+			|| s_Visits[ n ].sArea == s_sSelectedArea ) );
+		if ( n >= s_Visits.size() )
+			return false;
+		NoteLeft();
+		s_nVisit = n;
+		const Visit to = s_Visits[ n ];
+		s_bWalking = true;
+		SetSelectedArea( to.sArea );
+		s_bWalking = false;
+		Select( to.sEntry.empty() ? nullptr : Reg().FindEntry( to.sEntry ) );
+		s_sSelectedFold = to.sFold;
+		s_bReveal  = false;
+		s_flListTo = to.flScroll;
+		return true;
+	}
+
 	void SetSelectedArea( const std::string &sAreaId )
 	{
 		if ( s_sSelectedArea != sAreaId )
 		{
+			if ( !s_bWalking )
+			{
+				NoteLeft();
+				if ( s_nVisit + 1 < s_Visits.size() )
+					s_Visits.resize( s_nVisit + 1 );   // a new way from here: what lay ahead is gone
+				if ( s_Visits.size() == kMaxVisits )
+					s_Visits.erase( s_Visits.begin() );
+				s_Visits.push_back( { sAreaId, {}, {}, -1.0f } );
+				s_nVisit = s_Visits.size() - 1;
+			}
+			s_flListAt = s_flListTo = -1.0f;
 			s_sSelectedArea = sAreaId;
 			s_LogSel.Clear();
 			s_flAreaAt = ImGui::GetCurrentContext() ? (float)ImGui::GetTime() : -1.0f;
