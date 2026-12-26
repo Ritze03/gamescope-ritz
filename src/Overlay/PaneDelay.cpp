@@ -266,11 +266,12 @@ namespace gamescope::overlay
 		std::string Id( const char *psz, int n ) { return psz + std::to_string( n ); }
 
 		// ---- the total ---------------------------------------------------------------------------
+		std::string Total( const Pen &g, const Now &d ) { return d.Known() ? Tenths( g.Count( "tot", d.b.nTotal ) ) : "-"; }
 		// The total at the right of a room for two digits before the point: nothing beside it moves when
 		// it goes from 9.9 to 10.1. Returns the width of the room.
 		float Number( const Pen &g, float x, float y, const Now &d, Pen::Style t )
 		{
-			const std::string s = d.Known() ? Tenths( g.Count( "tot", d.b.nTotal ) ) : "-";
+			const std::string s = Total( g, d );
 			const float w = std::max( Pen::W( "00.0", t ), Pen::W( s, t ) );
 			t.al = 1.0f;
 			g.Text( x + w, y, s, t );
@@ -281,8 +282,11 @@ namespace gamescope::overlay
 			const float big = bFull ? Pick( 72.0f, 52.0f ) : Pick( 52.0f, 40.0f ), H = big * 0.92f, base = H - big * 0.315f;
 			const bool sm = w < ( bFull ? 620.0f : 560.0f );
 			const ImU32 main = Col( Role::TextPrimary );
-			float x = Number( g, 0.0f, base, d, { .s = big, .c = main, .bBold = true, .bEven = true, .k = -0.04f } );
-			x += g.Text( x + big * 0.1f, base, "ms", { .s = big * 0.4f } ) + big * 0.1f + ( sm ? 14.0f : 22.0f );
+			// Begins where the heading does; the room for a second digit is behind "ms", so the words stand still.
+			const Pen::Style num{ .s = big, .c = main, .bBold = true, .bEven = true, .k = -0.04f }, ms{ .s = big * 0.4f };
+			const float n = g.Text( 0.0f, base, Total( g, d ), num );
+			g.Text( n + big * 0.1f, base, "ms", ms );
+			const float x = std::max( n, Pen::W( "00.0", num ) ) + big * 0.1f + Pen::W( "ms", ms ) + ( sm ? 14.0f : 22.0f );
 			const float s = Pick( 14.5f, 13.0f ), l = Pick( 21.0f, 18.0f ), y = H - 2.0f - l * 0.24f;
 			g.Text( x, y - l, sm ? "added by Gamescope-Ritz" : "added by Gamescope-Ritz while you play", { .s = s, .c = main, .bBold = true } );
 			const bool bButton = !bFull && !sm;

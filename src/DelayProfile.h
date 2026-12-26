@@ -711,17 +711,18 @@ namespace delayprofile
 			m_bStages = m_bPlayed = false;
 		}
 
-		void Note( const Paint &p )
+		// False: it does not count (not a new picture, or the values are frozen).
+		bool Note( const Paint &p )
 		{
 			using namespace delaysave;
 			if ( !p.ulReady || p.ulReady > p.ulStart || p.ulEnd < p.ulStart )
-				return;
+				return false;
 			const Saved saved = Of( p.facts, p.ulReady, p.ulStart );
 			const double flWait = delaysave::Ms( p.ulStart - p.ulReady );
 			const double flLine = p.bPaced ? 0.0 : std::min( InLineMs( p.facts ), flWait ), flHead = HeadStartMs( p.facts, p.ulEnd );
 			std::scoped_lock lock( m_Mutex );
 			if ( p.ulStart < m_ulFrozenUntil )
-				return;
+				return false;
 			m_bPlayed = true;
 			m_ulPlayedUntil = p.ulEnd;
 			m_Last = p;
@@ -747,6 +748,7 @@ namespace delayprofile
 				m_AtLeast.Add( saved.bAtLeast ? 1.0 : 0.0, p.ulEnd );
 			m_bNewStretch = false;
 			if ( p.flLeadMs >= 0 ) m_Lead.Add( p.flLeadMs, p.ulEnd );
+			return true;
 		}
 
 		// A new picture's commit to the host, when its presentation feedback says "shown".

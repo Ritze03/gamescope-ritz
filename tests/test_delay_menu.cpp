@@ -198,7 +198,10 @@ TEST_CASE( "delay menu: Motion blur counts alone and with Frame generation, also
 			m.Stages( p.ulStart, p.ulEnd, p.ulEnd, g, 0.0, true );
 			m.Note( p, play );
 		}
-		const Breakdown b = Explain( m.Live( play ) );
+		const Snapshot s = m.Live( play );
+		if ( !bFg && flLive >= 0 )   // the menu wakes earlier than play would: no longer wait for that
+			CHECK( s.flWait == Approx( 3.0 ).margin( 0.15 ) );
+		const Breakdown b = Explain( s );
 		double fl = 0;
 		for ( Id e : kCauses )
 			fl += std::max( 0.0, b[ e ].flMs );
@@ -237,6 +240,26 @@ TEST_CASE( "delay menu: the calm number changes at most every two seconds", "[de
 	CHECK( n > 80 );
 	CHECK( n < 95 );
 	CHECK( a[ 0 ].ulAt < a[ n - 1 ].ulAt );
+	// The seconds of play before the menu are part of the graph, and closing it keeps them.
+	Profiler P;
+	Menu k;
+	for ( int i = 1000 - 144 * 5; i < 1000; i++ )
+	{
+		const Paint p = OnTick( c, i, c.flDraw, MeasuredLead( c.flDraw ), false );
+		REQUIRE( P.Note( p ) );
+		k.Played( P, p.ulEnd );
+	}
+	const size_t nPlay = k.History( a );
+	CHECK( nPlay > 45 );
+	Behind( k, c, play, 1000, 144 * 5 );
+	const size_t nBoth = k.History( a );
+	CHECK( nBoth > nPlay + 40 );
+	float flPlay = 0, flEnd = 0;
+	for ( size_t i = 0; i < std::size( kCauses ); i++ )
+		flPlay += a[ nPlay - 1 ].aflMs[ i ], flEnd += a[ nBoth - 1 ].aflMs[ i ];
+	CHECK( flPlay == Approx( flEnd ).margin( 0.3 ) );
+	for ( size_t i = 1; i < nBoth; i++ )
+		CHECK( a[ i ].ulAt - a[ i - 1 ].ulAt < 500 * kMs );
 	// A change of a setting starts it again, and soon.
 	m.Changed();
 	CHECK_FALSE( m.Steady().bPlayed );

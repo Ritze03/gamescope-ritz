@@ -3075,6 +3075,12 @@ static bool DelayProfile_Drawn( uint32_t uWhy, const FrameInfo_t &frameInfo )
 	return false;
 }
 
+static void DelayProfile_Play( const delayprofile::Paint &p )
+{
+	if ( delayprofile::Global().Note( p ) )
+		delayprofile::InMenu().Played( delayprofile::Global(), p.ulEnd );
+}
+
 // The rest of a delay profiler sample, after Present() (superdoc/features/delay-profiler.md).
 // ulContent: the moment frame generation or motion blur made the picture for, 0 = a game frame as it
 // is. bMenu: the menu was in it, bPlayDrawn: without it something would be drawn all the same.
@@ -3109,7 +3115,7 @@ static void DelayProfile_Note( delayprofile::Paint &p, bool bNewGameFrame, uint6
 		s_bDelayPending = true;
 		return;
 	}
-	delayprofile::Global().Note( p );
+	DelayProfile_Play( p );
 }
 
 static void
@@ -11605,7 +11611,7 @@ steamcompmgr_main(int argc, char **argv)
 			const uint64_t ulAwake = get_time_in_nanos();
 			s_DelayPending.facts.ulNextPass = ulAwake - ulDelaySleep > 20'000 ? ulAwake : 0;
 			s_bDelayPending = false;
-			delayprofile::Global().Note( s_DelayPending );
+			DelayProfile_Play( s_DelayPending );
 		}
 
 		gamescope_drain_pending_selection();

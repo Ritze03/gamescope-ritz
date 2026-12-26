@@ -23,7 +23,7 @@ namespace gamescope
 			.ShownWhen( [ fnOn ]{ return fnOn() && config::UltraLowLatency(); } )
 			.LeadsTo( "display.ultra_low_latency" )
 			.HideFromPalette()
-			.Brief( "Your settings here are kept and can be changed" )
+			.Brief( pszInstead ? pszInstead : "Your settings here are kept and can be changed" )
 			.Short( ( std::string( "Ultra low latency is on, so " ) + ( pszInstead ? pszInstead : "this does not run" ) + ". Everything here is kept and works again as soon as you switch it off in Display > General." ).c_str() )
 			.Help( ( std::string( "Ultra low latency is on, so " ) + ( pszInstead ? pszInstead : "this does not run" ) + " right now. Your settings on this page are kept and can be changed; they "
 			       "work again as soon as you switch it off in Display > General." ).c_str() );

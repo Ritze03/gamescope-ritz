@@ -55,16 +55,8 @@ namespace delayprofile
 			m_Live.Note( p );
 			m_Steady.Note( p );
 
-			if ( ulNow - m_ulHistoryAt >= kHistoryEvery )
-			{
-				m_ulHistoryAt = ulNow;
-				if ( const Breakdown b = Explain( Finish( m_Live.Read( &play ) ) ); b.flTotal >= 0 )
-				{
-					Point &pt = m_aHistory[ m_uHistory++ % kHistory ] = { ulNow };
-					for ( size_t i = 0; i < std::size( kCauses ); i++ )
-						pt.aflMs[ i ] = std::max( 0.0f, (float)b[ kCauses[ i ] ].flMs );
-				}
-			}
+			if ( HistoryDue( ulNow ) )
+				Keep( ulNow, Finish( m_Live.Read( &play ) ) );
 			if ( !m_ulWindow )
 				m_ulWindow = ulNow;
 			if ( ulNow - m_ulWindow >= ( m_nWindows < kSteadyQuick ? kSteadyFirst : kSteadyEvery ) )
@@ -76,6 +68,14 @@ namespace delayprofile
 				m_Steady.Restart();
 				m_ulWindow = ulNow;
 			}
+		}
+
+		// A picture of play, noted in P: the graph also shows the seconds before the menu was opened.
+		void Played( const Profiler &P, uint64_t ulNow )
+		{
+			std::scoped_lock lock( m_Mutex );
+			if ( HistoryDue( ulNow ) )
+				Keep( ulNow, P.Read() );
 		}
 
 		// Something that changes the delay was set: old samples say nothing about it.
@@ -132,8 +132,7 @@ namespace delayprofile
 			m_Live.Restart();
 			m_Steady.Restart();
 			m_Shown = {};
-			m_ulWindow = m_ulHistoryAt = 0;
-			m_uHistory = 0;
+			m_ulWindow = 0;
 			m_nWindows = 0;
 			m_flDraw = -1;
 			m_uDraws = 0;
@@ -144,6 +143,22 @@ namespace delayprofile
 				m_aflDraws[ 0 ] = std::max( 0.0, play.flLead - 0.75 );
 				m_uDraws = 1;
 			}
+		}
+		bool HistoryDue( uint64_t ulNow )
+		{
+			const bool b = ulNow - m_ulHistoryAt >= kHistoryEvery;
+			if ( b )
+				m_ulHistoryAt = ulNow;
+			return b;
+		}
+		void Keep( uint64_t ulNow, const Snapshot &s )
+		{
+			const Breakdown b = Explain( s );
+			if ( b.flTotal < 0 )
+				return;
+			Point &pt = m_aHistory[ m_uHistory++ % kHistory ] = { ulNow };
+			for ( size_t i = 0; i < std::size( kCauses ); i++ )
+				pt.aflMs[ i ] = std::max( 0.0f, (float)b[ kCauses[ i ] ].flMs );
 		}
 		Snapshot Finish( Snapshot s ) const
 		{
@@ -177,8 +192,11 @@ namespace delayprofile
 			{
 				// The wait for the refresh stays the same with any wake-up: a free game's frame arrives
 				// whenever it does, and one that is released by the refresh arrives as much later.
-				p.ulReady = p.bPaced ? p.ulReady : ulStart - ulWait;
-				if ( p.bPaced && p.flOwnWaitMs >= 0 )
+				// Motion blur alone shows the game's newest frame, so that holds for it too; what frame
+				// generation shows is a moment that hangs on the refresh.
+				const bool bMoment = p.bPaced && ( p.uWhy & kFrameGen );
+				p.ulReady = bMoment ? p.ulReady : ulStart - ulWait;
+				if ( bMoment && p.flOwnWaitMs >= 0 )
 					p.flOwnWaitMs = float( std::max( 0.0, p.flOwnWaitMs + ( double( ulStart ) - double( p.ulStart ) ) / 1e6 ) );
 				p.ulStart = ulStart;
 			};

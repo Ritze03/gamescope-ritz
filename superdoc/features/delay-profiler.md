@@ -146,8 +146,9 @@ out for play:
   shifts around stuff"*); after a second without a number the head line says so.
 - **Beside the profiler's page the top bar shows the page's live number**, not the calm one: two totals side by side must
   not contradict each other. The line under the page's name has no number for the same reason.
-- **Nothing beside the number moves** (the user: *"the different values shift it around"*): it stands at the right of a
-  room for two digits before the point (`Number()`), with digits of one width. Whether a value is worked out is said in
+- **Nothing beside the number moves** (the user: *"the different values shift it around"*): the room for a second digit
+  before the point is kept, with digits of one width: in the top bar before the number (`Number()`), on the cards behind
+  "ms" (`Head()`), because there the number has to begin where the heading does. Whether a value is worked out is said in
   words, in the head line and on the card at the pointer (`Now::Note()`), never with a sign before it.
 
 ## Savings
@@ -229,33 +230,38 @@ arrival shares, what is held back, the pacer's own hold, the menu's part and eve
 open a second line `status: delay behind the menu ...` has what the menu shows. `scripts/latency-bench` reads it (`delay` in
 `results.jsonl`) and has the modifiers `+nowake` and `+noout`.
 
-**Against the bench, 2026-12-26** (before the fixes named below; one run of 80 samples each; ms; bench = sent until shown,
-which starts a hair before our total and, passed through, contains the host's latch):
+**Against the bench, 2026-12-26** (one run of 80 samples each; ms; bench = sent until shown, which starts a hair before our
+total and, passed through, contains the host's latch; "adds" = over the row "nothing on", in brackets the bench corrected as
+named below):
 
-| Case | 60 on 144: bench / profiler | 120 on 280: bench / profiler |
-|---|---|---|
-| nothing on | 4.88 / 5.06 | 3.66 / 3.32 |
-| FSR + HUD + three effects | 4.97 / 4.99 | 3.52 / 3.29 |
-| the same, Ultra low latency | 5.16 / 4.96 | 3.66 / 3.30 |
-| Motion blur alone | 5.46 / 9.56 | 3.98 / 5.79 |
-| Frame generation, Low latency | 10.85 / 11.72 | 6.53 / 6.18 |
-| ... with Motion blur | 13.66 / 14.11 | 9.52 / 7.83 |
-| ... with Ultra low latency | 5.35 / 4.97 | 3.50 / 3.31 |
-| Frame generation, Smoothness | 15.63 / 19.46 | 9.98 / 11.14 |
+| Case | 60 on 144: bench / profiler | adds | 120 on 280: bench / profiler | adds |
+|---|---|---|---|---|
+| nothing on | 5.33 / 4.95 | | 3.66 / 3.29 | |
+| Motion blur alone | 5.75 / 9.43 | 0.4 / 4.5 | 3.74 / 5.81 | 0.1 / 2.5 |
+| Frame generation, Low latency | 10.83 / 15.03 | 5.5 (10.4) / 10.1 | 6.10 / 7.92 | 2.4 (4.8) / 4.6 |
+| ... with Motion blur | 14.40 / 17.05 | 9.1 (13.9) / 12.1 | 9.54 / 9.31 | 5.9 (8.3) / 6.0 |
+| Frame generation, Smoothness | 16.45 / 22.89 | 11.1 (16.0) / 17.9 | 10.16 / 12.91 | 6.5 (8.9) / 9.6 |
+
+Without made pictures, a run before: FSR + HUD + three effects 4.97 / 4.99 and 3.52 / 3.29, the same with Ultra low latency
+5.16 / 4.96 and 3.66 / 3.30, all of that with Frame generation and Ultra 5.35 / 4.97 and 3.50 / 3.31.
 
 - **With made pictures the two are not the same measure.** The bench's marker flips as soon as a picture is half new, so it
-  reads early (estimated 4.85 and 2.4 ms). Corrected, Low latency adds 10.8 / 5.3 ms, and the profiler, with the wait of
-  Frame generation's own timer counted, 10.0 / 4.7; Smoothness 15.6 / 8.7 against 17.7 / 9.7.
+  reads early (estimated 4.85 and 2.4 ms: the numbers in brackets).
 - **Motion blur**: the bench sees the first trace of a new frame, the profiler counts the average age of the mix. The
   bench cannot confirm it.
+- **The wait of Frame generation's own timer for the refresh** is counted only where the host says that it shows on the
+  refresh. A private headless sway shows pictures at once: 3 to 4 ms less there than in the bench.
 - **Ask for the status before the first sample** (`bench.py` does): after one slow picture at the start
   (probably the first reading) the wake-up lead is wide for a second. That looked like 1 to 2 ms the profiler did not see.
-- **Menu open against closed**: with Frame generation within 0.2 ms. Without it "Waiting" read 0.4 to 0.9 ms too much: the
-  gliding mean weighted every picture by the time since the one before (`Mean`, test "counts every picture the same").
+- **Menu open against closed** (60 on 144): nothing on 4.90 / 4.91 to 5.09, FSR + HUD + three effects 4.95 / 4.92 to 5.08,
+  Low latency with Motion blur 14.08 / 14.35 to 14.49. Motion blur alone read 0.5 to 1.0 too much (9.47 / 9.95 to 10.49):
+  its wait grew by how much earlier the menu's picture starts than play's. Fixed afterwards in `Menu::Project()`, tested, not
+  yet run live.
+- **Motion blur behind the menu** is counted at once after switching it on there, alone (+4.7) and with Frame generation
+  (+1.6), and stays with a moving pointer. Not run live: a game that shows a cursor, with "Pause while cursor visible" on
+  (the bench client has none, so nothing was paused); only `tests/test_delay_menu.cpp` covers that.
 - **Ultra low latency** saves what Frame generation and Motion blur add. FSR, HUD and effects cost about half a ms of
   drawing on a fast card, which is done in time for the refresh anyway: 0.0 to 0.1 ms, and the switch says so.
-
-Not yet run live: the fixes above, and Motion blur behind the menu with a moving pointer.
 
 Known gap: behind the menu, an HDR game on a host without colour management counts as passed through although it is
 drawn (`DelayProfile_Drawn()` does not ask the backend for it).
@@ -296,7 +302,8 @@ numbers agree everywhere:
   plain line and the way to its setting; a second click closes it. `Why no single link on the heading any more:`
   the user wants *"the individual stages and how much each takes instead of just the full thing and linking me to
   the option that introduces the most delay at the moment"*. *The last seconds* (`DelayHistory`): 20 s, the
-  causes on top of each other. *What low latency saves* (`DelaySavings`): the three switches. *Not in the number*
+  causes on top of each other, from before the menu was opened too (`Menu::Played()`: one point every 0.1 s in play, no
+  graphics work). *What low latency saves* (`DelaySavings`): the three switches. *Not in the number*
   (`DelayOutside`): the desktop and this menu.
 - **The top bar** (`DelayHeader()`): the total and its parts.
 - **Under the three low-latency switches** (`DelaySavingLine()`): what the switch saves right now.
