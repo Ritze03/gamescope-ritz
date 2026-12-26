@@ -1091,7 +1091,13 @@ namespace gamescope::ui::shell
 				s_Log.bFollow = true;
 				if ( area.FollowTail() )
 					s_Scroll.Jump( s_Scroll.Max() );
+				if ( s_flListTo >= 0.0f )   // back on the page: where it was read
+				{
+					s_Scroll.Jump( s_flListTo * Scale() );
+					s_Log.bFollow = s_Log.AtEnd();
+				}
 			}
+			s_flListTo = -1.0f;
 
 			// The whole list is one thing to press: a drag goes on when its first line has scrolled away.
 			ImGui::PushID( "log" );
@@ -1147,6 +1153,7 @@ namespace gamescope::ui::shell
 				if ( s_Scroll.flPos != flEnd )
 					kit::NoteMoving();
 			}
+			s_flListAt = s_Log.bFollow ? -1.0f : s_Scroll.flGoal / Scale();
 			ImGui::PushClipRect( rcIn.Min, rcIn.Max, true );
 			kit::Slide slide( s_Log.bScrolls ? ImVec2( 0.0f, s_Scroll.Pos() - s_Scroll.flPos ) : s_Scroll.Rest() );
 			const int n0 = ImMax( 0, (int)( s_Scroll.flPos / hR ) ), n1 = ImMin( (int)lines.size(), n0 + (int)( rcIn.GetHeight() / hR ) + 2 );
@@ -1378,6 +1385,8 @@ namespace gamescope::ui::shell
 		}
 		const ImRect rcClip( rcView.Min.x, rcView.Min.y, rcView.Max.x, rcView.Max.y + ur( f.gut ) );
 		s_Scroll.Step( flView, flAll, Over( rcClip ) );
+		if ( const float to = std::exchange( s_flListTo, -1.0f ); to >= 0.0f )
+			s_Scroll.Jump( std::round( to * Scale() ) );
 		const float flTop = rcView.Min.y - s_Scroll.Pos();
 
 		s_bSelSeen = false;
@@ -1409,6 +1418,7 @@ namespace gamescope::ui::shell
 		if ( s_bReveal && s_bSelSeen )
 			s_Scroll.Reveal( s_ySel0 - flTop, s_ySel1 - flTop, u( 30.0f ) );
 		s_bReveal = false;
+		s_flListAt = s_Scroll.flGoal / Scale();
 
 		if ( flAll > flView + 1.0f )
 		{

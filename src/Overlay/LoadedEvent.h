@@ -46,6 +46,7 @@ namespace gamescope
 	// True while the icon stands in the middle of the screen: the crosshair stays away.
 	bool LoadedEvent_CoversMiddle();
 	void LoadedEvent_Over();
+	bool LoadedEvent_Running();   // it is in the picture, at any strength
 
 	// The program's icon from its shapes (icon.svg): q px wide, on a square with its corner at pos. The
 	// two strengths are for the frame and for the block in it.

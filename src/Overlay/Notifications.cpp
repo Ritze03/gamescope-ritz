@@ -20,7 +20,9 @@
 #include "Config/ConfigManager.h"
 #include "Config/ThemeDefaults.h"
 #include "Fonts.h"
+#include "ForceQuit.h"
 #include "HudPreview.h"
+#include "Keybinds.h"
 #include "Palette.h"
 #include "UI/AutoScale.h"
 #include "UI/Kit.h"
@@ -480,6 +482,51 @@ namespace gamescope::Notifications
 		return lines;
 	}
 
+	static void CardGround( ImDrawList *pDl, ImVec2 a, ImVec2 b, float k, float flOpacity, float flIn )
+	{
+		const float r = 10.0f * k;
+		ui::kit::Shadow( pDl, ImRect( a, b ), r, 10.0f * k, 30.0f * k, ui::OverGame( 0.40f * flIn ) );
+		pDl->AddRectFilled( a, b, ui::OverGame( ui::WithAlpha( ui::Col( ui::Role::Palette ), std::min( 1.0f, flOpacity + 0.04f ) * flIn ) ), r );
+		pDl->AddRect( ImVec2( a.x + 0.5f, a.y + 0.5f ), ImVec2( b.x - 0.5f, b.y - 0.5f ), ui::Dim( ui::Col( ui::Role::Rim ), flIn ), r );
+	}
+
+	// The line at a card's foot. Clipped out of the card itself, so it follows the round corners.
+	static void CardLine( ImDrawList *pDl, ImVec2 a, ImVec2 b, float k, float flThick, float flPart, ImU32 col, float flIn )
+	{
+		// The pixel it ends in gets its share.
+		const float flEnd = a.x + ( b.x - a.x ) * flPart, xEnd = std::floor( flEnd );
+		for ( int i = 0; i < 2; i++ )
+		{
+			pDl->PushClipRect( ImVec2( i ? xEnd : a.x, b.y - flThick * k ), ImVec2( i ? xEnd + 1.0f : xEnd, b.y ), true );
+			pDl->AddRectFilled( a, b, ui::Dim( col, flIn * ( i ? flEnd - xEnd : 1.0f ) ), 10.0f * k );
+			pDl->PopClipRect();
+		}
+	}
+
+	// "The game is about to be closed" (ForceQuit.h). No toast: a safety notice, so neither "muted"
+	// nor the messages' opacity reaches it, and it stands where the eyes are, not in their corner.
+	static void DrawForceQuit( const forcequit::Notice &n )
+	{
+		if ( n.flShow <= 0.0f )
+			return;
+		ImDrawList *pDl = ImGui::GetBackgroundDrawList();
+		const ImVec2 vScreen = ImGui::GetIO().DisplaySize;
+		const float k = GetUiScale(), flTitle = ToastFontSize( kToastTitle ), flText = ToastFontSize( kToastText );
+		const std::string sText = n.bFired ? "It gets a moment to quit by itself" : "Keep holding " + keybinds::ChordTextFor( keybinds::Action::ForceQuit ) + ", or let go to cancel";
+		const char *pszTitle = "Closing the game";
+		const float w = std::round( std::max( kCardWidth * k, ui::kit::TextWidth( kToastText.eRole, flText, sText.c_str() ) + 2.0f * kCardPadX * k ) );
+		const float h = std::round( ( 2.0f * kCardPadY + 2.0f * kLineH + 4.0f ) * k );
+		const ImVec2 a( std::round( ( vScreen.x - w ) * 0.5f ), std::round( vScreen.y * 0.30f - h * 0.5f ) ), b( a.x + w, a.y + h );
+		CardGround( pDl, a, b, k, 1.0f, n.flShow );
+		const auto Line = [ & ]( int i, const ToastType &type, float flSize, ui::Role eCol, const char *psz )
+		{
+			ui::kit::Text( pDl, ImVec2( a.x + kCardPadX * k, ui::kit::Baseline( a.y + ( kCardPadY + kLineH * ( (float)i + 0.5f ) ) * k, flSize ) ), type.eRole, flSize, ui::Dim( ui::Col( eCol ), n.flShow ), psz );
+		};
+		Line( 0, kToastTitle, flTitle, ui::Role::TextPrimary, pszTitle );
+		Line( 1, kToastText, flText, ui::Role::TextBody, sText.c_str() );
+		CardLine( pDl, a, b, k, 4.0f, n.flFill, ui::Col( ui::Role::Danger ), n.flShow );
+	}
+
 	static void DrawToasts()
 	{
 		if ( s_Toasts.empty() )
@@ -529,11 +576,7 @@ namespace gamescope::Notifications
 			const float flUp = ui::GetAnimations() == ui::Animations::Full && t.flAgeSec < kInAnimSec ? ( 1.0f - flIn ) * kSlideDistance * k : 0.0f;
 			const ui::kit::Slide slide( ImVec2( 0.0f, -flUp ), false, pDl );
 			const ImVec2 a( x, std::round( y ) ), b( x + w, a.y + std::round( c.h ) );
-			const ImRect rc( a, b );
-			const float r = 10.0f * k;
-			ui::kit::Shadow( pDl, rc, r, 10.0f * k, 30.0f * k, ui::OverGame( 0.40f * flIn ) );
-			pDl->AddRectFilled( a, b, ui::OverGame( ui::WithAlpha( ui::Col( ui::Role::Palette ), std::min( 1.0f, GetUiOpacity() + 0.04f ) * flIn ) ), r );
-			pDl->AddRect( ImVec2( a.x + 0.5f, a.y + 0.5f ), ImVec2( b.x - 0.5f, b.y - 0.5f ), ui::Dim( ui::Col( ui::Role::Rim ), flIn ), r );
+			CardGround( pDl, a, b, k, GetUiOpacity(), flIn );
 			float yy = a.y + kCardPadY * k;
 			const auto Lines = [ & ]( const std::vector<std::string> &lines, const ToastType &type, ui::Role eCol )
 			{
@@ -546,17 +589,8 @@ namespace gamescope::Notifications
 			};
 			Lines( c.title, kToastTitle, ui::Role::TextPrimary );
 			Lines( c.text, kToastText, ui::Role::TextBody );
-			// The line at the foot runs down with the time that is left. Clipped out of the card itself,
-			// so it follows the round corners.
-			const float flLeft = std::clamp( 1.0f - ( t.flAgeSec - kInAnimSec ) / t.flDurationSec, 0.0f, 1.0f );
-			// The pixel it ends in gets its share.
-			const float flEnd = a.x + w * flLeft, xEnd = std::floor( flEnd );
-			for ( int i = 0; i < 2; i++ )
-			{
-				pDl->PushClipRect( ImVec2( i ? xEnd : a.x, b.y - 2.0f * k ), ImVec2( i ? xEnd + 1.0f : xEnd, b.y ), true );
-				pDl->AddRectFilled( a, b, ui::Dim( KindColor( t.kind ), flIn * ( i ? flEnd - xEnd : 1.0f ) ), r );
-				pDl->PopClipRect();
-			}
+			// The line at the foot runs down with the time that is left.
+			CardLine( pDl, a, b, k, 2.0f, std::clamp( 1.0f - ( t.flAgeSec - kInAnimSec ) / t.flDurationSec, 0.0f, 1.0f ), KindColor( t.kind ), flIn );
 			y += c.h + flGap;
 		}
 	}
@@ -855,7 +889,8 @@ namespace gamescope::Notifications
 
 		UpdateToasts( flDeltaTime );
 
-		if ( s_Toasts.empty() )
+		const forcequit::Notice quit = ForceQuit_Notice();
+		if ( s_Toasts.empty() && quit.flShow <= 0.0f )
 		{
 			// Nothing to draw this frame -- skip the whole render pass, same
 			// as FpsDisplay's disabled-state early-out. The quiet frames are
@@ -901,6 +936,7 @@ namespace gamescope::Notifications
 		ImGui_ImplVulkan_NewFrame();
 		ImGui::NewFrame();
 		DrawToasts();
+		DrawForceQuit( quit );
 		ImGui::Render();
 
 		const bool bSubmitted = RenderAndSubmit();

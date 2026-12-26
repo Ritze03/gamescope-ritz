@@ -2,6 +2,7 @@
 #include "ShellState.h"
 
 #include "Controls.h"
+#include "Shell.h"
 
 #include "SettingsOverlay.h"
 
@@ -72,6 +73,14 @@ namespace gamescope::ui::shell
 			return;   // RunPaletteKeyboard() has the keys
 		if ( DropKeyboard() )
 			return;
+		// The side buttons walk the pages, whatever had the keyboard; not in the middle of a drag.
+		if ( const int nWalk = ImGui::IsMouseClicked( kMouseBack ) ? -1 : ImGui::IsMouseClicked( kMouseForward ) ? 1 : 0; nWalk && !ImGui::IsMouseDown( 0 ) )
+		{
+			s_sEditing.clear();
+			ImGui::ClearActiveID();
+			WalkPages( nWalk );
+			return;
+		}
 		// Keys of the text that is being typed, not of the menu.
 		const bool bTyping = !s_sEditing.empty() || io.WantTextInput;
 		if ( !bTyping && Down( ImGuiKey_Slash ) && ( io.KeyCtrl || io.KeyShift ) )
@@ -85,6 +94,15 @@ namespace gamescope::ui::shell
 			return StepArea( -1 );
 		if ( !bTyping && io.KeyCtrl && Down( ImGuiKey_RightArrow, true ) )
 			return StepArea( 1 );
+		if ( !bTyping && io.KeyAlt && !io.KeyCtrl )
+		{
+			// Never on to the value of the selected row.
+			if ( const int nWalk = Down( ImGuiKey_LeftArrow, true ) ? -1 : Down( ImGuiKey_RightArrow, true ) ? 1 : 0 )
+			{
+				WalkPages( nWalk );
+				return;
+			}
+		}
 		if ( !bTyping && io.KeyCtrl && Down( ImGuiKey_D ) )
 		{
 			if ( const Entry *pE = SelectedEntry() )

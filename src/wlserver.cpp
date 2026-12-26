@@ -406,7 +406,7 @@ static bool wlserver_check_ritz_keybinds( xkb_keysym_t normalizedKeysym, bool pr
 			break;
 
 		case Action::ForceQuit:
-			// Starts the 2 s hold (Overlay/ForceQuit.cpp); the release above cancels it.
+			// Starts the hold (Overlay/ForceQuit.cpp); the release above cancels it.
 			gamescope::ForceQuit_OnChord( true );
 			break;
 

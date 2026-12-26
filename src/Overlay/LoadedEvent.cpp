@@ -30,7 +30,7 @@ namespace gamescope
 		constexpr const char *kHint = "Loaded. Open the menu with";
 
 		std::atomic<int>  s_nFrozenMs{ -1 };
-		std::atomic<bool> s_bReplay{ false }, s_bCovers{ false };
+		std::atomic<bool> s_bReplay{ false }, s_bCovers{ false }, s_bRunning{ false };
 		LoadedWindow s_Window;
 
 		ConCommand cc_overlay_e2_loaded( "overlay_e2_loaded",
@@ -114,6 +114,7 @@ namespace gamescope
 			const float flFade = bFull ? LoadedStep( m, 0, 420 ) : bOff ? 1.0f : LoadedStep( m, 0, 260 ) * ( 1.0f - LoadedStep( m, 2520, 2800 ) );
 			// How far the name is out.
 			const float a = bFull ? LoadedStep( m, 520, 1220 ) * ( 1.0f - LoadedStep( m, 2960, 3380 ) ) : 1.0f;
+			s_bRunning = true;
 			s_bCovers = !bFull || m <= 3300.0f;
 
 			const float X = Lerp( cx - q * 0.5f, x1, a ), Y = cy - q * 0.5f;
@@ -138,7 +139,8 @@ namespace gamescope
 				pDl->PushClipRect( ImVec2( X + q, 0.0f ), ev.vScreen );
 				const float xName = x1 + q + flGap;
 				const kit::Slide slide( ImVec2( X - x1 - ( 1.0f - a ) * ( nw + flGap ), 0.0f ), false, pDl );
-				DrawFace( pDl, name, xName, cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade ), kName );
+				// The last of it fades: a sliver of the last letter beside the frame looks like specks.
+				DrawFace( pDl, name, xName, cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade * std::min( 1.0f, a * 8.0f ) ), kName );
 				pDl->PopClipRect();
 			}
 			const float flIcon = Light( flFade * ( bFull ? LoadedStep( m, 60, 480 ) : 1.0f ) );
@@ -194,6 +196,7 @@ namespace gamescope
 	int  LoadedEvent_FrozenMs()     { return s_nFrozenMs; }
 	bool LoadedEvent_TakeReplay()   { return s_bReplay.exchange( false ); }
 	bool LoadedEvent_CoversMiddle() { return s_bCovers; }
-	void LoadedEvent_Over()         { s_bCovers = false; s_Window = {}; }
+	void LoadedEvent_Over()         { s_bRunning = s_bCovers = false; s_Window = {}; }
+	bool LoadedEvent_Running()      { return s_bRunning; }
 	const LoadedWindow &LoadedEvent_Window() { return s_Window; }
 }

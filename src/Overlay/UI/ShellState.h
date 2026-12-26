@@ -124,6 +124,9 @@ namespace gamescope::ui::shell
 	void  RegisterAll( Registry &reg );         // Shell.cpp: the list of areas
 	const Area *SelectedArea();
 	void  SetSelectedArea( const std::string &sAreaId );
+	// The pages that were open, like a browser's: every change of page is a step, wherever it came
+	// from (SetSelectedArea). Lives as long as gamescope runs.
+	bool  WalkPages( int nDir );               // -1 back, 1 forward; false: there is none
 	const Entry *SelectedEntry();
 	void  Select( const Entry *pEntry );
 	void  GoTo( const std::string &sId );      // an entry, a parameter or an area, wherever it is
@@ -135,6 +138,7 @@ namespace gamescope::ui::shell
 	void  PaletteJump( const std::string &sId );
 
 	inline std::string s_sSelectedArea;
+	inline float       s_flListAt = 0.0f, s_flListTo = -1.0f;   // how far down the page is and is to be, design px; -1: where it starts
 	inline std::string s_sSelectedEntry;                // "" = nothing: the picture at rest
 	inline std::string s_sSelectedFold;                 // the keyboard stands on a caption that folds
 	inline LogSelection s_LogSel;                       // the Log

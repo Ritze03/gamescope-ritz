@@ -294,6 +294,7 @@ closed while it opens it turns round from where it is.
 | Left, Right | change the value; with Shift by the smallest step that shows (`FineStep()`). In the rail: into the list |
 | Space, Enter | use the row: flip, open, press |
 | Ctrl+Left, Ctrl+Right | page before, page after, round at the ends |
+| Alt+Left, Alt+Right; the mouse's back and forward buttons | back and forward through the pages that were open |
 | Ctrl+F | search |
 | Ctrl+D | the selected row back to its default; in a game's profile back to the parent's value, as the mark does |
 | Ctrl+I | right column: always, only for a selected row, never |
@@ -301,6 +302,20 @@ closed while it opens it turns round from where it is.
 | `?`, Ctrl+/ | the whole help text of the selected row |
 | V, held | the game without the menu |
 | Esc | one step back: question, typing, selection, menu. A click on empty ground lets nothing go |
+
+### Back and forward
+
+The pages that were open are a list like a browser's (`WalkPages()` in `ShellState.cpp`). Every change of page is
+a step, wherever it comes from, because all of them go through `SetSelectedArea()`: rail, links such as
+Breakdown, search, the list of changes, keys, the profile at the top right, the page the menu starts on. Another
+page after going back cuts off what lay ahead. A step remembers the selected row and how far down the page was;
+the Log comes back at its newest line, or where it was read. The list keeps 50 steps and lives as long as
+gamescope runs.
+
+It turns pages and nothing else: with a dialog, the search or a drop-down list open, or in the middle of a drag,
+the buttons do nothing. While the menu has the mouse the side buttons go neither to the game nor to the
+autoclicker (`Mouse4` by default); a button that is being recorded as a keybind does not turn the page
+(`SettingsOverlay_QueueMouseButton()`).
 
 ## Threads
 
