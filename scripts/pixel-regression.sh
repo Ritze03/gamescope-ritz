@@ -85,11 +85,10 @@
 #   outline                -- the HUD's own black digit outline, on and off
 #   hud-margin             -- the configured margin lands the outermost
 #                            drawn pixel exactly that far from the screen
-#                            edge -- asserted twice per capture: the first
-#                            visible-per-floor pixel EXACTLY on the margin
-#                            (2026-09-14: a coverage-visibility-floor
-#                            threshold, tol 0 -- see the HUD_MARGIN_* comment)
-#                            and the solid ink within 1px of it -- at all
+#                            edge -- asserted per capture: the outermost
+#                            half-drawn row EXACTLY on the margin, the column
+#                            within 1px, no fringe further than 1px past it
+#                            (see the HUD_MARGIN_* comment) -- at all
 #                            four corners and two margins, outline off and on,
 #                            plus a 4-digit reading (2026-09-07 fix; see
 #                            build-release/verify-shots/hud-margin-2026-09-07/
@@ -240,74 +239,29 @@ HUD_OUTLINE_MIN_BLACK_PX=8   # a 2px outline ring around two glyphs is easily
 # margin_x/margin_y and outline_strength are plain Params/Sliders and stay
 # live-settable via overlay_e2_set within that corner's own instance.
 #
-# TWO assertions per capture, and the pair is the point (2026-09-09). Until
-# the backdrop was removed, the exact case was the backdrop's own crisp
-# AddRectFilled edge at tol 0, and the ink-only case carried tol 1 for the
-# font's antialiasing fringe. With nothing but antialiased glyphs left, a
-# lone tol-1 check would silently accept a 1px drift in either direction --
-# so the slack was not loosened, it was SPLIT:
+# TWO assertions per capture, and the pair is the point (2026-09-09):
 #
-#   *-edge  measures the outermost pixel that differs from the flat
-#           background by more than the VISIBILITY FLOOR (see below) and
-#           demands it land EXACTLY on the margin, tol 0. That pixel is the
-#           glyph's true geometric boundary BY THE CODE'S OWN RULE, so this
-#           is an exact measurement of the thing the old backdrop case
-#           measured exactly.
-#   *-ink   measures the solid ink at the usual "not the background"
-#           threshold and allows the 1px the fringe accounts for. Alone it
-#           is loose; together with *-edge it pins both ends of the fringe,
-#           so the ink cannot drift inward while the fringe alone lands right.
+#   *-edge  the outermost pixel that is at least HALF DRAWN (fpsmath::kEdgeFloor*,
+#           2026-12-26, fps-display-margin.md) lies on the margin: exactly at the top and
+#           bottom, up to 1px inside at the left and right, because the box is measured
+#           over all ten digits and the number shown need not have the widest one ("60"
+#           at 36px without an outline ends 1px inside on the right).
+#   *-ink   everything that differs from the background at all (DIFF_THRESH) stays within
+#           1px of it: a fringe fainter than half may lie past the margin, by one row.
 #
-# Why *-edge is not diff_thresh 0 any more (2026-09-14, commit b07badd):
-# MeasureInkExtent() now measures the margin to the first glyph row/column
-# whose coverage clears a VISIBILITY FLOOR -- fpsmath::InkCoverageFloor(),
-# 47/255 for Fixed digits through the coverage blend, 16/255 for the outline
-# ring -- not to the metric box's every sub-count AA pixel (see
-# superdoc/features/fps-display.md's "2026-09-14: the margin is measured to
-# the first row that can be seen"). A diff_thresh of 0 still sees whatever
-# fringe row sits just below that floor -- e.g. the 36px case's 8/255 top
-# row, a one-count darkening on this check's own BG_MID -- one pixel
-# OUTSIDE where the code now places the margin, and fails a check that is
-# correctly green. *-edge has to apply the SAME floor to be measuring the
-# same boundary the code draws.
-#
-# The floor is a coverage (an alpha the rasteriser produced), not a pixel
-# count, so it has to be converted to "how many counts does floor-coverage
-# change this check's own colour over this check's own BG_MID". For the
-# Fixed digits (coverage blend, colour already multiplied by coverage once
-# and multiplied again on composite) that is lin(colour * a) * a +
-# lin(bg) * (1 - a), not the crosshair's coverage_blend_expected(), and gives
-# the number directly at FIXED_COLOR_HEX/BG_MID_HEX/8-bit texel: floor 47/255 ->
-# chebyshev 13 (46/255, one coverage unit below the floor -> 12), hence
-# HUD_MARGIN_DIFF_EDGE_DIGIT=12.
-#
-# The outline ring is NOT the same single-multiply model: b07badd's own
-# measurements over white show it darkening by MORE than its coverage
-# (27/255 -> 42 counts, not ~27), because the ring is several offset stamps
-# of the glyph's antialiased edge, not one flat-alpha shape -- so it isn't
-# derivable from one clean formula the way the digit path is. Measured
-# directly instead, on this check's own capture (size 36, margin 8,
-# outline on, top anchor -- the exact case the task brief named): the
-# excluded sub-floor row is a real, uniform chebyshev-6 darkening (the
-# whole ring is still `#000` under `#949494`, so every channel moves
-# together) immediately followed by the genuine ring at chebyshev 148 --
-# no intermediate step, at either top corner. HUD_MARGIN_DIFF_EDGE_OUTLINE
-# =16 sits comfortably above that 6-count fringe and far below the cliff to
-# genuine ink, with headroom to spare (the bottom edge's own ring border has
-# no fringe at all: background steps straight to chebyshev 71).
-#
-# Both thresholds leave a wide margin to the next real row up (the
-# genuine, near-full-coverage ink), which is tens to over a hundred counts
-# away -- so a real 1px margin regression, which moves that whole row, still
-# fails loudly.
+# "Half drawn" (128 of 255 opaque) in counts over this check's own BG_MID, blended in linear
+# light: a digit of FIXED_COLOR_HEX (colour times coverage, times coverage again) differs by 38,
+# the black outline by 41 (127 of 255: 40). "Differs by more than" is what the sampler asks.
+# Until 2026-12-26 the floors were 12 and 16, the 1/16-of-full-scale rule: a haze nobody sees
+# counted as the edge, and the solid row stood one pixel too high.
 HUD_MARGIN_CORNERS=(top-left top-right bottom-left bottom-right)
 HUD_MARGIN_VALUES=(0 8)
 HUD_MARGIN_DIGITS_FPS=1234        # the 4-digit case's own forced reading
 HUD_MARGIN_BOX_SPAN=140           # search box span from the corner, generous around the "60"/"1234" glyphs
-HUD_MARGIN_DIFF_EDGE_DIGIT=12     # visible-per-floor Fixed-digit ink -- see derivation above
-HUD_MARGIN_DIFF_EDGE_OUTLINE=16   # visible-per-floor outline-ring ink -- see derivation above
-HUD_MARGIN_TOL_EXACT=0            # the visible-per-floor pixel sits exactly on the margin, by construction
-HUD_MARGIN_TOL_INK=1              # the solid ink, one AA fringe pixel further in -- see fps-display.md
+HUD_MARGIN_DIFF_EDGE_DIGIT=37     # a half-drawn digit pixel -- see above
+HUD_MARGIN_DIFF_EDGE_OUTLINE=40   # a half-drawn outline pixel -- see above
+HUD_MARGIN_TOL_EXACT=0            # top and bottom
+HUD_MARGIN_TOL_INK=1              # left and right, and the faint fringe
 
 # Dark and mid-tone backgrounds, and the reference digit values.
 # RE-MEASURED 2026-09-27 for the single-sample, encoded-space redesign
@@ -1101,9 +1055,7 @@ check_outline() {
 }
 
 # HUD margin fix (2026-09-07): the configured margin is the distance from
-# the screen edge to the OUTERMOST drawn pixel -- the AA fringe's own outer
-# pixel exactly on it (tol 0 at HUD_MARGIN_DIFF_EXACT), the solid ink within
-# 1px. See the HUD_MARGIN_* constants' own comment for both assertions and
+# the screen edge to the OUTERMOST pixel that is at least half drawn. See the HUD_MARGIN_* constants' own comment for both assertions and
 # for why this restarts the instance once per corner, and
 # build-release/verify-shots/hud-backdrop-removal-2026-09-09/ for the full
 # matrix this is a compact, permanent subset of. Manages its own instance
@@ -1124,17 +1076,14 @@ check_outline() {
 assert_hud_margin() {
 	local shot="$1" bx0="$2" by0="$3" bx1="$4" by1="$5" edges="$6" ex="$7" ey="$8" name="$9" outline="${10:-0}"
 	local diff_edge="$HUD_MARGIN_DIFF_EDGE_DIGIT"
-	local tol_edge="$HUD_MARGIN_TOL_EXACT"
-	if [[ "$outline" == "1" ]]; then
-		diff_edge="$HUD_MARGIN_DIFF_EDGE_OUTLINE"
-		# The box is measured over all ten digits (hudstyle::LayOutNumber()), so the
-		# number shown here may stay up to 1px inside it: tol 1. That it never reaches
-		# past the margin at any size is tests/test_hud_ink.cpp's job.
-		tol_edge="$HUD_MARGIN_TOL_INK"
-	fi
+	[[ "$outline" == "1" ]] && diff_edge="$HUD_MARGIN_DIFF_EDGE_OUTLINE"
+	# `edges` is "<left|right>,<top|bottom>". Every size and digit is tests/test_hud_ink.cpp's job.
 	run_sampler margin "$shot" "$bx0" "$by0" "$bx1" "$by1" \
-		"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$diff_edge" "$edges" \
-		"$ex" "$ey" "$tol_edge" "${name}-edge"
+		"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$diff_edge" "${edges#*,}" \
+		"$ex" "$ey" "$HUD_MARGIN_TOL_EXACT" "${name}-edge"
+	run_sampler margin "$shot" "$bx0" "$by0" "$bx1" "$by1" \
+		"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$diff_edge" "${edges%,*}" \
+		"$ex" "$ey" "$HUD_MARGIN_TOL_INK" "${name}-side"
 	run_sampler margin "$shot" "$bx0" "$by0" "$bx1" "$by1" \
 		"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$DIFF_THRESH" "$edges" \
 		"$ex" "$ey" "$HUD_MARGIN_TOL_INK" "${name}-ink"
@@ -1298,9 +1247,19 @@ check_hud_side_bearing() {
 		sleep "$SETTLE_S"
 		shot="$(take_screenshot "24-hud-side-bearing-bottomright-m0-v${value}")"
 		run_sampler margin "$shot" 0 0 "$OUT_W" "$OUT_H" \
-			"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$HUD_MARGIN_DIFF_EDGE_DIGIT" "right,bottom" \
+			"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$HUD_MARGIN_DIFF_EDGE_DIGIT" "bottom" \
 			0 0 "$HUD_MARGIN_TOL_EXACT" "hud-side-bearing-bottomright-m0-v${value}"
 	done
+
+	# The user's case (2026-12-26): 13px, outline 1. The last row of the screen is solid.
+	set_val "hud.font_size" 13
+	set_val "hud.outline_strength" 1
+	gsctl fps_display_force 216 >/dev/null 2>&1 || true
+	sleep "$SETTLE_S"
+	shot="$(take_screenshot "25-hud-side-bearing-bottomright-s13-outline")"
+	run_sampler margin "$shot" 0 0 "$OUT_W" "$OUT_H" \
+		"$BG_MID_R" "$BG_MID_G" "$BG_MID_B" "$HUD_MARGIN_DIFF_EDGE_OUTLINE" "bottom" \
+		0 0 "$HUD_MARGIN_TOL_EXACT" "hud-side-bearing-bottomright-s13-outline"
 
 	write_config
 }
