@@ -91,7 +91,8 @@ On an RX 7900 XTX and a desktop CPU of 2020, per draw:
 | HUD, number | 2-30 | 5 µs | 18-37 µs (9) |
 | HUD, panel with every module | 1150 | 60 µs | 48 µs (14) |
 | The menu, a full page at 1080p | 3000-8000 | 0.45-0.85 ms, single ones 2.3 | 0.1-0.14 ms (0.05) |
-| The same at 4K | | 0.9-1.25 ms, single ones 3.6 | |
+| The same beside a game that fills card and CPU | 4000-5500 | 0.85-1.2 ms, single ones 3.0 | 0.07-0.1 ms |
+| A full page at 4K, quiet machine | | 0.9-1.25 ms, single ones 3.6 | |
 
 The GPU times are on an otherwise idle card. The menu's CPU time, on the paint thread, is the price of the compute shader
 (ImGui's backend needed less there and more on the card). Hence:
@@ -108,6 +109,13 @@ The GPU times are on an otherwise idle card. The menu's CPU time, on the paint t
 - Most pages show the running game in the right column, so there the menu is drawn once for each of the game's frames, no
   longer 120 to 240 times a second. `ponytail:` for that one picture all shapes are made again; if it matters, keep the
   triangles and change only the texture when nothing but the names differs.
+
+Measured in a game at about 50 fps, 280 Hz, some 300 generated pictures a second (share of the paint thread = draws x CPU):
+
+| Open menu | Before the skip | Now |
+| --- | --- | --- |
+| Page without a live picture | 150 draws/s, 13 % | 3-6 draws/s, under 1 % (a number in the header) |
+| Page with the game in it | 150 draws/s, 15 % | 73 draws/s, 8 % |
 
 `ritz_status 1` shows how often the menu was looked at and drawn, and what a draw took ([status-line](status-line.md)).
 
