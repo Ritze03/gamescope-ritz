@@ -613,7 +613,7 @@ namespace gamescope::ui::shell
 			return;
 		const ImRect rc( std::round( x ), std::round( cy - u( 11.0f ) ), std::round( x ) + ur( 22.0f ), std::round( cy - u( 11.0f ) ) + ur( 20.0f ) );
 		ImGui::PushID( r.Id().c_str() );
-		const bool bLocked = r.Row()->IsLaunchLocked();
+		const bool bLocked = r.Row()->IsResetLocked();
 		const Hit h = Press( "mark", rc, !bLocked );
 		ImGui::PopID();
 		const float hv = kit::Hover( h.id, h.bHover );
@@ -626,7 +626,7 @@ namespace gamescope::ui::shell
 			return;
 		}
 		if ( bLocked )
-			return kit::ArrowBack( rc.GetCenter(), Col( Role::TextMeta ) );
+			return kit::ArrowBack( rc.GetCenter(), Soft( Col( Role::TextMeta ), bDead, kDeadText ) );
 		Fill( rc, Dim( Col( Role::Field3 ), hv ), 6.0f );
 		const int nVtx = kit::Dl()->VtxBuffer.Size;
 		kit::ArrowBack( rc.GetCenter(), Dim( Col( Role::AccentBase ), 0.72f + 0.28f * hv ) );

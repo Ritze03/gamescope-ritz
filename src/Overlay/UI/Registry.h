@@ -578,6 +578,8 @@ namespace gamescope::ui
 		// ("Night" and its values). Marks, resets and the lists of changes go by the binding.
 		Entry &Shows( std::function<Value()> fn ) { m_Shows = std::move( fn ); return *this; }
 		Value  ShownValue() const { return m_Shows ? m_Shows() : m_Bind.Get(); }
+		// What is stored is not what runs or what stands there: a reset would change it unseen.
+		bool   IsResetLocked() const { return IsLaunchLocked() || ( m_Shows && !( m_Shows() == m_Bind.Get() ) ); }
 		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
 		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
 

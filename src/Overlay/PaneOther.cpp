@@ -116,13 +116,13 @@ namespace gamescope::overlay
 		const float w = p.w, h = p.h;
 		const bool lo = h < 220.0f, off = !d.Active();
 		const float flAt = d.attack_ms, flRe = d.release_ms;
-		const float at = p.Glide( "at", flAt ), re = p.Glide( "re", flRe );
+		const float at = p.Glide( "at", flAt ), re = p.Glide( "re", flRe ), atc = std::max( 0.1f, at * Audio::Dynamics::kAttackShare );
 		const float P = lo ? 14.0f : 20.0f, x0 = P, x1 = w - P, y0 = h * 0.80f, y1 = h * 0.22f, flSpan = std::max( 500.0f, 260.0f + re * 2.2f ), a = 60.0f, b = 220.0f;
 		const auto X = [ & ]( float t ) { return Mix( x0, x1, t / flSpan ); };
-		const float flFull = 1.0f - std::exp( -( b - a ) / std::max( 0.1f, at ) );
-		const auto G = [ & ]( float t ) { return t < a ? 0.0f : t < b ? 1.0f - std::exp( -( t - a ) / std::max( 0.1f, at ) ) : flFull * std::exp( -( t - b ) / std::max( 1.0f, re ) ); };
+		const float flFull = 1.0f - std::exp( -( b - a ) / atc );
+		const auto G = [ & ]( float t ) { return t < a ? 0.0f : t < b ? 1.0f - std::exp( -( t - a ) / atc ) : flFull * std::exp( -std::max( 0.0f, t - b - Audio::Dynamics::kHoldMs ) / std::max( 1.0f, re ) ); };
 		// Bends where the loud sound begins and ends, so these two are points of the line whatever the release is.
-		std::vector<float> aT{ a, b };
+		std::vector<float> aT{ a, b, b + Audio::Dynamics::kHoldMs };
 		for ( int i = 0; i <= 160; i++ )
 			aT.push_back( flSpan * (float)i / 160.0f );
 		for ( int i = 1; i <= 24; i++ )
@@ -143,7 +143,7 @@ namespace gamescope::overlay
 		const std::string sAt = Fmt( flAt < 9.95f && std::fabs( flAt - std::round( flAt ) ) > 0.04f ? "%.1f" : "%.0f", flAt );
 		if ( !off )
 		{
-			const float xa = X( a + at * 2.2f ), xb = X( std::min( flSpan, b + re * 1.6f ) );
+			const float xa = X( a + at * 1.1f ), xb = X( std::min( flSpan, b + re * 1.6f ) );
 			p.Tip( X( a ), y1, std::clamp( xa - X( a ), 8.0f, X( b ) - X( a ) ), y0 - y1, "Attack, " + sAt + " ms", "So long it takes to turn the sound down." );
 			p.Tip( X( b ), y1, xb - X( b ), y0 - y1, Fmt( "Release, %.0f ms", flRe ), "So long it takes to come back up." );
 			p.Text( x1, y0 - 8.0f, sAt + Fmt( " ms down, %.0f ms up", flRe ), { .c = Col( Role::OnPane ), .a = Align::Right, .bEven = true } );

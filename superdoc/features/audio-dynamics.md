@@ -5,7 +5,7 @@ Part of [Game audio capture](audio-capture.md); split out of it on 2026-11-07, t
 
 
 Phase B (2026-10-21). `src/Audio/Dynamics.{h,cpp}` is a stereo-linked compressor
-followed by a 1.5 ms look-ahead peak limiter, pure C++ with no PipeWire in it (unit-tested
+followed by a peak limiter (1.5 ms of look-ahead between them), pure C++ with no PipeWire in it (unit-tested
 offline, `tests/test_audio_dynamics.cpp`). The playback callback's order per cycle is:
 `CopyPlaneSafe()` per plane (copy + clamp) → `Dynamics::Processor::Process()` over **all**
 planes in place → `ClampPlaneSafe()` again over each → `DirectionHook()`. The second clamp
@@ -34,18 +34,25 @@ not a member of the pair, so params set at startup (before the pair exists) and 
 live capture off/on are kept. `ponytail:` a stream pause/resume does not clear the delay
 line, so up to 1.5 ms of stale audio plays at a resume.
 
-**Latency ≤ 2 ms.** The only delay is the limiter's look-ahead, `ceil(rate * 1.5 ms)`
+**What it listens to and why it sounds the way it does** (weighted loudness, the peak rule, hold, the
+tuning of the presets, what was tried and left out) is in [audio-dynamics-tuning.md](audio-dynamics-tuning.md).
+
+**Latency ≤ 2 ms.** The only delay is the look-ahead, half of it the compressor's and half the limiter's, `ceil(rate * 1.5 ms)`
 frames (67 at 44.1 kHz, 72 at 48 kHz); zero while Off. `Why:` the user is latency-sensitive
 (CS2) — plan D14 capped the added delay at 2 ms. The Mixer's Diagnostics shows the figure.
 
 **Click-free toggling.** A toggle is a crossfade, not a cut. Turning **on**: the delay
-line starts empty, so the processed signal is silent for its first 1.5 ms; the output
-stays **dry** until the line is full, then ramps (linear, 8 ms, equal-gain because dry and
+lines start empty and the loudness average knows nothing, so the output
+stays **dry** until both are filled (about 12 ms), then ramps (linear, 8 ms, equal-gain because dry and
 processed are the same signal 1.5 ms apart) to the processed signal. Turning **off**:
 the processor keeps running while it ramps back to dry over 8 ms, then stops and costs
 nothing. A processor that has never run since `Prepare()` (stream start) goes straight to
 fully on. The make-up gain glides to its target (10 ms one-pole in dB) so a preset switch is
-not a step in level. `Why:` the first cut started from silence and cut from delayed to live,
+not a step in level, and for 60 ms after any change of the values (or a toggle on) the reduction moves at that
+pace too, whatever Attack and Release say; while the delay line fills it is there at once. `Why
+(2026-12-26, measured on the recorded output):` with its own times the reduction lagged behind the
+make-up, so turning Custom on was 8 dB too loud for 140 ms and picking Limiter only left a hole of 8 dB.
+`Why the crossfade:` the first cut started from silence and cut from delayed to live,
 a tick per toggle, and the user plays a game where a tick at the wrong moment is noise.
 Consequence: during a fade the output is a blend with the *unprocessed* signal, so the
 limiter ceiling is guaranteed only once fully on (and from frame 0 for a never-run
@@ -83,7 +90,8 @@ Custom is picked ("Works once Preset is Custom"). `Why:` before, picking Night l
 them and Custom's were gone ("all of my settings are lost"). Read-only on the presets is the one rule
 that can neither lose Custom nor needs an undo. On a preset the greyed rows show that
 preset's own values (`AudioDynamicsShown()`, `Entry::Shows()`): what is shown is what is heard. Marks,
-resets and the lists of changes go by the stored values, so a preset makes nothing look changed. With the
+resets and the lists of changes go by the stored values, so a preset makes nothing look changed; the reset arrow is dead while a row shows a
+preset's value, or it would change Custom unseen. With the
 preset Off the rows show Custom's. The picture draws the values that run.
 
 `audio.dynamics.*` — per profile, default preset **off** (`config::AudioDynamicsSettings`,

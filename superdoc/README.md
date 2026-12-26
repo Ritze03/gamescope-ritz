@@ -169,6 +169,7 @@ indented under it.
 
 ### Steam surfaces
 
+- [Audio Dynamics tuning](features/audio-dynamics-tuning.md) — what the compressor listens to and why, measured against the old one.
 - [Steam overlay and the dummy window](features/steam-overlay.md) — the helper process that
   carries Steam's overlay out of the game and the compositor; the two switches (Steam overlay control, Enable Steam Overlay), the Misc > Steam Overlay tab, env override.
 

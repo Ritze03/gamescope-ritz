@@ -1229,7 +1229,11 @@ TEST_CASE( "a row that shows something else than it stores is not marked as chan
 	s_flShown = 2.0f;   // looks like the default and is not
 	REQUIRE( shell::MarkOf( r ) == shell::Mark::Own );
 	REQUIRE( shell::ChangedOn( *shell::Reg().FindArea( "t.shows" ) ).size() == 1 );
-	s_flStored = 2.0f;
+	shell::ResetRow( r );   // what would be reset does not stand there
+	REQUIRE( s_flStored == 3.0f );
+	s_flShown = 3.0f;
+	shell::ResetRow( r );
+	REQUIRE( s_flStored == 2.0f );
 }
 
 TEST_CASE( "colour code: typed or pasted in every form, and the menu goes on afterwards", "[overlay_atoms]" )
