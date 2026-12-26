@@ -250,7 +250,7 @@ numbers agree everywhere:
 - No picture of its own: the right column shows the game, as the approved design does (2026-12-25). What a picture is
   drawn again for in words is the row **Picture** in Compatibility > Current state.
 - **Sub-pixel movement** (2026-12-26, the user's wish): bars, waterfall and graph keep fractional positions and have
-  soft edges (`Pen::R()`, `Pen::Soft()` are the one place for it); the graph is drawn 0.25 s behind the newest
+  soft edges (`Pen::Soft()`, `kit::Box()` with `flFree` 1); the graph is drawn 0.25 s behind the newest
   sample and moves with the time, not with the samples.
 
 Solid is measured, outlined is saved or worked out, and "~" stands before every number that is not

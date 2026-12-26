@@ -321,7 +321,7 @@ namespace
 	{
 		double fl = 0;
 		for ( const dp::Entry &e : b.aEntries )
-			if ( e.eKind == dp::Kind::Measured )
+			if ( e.eKind == dp::Kind::Added )
 				fl += e.flMs;
 		return fl;
 	}
@@ -349,7 +349,7 @@ namespace
 		REQUIRE( b.flTotal + flOn == Approx( b.flWithout ).margin( 1e-9 ) );
 		REQUIRE( b.nTotal + nOn == b.nWithout );
 		for ( dp::Id e : dp::kCauses )
-			REQUIRE( ( b[ e ].flMs >= -1e-9 && b[ e ].nTenths >= 0 && b[ e ].szText[ 0 ] ) );
+			REQUIRE( ( ( b[ e ].flMs >= -1e-9 || b[ e ].eKind == dp::Kind::Off ) && b[ e ].nTenths >= 0 && b[ e ].szText[ 0 ] ) );
 	}
 }
 

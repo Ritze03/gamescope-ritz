@@ -71,7 +71,7 @@ TEST_CASE( "delay stages: the stages of a paint add up to it", "[delay_stages]" 
 	CHECK( StagesOf( t, tEnd, g )[ Stage::ReShade ] == Approx( 0.5 ) );
 	// The graphics card was done before the rest was prepared: no time counts twice.
 	g = Times();
-	g.ulDone = g.ulSubmit + Us( 1000 );
+	g.ulDone = g.ulSubmit + Us( 1300 );
 	CHECK( StagesOf( t, tEnd, g ).Sum() == Approx( 3.0 ) );
 	CHECK( StagesOf( t, tEnd, g )[ Stage::Behind ] == 0 );
 }

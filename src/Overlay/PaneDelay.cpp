@@ -199,7 +199,7 @@ namespace gamescope::overlay
 			}
 			void Fill( float x, float y, float w, float h, ImU32 c, float r = 0.0f ) const { if ( bDraw && w > 0.0f ) kit::Dl()->AddRectFilled( P( x, y ), P( x + w, y + h ), A( c ), std::min( { Px( r ), Px( w ) * 0.5f, Px( h ) * 0.5f } ) ); }
 			// A bar that moves: soft edges wherever between two pixels it stands.
-			void Soft( float x, float y, float w, float h, ImU32 c, float r ) const { if ( bDraw && w > 0.0f ) Part( R( x, y, w, h ), r, r, c, false ); }
+			void Soft( float x, float y, float w, float h, ImU32 c, float r ) const { if ( bDraw && w > 0.0f ) kit::Box( kit::Dl(), P( x, y ), P( x + w, y + h ), A( c ), std::min( { Px( r ), Px( w ) * 0.5f, Px( h ) * 0.5f } ), 0, 1.0f ); }
 			void Outline( float x, float y, float w, float h, ImU32 c, float r, float lw = 1.5f ) const { if ( bDraw && w > 0.0f ) kit::Ring( R( x, y, w, h ), std::min( { Px( r ), Px( w ) * 0.5f, Px( h ) * 0.5f } ), A( c ), Px( lw ) ); }
 			// A part of the bar: the outer corners rounder than the inner ones.
 			void Part( const ImRect &rc, float rl, float rr, ImU32 c, bool bOutline ) const

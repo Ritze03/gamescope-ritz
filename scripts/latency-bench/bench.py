@@ -48,6 +48,9 @@ MODS = {
     'nowake': ([], {'gamescope': {'low_latency_wakeup': False}}),
     'noout': ([], {'gamescope': {'low_latency_output': False}}),
     'hud': ([], HUD),
+    'fx': ([], {'reshade': {k: {'enabled': True} for k in ('vibrancy', 'bloom', 'sharpener')}}),
+    'blur': ([], {'motion_blur': {'enabled': True}}),
+    'ultra': ([], {'gamescope': {'ultra_low_latency': True}}),
     'limit72': ([], {'gamescope': {'fps_limit': 72}}),   # divides 144 Hz: on the refresh grid without Low-latency output
 }
 # What the host does (host.c). "hint" tears for surfaces that ask to.
@@ -390,12 +393,16 @@ def gs_log(outdir):
             r[key] = [round(statistics.mean(float(x[i]) for x in m), 2) for i in range(len(m[0]))]
     # The delay profiler's own numbers (medians over the intervals after the first): what it says a
     # switch saves can be held against the difference of two runs.
-    m = re.findall(r'status: delay now ([-\d.]+) line ([-\d.]+) wait ([-\d.]+) draw ([-\d.]+) head ([-\d.]+) ms \| without ([-\d.]+)'
-                   r' \| desktop ([-\d.]+) \| lead ([-\d.]+) \| wake-up (?:on|off) ([-+\d.]+) \((.*?)\) \| output (?:on|off) ([-\d.]+)\+? \((.*?)\)'
-                   r' \| late ([-\d]+)% vsync ([-\d]+)%', text)[1:]
-    if m:
-        names = ('now', 'line', 'wait', 'draw', 'head', 'without', 'desktop', 'lead', 'wake', 'wake_why', 'output', 'output_why', 'late', 'vsync')
-        r['delay'] = {k: m[-1][i] if k.endswith('why') else statistics.median(float(x[i]) for x in m) for i, k in enumerate(names)}
+    # delay_menu: what it works out for play behind an open menu (--convar 'settings_overlay_visible 1').
+    names = ('now', 'line', 'framegen', 'blur', 'wait', 'draw', 'head', 'without', 'ultra', 'desktop', 'lead',
+             'wake', 'wake_why', 'output', 'output_why', 'late', 'vsync', 'hold', 'pacer', 'menu', 'drawing')
+    for key, what in (('delay', 'delay'), ('delay_menu', 'delay behind the menu')):
+        m = re.findall(rf'status: {what} now ([-\d.]+) line ([-\d.]+) framegen ([-\d.]+) blur ([-\d.]+) wait ([-\d.]+) draw ([-\d.]+) head ([-\d.]+) ms'
+                       r' \| without ([-\d.]+) \| ultra saves ([-\d.]+) \| desktop ([-\d.]+) \| lead ([-\d.]+)'
+                       r' \| wake-up (?:on|off) ([-+\d.]+) \((.*?)\) \| output (?:on|off) ([-\d.]+)\+? \((.*?)\)'
+                       r' \| late ([-\d]+)% vsync ([-\d]+)% arrival [-\d]+% \| hold ([-\d.]+), pacer ([-\d.]+) \| menu ([-\d.]+) \| drawing: (.*)', text)[1:]
+        if m:
+            r[key] = {k: m[-1][i] if k.endswith('why') or k == 'drawing' else statistics.median(float(x[i]) for x in m) for i, k in enumerate(names)}
     m = re.search(r'status: .*?\| (fg (?!off).*?)$', text, re.M)
     if m:
         r['fg_status'] = m.group(1)[:200]
