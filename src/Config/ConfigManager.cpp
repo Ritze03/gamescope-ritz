@@ -404,7 +404,10 @@ namespace gamescope::config
                 const std::string sMotion = JGetString( *pFrameGen, "motion_version", f.motion_version );
                 if ( sMotion == "v1" || sMotion == "v2" || sMotion == "learned" || sMotion == "v3" || sMotion == "v3_hybrid" || sMotion == "v3_5" || sMotion == "v3_5_hybrid" || sMotion == "v4" || sMotion == "v4_hybrid" )
                     f.motion_version = sMotion;
-                f.learned_half = JGetBool( *pFrameGen, "learned_half", f.learned_half );
+                // Quality and Learned's precision are one setting since 2026-12-26, stored in two
+                // keys. Older builds could set them apart: then the one that was in force wins.
+                if ( f.motion_version == "learned" )
+                    f.quality = JGetBool( *pFrameGen, "learned_half", f.quality == "performance" ) ? "performance" : "quality";
                 f.learned_zero_test = JGetBool( *pFrameGen, "learned_zero_test", f.learned_zero_test );
                 f.learned_static_guard = JGetBool( *pFrameGen, "learned_static_guard", f.learned_static_guard );
                 f.search_radius = std::clamp( JGetInt( *pFrameGen, "search_radius", f.search_radius ), 1, 12 );
@@ -479,6 +482,15 @@ namespace gamescope::config
                 const std::string sQuality = JGetString( *pBlur, "quality", m.quality );
                 if ( sQuality == "quality" || sQuality == "performance" )
                     m.quality = sQuality;
+                // As for Frame generation above. Older builds have no key for it here: the blur's
+                // own Learned then ran with Frame generation's precision.
+                if ( m.motion_version == "learned" )
+                {
+                    bool bHalf = m.quality == "performance";
+                    if ( const nlohmann::json *pFrameGen = JGetObject( j, "framegen" ) )
+                        bHalf = JGetBool( *pFrameGen, "learned_half", bHalf );
+                    m.quality = JGetBool( *pBlur, "learned_half", bHalf ) ? "performance" : "quality";
+                }
                 m.pause_when_cursor_visible = JGetBool( *pBlur, "pause_when_cursor_visible", m.pause_when_cursor_visible );
             }
 
@@ -1016,7 +1028,7 @@ namespace gamescope::config
             // Fine enough for every whole pixel of a game's height, and 2.7f is stored as 2.7.
             jFrameGen[ "ui_box_height" ] = std::round( double( fg.ui_box_height ) * 10000.0 ) / 10000.0;
             jFrameGen[ "motion_version" ] = fg.motion_version;
-            jFrameGen[ "learned_half" ] = fg.learned_half;
+            jFrameGen[ "learned_half" ] = fg.quality == "performance";   // older builds read this one
             jFrameGen[ "learned_zero_test" ] = fg.learned_zero_test;
             jFrameGen[ "learned_static_guard" ] = fg.learned_static_guard;
             jFrameGen[ "search_radius" ] = fg.search_radius;
@@ -1052,6 +1064,7 @@ namespace gamescope::config
             jMotionBlur[ "same_as_framegen" ] = mb.same_as_framegen;
             jMotionBlur[ "motion_version" ] = mb.motion_version;
             jMotionBlur[ "quality" ] = mb.quality;
+            jMotionBlur[ "learned_half" ] = mb.quality == "performance";
             jMotionBlur[ "pause_when_cursor_visible" ] = mb.pause_when_cursor_visible;
 
             const auto &lb = s.lag_buffer;
@@ -2723,11 +2736,71 @@ namespace gamescope::config
                 s_ConfigLog.infof( "migration 2->3: global.json rewritten (schema %d)", kCurrentSchemaVersion );
         }
 
+        // Quality and Learned's precision became one setting in two keys (2026-12-26). A general
+        // profile of an older build can hold two that disagree, and a game profile stores only what
+        // differs: once the parent is saved with both in step, a child that never was would change.
+        // So: write down in such a child what is in force there today, and put the parent in step.
+        // Runs at every start and finds nothing the second time.
+        void AlignQualityKeys()
+        {
+            constexpr const char *kPairs[][ 2 ] = { { "framegen", "quality" }, { "framegen", "learned_half" },
+                                                    { "motion_blur", "quality" }, { "motion_blur", "learned_half" } };
+            const auto Resolve = []( nlohmann::json base, const nlohmann::json &over )
+            {
+                DeepMerge( base, over );
+                return SectionsToJson( SettingsFromJson( base ) );
+            };
+            std::map<std::string, std::vector<std::string>> children;
+            for ( const std::string &sStem : ListJsonStems( ProfilesDir() ) )
+                if ( const std::optional<nlohmann::json> oFile = CurrentProfileJson( sStem ) )
+                    if ( const ProfileMeta meta = MetaFromJson( *oFile, sStem ); meta.kind == ProfileKind::Game && !meta.inherits.empty() )
+                        children[ meta.inherits ].push_back( sStem );
+            for ( const auto &[ sParent, names ] : children )
+            {
+                const std::optional<nlohmann::json> oParent = CurrentProfileJson( sParent );
+                if ( !oParent )
+                    continue;
+                const nlohmann::json was = SectionsOf( *oParent ), full = Resolve( was, nlohmann::json::object() );
+                nlohmann::json now = was;
+                for ( const auto &[ pszSection, pszKey ] : kPairs )
+                    if ( now.contains( pszSection ) && now[ pszSection ].is_object() )
+                        now[ pszSection ][ pszKey ] = full[ pszSection ][ pszKey ];
+                if ( now == was )
+                    continue;
+                for ( const std::string &sChild : names )
+                {
+                    const nlohmann::json own = SectionsOf( *CurrentProfileJson( sChild ) );
+                    const nlohmann::json seen = Resolve( was, own ), then = Resolve( now, own );
+                    if ( seen == then )
+                        continue;
+                    PatchProfileFile( sChild, [ & ]( nlohmann::json &j )
+                    {
+                        for ( const auto &[ pszSection, pszKey ] : kPairs )
+                            if ( seen[ pszSection ] != then[ pszSection ] )
+                                j[ pszSection ][ pszKey ] = seen[ pszSection ][ pszKey ];
+                    } );
+                }
+                PatchProfileFile( sParent, [ & ]( nlohmann::json &j )
+                {
+                    for ( const auto &[ pszSection, pszKey ] : kPairs )
+                        if ( now.contains( pszSection ) )
+                            j[ pszSection ] = now[ pszSection ];
+                } );
+            }
+        }
+
+        void MigrateOldFormat();
         void EnsureMigrated()
         {
             if ( s_bMigrationChecked )
                 return;
             s_bMigrationChecked = true;
+            MigrateOldFormat();
+            AlignQualityKeys();
+        }
+
+        void MigrateOldFormat()
+        {
 
             std::string sPath = GlobalConfigPath();
             std::optional<std::string> oText = ReadWholeFile( sPath );
@@ -3455,6 +3528,8 @@ namespace gamescope::config
             { "gamescope.fps_limit", "gamescope.fps_limit_kept", "" },
             { "framegen.safety", "framegen.safety_level", "" },
             { "framegen.hud_protection", "framegen.hud_protection_level", "" },
+            { "framegen.quality", "framegen.learned_half", "" },
+            { "motion_blur.quality", "motion_blur.learned_half", "" },
             { "fps_display.margin", "fps_display.margin_x", "fps_display.margin_y" },
         };
         for ( const auto &group : kTogether )

@@ -88,9 +88,9 @@ namespace fghost
 	// blur too, with Frame generation off.
 	// Learned (2026-10-26, experimental, opt-in): V1 with its motion search replaced by a
 	// small learned conv net (the library's MotionVersion::Learned). Needs flowScale 2, so the
-	// Quality row's Performance is ignored while it runs; a refused Learned runs V1 and
+	// Quality row's Performance only stores its activations as half; a refused Learned runs V1 and
 	// RenderStatus::motionNote says why. Its runtime settings are Config::
-	// learnedHalf / learnedZeroTest / learnedStaticGuard (Motion blur's own Motion version
+	// learnedZeroTest / learnedStaticGuard (Motion blur's own Motion version
 	// borrows them).
 	// V3 (2026-11-19): the library's MotionVersion::V3, a fourth value of the same two bits (its settings:
 	// Config::v3*; see superdoc/features/frame-generation-motion-v3.md). The two bits are full, so V3 Hybrid
@@ -289,13 +289,11 @@ namespace fghost
 		// Packed at bit 8 of the UI-box word.
 		bool uiWholeFrame = false;
 		Motion motion = Motion::V1;
-		// Motion::Learned only (every other version ignores all three): whether its
-		// activations are stored as half (cheaper, tiny quality cost) instead of float32, ml-fg's
+		// Motion::Learned only (every other version ignores both): ml-fg's
 		// zero-motion test (on: the vector becomes 0 where a still pixel fits as well as the
 		// net's motion; fixes most of the warped static HUD, ~0.006 ms at 1080p) and ml-fg's
 		// static guard (off: a full-res pass per generated frame, ~0.05 ms at 1080p, that shows
 		// the plain time mix where both frames are locally identical and the motion is small).
-		bool learnedHalf = false;
 		bool learnedZeroTest = true;
 		bool learnedStaticGuard = false;
 		// Expert: motion search reach (the library's Settings::searchRadius / searchRadiusTop /

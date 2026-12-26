@@ -11,6 +11,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
+- **Frame generation quality**: Quality and Performance is now one choice for every
+  Motion version; with Learned, Performance uses half precision.
 
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now

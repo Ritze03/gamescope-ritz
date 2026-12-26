@@ -355,7 +355,8 @@ its registry group, its first help sentence under its name, and its place in the
 a.Choice( "image.filter", "Filter", bind, kOpts, n )      // Option{ value, label, "one line about it" }
     .Help( "The whole explanation." )                    // behind "More" when Short() is set
     .Short( "The same in plain, few words." )
-    .Brief( "Few words under the name" );
+    .Brief( "Few words under the name" )
+    .TextsWhen( fn, "Other few words", "Other plain words." );   // instead of both while fn() is true
 a.Slider( "framegen.ui_box_height", "Box size", bind )
     .PartOf( "framegen.ui_protection" )                  // not on the page: under that row, right column
     .OnRow( " box" );                                    // and as text beside that row's control
