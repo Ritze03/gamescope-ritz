@@ -549,3 +549,32 @@ TEST_CASE( "ScanOutline: the ring is measured as it is drawn, faint rows add up"
     REQUIRE( ScanInk( row, 3, 3, 3, 1, kInkFloorOutline ).y0 == 1 );
     REQUIRE( ScanOutline( row, 3, 3, 3, 1, OutlineStamps( 1.0f ), 1.0f, kInkFloorOutline ).y0 == -1 );
 }
+
+// The menu's numbers about Frame generation move like the HUD's in Smoothing.
+TEST_CASE( "fpsmath::SmoothNumber starts at once, then glides once a second to the mean", "[fps_counter]" )
+{
+	constexpr uint64_t ms = 1000000ull;
+	SmoothNumber s;
+	uint64_t t = 5000 * ms;
+	REQUIRE( s.Step( t, 10.0f ) == 10.0f );
+	// It jumps between 8 and 12 at every paint: the number stands.
+	for ( int i = 1; i < 250; i++ )
+		REQUIRE( s.Step( t + i * 4 * ms, i & 1 ? 8.0f : 12.0f ) == 10.0f );
+	for ( int i = 250; i < 500; i++ )
+		REQUIRE( std::fabs( s.Step( t + i * 4 * ms, i & 1 ? 8.0f : 12.0f ) - 10.0f ) < 0.1f );
+	// A new value: in small steps, within the window and the glide.
+	float flLast = s.Step( t + 2000 * ms, 20.0f ), flStep = 0.0f;
+	for ( int i = 1; i <= 600; i++ )
+	{
+		const float fl = s.Step( t + ( 2000 + i * 4 ) * ms, 20.0f );
+		flStep = std::max( flStep, std::fabs( fl - flLast ) );
+		flLast = fl;
+	}
+	REQUIRE( std::fabs( flLast - 20.0f ) < 0.1f );
+	REQUIRE( flStep < 0.5f );
+	// Nobody asked for a while: it starts anew.
+	REQUIRE( s.Step( t + 9000 * ms, 3.0f ) == 3.0f );
+	// What only a click changes is there at once.
+	REQUIRE( s.Set( 7.0f ) == 7.0f );
+	REQUIRE( s.Target() == 7.0f );
+}

@@ -98,3 +98,26 @@ TEST_CASE( "the ? of a picture stands in a free corner and stays there", "[pictu
 		REQUIRE( b.x >= 0 ); REQUIRE( b.y >= 0 ); REQUIRE( b.x + b.w <= w ); REQUIRE( b.y + b.h <= h );
 	}
 }
+
+TEST_CASE( "the row of pictures stands still while the rates only wobble", "[pictures]" )
+{
+	float fl = CalmRatio( 0.0f, 280.0f / 120.0f );
+	const float flFirst = fl;
+	for ( const float fps : { 121.0f, 118.0f, 122.0f, 119.0f, 120.0f } )
+		REQUIRE( ( fl = CalmRatio( fl, 280.0f / fps ) ) == flFirst );
+	REQUIRE( CalmRatio( fl, 280.0f / 100.0f ) == 280.0f / 100.0f );
+	REQUIRE( CalmRatio( 0.0f, 280.0f / 138.0f ) == 2.0f );   // no sliver of a picture at the end of the row
+}
+
+TEST_CASE( "the cost of a Motion version follows Quality and the pictures made", "[pictures]" )
+{
+	// Learned: 1.4 at full, 1.1 ms at half precision, for one new frame.
+	REQUIRE( MotionCostMs( 2, false ) == 1.40f );
+	REQUIRE( MotionCostMs( 2, true ) == 1.10f );
+	for ( int i = 0; i < (int)std::size( kMotionCost ); i++ )
+	{
+		REQUIRE( MotionCostMs( i, true ) < MotionCostMs( i, false ) );
+		REQUIRE( MotionCostMs( i, false, 3.0f ) > MotionCostMs( i, false ) );
+	}
+	REQUIRE( std::fabs( MotionCostMs( 3, false, 3.0f ) - 1.66f ) < 0.001f );   // V3 at 4x, as measured
+}

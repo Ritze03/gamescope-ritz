@@ -627,16 +627,17 @@ namespace gamescope::overlay
 		float FgCost( const Pen &g, float w )
 		{
 			const bool bOn = config::LiveSettings().framegen.enabled;
-			const dp::LiveHold::Out h = dp::HoldNow();
-			const fghost::RenderStatus r = fghost::GetRenderStatus();
+			const HeldView h = HeldNow();
 			const FrameGenView v = FrameGenNow();
+			if ( v.bGliding )
+				kit::NoteMoving();
 			struct Cell { std::string sValue, sUnit, sName, sTag, sTip; };
 			const Cell a[] = {
-				{ !bOn || v.bIdle ? "0" : h.eState == dp::LiveHold::State::Off ? "-" : Fmt( "~%.1f", h.flShown ), "ms", "more delay", !bOn || v.bIdle ? "" : h.eState == dp::LiveHold::State::Live ? "live" : h.eState == dp::LiveHold::State::LastPlay ? "last play" : "",
+				{ !bOn || v.bIdle ? "0" : h.eState == dp::LiveHold::State::Off ? "-" : Fmt( "~%.1f", h.flMs ), "ms", "more delay", !bOn || v.bIdle ? "" : h.eState == dp::LiveHold::State::Live ? "live" : h.eState == dp::LiveHold::State::LastPlay ? "last play" : "",
 				  "A frame in between can only be made once the next real frame is there. Live: what is held back right now." },
-				{ !bOn || v.bIdle ? "0" : r.lastPairGpuMs > 0.0f ? Fmt( "%.1f", r.lastPairGpuMs ) : Fmt( "~%.1f", v.flCost ), "ms", "graphics card", bOn && !v.bIdle && r.lastPairGpuMs <= 0.0f ? "example" : "",
-				  std::string( "How long it works on the new frames, for every frame of the game." ) + ( r.lastPairGpuMs > 0.0f ? " Measured on your graphics card." : " Not measured here yet: from a Radeon RX 7900 XTX at 1080p." ) },
-				{ Fmt( "%.0f", v.flOut ), "fps", "on your screen", v.bMeasured ? "" : "example", v.bMeasured ? "Worked out from the game's own rate and these settings." : "No game rate is known, so this is an example." },
+				{ !bOn || v.bIdle ? "0" : Fmt( v.bCostMeasured ? "%.2f" : "~%.2f", v.flCost ), "ms", "graphics card", !bOn || v.bIdle ? "" : !v.bCostMeasured ? "example" : v.bLive ? "" : "last play",
+				  std::string( "How long it works on the new frames, for every frame of the game." ) + ( v.bCostMeasured ? " Measured on your graphics card." : " Not measured here yet: from a Radeon RX 7900 XTX at 1080p." ) },
+				{ Fmt( "%.0f", v.flOut ), "fps", "on your screen", v.bMeasured ? "" : "example", v.bLive ? "Counted: the game's own frames and the made ones." : v.bMeasured ? "Worked out from the game's own rate and these settings." : "No game rate is known, so this is an example." },
 			};
 			const float cw = w / 3.0f;
 			for ( int i = 0; i < 3; i++ )
