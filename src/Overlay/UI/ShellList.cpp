@@ -372,16 +372,7 @@ namespace gamescope::ui::shell
 				x += u( 24.0f );
 				DrawText( ImRect( x, r.Min.y, r.Max.x - u( 8.0f ), r.Max.y ), TypeRole::Value, Col( Role::TextPrimary ), items[ i ].sLabel.c_str() );
 				x += W( TypeRole::Value, items[ i ].sLabel.c_str() ) + u( 12.0f );
-				if ( !items[ i ].sTag.empty() )
-				{
-					std::string sTag = items[ i ].sTag;
-					std::erase_if( sTag, []( char c ) { return c == '[' || c == ']'; } );
-					const float w = W( TypeRole::Meta, sTag.c_str() ) + ur( 16.0f );
-					const ImRect rcTag( x, std::round( r.GetCenter().y ) - ur( 10.0f ), x + w, std::round( r.GetCenter().y ) + ur( 10.0f ) );
-					Fill( rcTag, Accent( 0.18f ), 5.0f );
-					DrawText( rcTag, TypeRole::Meta, Col( Role::AccentText ), sTag.c_str(), TextAlign::Center );
-					x = rcTag.Max.x + u( 12.0f );
-				}
+				x += TagAt( x, r.GetCenter().y, items[ i ].sTag );
 				DrawText( ImRect( x, r.Min.y, r.Max.x - ur( Pad() ), r.Max.y ), TypeRole::Label, Col( Role::TextBody ), items[ i ].sSecondary.c_str() );
 				if ( hit.bPressed )
 				{
