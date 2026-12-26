@@ -565,8 +565,8 @@ VERIFY_SHOTS_DIR="$REPO_ROOT/build-release/verify-shots/crosshair-scaling-2026-0
 # 108 bytes and this repo's own scratchpad path is long enough to overflow it
 # (see superdoc/planning/wayland-vrr-buffer-lifetime.md's sway recipe note).
 # Never the scratchpad, never the user's real ~/.config.
-RUNDIR="$(mktemp -d /tmp/gs-pixreg-run.XXXXXX)"
-CONFIGHOME="$(mktemp -d /tmp/gs-pixreg-cfg.XXXXXX)"
+RUNDIR="$(mktemp -d -t gs-pixreg-run.XXXXXX)"
+CONFIGHOME="$(mktemp -d -t gs-pixreg-cfg.XXXXXX)"
 SWAY_CFG="$RUNDIR/sway.conf"
 
 SWAY_PID=""
