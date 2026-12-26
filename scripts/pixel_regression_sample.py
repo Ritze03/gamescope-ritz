@@ -130,8 +130,7 @@ def cmd_margin(a):
     visibility floor (fpsmath::InkCoverageFloor(), 2026-09-14, commit
     b07badd) -- the first row/column MeasureInkExtent() now considers part
     of the glyph -- converted to a pixel-count delta for this check's own
-    colour/background: for the Fixed-digit path (a single coverage-squared
-    blend) via coverage_blend_expected() below; the outline ring is not
+    colour/background: for the Fixed-digit path (one linear-light blend) via coverage_blend_expected() below; the outline ring is not
     that same model (its stamped-edge blend darkens by more than its raw
     coverage, per b07badd's own measurements) so its threshold is instead
     the sub-floor fringe measured directly on this check's own captures --
@@ -192,33 +191,19 @@ def linear_to_srgb(x):
 
 
 def coverage_blend_expected(color, alpha, bg, bits):
-    """What a straight-alpha ImGui draw of `color` at `alpha` composites to
-    over the flat `bg` through the HUD layer's blend -- the crosshair.md
-    "Known limitation" arithmetic, made explicit so the check pins the
-    mechanism rather than an ideal:
-
-      * ImGui blends SRC_ALPHA / ONE_MINUS_SRC_ALPHA onto a texture cleared
-        to 0, so the stored texel is PREMULTIPLIED: (c * a, a), quantised to
-        `bits` per channel (8 normally; 16 when the Inverted HUD and the
-        crosshair share the texture -- see FpsDisplay.cpp's
-        ResolveTextureFormat()).
-      * The composite (alphamode.h, the coverage blend and the invert
-        layer's non-digit path alike) decodes the texel's RGB from sRGB and
-        blends it as if it were STRAIGHT alpha, in linear light:
-        out = lin(texel) * a + lin(bg) * (1 - a).
-
-    So a 50 % crosshair lands at c * a * a + bg * (1 - a) in linear light --
-    (0,255,0) over (51,51,51) measures (35, 99, 35), not the (26,153,26) or
-    (35,190,35) an ideal encoded/linear half-blend would give. That is the
-    HUD's long-standing look (the backdrop, while there was one, composited
-    the same way) and NOT something this check may "fix" by itself.
+    """What an ImGui draw of `color` at `alpha` composites to over the flat
+    `bg` through the HUD layer (crosshair.md "Opacity"): ImGui leaves the
+    texel premultiplied, (c * a, a), quantised to `bits` per channel; the
+    composite divides the alpha out, decodes the colour from sRGB and blends
+    in linear light, out = lin(c) * a + lin(bg) * (1 - a). So (0,255,0) at
+    50 % over (51,51,51) is (35,190,35).
     """
     q = (1 << bits) - 1
     texel_a = round(q * alpha) / q
     out = []
     for ch, b in zip(color, bg):
         texel = round(q * (ch / 255.0) * alpha) / q
-        lin = srgb_to_linear(texel) * texel_a + srgb_to_linear(b / 255.0) * (1.0 - texel_a)
+        lin = srgb_to_linear(min(texel / texel_a, 1.0)) * texel_a + srgb_to_linear(b / 255.0) * (1.0 - texel_a)
         out.append(int(round(linear_to_srgb(lin) * 255.0)))
     return tuple(out)
 
@@ -718,7 +703,7 @@ def main():
     sp.set_defaults(func=cmd_line)
 
     sp = sub.add_parser("line_blend", help="as `line`, with the target computed from colour x opacity over the background "
-                                           "through the HUD layer's premultiplied-then-coverage blend")
+                                           "through the HUD layer's linear-light blend")
     sp.add_argument("image")
     sp.add_argument("cx", type=int); sp.add_argument("cy", type=int)
     sp.add_argument("dx", type=int); sp.add_argument("dy", type=int)

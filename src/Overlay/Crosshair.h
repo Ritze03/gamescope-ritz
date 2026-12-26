@@ -116,11 +116,8 @@ namespace gamescope
 	// false, recording nothing, when there is nothing to copy.
 	//
 	// Why a copy into the HUD texture rather than an ImGui image quad:
-	// everything ImGui draws goes through its SRC_ALPHA blend, so a
-	// stretched edge texel of coverage w landed premultiplied and the
-	// composite (which reads the HUD texel as straight alpha) showed it at
-	// w * w -- crushed soft edges, a dimmer line and a gap that read too
-	// wide. See crosshair::ResampleToOutput() in CrosshairMath.h.
+	// the pixels are the resampler's own, not a sampler's. See
+	// crosshair::ResampleToOutput() in CrosshairMath.h.
 	bool Crosshair_RecordUpload( CVulkanCmdBuffer *pCmdBuffer, CVulkanTexture *pHudTexture );
 	// Identifies the raster this frame's upload would copy (0 = none): the HUD redraws
 	// its texture only when this or its own draw data changed.

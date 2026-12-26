@@ -2673,7 +2673,10 @@ drm_prepare_liftoff( struct drm_t *drm, const struct FrameInfo_t *frameInfo, boo
 					drm_log.debugf("drm_prepare_liftoff: layer %d wants ALPHA_BLENDING_MODE_INVERT, which is not a valid DRM blend mode", i );
 					return -EINVAL;
 				}
-				liftoff_layer_set_property( drm->lo_layers[ i ], "pixel blend mode", (uint64_t) frameInfo->layers.get( i ).eAlphaBlendingMode );
+				AlphaBlendingMode_t eBlend = frameInfo->layers.get( i ).eAlphaBlendingMode;
+				if ( eBlend == ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED )
+					eBlend = ALPHA_BLENDING_MODE_PREMULTIPLIED;   // a plane knows no other
+				liftoff_layer_set_property( drm->lo_layers[ i ], "pixel blend mode", (uint64_t) eBlend );
 			}
 			else
 			{

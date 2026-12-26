@@ -212,27 +212,29 @@ namespace gamescope
 			}
 		}
 
-		// Encodes s_Out into the staging buffer in the HUD texture's
-		// format. B8G8R8A8: an Argb IS the little-endian texel. R16G16B16A16:
-		// each 8-bit channel spread to 16 (x 257), R first.
+		// Encodes s_Out into the staging buffer in the HUD texture's format,
+		// colour times alpha as ImGui's own blend leaves it there. B8G8R8A8, or
+		// R16G16B16A16, where a green of 1 stays above 0 (ReserveInvertMarker).
 		void EncodeStaging( VkFormat eFormat )
 		{
-			const size_t n = s_Out.px.size();
-			if ( eFormat == VK_FORMAT_B8G8R8A8_UNORM )
+			const bool b8 = eFormat == VK_FORMAT_B8G8R8A8_UNORM;
+			uint8_t *pDst8 = (uint8_t *)s_Staging.pMapped;
+			uint16_t *pDst16 = (uint16_t *)s_Staging.pMapped;
+			for ( size_t i = 0; i < s_Out.px.size(); i++ )
 			{
-				memcpy( s_Staging.pMapped, s_Out.px.data(), n * sizeof( crosshair::Argb ) );
-			}
-			else
-			{
-				uint16_t *pDst = (uint16_t *)s_Staging.pMapped;
-				for ( size_t i = 0; i < n; i++ )
+				const crosshair::Argb v = s_Out.px[i];
+				const uint32_t a = v >> 24, bgr[3] = { v & 0xFF, ( v >> 8 ) & 0xFF, ( v >> 16 ) & 0xFF };
+				for ( int c = 0; c < 3; c++ )
 				{
-					const crosshair::Argb v = s_Out.px[i];
-					pDst[i * 4 + 0] = (uint16_t)( ( ( v >> 16 ) & 0xFF ) * 257u );
-					pDst[i * 4 + 1] = (uint16_t)( ( ( v >> 8 ) & 0xFF ) * 257u );
-					pDst[i * 4 + 2] = (uint16_t)( ( v & 0xFF ) * 257u );
-					pDst[i * 4 + 3] = (uint16_t)( ( ( v >> 24 ) & 0xFF ) * 257u );
+					if ( b8 )
+						pDst8[i * 4 + c] = (uint8_t)( ( bgr[c] * a + 127u ) / 255u );
+					else
+						pDst16[i * 4 + 2 - c] = (uint16_t)( ( bgr[c] * a * 257u + 127u ) / 255u );
 				}
+				if ( b8 )
+					pDst8[i * 4 + 3] = (uint8_t)a;
+				else
+					pDst16[i * 4 + 3] = (uint16_t)( a * 257u );
 			}
 		}
 

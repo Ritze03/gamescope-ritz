@@ -1963,9 +1963,7 @@ namespace gamescope
 		// pass, after DrainPrevSubmission() (so its staging buffer is free
 		// to be rewritten) and after the initial layout barrier above.
 		// Why a copy and not an ImGui image quad: see
-		// crosshair::ResampleToOutput() -- everything ImGui draws goes
-		// through its SRC_ALPHA blend, which is what crushed the stretched
-		// crosshair's soft edges.
+		// crosshair::ResampleToOutput().
 		const bool bCrosshairInTexture = Crosshair_RecordUpload( cmdBuffer.get(), pTexture );
 
 		VkRenderingAttachmentInfo colorAttachment = {
@@ -2294,7 +2292,7 @@ namespace gamescope
 			// separates the digits (drawn opaque magenta, G == 0) from
 			// everything else (which keeps G > 0, or is black) by that
 			// marker, and blends the rest exactly as
-			// ALPHA_BLENDING_MODE_COVERAGE would.
+			// ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED would.
 			//
 			// It was briefly split into two layers -- a normal backdrop +
 			// outline layer with an invert-blended glyph layer above it --
@@ -2317,7 +2315,7 @@ namespace gamescope
 		}
 		else
 		{
-			layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_COVERAGE; // straight (non-premultiplied) alpha, same reasoning as SettingsOverlay's own layer
+			layer->eAlphaBlendingMode = ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED;
 		}
 	}
 

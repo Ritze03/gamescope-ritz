@@ -107,8 +107,8 @@ Consequences for the HUD's own logic, all in `FpsDisplay.cpp`:
   readout leaves all of them alone. The HUD renders the shared texture at
   16 bits per channel in that pairing so the nudge survives
   premultiplication at low opacity. Measured: a `(0,255,0)` arm at 50 %
-  over encoded 51 is `(35, 99, 35)` in this mode, identical to the
-  Fixed-mode/split-mode value (`scripts/pixel-regression.sh`,
+  over encoded 51 is `(35, 190, 35)` in this mode, identical to the
+  Fixed-mode value (`scripts/pixel-regression.sh`,
   `inversion-crosshair-alpha`), and the outline is `(0, 1, 0)` — the
   nudge. One output-sized texture and **one layer in every combination**.
 
@@ -402,43 +402,17 @@ stretched to the output by a **CPU bilinear resample**
 layer 0's per-axis scale, and **copied straight into the HUD texture**
 ahead of the HUD's render pass. Nothing of it goes through ImGui.
 
-> **Why a copy and not an image quad (2026-09-06, request #14).** From
-> 2026-09-05 to 2026-09-06 the raster was a small `B8G8R8A8` texture drawn
-> as one `AddImage` quad through ImGui's linear sampler. The stretch itself
-> was right — at 2x the arm started at output 658 = 642 + 8·2 and ran 24
-> px — but everything ImGui draws goes through its `SRC_ALPHA /
-> ONE_MINUS_SRC_ALPHA` blend onto the cleared texture, so a sampled edge
-> texel of coverage *w* landed **premultiplied**, `(c·w, w)`, and the
-> composite — which reads a HUD texel as *straight* alpha (the [Known
-> limitation](#known-limitation-pre-existing-shared-with-the-hud) below) —
-> showed it at `c·w·w`. A 1 px game line stretched 2x is two rows at 75 %
-> coverage and two at 25 %; through that blend they came out at 56 % and
-> 6 %: measured `(23, 169, 23)` for a `(0, 255, 0)` line over `(51, 51, 51)`
-> on the core rows, the fringe rows nearly invisible, the arm's 56 %-covered
-> end pixels dim enough that the gap read a pixel too wide on each side.
-> That is the user's *"doesn't properly get thicker and sub-pixel blurry
-> … the gap doesn't work right"*: a dimmer, thinner line, not a stretched
-> one. No encoding of the source texels can undo it — the blend multiplies
-> RGB by the *interpolated* alpha, and Vulkan clamps the fragment's colour
-> to [0, 1] before blending on a UNORM target — so the only way past the
-> blend is to not go through it. The resampled texels are written into the
-> HUD texture as they are: RGB = the colour the pixel path's blend would
-> have written for that element (colour × opacity — the pixel path's
-> quirk, kept so "normally" means *exactly* the unscaled look), A =
-> bilinear coverage × opacity. The composite then shows a soft edge as
-> `colour·w + background·(1−w)` in linear light, which is what the game's
-> own scaler does to an in-game crosshair. Measured after the change
-> (`scripts/pixel-regression.sh crosshair-scaled`, 640×360 client stretched
-> 2x onto 1280×720, width 1, gap 8, length 12): arms **24** long, inner
-> ends **30** apart (hole = `2*(8-1)+1` = 15 game pixels × scale 2,
-> [Gap](#gap)'s current formula, scaled by the same factor as everything
-> else — a pre-2026-09-08 build measured 34 apart here (`2·16 + the 2px
-> centre column`, the OLD per-side formula), and the first same-day
-> 2026-09-08 attempt measured 16 (`gap × scale` directly, ignoring width)),
-> **2** wide by ≥ 50 % coverage, with **0.25** coverage beside each arm and
-> **0.19** (= 0.25 × 0.75) past each end — the bilinear model exactly, and
-> the two arms equidistant from the centre (`scaled_axis`'s own symmetry
-> check).
+> **Why a copy and not an image quad (2026-09-06, request #14).** From 2026-09-05 to 2026-09-06 the
+> raster was a small texture drawn as one `AddImage` quad through ImGui's linear sampler. The
+> composite counted a texel's alpha twice then (see [Opacity](#opacity)), so a 1 px game line
+> stretched 2x, two rows at 75 % coverage and two at 25 %, came out at 56 % and 6 %: the user's
+> *"doesn't properly get thicker and sub-pixel blurry … the gap doesn't work right"*. The CPU
+> resample and the copy got around that and stayed, because their pixels are exact and tested.
+> Measured (`scripts/pixel-regression.sh crosshair-scaled`, 640×360 client stretched 2x onto
+> 1280×720, width 1, gap 8, length 12): arms **24** long, inner ends **30** apart (hole =
+> `2*(8-1)+1` = 15 game pixels × scale 2, [Gap](#gap)), **2** wide by ≥ 50 % coverage, with **0.25**
+> coverage beside each arm and **0.19** (= 0.25 × 0.75) past each end, and the arms equidistant from
+> the centre.
 
 > **Why linear, not pixel-snapped** (the user, 2026-09-05: *"it should
 > blur a bit and mix colors, instead of being just perfect pixels"*): the
@@ -465,12 +439,10 @@ Machinery, and why this much and no more:
   pixel of the quad's footprint (`ScaledQuad()`, floored/ceiled to whole
   pixels), a four-tap bilinear at texel coordinate
   `u = (ox + 0.5 − q.x0) / scale − 0.5` — texel *k*'s centre at `u = k`,
-  the same mapping the GPU sampler used — done **premultiplied** (each
-  tap's weight carries its alpha) and un-premultiplied at the end. The
-  source value per tap is the pixel path's *HUD texel* for that element,
-  `(c·a, a)`, so the output is `RGB = c·a`, `A = coverage·a`: an interior
-  pixel of a translucent line is the pixel path's exact texel and an edge
-  pixel of an opaque line is `(c, coverage)`. Texels outside the raster are
+  the same mapping the GPU sampler used — with each tap's colour weighted by
+  its alpha. The output is straight: the element's colour, and as alpha its
+  coverage × opacity; `EncodeStaging()` multiplies the two at the HUD
+  texture's own depth, as ImGui's blend would. Texels outside the raster are
   transparent. Cost: the footprint is the crosshair's size in output
   pixels (a few thousand texels), and it is only recomputed when the key
   changes.
@@ -772,33 +744,33 @@ scale 1.0 collapses to the exact game rect for both even and odd game
 dimensions, and `ResampleToOutput` at scale 1.0 reproduces the source
 raster's own texels bit-for-bit.
 
-## Known limitation (pre-existing, shared with the HUD)
+## Opacity
 
-**Known issue (2026-12-25): the opacity counts twice, so a see-through crosshair is darker than it is set to;
-the menu's crosshair picture (`PaneFx.h`'s `Blend`) copies that on purpose and has to change with it.**
+An opacity of `a` shows `a` of the colour and `1 − a` of the game, mixed in linear light: white at
+0.5 over grey 128 is 205 (measured in the screenshot and on the host's output).
 
-The ImGui Vulkan backend blends `SRC_ALPHA / ONE_MINUS_SRC_ALPHA` onto a
-texture cleared to `(0,0,0,0)`, i.e. the HUD texture ends up
-**premultiplied**, while the layer composites as
-`ALPHA_BLENDING_MODE_COVERAGE` (straight alpha). A pixel at opacity `a`
-therefore lands at `c·a·a + bg·(1−a)`, slightly darker and thinner than
-`a` says. This is the HUD's existing behaviour (its backdrop, while there
-was one, was affected the same way at 0.5); the crosshair's opacity sliders
-inherit it. Switching the layer to `ALPHA_BLENDING_MODE_PREMULTIPLIED`
-would fix both but changes the HUD's look, so it is left for a deliberate
-HUD-level decision. The raster path (Apply Scaling on) reproduces it on
-purpose for *opacity* — its texels carry `colour × opacity` as the pixel
-path's blend would have written them, so the two paths agree at any
-opacity — but its stretched **edges** do not go through the ImGui blend
-at all (they are copied into the texture as straight coverage, see the
-raster path's *Why a copy* note), which is what makes them soft instead
-of crushed. The exact value is pinned by `scripts/pixel-regression.sh`'s
-`inversion-crosshair-alpha` check (`pixel_regression_sample.py`'s
-`coverage_blend_expected()` is the arithmetic): a `(0,255,0)` arm at 50 %
-over encoded 51 measures `(35, 99, 35)`, not the `(35, 190, 35)` an ideal
-half-blend would give — so whoever makes that decision changes that
-check's formula in the same commit, with the new measurement, and drops
-the `× opacity` from `ResampleToOutput()`'s RGB in the same breath.
+ImGui blends `SRC_ALPHA / ONE_MINUS_SRC_ALPHA` onto a texture cleared to `(0,0,0,0)`, so the HUD's
+texture holds *colour × alpha*, multiplied while sRGB-encoded. The layers of the HUD (with crosshair,
+True Sens hint and frame generation stats) and of the notifications therefore use
+`ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED`: `composite.h`'s `sampleLayerEx()` divides the alpha out
+before it decodes and colour manages the texel, and multiplies it in again in linear light. The
+Inverted layer (`alpha_mode_invert`) is sampled the same way. Up to 2026-12-25 the layers were
+composited as straight alpha, which counted the opacity twice (`c·a·a`): that white was 128, not to
+be seen at all.
+
+`Why:` not `ALPHA_BLENDING_MODE_PREMULTIPLIED`, which the menu's layer uses: it decodes *colour ×
+alpha* as if that were a colour, and white at 0.5 over white would come out as 218.
+
+- **The menu's picture** (`pane_fx_frag.frag`'s `BLEND`) mixes the same way.
+- **HDR output:** the same arithmetic on the colour after its conversion to the output's range, so 0.5
+  is half the light there too. By the formula; not measured on an HDR display.
+- **Without a composite** (each layer handed to the host or to a plane) the host does the mixing with
+  its own rule, usually on encoded values: 192 instead of 205 for the example.
+- **The cursor** is a premultiplied picture like every other X11 or Wayland cursor and never had this.
+
+`scripts/pixel-regression.sh`'s `inversion-crosshair-alpha` pins it: `(0, 255, 0)` at 50 % over
+encoded 51 is `(35, 190, 35)`; `pixel_regression_sample.py`'s `coverage_blend_expected()` is the
+arithmetic.
 
 ## History
 

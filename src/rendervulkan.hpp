@@ -318,6 +318,11 @@ enum AlphaBlendingMode_t
 	// so it must never reach liftoff's "pixel blend mode" property; see
 	// DRMBackend.cpp's drm_prepare_liftoff().
 	ALPHA_BLENDING_MODE_INVERT,
+	// What ImGui leaves in a texture cleared to transparent: colour times alpha, multiplied while
+	// sRGB-encoded. The composite takes the alpha out again before it decodes the colour
+	// (composite.h's sampleLayerEx()), so an opacity of 0.5 is half the colour and half the game in
+	// linear light. For a DRM plane it is the same as PREMULTIPLIED.
+	ALPHA_BLENDING_MODE_PREMULTIPLIED_ENCODED,
 };
 
 //#define DRM_MODE_BLEND_PREMULTI		0

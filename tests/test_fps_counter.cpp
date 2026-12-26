@@ -224,14 +224,14 @@ namespace
     // What one glyph pixel of coverage c (0..255) does to the screen, in
     // 8-bit counts, on the background where it shows best.
     //
-    // Fixed digits, white, no outline: ImGui's straight-alpha blend stores
-    // the texel as (c, c, c, c) over the cleared texture; the composite's
-    // ALPHA_BLENDING_MODE_COVERAGE (alphamode.h) decodes the colour from
-    // sRGB and multiplies it by the raw alpha, over black.
+    // Fixed digits, white, no outline: ImGui's blend stores the texel as
+    // (c, c, c, c) over the cleared texture; the composite takes the alpha
+    // out of the colour, decodes it and blends in linear light
+    // (composite.h's sampleLayerEx()), over black.
     double FixedOverBlack( int c )
     {
         const double a = c / 255.0;
-        return Encode( Decode( a ) * a ) * 255.0;
+        return Encode( Decode( a / a ) * a ) * 255.0;
     }
     // The outline: black stamps in straight alpha over white. Measured on
     // the bright scene (measurements.txt, 2026-09-14) the ring's outer row
@@ -270,22 +270,14 @@ TEST_CASE( "ink floors are the 1/16-of-full-scale rule under each blend path", "
     REQUIRE( SmallestVisible( OutlineOverWhite ) == kInkFloorOutline );
     REQUIRE( SmallestVisible( InvertedOverBlack ) == kInkFloorInverted );
 
-    // The rows this exists for: the pinned '0' at 36 px tops out at 8/255
-    // on its first row, at 12 px bottoms out at 15/255 (measured 2026-09-14,
-    // build-release/verify-shots/fps-hud-bottom-2026-09-14/). Under the
-    // coverage blend those are under a quarter of a count -- invisible on
-    // any background -- while the 36 px bottom row (89/255) is a plain
-    // grey that must keep counting.
-    REQUIRE( FixedOverBlack( 8 ) < 0.5 );
-    REQUIRE( FixedOverBlack( 15 ) < 1.0 );
-    REQUIRE( FixedOverBlack( 89 ) > 40.0 );
-    REQUIRE( 8 < kInkFloorFixed );
-    REQUIRE( 15 < kInkFloorFixed );
-    REQUIRE( 89 >= kInkFloorFixed );
-    // In Inverted mode that same 8/255 row lands near 50/255 on black --
-    // very much visible -- so it has to keep counting there.
+    // The pinned '0' at 36 px tops out at 8/255 on its first row, at 12 px
+    // bottoms out at 15/255. In linear light such a row lands near 50/255
+    // on black, so it counts; behind an outline it does not.
+    REQUIRE( FixedOverBlack( 8 ) > 40.0 );
     REQUIRE( InvertedOverBlack( 8 ) > 40.0 );
+    REQUIRE( 8 >= kInkFloorFixed );
     REQUIRE( 8 >= kInkFloorInverted );
+    REQUIRE( 15 < kInkFloorOutline );
 }
 
 TEST_CASE( "InkCoverageFloor picks the floor of the outermost drawn element", "[fps_counter][margin]" )
@@ -312,16 +304,16 @@ TEST_CASE( "ScanInk boxes the pixels at or above the floor", "[fps_counter][marg
     };
     const uint8_t *p = &glyph[0][0];
 
-    SECTION( "the Fixed floor drops the faint rows and columns" )
+    SECTION( "the outline floor drops the faint rows and columns" )
     {
-        const InkBox b = ScanInk( p, 6, 5, 6, 1, kInkFloorFixed );
+        const InkBox b = ScanInk( p, 6, 5, 6, 1, kInkFloorOutline );
         REQUIRE( b.bAny );
         REQUIRE( b.x0 == 1 );
         REQUIRE( b.y0 == 1 );
         REQUIRE( b.x1 == 5 );
         REQUIRE( b.y1 == 4 );
     }
-    SECTION( "the Inverted floor keeps the overshoot rows but not the empty column" )
+    SECTION( "the floor without an outline keeps the overshoot rows but not the empty column" )
     {
         const InkBox b = ScanInk( p, 6, 5, 6, 1, kInkFloorInverted );
         REQUIRE( b.bAny );
@@ -350,7 +342,7 @@ TEST_CASE( "ScanInk boxes the pixels at or above the floor", "[fps_counter][marg
         for ( int y = 0; y < 5; y++ )
             for ( int x = 0; x < 6; x++ )
                 rgba[y][x][3] = glyph[y][x];
-        const InkBox b = ScanInk( &rgba[0][0][3], 6, 5, 6 * 4, 4, kInkFloorFixed );
+        const InkBox b = ScanInk( &rgba[0][0][3], 6, 5, 6 * 4, 4, kInkFloorOutline );
         REQUIRE( b.bAny );
         REQUIRE( b.x0 == 1 );
         REQUIRE( b.y0 == 1 );

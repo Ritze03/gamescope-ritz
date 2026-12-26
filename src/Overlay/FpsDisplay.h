@@ -290,12 +290,10 @@ namespace gamescope
 		// percent: at 36 px the top row peaks at 8/255 coverage, at 12 px
 		// the bottom row at 15/255, at 18 px the top row at 2/255. Such a
 		// row exists in the atlas and in the HUD's own texture, and yet
-		// never reaches the screen in the default configuration: ImGui's
-		// straight-alpha blend stores the texel as colour x coverage, and
-		// the composite's COVERAGE blend then multiplies by the coverage
-		// again, so a white row of coverage c lands on a dark game at
-		// roughly c^2 -- 8/255 becomes +0.1 of a count and rounds back into
-		// the background. The margin was being measured to a row nobody
+		// never reached the screen in the default configuration: until
+		// 2026-12-26 the composite counted the coverage twice, so 8/255
+		// became +0.1 of a count and rounded back into the background. The
+		// margin was being measured to a row nobody
 		// could see, and the digits sat 1 px further from the edge than
 		// configured at exactly the sizes whose overshoot phase produced
 		// such a row (12, 14 at the bottom; 18, 36 at the top; and the same
@@ -306,13 +304,11 @@ namespace gamescope
 		// that can actually SHOW -- one whose strongest pixel can change
 		// what is on screen by at least 1/16 of full scale over its most
 		// favourable background. That one criterion gives a different
-		// coverage floor per blend path, because the three paths turn
-		// coverage into on-screen change differently:
+		// coverage floor per blend path:
 		//
-		//   Fixed digits, no outline  -- white over black through the
-		//     coverage blend: encode( decode(c) * c ) >= 16/255, first
-		//     true at c = 47/255. (The premultiplied colour is decoded from
-		//     sRGB by the sampler and multiplied by the raw alpha.)
+		//   Fixed digits, no outline  -- white over black in linear light:
+		//     encode( c ) >= 16/255, first true at c = 2/255. (47 until
+		//     2026-12-26, when the coverage no longer counted twice.)
 		//   An outline (either mode)  -- the outermost drawn pixel is the
 		//     black ring, which is straight alpha over the game: a white
 		//     pixel darkens by 255 * c, so c >= 16/255.
@@ -324,7 +320,7 @@ namespace gamescope
 		// tests/test_fps_counter.cpp derives all three from the blend
 		// formulae, so a change to either the floors or the shaders that
 		// disagrees with the other fails a test rather than moving a pixel.
-		inline constexpr int kInkFloorFixed    = 47;
+		inline constexpr int kInkFloorFixed    = 2;
 		inline constexpr int kInkFloorOutline  = 16;
 		inline constexpr int kInkFloorInverted = 2;
 

@@ -4,7 +4,7 @@
 #
 # WHY THIS EXISTS
 #   "Does the Inverted HUD still invert the pixel under it" has regressed
-#   TWICE (see superdoc/features/crosshair.md's "Known limitation" history and
+#   TWICE (see superdoc/features/fps-display-text-colour.md and
 #   the grade-screenshots-not-checklists memory note) and each time an agent
 #   re-did the capture-and-sample dance by hand on the laptop. This script is
 #   that dance, automated, run here on the desktop with NO visible window and
@@ -72,10 +72,9 @@
 #                            2026-09-05, when this was the two-layer "split
 #                            mode")
 #   inversion-crosshair-alpha -- same configuration, crosshair at 50 %
-#                            opacity: the arm measures the documented
-#                            premultiplied-then-coverage blend of its colour
-#                            over the background (crosshair.md "Known
-#                            limitation"), i.e. the invert marker did not eat
+#                            opacity: the arm measures the linear-light
+#                            blend of its colour over the background
+#                            (crosshair.md "Opacity"), i.e. the invert marker did not eat
 #                            a translucent crosshair
 #   layer-budget           -- `layer_budget_stats` high-water mark with the
 #                            Inverted HUD and the crosshair both on from
@@ -262,7 +261,7 @@ HUD_OUTLINE_MIN_BLACK_PX=8   # a 2px outline ring around two glyphs is easily
 # Why *-edge is not diff_thresh 0 any more (2026-09-14, commit b07badd):
 # MeasureInkExtent() now measures the margin to the first glyph row/column
 # whose coverage clears a VISIBILITY FLOOR -- fpsmath::InkCoverageFloor(),
-# 47/255 for Fixed digits through the coverage blend, 16/255 for the outline
+# 2/255 for Fixed digits, 16/255 for the outline
 # ring -- not to the metric box's every sub-count AA pixel (see
 # superdoc/features/fps-display.md's "2026-09-14: the margin is measured to
 # the first row that can be seen"). A diff_thresh of 0 still sees whatever
@@ -275,13 +274,12 @@ HUD_OUTLINE_MIN_BLACK_PX=8   # a 2px outline ring around two glyphs is easily
 # The floor is a coverage (an alpha the rasteriser produced), not a pixel
 # count, so it has to be converted to "how many counts does floor-coverage
 # change this check's own colour over this check's own BG_MID". For the
-# Fixed digits (coverage blend, colour already multiplied by coverage once
-# and multiplied again on composite) pixel_regression_sample.py's own
-# coverage_blend_expected() -- the exact blend model already used elsewhere
-# in this script for the crosshair's blended-line checks -- gives the
-# number directly at FIXED_COLOR_HEX/BG_MID_HEX/8-bit texel: floor 47/255 ->
-# chebyshev 13 (46/255, one coverage unit below the floor -> 12), hence
-# HUD_MARGIN_DIFF_EDGE_DIGIT=12.
+# Fixed digits pixel_regression_sample.py's own coverage_blend_expected() --
+# the blend model already used elsewhere in this script for the crosshair's
+# blended-line checks -- gives the number directly at
+# FIXED_COLOR_HEX/BG_MID_HEX/8-bit texel: floor 2/255 -> 1 count, so any
+# difference is ink, hence HUD_MARGIN_DIFF_EDGE_DIGIT=0 (12 until 2026-12-26,
+# when the composite counted the coverage twice and the floor was 47/255).
 #
 # The outline ring is NOT the same single-multiply model: b07badd's own
 # measurements over white show it darkening by MORE than its coverage
@@ -306,7 +304,7 @@ HUD_MARGIN_CORNERS=(top-left top-right bottom-left bottom-right)
 HUD_MARGIN_VALUES=(0 8)
 HUD_MARGIN_DIGITS_FPS=1234        # the 4-digit case's own forced reading
 HUD_MARGIN_BOX_SPAN=140           # search box span from the corner, generous around the "60"/"1234" glyphs
-HUD_MARGIN_DIFF_EDGE_DIGIT=12     # visible-per-floor Fixed-digit ink -- see derivation above
+HUD_MARGIN_DIFF_EDGE_DIGIT=0      # visible-per-floor Fixed-digit ink -- see derivation above
 HUD_MARGIN_DIFF_EDGE_OUTLINE=16   # visible-per-floor outline-ring ink -- see derivation above
 HUD_MARGIN_TOL_EXACT=0            # the visible-per-floor pixel sits exactly on the margin, by construction
 HUD_MARGIN_TOL_INK=1              # the solid ink, one AA fringe pixel further in -- see fps-display.md
@@ -341,13 +339,9 @@ CH_OUTLINE_WIDTH=2
 CH_OUTLINE_COLOR_R=0; CH_OUTLINE_COLOR_G=0; CH_OUTLINE_COLOR_B=0
 CH_COLOR_TOL=8
 # Semi-transparent crosshair (inversion-crosshair-alpha): the arm at this
-# opacity over BG_DARK must measure the premultiplied-then-coverage blend
+# opacity over BG_DARK must measure the linear-light blend
 # pixel_regression_sample.py's coverage_blend_expected() derives -- for the
-# green above that is (35, 99, 35), measured identically on the last split-mode
-# build (2026-09-06, build-release/verify-shots/split-retire/before/) and on
-# the single-layer one. NOT the ideal c*0.5 + bg*0.5 (which would be 153 or
-# 190 in G): see that function's docstring for the arithmetic and why the
-# check pins the real mechanism rather than an ideal it never had.
+# green above that is (35, 190, 35).
 CH_ALPHA_OPACITY=0.5
 CH_ALPHA_TOL=3                 # task spec: +/-3
 CH_ALPHA_TEXEL_BITS=16         # Inverted + crosshair share a 16-bit texture (FpsDisplay.cpp ResolveTextureFormat)
