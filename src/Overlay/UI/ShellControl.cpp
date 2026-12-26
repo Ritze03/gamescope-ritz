@@ -339,10 +339,13 @@ namespace gamescope::ui::shell
 		kit::Ring( rc, u( flRound ), Col( Role::AccentBase ), u( 1.5f ) );
 		const float flSize = FontSizeOf( eRole ), flPad = u( bRight ? 6.0f : 12.0f );
 		ImGui::PushFont( FontOf( eRole ), flSize );
-		const float flText = ImMin( ImGui::CalcTextSize( s_s.c_str() ).x + u( 3.0f ), rc.GetWidth() - 2.0f * flPad );
+		const float flRoom = rc.GetWidth() - 2.0f * flPad, flText = ImMin( ImGui::CalcTextSize( s_s.c_str() ).x + u( 3.0f ), flRoom );
 		const float x = bRight ? rc.Max.x - flPad - flText : rc.Min.x + flPad;
 		ImGui::SetCursorScreenPos( ImVec2( x, rc.Min.y ) );
-		ImGui::SetNextItemWidth( bRight ? flText : rc.GetWidth() - 2.0f * flPad );
+		// Always the whole room, also where a number begins further right: as wide as the number before the
+		// new letter, ImGui scrolled to the cursor and never back, and only the last letter was left in view.
+		ImGui::SetNextItemWidth( flRoom );
+		ImGui::PushClipRect( rc.Min, rc.Max, true );
 		ImGui::PushStyleColor( ImGuiCol_FrameBg, IM_COL32_BLACK_TRANS );
 		ImGui::PushStyleColor( ImGuiCol_Text, Col( Role::TextPrimary ) );
 		ImGui::PushStyleColor( ImGuiCol_TextSelectedBg, Accent( 0.35f ) );
@@ -352,10 +355,13 @@ namespace gamescope::ui::shell
 		if ( !s_bWasActive )
 			ImGui::SetKeyboardFocusHere();
 		ImGui::PushID( pszId );   // not as the label, which is drawn beside the field
+		if ( ImGuiInputTextState *pState = ImGui::GetInputTextState( ImGui::GetID( "##edit" ) ); pState && flText < flRoom )
+			pState->Scroll.x = 0.0f;   // it was longer than the field before
 		bool bEnter = ImGui::InputText( "##edit", s_s.data(), s_s.capacity() + 1,
 			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackResize,
 			[]( ImGuiInputTextCallbackData *p ) { p->Buf = controls::TextBufferResize( *(std::string *)p->UserData, p->BufTextLen ); return 0; }, &s_s );
 		ImGui::PopID();
+		ImGui::PopClipRect();
 		if ( ImGui::IsItemActive() && ImGui::IsKeyPressed( ImGuiKey_Tab, false ) )
 		{
 			bEnter = true;   // ImGui's own navigation, which would leave the field, is off here

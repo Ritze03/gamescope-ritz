@@ -1178,6 +1178,77 @@ TEST_CASE( "controls: a stepper goes one step per click and more while it is hel
 	REQUIRE( s_all.nStep == 100 );
 }
 
+TEST_CASE( "controls: all of a number is shown while it is typed", "[overlay_atoms]" )
+{
+	Headless::Get();
+	for ( const float flScale : { 0.5f, 1.0f, 2.0f } )
+	{
+		const ScopedScale scale( flScale );
+		INFO( "UI scale " << flScale );
+		std::string s = "240", sOut;
+		bool bRight = true, bOpen = true;
+		float flWide = 54.0f;
+		int nIn = 0;
+		Session t( [ & ]
+		{
+			if ( !bOpen )
+				return;
+			const ImRect rc( 400.0f - Px( flWide ), 100.0f, 400.0f, 100.0f + Px( 26.0f ) );
+			const int n0 = kit::Dl()->VtxBuffer.Size;
+			std::string sNew = s;
+			bool bDone = false;
+			if ( shell::EditAt( "n", rc, &sNew, &bDone, TypeRole::Value, bRight ) )
+				sOut = sNew;
+			bOpen = !bDone;
+			// Whole letters of the text inside the box; the cursor is thinner than any.
+			nIn = 0;
+			const ImVector<ImDrawVert> &v = kit::Dl()->VtxBuffer;
+			for ( int i = n0; i + 3 < v.Size; i++ )
+				if ( v[ i ].col == Col( Role::TextPrimary ) && v[ i + 2 ].col == v[ i ].col && v[ i ].uv.x < v[ i + 1 ].uv.x && v[ i ].pos.y == v[ i + 1 ].pos.y &&
+				     v[ i + 1 ].pos.x == v[ i + 2 ].pos.x && v[ i + 2 ].pos.x - v[ i ].pos.x > Px( 2.0f ) && v[ i ].pos.x >= rc.Min.x && v[ i + 2 ].pos.x <= rc.Max.x )
+					nIn++;
+		} );
+		const auto Type = [ & ]( const char *psz )
+		{
+			for ( int n = 1; *psz; psz++, n++ )
+			{
+				INFO( "letter " << n );
+				ImGui::GetIO().AddInputCharacter( (unsigned)*psz );
+				t.Frame();
+				CHECK( nIn >= n - 1 );   // the new one may take a frame to come in
+				t.Frame();
+				CHECK( nIn == n );
+			}
+		};
+		const auto Open = [ & ]{ bOpen = shell::s_bEditNew = true; t.Frame( 3 ); };
+		Open();
+		CHECK( nIn == 3 );
+		Type( "1444" );
+		t.Key( ImGuiKey_Backspace );
+		t.Frame();
+		CHECK( nIn == 3 );
+		t.Key( ImGuiKey_Home );
+		CHECK( nIn == 3 );
+		// Pasted, more than fits: its end is shown. Shortened again: all of it.
+		for ( int i = 0; i < 12; i++ )
+			ImGui::GetIO().AddInputCharacter( '8' );
+		t.Frame( 2 );
+		for ( int i = 0; i < 12; i++ )
+			t.Key( ImGuiKey_Backspace );
+		t.Frame();
+		CHECK( nIn == 3 );
+		t.Key( ImGuiKey_Enter );
+		CHECK( sOut == "144" );
+		// A field of text beside it.
+		bRight = false;
+		flWide = 210.0f;
+		Open();
+		Type( "Imported" );
+		t.Key( ImGuiKey_Enter );
+		CHECK( sOut == "Imported" );
+	}
+}
+
 TEST_CASE( "controls: a typed number is read, kept inside its range, never put on the steps", "[overlay_atoms]" )
 {
 	const ScopedScale scale( 1.0f );
