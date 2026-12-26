@@ -67,6 +67,15 @@ namespace gamescope::ui
 		return std::floor( std::min( Px( flWantedBase > 0.0f ? flWantedBase : 440.0f ), std::max( Px( 240.0f ), flSlabWidthPx - Px( 16.0f ) ) ) );
 	}
 
+	ImVec2 LargeModalPx( ImVec2 v )
+	{
+		const auto Of = []( float flSlab, float flPart, float flMin, float flMax )
+		{
+			return std::floor( std::min( std::clamp( flSlab * flPart, Px( flMin ), Px( flMax ) ), std::max( 0.0f, flSlab - Px( 16.0f ) ) ) );
+		};
+		return ImVec2( Of( v.x, 0.62f, 980.0f, 1500.0f ), Of( v.y, 0.75f, 660.0f, 1100.0f ) );
+	}
+
 	bool ClickBeside( const ImRect &rc, double flOpenedAt )
 	{
 		const ImGuiIO &io = ImGui::GetIO();
@@ -206,8 +215,11 @@ namespace gamescope::ui
 			const bool bType = Compact();
 			SetCompact( false );
 			const float flTitle = ur( 60.0f ), flFoot = ur( 68.0f );
-			const float flMaxBody = std::max( 0.0f, rcSlab.GetHeight() - ur( 16.0f ) - flTitle - flFoot );
-			const float w = ModalWidthPx( rcSlab.GetWidth(), s.spec.flWidthBase ), h = flTitle + ImMin( s.flBodyH, flMaxBody ) + flFoot;
+			const ImVec2 vLarge = LargeModalPx( rcSlab.GetSize() );
+			const float flMaxBody = std::max( 0.0f, ( s.spec.bLarge ? vLarge.y : rcSlab.GetHeight() - ur( 16.0f ) ) - flTitle - flFoot );
+			if ( s.spec.bLarge )
+				s.flBodyH = flMaxBody;
+			const float w = s.spec.bLarge ? vLarge.x : ModalWidthPx( rcSlab.GetWidth(), s.spec.flWidthBase ), h = flTitle + ImMin( s.flBodyH, flMaxBody ) + flFoot;
 			const ImVec2 v( std::round( rcSlab.GetCenter().x - w * 0.5f ), std::round( rcSlab.GetCenter().y - h * 0.5f ) + flRise );
 			const ImRect rc( v, ImVec2( v.x + w, v.y + std::round( h ) ) );
 			kit::Floating( pDl, rc, u( 14.0f ), Col( Role::Popup ), 24.0f, 70.0f, 0.5f );
@@ -221,7 +233,7 @@ namespace gamescope::ui
 			ctx.flMaxBodyPx = flMaxBody;
 			if ( s.spec.fnBody )
 				s.spec.fnBody( ctx );
-			if ( bLive )
+			if ( bLive && !s.spec.bLarge )
 			{
 				const float flNew = std::max( ctx.flCursorY - ctx.rcBody.Min.y, u( 30.0f ) );
 				if ( flNew != s.flBodyH )

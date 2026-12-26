@@ -146,7 +146,8 @@ and `Key` (keycaps).
 - Lists in the middle have separator lines between rows (a setting); the right column has none.
 - Anything that resizes the menu while it is dragged goes through `controls::DeferToRelease()`: or the
   slider moves away from under the pointer (the user: *"it is almost impossible, to adjust"*).
-- **Dialogs** (`OpenModal()`, `Dialog.cpp`): width 440, more only for panes. The button says the verb
+- **Dialogs** (`OpenModal()`, `Dialog.cpp`): width 440; Export and Import, with lists and text
+  to read, are large (`bLarge`, most of the menu). The button says the verb
   ("Delete profile"), not "OK". `fnPrimaryEnabled` for "not yet", `fnValidate` for "no, because".
   The field the dialog is for has the keyboard at once. Names stand without quotes. A deletion says
   what will be lost, not "Are you sure?".

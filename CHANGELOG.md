@@ -17,6 +17,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
+- **Export and import**: their windows are much larger, so you see more of the groups,
+  the text and the changes at once.
 - **Scroll bars**: can be dragged and clicked on every page, in the log, in the search
   and in the launcher.
 - **Switches on the right of the menu**: effects and other settings that are off can now

@@ -41,6 +41,8 @@ namespace gamescope::ui
 
 	// 0: the normal 440. Never wider than the menu.
 	float ModalWidthPx( float flSlabWidthPx, float flWantedBase );
+	// A dialog with lists and text to read (ModalSpec::bLarge): most of the menu, nearly all of a small one.
+	ImVec2 LargeModalPx( ImVec2 vSlabPx );
 	// A click beside something that opened by itself or by a click: it closes. Never the click that opened it,
 	// nor the second one of a double click. Everything that floats asks this one.
 	bool ClickBeside( const ImRect &rc, double flOpenedAt );
@@ -81,6 +83,7 @@ namespace gamescope::ui
 		std::function<void()> fnCancel;
 		float flMinBodyRows = 0.0f;             // the first frame's height
 		float flWidthBase = 0.0f;
+		bool  bLarge = false;                   // LargeModalPx(); the body has all of flMaxBodyPx
 		bool bCloseOnBackdrop = false;          // only a dialog that holds no typing
 		std::function<bool()> fnPrimaryEnabled;
 	};

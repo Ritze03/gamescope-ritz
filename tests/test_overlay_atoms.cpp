@@ -733,6 +733,15 @@ TEST_CASE( "dialog: widths, and two boxes with a gap", "[overlay_atoms]" )
 	REQUIRE( ModalWidthPx( 1632.0f, 0.0f ) == 440.0f );
 	REQUIRE( ModalWidthPx( 1632.0f, 900.0f ) == 900.0f );
 	REQUIRE( ModalWidthPx( 700.0f, 900.0f ) == 684.0f );
+	// Export and Import: a good part of the menu, nearly all of a small one, never more than it.
+	for ( const ImVec2 v : { ImVec2( 1216, 684 ), ImVec2( 1824, 1026 ), ImVec2( 2432, 1368 ), ImVec2( 640, 360 ) } )
+	{
+		const ImVec2 m = LargeModalPx( v );
+		REQUIRE( ( m.x <= v.x - 16.0f && m.y <= v.y - 16.0f ) );
+		REQUIRE( ( m.x >= std::min( v.x * 0.6f, 1500.0f ) && m.y >= std::min( v.y * 0.7f, 1100.0f ) ) );
+	}
+	REQUIRE( LargeModalPx( ImVec2( 1216, 684 ) ).y == 660.0f );
+	REQUIRE( LargeModalPx( ImVec2( 3840, 2160 ) ).x == 1500.0f );
 	const ModalPaneRowLayout l = LayOutModalPaneRow( ImRect( 0.0f, 0.0f, 816.0f, 0.0f ), 10.0f, 2, 0.0f, 200.0f );
 	REQUIRE( l.rcBox[ 0 ].GetWidth() == 400.0f );
 	REQUIRE( l.rcBox[ 1 ].Min.x == 416.0f );
