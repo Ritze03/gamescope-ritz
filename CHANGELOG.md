@@ -13,6 +13,8 @@ All notable user-facing changes, newest first. Categories:
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
 - **Selecting in the log**: click, Shift, Ctrl, Ctrl+A or drag with the mouse to select
   lines, and copy them with Ctrl+C, now with their time and level.
+- **Audio effects**: a switch for the whole page that keeps your preset, and Custom keeps
+  its own values whichever preset you try in between.
 - **Frame generation quality**: Quality and Performance is now one choice for every
   Motion version; with Learned, Performance uses half precision.
 - **Switching profiles**: a right click on the profile at the top right opens the list

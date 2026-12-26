@@ -571,6 +571,10 @@ namespace gamescope::ui
 		// This row's value in other settings, where the stored value is not simply the row's (a
 		// percentage of a raw level, a switch kept in a word). For "your parent profile has 72 fps".
 		Entry &FromSettings( std::function<Value( const config::Settings & )> fn ) { m_FromSettings = std::move( fn ); return *this; }
+		// What the row draws while that is not what it stores: a dead row that shows what runs instead
+		// ("Night" and its values). Marks, resets and the lists of changes go by the binding.
+		Entry &Shows( std::function<Value()> fn ) { m_Shows = std::move( fn ); return *this; }
+		Value  ShownValue() const { return m_Shows ? m_Shows() : m_Bind.Get(); }
 		Entry &NoEffectWhen( std::function<std::string()> fn ) { m_NoEffect = std::move( fn ); return *this; }
 		std::string NoEffectText() const { return m_NoEffect ? m_NoEffect() : std::string(); }
 
@@ -1036,6 +1040,7 @@ namespace gamescope::ui
 		std::function<LiveRange()> m_RangeFn;               // RangeFrom()
 		std::function<Value()>     m_DefaultFn;             // DefaultFrom()
 		std::function<Value( const config::Settings & )> m_FromSettings;   // FromSettings()
+		std::function<Value()> m_Shows;                                    // Shows()
 		mutable Value m_Default;
 		Value       m_DefaultB;
 		mutable float m_flLo = 0.0f, m_flHi = 0.0f;

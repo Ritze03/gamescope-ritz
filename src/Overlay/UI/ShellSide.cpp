@@ -468,7 +468,7 @@ Graph( rc, win );
 				if ( bAlone )
 				{
 					DrawText( rcName, TypeRole::SideLabel, Col( Role::TextPrimary ), ( pLead && pLead->Title() != e.Title() ? e.Title() + ", " + pLead->Title() : e.Title() ).c_str() );
-					DrawText( rcName, TypeRole::SideValue, Col( Role::TextPrimary ), ValueText( val ).c_str(), TextAlign::Right );
+					DrawText( rcName, TypeRole::SideValue, Col( Role::TextPrimary ), ShownText( val ).c_str(), TextAlign::Right );
 				}
 				SliderFor( val, rc, at, false, true );
 				f.y += ur( 48.0f + ( c ? 8.0f : 12.0f ) );

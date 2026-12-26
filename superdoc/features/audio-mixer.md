@@ -116,8 +116,8 @@ The Mixer's line says "Game audio runs through Gamescope-Ritz", or why not (capt
 capture off, wpctl missing). The Effects' line names the preset, or why it has no effect (capture not active,
 audio format not supported). `Why:` a page has no status card of its own any more
 ([overlay-shell.md](overlay-shell.md)); what it reports stands in Compatibility > Current state, and the line
-speaks up only when something does not work. The six Advanced sliders are inactive while the preset is Off
-("Pick a Preset first").
+speaks up only when something does not work. The six sliders are inactive unless the preset is Custom
+("Works once Preset is Custom").
 
 ## Effects area (`audio.effects`, 2026-10-22)
 
@@ -139,17 +139,16 @@ It acts on the captured audio ([audio-dynamics.md](audio-dynamics.md)), so its
 rows are dimmed with the reason "Capture game audio is off or not active" unless
 `Capture::Active()`; the choice is still stored per profile.
 
+- **`audio.dynamics.enabled`** ("Audio effects", the page's main switch, default on): off, the sound is
+  untouched, preset and values stay.
 - **`audio.dynamics.preset`** ("Preset", a `Choice`: Off / Even out / Night / Limiter only /
-  Custom, default Off). Picking one of the three presets loads its values into the
-  sliders (`SetDynamicsPreset()`); Off keeps the slider values; Custom keeps them too.
-  `Why presets plus Advanced (D7):` presets are easy to get right in the middle of a game,
-  Advanced covers fine-tuning. `Why default Off (D13):` effects are the user's choice, not
-  something imposed on how the game sounds.
-- **"Dynamics: Advanced" group**: `audio.dynamics.threshold_db` (−80..0 dB, step 1),
+  Custom, default Off). `Why presets plus own values (D7):` presets are easy to get right in the
+  middle of a game, Custom covers fine-tuning. `Why default Off (D13):` effects are the user's choice,
+  not something imposed on how the game sounds.
+- **"Custom" group**: `audio.dynamics.threshold_db` (−80..0 dB, step 1),
   `.ratio` (1..20 :1, step 0.5), `.attack_ms` (1..100, step 1), `.release_ms` (10..1000,
-  step 10), `.makeup_db` (±24, step 1), `.ceiling_db` (−24..0, step 0.5). Moving any of
-  them sets the preset to **Custom** and keeps the values (so even from Off it turns the
-  stage on, with those values). Slider ranges are narrower than the config clamps (which
+  step 10), `.makeup_db` (±24, step 1), `.ceiling_db` (−24..0, step 0.5). They work while the preset is
+  Custom and nothing else writes them. Slider ranges are narrower than the config clamps (which
   are the processor's own limits) where the full range is unusable by hand.
   Row id = config key, like `audio.capture`.
 - **Status** (`audio.effects.status`, also the area's rail summary; was a `dynamics` fact in

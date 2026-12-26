@@ -55,6 +55,7 @@ namespace gamescope::ui::shell
 		const std::string &ZeroWord() const { return pE ? pE->ZeroWord() : pP->ZeroWord(); }
 		const std::vector<Option> &Options() const { return pE ? pE->Options() : pP->Options(); }
 		const AnyBind &Bind() const         { return pE ? pE->Binding() : pP->Binding(); }
+		Value Shown() const                 { return pE ? pE->ShownValue() : pP->Binding().Get(); }
 		const Value &Default() const        { return pE ? pE->DefaultValue() : pP->DefaultValue(); }
 		Kind  GetKind() const               { return pE ? pE->GetKind() : pP->GetKind(); }
 		bool  HasRange() const              { return pE ? pE->HasRange() : pP->HasRange(); }
@@ -81,6 +82,7 @@ namespace gamescope::ui::shell
 
 	// ---- text of a value --------------------------------------------------------
 	std::string ValueText( const Ref &r );                       // now
+	std::string ShownText( const Ref &r );                       // what its control says: Entry::Shows()
 	std::string ValueTextOf( const Ref &r, const Value &v );     // ... for another one
 	std::string DefaultText( const Ref &r );
 	std::string WasText( const Ref &r );                         // what a reset goes back to

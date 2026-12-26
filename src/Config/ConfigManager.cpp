@@ -519,9 +519,18 @@ namespace gamescope::config
                 if ( const nlohmann::json *pDyn = JGetObject( *pAudio, "dynamics" ) )
                 {
                     auto &d = s.audio.dynamics;
-                    const std::string sPreset = JGetString( *pDyn, "preset", d.preset );
-                    if ( sPreset == "off" || sPreset == "even_out" || sPreset == "night" || sPreset == "limiter_only" || sPreset == "custom" )
-                        d.preset = sPreset;
+                    const auto Known = []( std::string s )
+                    {
+                        const char *psz[] = { "even_out", "night", "limiter_only", "custom" };
+                        return std::find( std::begin( psz ), std::end( psz ), s ) != std::end( psz ) ? s : std::string( "off" );
+                    };
+                    d.preset = Known( JGetString( *pDyn, "preset", d.preset ) );
+                    // Off: the choice is in preset_kept. A preset that is not off and is not the kept
+                    // one was picked by an older build, which knows no switch: it is meant to be heard.
+                    const std::string sKept = Known( JGetString( *pDyn, "preset_kept", d.preset ) );
+                    d.enabled = JGetBool( *pDyn, "enabled", d.enabled ) || ( d.preset != "off" && d.preset != sKept );
+                    if ( !d.enabled )
+                        d.preset = sKept;
                     d.threshold_db = std::clamp( JGetFloat( *pDyn, "threshold_db", d.threshold_db ), -80.0f, 0.0f );
                     d.ratio = std::clamp( JGetFloat( *pDyn, "ratio", d.ratio ), 1.0f, 20.0f );
                     d.attack_ms = std::clamp( JGetFloat( *pDyn, "attack_ms", d.attack_ms ), 0.1f, 500.0f );
@@ -1180,7 +1189,9 @@ namespace gamescope::config
             {
                 const auto &d = s.audio.dynamics;
                 nlohmann::json jDyn = nlohmann::json::object();
-                jDyn[ "preset" ] = d.preset;
+                jDyn[ "enabled" ] = d.enabled;
+                jDyn[ "preset" ] = d.enabled ? d.preset : "off";
+                jDyn[ "preset_kept" ] = d.preset;
                 jDyn[ "threshold_db" ] = d.threshold_db;
                 jDyn[ "ratio" ] = d.ratio;
                 jDyn[ "attack_ms" ] = d.attack_ms;
@@ -3527,6 +3538,7 @@ namespace gamescope::config
         static constexpr std::string_view kTogether[][ 3 ] = {
             { "gamescope.fps_limit", "gamescope.fps_limit_kept", "" },
             { "framegen.safety", "framegen.safety_level", "" },
+            { "audio.dynamics.enabled", "audio.dynamics.preset", "audio.dynamics.preset_kept" },
             { "framegen.hud_protection", "framegen.hud_protection_level", "" },
             { "framegen.quality", "framegen.learned_half", "" },
             { "motion_blur.quality", "motion_blur.learned_half", "" },
