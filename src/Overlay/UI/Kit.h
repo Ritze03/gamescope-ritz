@@ -171,6 +171,10 @@ namespace gamescope::ui
 			void  Reveal( float y0, float y1, float flMargin );
 			void  Step( float flViewPx, float flContentPx, bool bWheel );   // once per frame
 		};
+		// The bar beside it, in px of its track. The thumb never gets shorter than flMin.
+		struct Thumb { float y = 0.0f, h = 0.0f; };
+		Thumb ThumbAt( const Scroll &s, float flAt, float flTrack, float flMin );
+		float ThumbTo( const Scroll &s, const Thumb &t, float flTrack );   // where a thumb at t.y puts the content
 		float ScrollTowards( float flPos, float flGoal, float flDeltaTime );   // the rule, for tests
 
 		// Everything in the current window's draw list from here on fades out towards its edges:

@@ -540,6 +540,18 @@ namespace gamescope::ui
 			return flGoal + ( flPos - flGoal ) * std::pow( 0.5f, std::min( flDeltaTime, 0.05f ) / 0.045f );
 		}
 
+		Thumb ThumbAt( const Scroll &s, float flAt, float flTrack, float flMin )
+		{
+			Thumb t;
+			t.h = s.flContent > 0.0f ? ImMin( flTrack, ImMax( flMin, flTrack * s.flView / s.flContent ) ) : flTrack;
+			t.y = s.Max() > 0.0f ? ImSaturate( flAt / s.Max() ) * ( flTrack - t.h ) : 0.0f;
+			return t;
+		}
+		float ThumbTo( const Scroll &s, const Thumb &t, float flTrack )
+		{
+			return flTrack > t.h ? ImSaturate( t.y / ( flTrack - t.h ) ) * s.Max() : 0.0f;
+		}
+
 		void Scroll::Reveal( float y0, float y1, float flMargin )
 		{
 			float to = flGoal;

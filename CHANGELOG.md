@@ -11,6 +11,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
+- **Selecting in the log**: click, Shift, Ctrl, Ctrl+A or drag with the mouse to select
+  lines, and copy them with Ctrl+C, now with their time and level.
 - **Frame generation quality**: Quality and Performance is now one choice for every
   Motion version; with Learned, Performance uses half precision.
 - **Switching profiles**: a right click on the profile at the top right opens the list
@@ -19,6 +21,12 @@ All notable user-facing changes, newest first. Categories:
   glide by fractions of a pixel instead of hopping from pixel to pixel.
 
 ### Fixed
+- **Log**: new lines glide into view instead of jumping, and the text you are reading
+  stays where it is.
+- **Export and import**: their windows are much larger, so you see more of the groups,
+  the text and the changes at once.
+- **Scroll bars**: can be dragged and clicked on every page, in the log, in the search
+  and in the launcher.
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.
 - **Shaders comparison**: with an effect selected the left half now shows the game with

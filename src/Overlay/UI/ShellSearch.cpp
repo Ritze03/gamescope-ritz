@@ -240,8 +240,7 @@ namespace gamescope::ui::shell
 		ImGui::PopClipRect();
 		if ( n > nMax )
 		{
-			const float hB = ImMax( u( 24.0f ), hL * hL / ( hR * (float)n ) ), yB = rcL.Min.y + s_Scroll.flPos / ImMax( 1.0f, s_Scroll.Max() ) * ( hL - hB );
-			Fill( ImRect( rc.Max.x - ur( 6.0f ), yB, rc.Max.x - ur( 3.0f ), yB + hB ), White( 0.26f ), 1.5f );
+			ScrollBar( s_Scroll, ImRect( rc.Max.x - ur( 6.0f ), rcL.Min.y, rc.Max.x - ur( 3.0f ), rcL.Max.y ), ImRect( rc.Max.x - ur( 14.0f ), rcL.Min.y, rc.Max.x, rcL.Max.y ) );
 		}
 
 		// What the marked one is.

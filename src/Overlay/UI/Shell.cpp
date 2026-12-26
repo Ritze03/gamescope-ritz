@@ -133,6 +133,7 @@ namespace gamescope::ui::shell
 			s_bPaletteOpen = false;
 			s_bKeyNav = false;
 			s_nInlineFocus = -1;
+			s_bLogToEnd = true;
 		}
 
 		// V, held, takes the menu away.
@@ -275,7 +276,7 @@ namespace gamescope::ui::shell
 		const auto Layout = [ & ]
 		{
 			const float flUser = palette::g_LiveTheme.flDisplayScale;
-			const bool bSelected = SelectedEntry() || s_ulSelectedLine;
+			const bool bSelected = SelectedEntry() || s_LogSel.Any();
 			s_View.f = Frame::For( io.DisplaySize.x, io.DisplaySize.y, Scale(), flUser, palette::g_LiveTheme.flOutsideMargin, Host(), bSelected );
 			s_View.o = ImVec2( s_View.f.x, s_View.f.y );
 			SetCompact( s_View.f.bCompact );

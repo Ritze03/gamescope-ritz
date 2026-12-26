@@ -20,6 +20,7 @@
 #include "Registry.h"
 #include "Tokens.h"
 #include "../DelayView.h"
+#include "../LogSelection.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -134,7 +135,8 @@ namespace gamescope::ui::shell
 	inline std::string s_sSelectedArea;
 	inline std::string s_sSelectedEntry;                // "" = nothing: the picture at rest
 	inline std::string s_sSelectedFold;                 // the keyboard stands on a caption that folds
-	inline uint64_t    s_ulSelectedLine = 0;            // the Log
+	inline LogSelection s_LogSel;                       // the Log
+	inline bool        s_bLogToEnd = true;              // it opens at its end, without gliding there
 	inline Region      s_eFocusRegion = Region::Sheet;
 	inline int         s_nInspectorFocus = 0;           // index into SideRows()
 	inline int         s_nInlineFocus = -1;             // the same under the row, without a right column
@@ -209,6 +211,14 @@ namespace gamescope::ui::shell
 	// An area that can be pressed. Nothing but s_bInput and the clip rectangle decide whether it can.
 	struct Hit { bool bHover = false, bHeld = false, bPressed = false; ImGuiID id = 0; };
 	Hit  Press( const char *pszId, const ImRect &rc, bool bEnabled = true );
+	// The scroll bar: rcBar is what is drawn, rcHit what can be caught. True while a hand moves it.
+	bool ScrollBar( kit::Scroll &s, const ImRect &rcBar, const ImRect &rcHit );
+
+	// ---- the Log (ShellList.cpp) --------------------------------------------------------
+	bool LogKeys();                  // Ctrl+A, Ctrl+C, Shift and the arrows, Page Up ...; true: it was one of its keys
+	void LogCopied( size_t nLines ); // says so above the list for a moment
+	// The Export page says the same.
+	constexpr const char *kClipboardOff = "Clipboard sync is off, so this copy stays inside Gamescope-Ritz and the desktop will not see it. Turn it on in Settings > System > Clipboard sync.";
 
 	// ---- controls (ShellControl.cpp) ----------------------------------------------------
 	struct At
