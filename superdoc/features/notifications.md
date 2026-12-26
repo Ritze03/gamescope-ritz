@@ -205,6 +205,12 @@ it stands for 2.8 s with a full line, without blur.
   first drawn as ever and the blur laid around the window: what the window shows is what stays.
 - It ends when nothing of the screen is outside any more, some frames before the animation. The next
   composite gives the blur's images back; after the animation direct scanout is possible again.
+- **It never tears** (2026-12-26): from its first frame to its last, `LoadedEvent_Running()` counts in the
+  main loop like the Steam overlay (`bNoTear`): paints wait for the tick and go out without the tearing
+  hint, frame generation's too. The setting, the host's tearing verdict and the game's own pace stay as
+  they are. `Why:` the outline crosses the screen in 0.8 s, dozens of pixels per refresh, so every tear cuts
+  it into visible steps; the owner saw that "only along the outline" and asked for tearing to be off
+  for just this long. Outline, clear area and blur are of one paint and never differ.
 - **It waits for its pipelines**, which the launch warm-up compiles in the background
   (`vulkan_blur_ready()`), and for a game picture, and then fades in. The game never waits for it.
 - **Cost** while it runs, per composite: not measured yet.

@@ -106,6 +106,7 @@
 #include "reshade_effect_manager.hpp"
 #include "SettingsOverlay.h"
 #include "Overlay/ForceQuit.h"
+#include "Overlay/LoadedEvent.h"
 #include "Overlay/CursorArt.h"
 #include "Overlay/PanelCursor.h"
 #include "Overlay/FpsDisplay.h"
@@ -12155,6 +12156,9 @@ steamcompmgr_main(int argc, char **argv)
 			const bool bHasOverlay = ( pPaintFocus->overlayWindow && pPaintFocus->overlayWindow->opacity ) ||
 									( pPaintFocus->externalOverlayWindow && pPaintFocus->externalOverlayWindow->opacity ) ||
 									( pPaintFocus->overrideWindow  && pPaintFocus->focusWindow && !pPaintFocus->focusWindow->isSteamStreamingClient && pPaintFocus->overrideWindow->opacity );
+			// Nor during the start animation: its window's edge sweeps over the whole screen, which shows a
+			// tear in every refresh. The game goes on as it is: only the pictures wait for the refresh.
+			const bool bNoTear = bHasOverlay || gamescope::LoadedEvent_Running();
 
 			// If we are running behind, allow tearing.
 
@@ -12210,7 +12214,7 @@ steamcompmgr_main(int argc, char **argv)
 
 			if ( bForceSyncFlip )
 				eFlipType = FlipType::Normal;
-			else if ( bFGExtraPaced && ulFGExtraTarget != 0 && bTearing && !bHasOverlay && !nIgnoredOverlayRepaints )
+			else if ( bFGExtraPaced && ulFGExtraTarget != 0 && bTearing && !bNoTear && !nIgnoredOverlayRepaints )
 				eFlipType = FlipType::Async;    // output frames shorter than a vblank on a tearing display: an immediate flip
 			else if ( bFGTimerPaced )
 				eFlipType = FlipType::Normal;   // frame generation is generating: paint on timer ticks (decided as a Normal flip, even under VRR or tearing); bFGTearPresent below only changes HOW it is presented
@@ -12225,7 +12229,7 @@ steamcompmgr_main(int argc, char **argv)
 				// Don't tear if the Steam or perf overlay is up atm. A composited paint waits
 				// for the tick unless the host tears: composition is waited for before the
 				// frame is handed on, so on a tearing host there is nothing left to wait for.
-				if ( !arrivalpaint::PaintOnArrival( bHasOverlay, GetVBlankTimer().WasCompositing(), bHostTears ) )
+				if ( !arrivalpaint::PaintOnArrival( bNoTear, GetVBlankTimer().WasCompositing(), bHostTears ) )
 					eFlipType = FlipType::Normal;
 			}
 			else
@@ -12277,12 +12281,12 @@ steamcompmgr_main(int argc, char **argv)
 					// host still ignores it (it does nothing there); otherwise the verdict
 					// could never notice the host starting to tear (e.g. made fullscreen).
 					bFGExtraPaced || ( bFGTimerPaced && FrameGen_HostVsync() && !fghost::GetConfig().pauseAtRefresh ),
-					bHasOverlay || is_fading_out() );
+					bNoTear || is_fading_out() );
 			// Real-frame tearing (the game's own async request) while frame generation
 			// paces on the vblank timer: unchanged, per paint.
 			const bool bFGTearPresent = bFGHostAsync ||
 				( bFGTimerPaced && !bFGExtraPaced && bTearing &&
-				!bHasOverlay && !nIgnoredOverlayRepaints && !is_fading_out() &&
+				!bNoTear && !nIgnoredOverlayRepaints && !is_fading_out() &&
 				( !bForceRepaint || bFGOwnForce ) );
 			// Auto V-Sync holds the game to the refresh on a host found not to tear despite the
 			// tearing hint: the limited game reports FIFO, so bTearing is false, but the hint
@@ -12293,13 +12297,13 @@ steamcompmgr_main(int argc, char **argv)
 			const bool bAutoVsyncAsync = bHostTearOk && steamcompmgr_auto_vsync_fps() != 0 &&
 				( s_eAutoVsyncCause == autovsync::Cause::HostVsync ||
 				  ( bArrivalOn && s_eAutoVsyncCause == autovsync::Cause::Composites ) ) &&
-				!bHasOverlay && !is_fading_out();
+				!bNoTear && !is_fading_out();
 			// The hint for a game that asks for async, composited or not, whenever it paints (the
 			// tick and forced repaints included): a state, so that it does not change with the
 			// paint path, and the feedback of composited paints proves or disproves tearing.
 			// It never makes a commit wait, and does nothing on a host that does not tear.
 			const bool bGameAsync = bHostTearOk && bArrivalOn && !bVRR && !bFGTimerPaced &&
-				bSurfaceWantsAsync && !bHasOverlay && !is_fading_out();
+				bSurfaceWantsAsync && !bNoTear && !is_fading_out();
 
 			bool bShouldPaint = false;
 
@@ -12383,7 +12387,7 @@ steamcompmgr_main(int argc, char **argv)
 					ulFGExtraTarget != 0;
 				s_bFGPaintContentSet = false;   // FrameGen_PrePaint() sets it when it decides this paint
 				const bool bFGSkip = FrameGen_PrePaint( pPaintFocus, bPaintTick, ulFGExtraTarget,
-					FrameGen_CanExceedRefresh( bTearing && !bHasOverlay && !nIgnoredOverlayRepaints ),
+					FrameGen_CanExceedRefresh( bTearing && !bNoTear && !nIgnoredOverlayRepaints ),
 					bGenuineRepaint );
 
 				if ( !bFGSkip )

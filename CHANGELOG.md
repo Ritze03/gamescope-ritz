@@ -33,6 +33,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Added delay**: is measured while this menu is open, always without what the menu
   itself costs, and Frame generation and Motion blur are part of the one number now.
+- **Start animation**: the edge of its opening window no longer tears while Allow tearing
+  is on; the game itself runs as before.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
 - **Export and import**: their windows are much larger, so you see more of the groups,
