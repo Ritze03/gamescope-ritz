@@ -28,6 +28,59 @@ namespace gamescope::pictures
 		return bSmoothness ? flGame + std::min( 2.0f, flGame * 0.5f ) : std::max( 0.0f, flGame - flOut );
 	}
 
+	// Picture j on the screen, counted from the one that belongs to game frame 0, with r (1 or more)
+	// pictures for one frame of a steady game: what the pacer (gpu/pacing.h, Generate) puts there.
+	// Smoothness: every picture is made for its own moment. The hold is longer than one frame of the
+	// game, so the content never reaches the newest frame, and an older one is never shown as it is,
+	// however close the moment is. Low latency: the content reaches the newest frame with the last
+	// picture before the next frame comes, so each frame of the game is shown once; the pictures
+	// before it lie in the pair that ends with it. tests/test_framegen_pacing.cpp runs the pacer
+	// against this.
+	struct ShownPicture
+	{
+		int   nFrame = 0;     // the frame of the game, or the first of the two a made one lies between
+		float flAt = 0.0f;    // 0..1 between them
+		bool  bMade = false;
+	};
+	inline ShownPicture ShownAt( int j, float r, bool bSmoothness )
+	{
+		constexpr float e = 0.002f;
+		const auto Split = [ & ]( float x ) { const int n = (int)std::floor( x + e ); return ShownPicture{ n, std::max( 0.0f, x - (float)n ), true }; };
+		if ( bSmoothness )
+			return Split( (float)j / r );
+		const int n = Split( (float)j / r ).nFrame;
+		if ( j == 0 || n > Split( (float)( j - 1 ) / r ).nFrame )
+			return { n, 0.0f, false };
+		ShownPicture s = Split( (float)( j - 1 ) / r );
+		s.flAt = std::min( s.flAt + 1.0f / r, 0.98f );
+		return s;
+	}
+	// The ratio the row of pictures is drawn with: it stays while the rates only wobble (3 %), and
+	// one that is nearly whole is whole.
+	inline float CalmRatio( float flShown, float flNow )
+	{
+		if ( const float n = std::round( flNow ); n >= 1.0f && std::fabs( flNow - n ) < 0.02f * n )
+			flNow = n;
+		return flShown > 0.0f && std::fabs( flNow - flShown ) < 0.03f * flShown ? flShown : flNow;
+	}
+
+	// Graphics card time per frame of the game, ms, on a Radeon RX 7900 XTX at 1080p with one new
+	// frame in between; what each further one adds; and the same with Quality on Performance.
+	// Measured: superdoc/features/frame-generation-v4.md, "Cost". Learned: the library's
+	// ML-FG-TESTING.md; each further frame is made the way V1 makes it. V1's and V2's Performance:
+	// its INTEGRATION.md, another run (bRough). In the order of the Motion version's values.
+	struct MotionCost { float flQuality, flPerformance, flMore; bool bRough; };
+	inline constexpr MotionCost kMotionCost[] = {
+		{ 0.36f, 0.19f, 0.08f, true },  { 0.34f, 0.19f, 0.125f, true }, { 1.40f, 1.10f, 0.08f, false },
+		{ 1.13f, 0.60f, 0.265f, false }, { 1.20f, 0.67f, 0.34f, false }, { 1.48f, 0.82f, 0.27f, false },
+		{ 1.56f, 0.89f, 0.34f, false }, { 1.00f, 0.64f, 0.305f, false }, { 1.08f, 0.73f, 0.37f, false } };
+	// flMade: pictures made for one frame of the game (not whole with a target).
+	inline float MotionCostMs( int nVersion, bool bPerformance, float flMade = 1.0f )
+	{
+		const MotionCost &c = kMotionCost[ nVersion ];
+		return ( bPerformance ? c.flPerformance : c.flQuality ) + c.flMore * ( std::max( 0.0f, flMade ) - 1.0f );
+	}
+
 	// ---- motion blur --------------------------------------------------------------
 	// Sample i of n: its weight against the strongest one. Gaussian: the ends carry e^-2 of the middle.
 	inline float BlurWeight( int i, int n, bool bGaussian )

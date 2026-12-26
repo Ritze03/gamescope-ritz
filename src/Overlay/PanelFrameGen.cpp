@@ -596,7 +596,7 @@ namespace gamescope
 			{
 				// The rates the Cost card and the picture name, not a second reading of them.
 				if ( const overlay::panetime::FrameGenView v = overlay::panetime::FrameGenNow(); v.bMeasured )
-					return overlay::panetime::Fmt( "%.0f fps from the game, %.0f fps on your screen", overlay::panetime::GameRate().flFps, v.flOut );
+					return overlay::panetime::Fmt( "%.0f fps from the game, %.0f fps on your screen", v.flGame, v.flOut );
 			}
 			return StatusLine( s_Settings.framegen, ps, fghost::GetRenderStatus() );
 		} );
@@ -687,15 +687,14 @@ namespace gamescope
 			.Default( 1 )
 			.Keywords( "frame generation priority low latency smoothness input lag jitter pacing" )
 			.Style( ui::RowStyle::Tiles )
-			// What it holds back: about one frame of the game, or half of one.
 			.OptionValue( []( int n )
 			{
-				const fghost::PacingStatus ps = fghost::GetPacingStatus();
-				// Off: what it would be at the game's rate, or at the example the pictures use.
-				const float flFps = ps.valid && ps.gameFps >= 1.0f ? ps.gameFps : overlay::panetime::GameRate().flFps;
-				char sz[ 32 ];
-				std::snprintf( sz, sizeof( sz ), "%.1f ms", 1000.0f / std::max( 1.0f, flFps ) * ( n == 1 ? 1.0f : 0.5f ) );
-				return std::string( sz );
+				// The chosen one: what is held back now, as the Cost card and the picture say. The other:
+				// what it would be, worked out as in the picture.
+				const overlay::panetime::HeldView h = overlay::panetime::HeldNow();
+				EnsureConfigLoaded();
+				const bool bThis = IndexOf( s_Settings.framegen.priority, kPriorityKeys, 2, 1 ) == n;
+				return overlay::panetime::Ms( bThis && h.eState == delayprofile::LiveHold::State::Live ? h.flMs : overlay::panetime::SteadyHoldMs( n == 1 ) );
 			} );
 
 		a.Choice( "framegen.motion_version", "Motion version",

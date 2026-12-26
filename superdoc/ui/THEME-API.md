@@ -228,11 +228,11 @@ Pictures about input, sound and colour (`PaneInput.cpp`, `PaneOther.cpp`):
 
 The pictures about frames and time. `PaneTime.h` has what they share: `GameRate()` (the median of the
 last frames, "e.g." without one), `FreeRunning()` (frame times from when no limit held the game),
-`LimitFps()`, `RefreshHz()`, `FrameGenNow()`, and `SetRow()` for a click that changes a setting.
+`LimitFps()`, `RefreshHz()`, `FrameGenNow()` and `HeldNow()` (smoothed like the HUD's number), and `SetRow()` for a click that changes a setting.
 
 | `PictureKind` | File | Shows | Real, and what is only an example |
 | --- | --- | --- | --- |
-| `FrameGen` | `PaneFrames.cpp` | what the game draws, what you see and when; the case of the selected row (cursor, refresh, GPU limit) | `LiveView_Frames( Game )` above; below, the last six pictures that were on the screen (`Shown`), each put where the measured hold says, and marked as made after its `bMade`; further ones, and a case that is not happening, are mixed from the two game frames around them. With Dynamic often none is a real frame: then all are marked |
+| `FrameGen` | `PaneFrames.cpp` | what the game draws, what you see and when; the case of the selected row (cursor, refresh, GPU limit) | `LiveView_Frames( Game )` above; below, the last six pictures that were on the screen (`Shown`), each put where the measured hold says, and which of them are made says `pictures::ShownAt()`; further ones, and a case that is not happening, are mixed from the two game frames around them. With Smoothness all of them are made |
 | `Cost` | same | graphics card time per Motion version, a click picks one | the documented table (RX 7900 XTX, 1080p, 2x); this card's own time in the pointer's card |
 | `DebugViews` | same | the test views on the game | game picture; map, health bar and count are a stand-in HUD |
 | `MouseTurn` | same | how far Mouse warp turns the picture | game picture, the pacer's own Dynamic rule and the game's rate; the mouse way is an example |

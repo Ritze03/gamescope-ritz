@@ -5,12 +5,15 @@
 // else about the buffer (Max buffer, a Force maximum test mode) has any effect on it.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
 
 #include "FrameGen/AtRefreshExtra.h"
+#include "Overlay/PictureMath.h"
 #include "pacing.h"
 
 namespace fgpacing = framegen::pacing;
@@ -187,4 +190,59 @@ TEST_CASE( "at the refresh the extra timer drives the output where it can exceed
 	};
 	REQUIRE( commits( fgatrefresh::TimerIntervalMs( flTick, flTick ) ) > 280 );
 	REQUIRE( commits( flTick ) < 280 );
+}
+
+// The picture on the Frame generation page says which pictures on the screen are the game's own
+// (pictures::ShownAt). What the pacer really does with a steady game is the truth it is held to.
+TEST_CASE( "the menu's row of pictures is what the pacer shows", "[framegen_pacing][pictures]" )
+{
+	struct Rates { double flGame, flOut; };
+	for ( const bool bSmooth : { false, true } )
+		for ( const Rates &r : { Rates{ 120, 280 }, { 60, 144 }, { 90, 144 }, { 72, 144 }, { 100, 280 }, { 140, 280 } } )
+		{
+			fgpacing::Pacer pacer;
+			std::vector<bool> made;
+			uint64_t id = 0;
+			for ( int k = 0; k < 2000; k++ )
+			{
+				const double V = 0.4 + k * 1000.0 / r.flOut;
+				while ( double( id + 1 ) * 1000.0 / r.flGame <= V )
+				{
+					id++;
+					pacer.OnArrival( id, fgpacing::Ns( double( id ) * 1e9 / r.flGame ), 1, fgpacing::FrameFormat{ 1920, 1080, 87 } );
+				}
+				if ( !id )
+					continue;
+				fgpacing::Pacer::Inputs in;
+				in.now = in.presentNs = fgpacing::Ns( V * 1e6 );
+				in.mode = fgpacing::Mode::Target;
+				in.refreshHz = r.flOut;
+				in.priority = bSmooth ? fgpacing::Priority::Smoothness : fgpacing::Priority::LowLatency;
+				const fgpacing::Pacer::Decision d = pacer.OnPaint( in, id, true, false );
+				if ( k >= 1000 )
+				{
+					REQUIRE( d.newOutput );
+					made.push_back( d.prevId != 0 && d.t1 < 1.0f );   // fghost::ShowsMadeFrame()
+				}
+			}
+			const float flRatio = float( r.flOut / r.flGame );
+			std::vector<bool> drawn;
+			for ( int j = 0; j < 1100; j++ )
+			{
+				const gamescope::pictures::ShownPicture s = gamescope::pictures::ShownAt( j, flRatio, bSmooth );
+				REQUIRE( ( s.flAt >= 0.0f && s.flAt < 1.0f && ( s.bMade || s.flAt == 0.0f ) ) );
+				drawn.push_back( s.bMade );
+			}
+			// The same row, begun at another of its pictures.
+			bool bSame = false;
+			for ( int nFrom = 0; nFrom < 100 && !bSame; nFrom++ )
+				bSame = std::equal( made.begin(), made.begin() + 900, drawn.begin() + nFrom );
+			INFO( r.flGame << " -> " << r.flOut << ( bSmooth ? " Smoothness" : " Low latency" ) );
+			REQUIRE( bSame );
+			const auto nOwn = std::count( made.begin(), made.end(), false );
+			if ( bSmooth )
+				REQUIRE( nOwn == 0 );
+			else
+				REQUIRE( std::fabs( double( nOwn ) / double( made.size() ) - 1.0 / flRatio ) < 0.003 );
+		}
 }
