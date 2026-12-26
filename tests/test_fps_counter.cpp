@@ -199,10 +199,10 @@ namespace
     // The smallest coverage whose on-screen change reaches 1/16 of full
     // scale (16 counts), for a monotonic response.
     template <typename F>
-    int SmallestVisible( F response )
+    int SmallestVisible( F response, double flChange = 16.0 )
     {
         for ( int c = 1; c <= 255; c++ )
-            if ( response( c ) >= 16.0 )
+            if ( response( c ) >= flChange )
                 return c;
         return 256;
     }
@@ -233,6 +233,13 @@ TEST_CASE( "ink floors are the 1/16-of-full-scale rule under each blend path", "
     // very much visible -- so it has to keep counting there.
     REQUIRE( InvertedOverBlack( 8 ) > 40.0 );
     REQUIRE( 8 >= kInkFloorInverted );
+}
+
+TEST_CASE( "edge floors: half drawn, and for Inverted half as bright", "[fps_counter][margin]" )
+{
+    REQUIRE( kEdgeFloorFixed == kEdgeFloorDrawn );
+    REQUIRE( SmallestVisible( OutlineOverWhite, 127.5 ) == kEdgeFloorDrawn );
+    REQUIRE( SmallestVisible( InvertedOverBlack, 127.5 ) == kEdgeFloorInverted );
 }
 
 TEST_CASE( "InkCoverageFloor picks the floor of the outermost drawn element", "[fps_counter][margin]" )
@@ -539,7 +546,7 @@ TEST_CASE( "ScanOutline: the ring is measured as it is drawn, faint rows add up"
         {
             x0 = std::min( x0, s.x ); x1 = std::max( x1, s.x ); y0 = std::min( y0, s.y ); y1 = std::max( y1, s.y );
         }
-        const InkBox b = ScanOutline( &one, 1, 1, 1, 1, v, std::min( r, 1.0f ), kInkFloorOutline );
+        const InkBox b = ScanOutline( &one, 1, 1, 1, 1, v, kEdgeFloorDrawn );
         REQUIRE( b.bAny );
         REQUIRE( b.x0 == x0 ); REQUIRE( b.x1 == x1 + 1 ); REQUIRE( b.y0 == y0 ); REQUIRE( b.y1 == y1 + 1 );
         REQUIRE( x1 <= (int)std::ceil( r ) );
@@ -547,7 +554,7 @@ TEST_CASE( "ScanOutline: the ring is measured as it is drawn, faint rows add up"
     // A row too faint by itself (8 of 255) shows once three stamps lie on it.
     const uint8_t row[9] = { 8, 8, 8, 255, 255, 255, 255, 255, 255 };
     REQUIRE( ScanInk( row, 3, 3, 3, 1, kInkFloorOutline ).y0 == 1 );
-    REQUIRE( ScanOutline( row, 3, 3, 3, 1, OutlineStamps( 1.0f ), 1.0f, kInkFloorOutline ).y0 == -1 );
+    REQUIRE( ScanOutline( row, 3, 3, 3, 1, OutlineStamps( 1.0f ), kInkFloorOutline ).y0 == -1 );
 }
 
 // The menu's numbers about Frame generation move like the HUD's in Smoothing.

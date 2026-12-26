@@ -406,7 +406,11 @@ namespace gamescope
 		// on the horizontal axis at 26-28, where the '0' bakes an empty
 		// left column). See fps-display.md's "Margin" section, 2026-09-14.
 		//
-		// The rule now: the margin is measured to the first row / column
+		// Superseded for the screen's edge on 2026-12-26 (kEdgeFloor* below): 1/16 is where a pixel can be
+		// proven, not where a person sees it. These floors still align texts with each other and with
+		// the plate, where a pixel more or less is a change of look.
+		//
+		// The rule then: the margin is measured to the first row / column
 		// that can actually SHOW -- one whose strongest pixel can change
 		// what is on screen by at least 1/16 of full scale over its most
 		// favourable background. That one criterion gives a different
@@ -431,6 +435,18 @@ namespace gamescope
 		inline constexpr int kInkFloorFixed    = 47;
 		inline constexpr int kInkFloorOutline  = 16;
 		inline constexpr int kInkFloorInverted = 2;
+
+		// ---- what touches the edge (2026-12-26) ---------------------------
+		// A row or column is the HUD's outermost one when a pixel in it is at least HALF drawn: 50 %
+		// opaque, or for Inverted (blended in linear light) half as bright as full. `Why half:` with an outline at
+		// 13 px the dip of a round digit put 13 % black into one more row, which counted, and nobody
+		// saw anything there: the user's "one pixel off the bottom edge". The glyph's edge rows are
+		// either nearly solid or such a fringe; the fringe may leave the screen, the solid row touches.
+		// tests/test_fps_counter.cpp derives them.
+		inline constexpr int kEdgeFloorFixed    = 128;
+		inline constexpr int kEdgeFloorDrawn    = 128;   // text and outline together, as opacity
+		inline constexpr int kEdgeFloorInverted = 55;
+		inline int EdgeFloor( bool bInvertedMode ) { return bInvertedMode ? kEdgeFloorInverted : kEdgeFloorFixed; }
 
 		inline int InkCoverageFloor( bool bInvertedMode, bool bOutline )
 		{
@@ -510,11 +526,15 @@ namespace gamescope
 			return v;
 		}
 
-		// ScanInk() for the outline of a glyph: every stamp of opacity flAlpha over the others,
-		// so faint rows add up. The box is in the same bitmap pixels and may start below 0.
-		inline InkBox ScanOutline( const uint8_t *pAlpha, int nWidth, int nHeight, int nStride, int nStep, const std::vector<Stamp> &stamps, float flAlpha, int nFloor )
+		// ScanInk() for a glyph as it is drawn: every stamp of the outline and the text itself over
+		// each other, so faint rows add up. An outline fainter than 1 is measured like a solid one:
+		// its slider must not move the number. The box is in the same bitmap pixels and may start below 0.
+		inline InkBox ScanOutline( const uint8_t *pAlpha, int nWidth, int nHeight, int nStride, int nStep, std::vector<Stamp> stamps, int nFloor )
 		{
 			InkBox box;
+			if ( stamps.empty() )
+				return box;
+			stamps.push_back( { 0, 0 } );   // the text
 			int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
 			for ( const Stamp &s : stamps )
 			{
@@ -530,14 +550,14 @@ namespace gamescope
 				{
 					const int a = x - s.x, b = y - s.y;
 					if ( a >= 0 && b >= 0 && a < nWidth && b < nHeight )
-						flLeft *= 1.0f - flAlpha * (float)pAlpha[ (ptrdiff_t)b * nStride + (ptrdiff_t)a * nStep ] / 255.0f;
+						flLeft *= 1.0f - (float)pAlpha[ (ptrdiff_t)b * nStride + (ptrdiff_t)a * nStep ] / 255.0f;
 				}
 				return ( 1.0f - flLeft ) * 255.0f >= (float)nFloor;
 			};
 			const auto Row = [ & ]( int y ) { for ( int x = x0; x < x1; x++ ) if ( Shows( x, y ) ) return true; return false; };
 			const auto Column = [ & ]( int x ) { for ( int y = y0; y < y1; y++ ) if ( Shows( x, y ) ) return true; return false; };
 			while ( y0 < y1 && !Row( y0 ) ) y0++;
-			if ( stamps.empty() || y0 >= y1 )
+			if ( y0 >= y1 )
 				return box;
 			while ( !Row( y1 - 1 ) ) y1--;
 			while ( !Column( x0 ) ) x0++;

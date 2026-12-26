@@ -39,6 +39,8 @@ All notable user-facing changes, newest first. Categories:
 - **Frame generation with Adaptive sync and Allow tearing**: pictures come just below
   the screen's refresh rate now, so they are shown whole instead of cutting into each other.
 - **Typing a number**: every digit stays in view while you type, not only the last one.
+- **In-game HUD**: at margin 0 the number and its outline really touch the edge of the
+  screen; at some sizes they stood one pixel above it.
 - **Audio effects**: shots and explosions are turned down at once and keep their sound,
   and deep bass no longer turns footsteps down with it.
 - **Audio effects**: switching presets, or turning them on, no longer makes the sound jump up
