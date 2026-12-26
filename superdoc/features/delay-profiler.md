@@ -32,7 +32,7 @@ Consecutive parts, so they add up (`delayprofile::kCauses`, in this order):
 | Frames in line (`Line`) | the whole refreshes a frame that is released one per tick (V-Sync, or an FPS limit on the refresh grid) stood behind older ones | measured, split off the wait |
 | Frame generation (`FrameGen`) | how much older a picture's content is at `paint_all()` than the game's own newest frame would have been (**holding back**), plus its own graphics work (**making**, taken out of Drawing) | measured |
 | Motion blur (`MotionBlur`) | half the window a picture mixes, `(t1 - t0) / 2` of the pair's spacing; without Frame generation also making it | measured spacing, worked out window |
-| Waiting for the screen (`Wait`) | the frame's fence signalled (`commit_t::present_time`; the mean of all frames finished since the last paint), `paint_all()` begins; plus refreshes the picture came too late for | measured |
+| Waiting for the screen (`Wait`) | the frame's fence signalled (`commit_t::present_time`; the mean of all frames finished since the last paint), `paint_all()` begins; plus refreshes the picture came too late for; plus, for a picture painted on Frame generation's own timer, from its commit to the next refresh | measured |
 | Drawing (`Draw`) | `paint_all()` begins, the backend's `Present()` returns (includes the GPU wait) | measured, [stage by stage](#stages) |
 | Head start (`HeadStart`) | `Present()` returned, the refresh the tick aimed at: our own early wake-up, not used up by drawing. 0 for a picture painted on arrival, under VRR, or shown at once | measured against the timer's grid |
 | **Total added** | their sum | |
@@ -48,6 +48,16 @@ Waiting is what the game's own frames waited (measured on the first paint after 
 `Paint::flOwnWaitMs`), Frame generation is what is left of the way beyond that. In steady state the total is
 the pacer's delay `D` (`PacingStatus::delayMs`, content to refresh); a unit test checks it for five pairs of
 rates. The number is therefore smaller than `D` plus the other parts, which is what the menu showed before.
+
+**Frame generation's own timer** (`Cause::Extra`, 2026-12-26). Where the output can go past the refresh its pictures
+are not painted on the refresh tick, so they have no target and the desktop's report held their wait for the refresh.
+That wait is ours like everyone else's (`delaysave::kNextRefresh`, `HostSplit::flRest`, `Snapshot::flRest`, in Waiting).
+`Why:` the bench found it: without it, switching Frame generation on looked about half a refresh cheaper than it is.
+Behind the menu it is the one of the last play, and half a refresh if Frame generation was not on then.
+
+**Motion blur** adds half its window in every combination: alone (it plans at the game's rate and holds nothing
+back), with Frame generation, and while the menu pauses either (`Menu::Project()`). Until then the menu dropped it when it
+paused the blur, or when it paused Frame generation with changed settings, which is why it was missing from the page.
 
 `Why` the desktop is not in the total (2026-12-25): "added by Gamescope-Ritz" is what would be gone
 without it, and a game's own window goes through the same desktop. The head start is the opposite
@@ -124,13 +134,19 @@ out for play:
   stays, since a frame arrives whenever it does.
 - **Frame generation** runs behind the menu and is measured. If only the menu pauses it (Pause while cursor
   visible, Pause at refresh rate), its part, the wait and the blur are the ones of the last second of play, and
-  the line says so (`bPausedByMenu`). If its settings were changed meanwhile nobody knows: it is left out and
-  the head line says that it comes on top (`bFgUnknown`).
+  the line says so (`bPausedByMenu`). If its settings were changed meanwhile, both are worked out from the new ones
+  and the game's rate (`FrameGenAsPlayed()`: `SteadyHoldMs()`, half the blur's window), and the words say that
+  (`bFgUnknown`). Leaving it out would show too little.
 - What only play can tell stays from play: the desktop's reports (its own time, late pictures).
 - **Two speeds.** The page reads `InMenu().Live()` five times a second, gliding. General, the top bar and the
   lines under the switches read `Steady()`: one mean every 2 s, unchanged below 0.08 ms. A change of a setting the
-  delay depends on starts both anew (`Changed()`); the first calm number then comes after 0.7 s, and until
-  then the old one stands with a "~", worked out for the two low-latency switches.
+  delay depends on starts both anew (`Changed()`): the old samples go, the next five calm numbers come every 0.35 s,
+  then every 2 s again. Until the first one the old number stands; then it glides to the new one. No sign tells
+  about it (the user: *"just do a fast measurement after such a change instead of showing that symbol because it also
+  shifts around stuff"*); after a second without a number the head line says so.
+- **Nothing beside the number moves** (the user: *"the different values shift it around"*): it stands at the right of a
+  room for two digits before the point (`Number()`), with digits of one width. Whether a value is worked out is said in
+  words, in the head line and on the card at the pointer (`Now::Note()`), never with a sign before it.
 
 ## Savings
 
@@ -246,7 +262,7 @@ numbers agree everywhere:
   the desktop in a line of its own, and "Breakdown" to the page. A click on a part of the bar opens the page with
   that cause open.
 - **The page**: *Added delay* (`DelayProfiler`) with the total, the bar and the causes in the order in time, each
-  bar right below its part of the large one. **A cause with more than one stage opens in place** (Drawing is open from
+  bar right below its part of the large one and each with the way to its page. **A cause with more than one stage opens in place** (Drawing is open from
   the start): a waterfall, one bar per stage on one time scale that ends with the cause, each with its ms, one
   plain line and the way to its setting; a second click closes it. `Why no single link on the heading any more:`
   the user wants *"the individual stages and how much each takes instead of just the full thing and linking me to
@@ -261,8 +277,12 @@ numbers agree everywhere:
   soft edges (`Pen::Soft()`, `kit::Box()` with `flFree` 1); the graph is drawn 0.25 s behind the newest
   sample and moves with the time, not with the samples.
 
-Solid is measured, outlined is saved or worked out, and "~" stands before every number that is not
-measured. Turning one of the two switches in the menu gives a worked-out number (`Breakdown::bWorkedOut`).
+**The parts of a bar are shares of one fixed length** (`pictures::LayBar()`, 2026-12-26): every cause glides by itself, and
+at every moment their sum is made the whole bar. The user, of Frame generation being switched on: *"it quickly expands over
+the designated length, and then it gets shorter again. It shouldn't do that, it should just redistribute"*. A new part grows
+from nothing and fades in, one that goes shrinks and fades; `tests/test_pictures.cpp` checks every moment of every change.
+
+Solid is measured, outlined is saved, and "~" stands before what a switch saves, which is always worked out. Turning one of the two switches in the menu gives a worked-out number (`Breakdown::bWorkedOut`).
 The settings of the last play are noted by `Pictures_PlayEnded()` (`Profiler::Overlay()` returns true on the first
 menu paint after play). A cause around half a tenth does not come and go (shown from 0.1, gone below 0.03 ms), and a
 stage that is on keeps its line at 0.0: a list must not jump while it is read.

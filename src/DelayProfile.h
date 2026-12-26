@@ -172,8 +172,9 @@ namespace delayprofile
 		double flLine = -1, flHold = -1, flWait = -1, flDraw = -1, flHead = -1, flBlur = -1, flTotal = -1;
 		double flHost = -1;                          // the desktop's own time: NOT in the total
 		double flMissed = -1;                        // of flWait: refreshes the picture came too late for
+		double flRest = 0;                           // of flWait: from the paint to the next refresh, on Frame generation's own timer
 		double flArrivalShare = -1, flExtraShare = -1, flLateShare = -1, flVsyncShare = -1;
-		double flLead = -1;
+		double flLead = -1, flRefresh = 0;
 		// The switches during play, and what each saves (on) or would save (off). Wake-up signed.
 		delaysave::Shown eShown = delaysave::Shown::OnRefresh;   // Unknown: the host reports nothing one can rely on
 		bool bWakeOn = true, bOutputOn = true, bOutputAtLeast = false;
@@ -182,7 +183,7 @@ namespace delayprofile
 		// Worked out while the menu is open (DelayMenu.h).
 		bool   bMenu = false;
 		bool   bPausedByMenu = false;                // frame generation is as it was while playing
-		bool   bFgUnknown = false;                   // it was changed and this menu pauses it: not in here
+		bool   bFgUnknown = false;                   // it was changed and this menu pauses it: worked out from its settings
 		double flMenu = -1;                          // what the open menu adds to drawing: in no sum
 	};
 
@@ -341,12 +342,13 @@ namespace delayprofile
 			{ .eId = Id::Line, .pszLabel = "Frames in line", .pszShort = "in line",
 			  .pszGo = "display.fps_limit", .pszGoLabel = "FPS limit", .pszTip = kTipLine },
 			{ .eId = Id::FrameGen, .pszLabel = "Frame generation", .pszShort = "new frames",
-			  .pszGo = "framegen.priority", .pszGoLabel = "Pacing", .pszTip = kTipHold },
+			  .pszGo = "image.framegen", .pszGoLabel = "Frame generation", .pszTip = kTipHold },
 			{ .eId = Id::MotionBlur, .pszLabel = "Motion blur", .pszShort = "blur",
-			  .pszGo = "motion_blur.amount", .pszGoLabel = "Blur amount", .pszTip = kTipBlur },
+			  .pszGo = "image.motionblur", .pszGoLabel = "Motion blur", .pszTip = kTipBlur },
 			{ .eId = Id::Wait, .pszLabel = "Waiting for the screen", .pszShort = "waiting",
 			  .pszGo = "display.adaptive_sync", .pszGoLabel = "Adaptive sync", .pszTip = kTipWait },
-			{ .eId = Id::Draw, .pszLabel = "Drawing", .pszShort = "drawing", .pszTip = kTipDraw },
+			{ .eId = Id::Draw, .pszLabel = "Drawing", .pszShort = "drawing",
+			  .pszGo = "display.ultra_low_latency", .pszGoLabel = "Ultra low latency", .pszTip = kTipDraw },
 			{ .eId = Id::HeadStart, .pszLabel = "Head start", .pszShort = "head start",
 			  .pszGo = "display.low_latency_wakeup", .pszGoLabel = "Low-latency wake-up", .pszTip = kTipHead },
 			{ .eId = Id::Host, .pszLabel = "Your desktop", .pszShort = "desktop",
@@ -444,7 +446,7 @@ namespace delayprofile
 			Text( Id::Draw, "nothing is drawn over the game" );
 		Text( Id::HeadStart, "begins early, to be ready in time" );
 		Text( Id::Host, "also without Gamescope-Ritz" );
-		Text( Id::FrameGen, s.bFgUnknown ? "paused in this menu, measured when you play" : s.flHold < 0 ? "the game is fast enough alone" : s.bPausedByMenu ? "as it was while you played, paused in this menu" : "pictures wait for the game's next one" );
+		Text( Id::FrameGen, s.bFgUnknown ? "worked out, it is paused in this menu" : s.flHold < 0 ? "the game is fast enough alone" : s.bPausedByMenu ? "as it was while you played, paused in this menu" : "pictures wait for the game's next one" );
 		Text( Id::MotionBlur, "mixes in earlier moments" );
 
 		// ---- sums, in ms and in the tenths that are printed
@@ -557,16 +559,17 @@ namespace delayprofile
 					Put( At( Stage::Upscale ), "Upscaling", s.uWhy & kNis ? "NIS" : "FSR", "display.upscaling", "Upscaling", "Upscaling" );
 				const bool bCross = s.uWhy & kCrosshair, bHud = ( s.uWhy & kReadout ) || !bCross;
 				const char *pszHud = bHud && bCross ? "HUD and crosshair" : bHud ? "HUD" : "Crosshair";
+				constexpr const char *kGoUltra = "display.ultra_low_latency";   // with it there is no such pass
 				const char *pszFinal = s.uWhy & kFsr ? "sharpened by FSR, in your screen's colours" : "in your screen's size and colours";
 				if ( ( s.uWhy & kHud ) && s.bHudApart )
 				{
 					Put( At( Stage::Hud ), pszHud, "laid over the picture", bHud ? "system.hud" : "system.crosshair", bHud ? "HUD" : "Crosshair", pszHud );
-					Put( At( Stage::Output ), "Final picture", pszFinal, "", "", "final picture" );
+					Put( At( Stage::Output ), "Final picture", pszFinal, kGoUltra, "Ultra low latency", "final picture" );
 				}
 				else if ( s.uWhy & kHud )
 					Put( At( Stage::Output ), "Final picture with the HUD", "one go: the HUD's share shows while this menu is open", "system.hud", "HUD", "final picture" );
 				else
-					Put( At( Stage::Output ), "Final picture", pszFinal, "", "", "final picture" );
+					Put( At( Stage::Output ), "Final picture", pszFinal, kGoUltra, "Ultra low latency", "final picture" );
 				if ( At( Stage::Capture ) > 0 )
 					Put( At( Stage::Capture ), "Copy for a recording", "something records the picture", "", "", "recording" );
 			}
@@ -615,17 +618,25 @@ namespace delayprofile
 	{
 		if ( s.flTotal < 0 || ( s.bComposited && !s.bStages ) )
 			return -1;
-		constexpr uint32_t kHeldOff = kEffects | kReshade | kHud | kReadout | kCrosshair | kFrameGen | kMotionBlur;
+		constexpr uint32_t kHeldOff = kEffects | kReshade | kHud | kReadout | kCrosshair | kFrameGen | kMotionBlur | kFsr | kNis;
 		const bool bStillDrawn = s.bComposited && ( s.uWhy & ~kHeldOff );
 		StageTimes t = s.stages;
 		for ( Stage e : { Stage::FrameGen, Stage::ReShade, Stage::Measure, Stage::Bloom, Stage::Contrast, Stage::Sharpener, Stage::Effects, Stage::Hud } )
 			t[ e ] = 0;
+		if ( s.uWhy & ( kFsr | kNis ) )   // they act as Linear, which is part of the last pass
+			t[ Stage::Upscale ] = 0;
 		if ( !bStillDrawn )
 			t[ Stage::Behind ] = t[ Stage::Upscale ] = t[ Stage::Output ] = 0;
 		const double flDraw = s.bComposited ? t.Sum() : s.flDraw;
 		double flWait = std::max( 0.0, s.flWait ), flHead = std::max( 0.0, s.flHead );
 		if ( s.bGoesAtOnce && !bStillDrawn )
 			flWait = flHead = 0;
+		else if ( s.flExtraShare > 0.5 && s.flRefresh > 0 )
+		{
+			// Frame generation's timer goes, the refresh paces the pictures again: half a refresh on average.
+			flWait = s.flRefresh * 0.5;
+			flHead = std::max( 0.0, std::max( flDraw, 0.75 ) + 0.75 - flDraw );
+		}
 		else if ( flHead > 0 )   // on a refresh: the wake-up is as early as drawing needs, CVBlankTimer::MeasuredLead()
 			flHead = std::max( 0.0, std::min( s.flDraw + flHead, std::max( flDraw, 0.75 ) + 0.75 ) - flDraw );
 		return std::max( 0.0, s.flTotal - std::max( 0.0, s.flLine ) - flWait - flDraw - flHead );
@@ -750,6 +761,7 @@ namespace delayprofile
 				return;
 			m_Host.Add( h.flDesktop, ulPresented );
 			m_Missed.Add( h.flMissed, ulPresented );
+			m_Rest.Add( h.flRest, ulPresented );
 			m_Late.Add( h.bLate ? 1.0 : 0.0, ulPresented );
 			if ( eShown != delaysave::Shown::Unknown )
 				m_Vsync.Add( eShown == delaysave::Shown::OnRefresh ? 1.0 : 0.0, ulPresented );
@@ -807,6 +819,7 @@ namespace delayprofile
 			s.flArrivalShare = m_Arrival.Get( t );
 			s.flExtraShare = m_Extra.Get( t );
 			s.flLead = m_Lead.Get( t );
+			s.flRefresh = delaysave::Ms( f.ulRefresh );
 			s.flBlur = s.uWhy & kMotionBlur ? std::max( 0.0, m_Blur.Get( t ) ) : -1.0;
 
 			// What frame generation holds back is what its pictures are older than the wait the game's
@@ -843,7 +856,11 @@ namespace delayprofile
 			// Consecutive parts, so they may be added. The desktop's is not one of them.
 			if ( s.flWait >= 0 && s.flDraw >= 0 )
 			{
-				s.flWait += std::max( 0.0, s.flMissed );
+				// A menu's pictures have no reports of their own; without any from play it is half a refresh.
+				const double flRest = pPlay ? pPlay->flRest : m_Rest.Get( t );
+				if ( s.flExtraShare > 0.5 && flVsync >= 0.5 && !s.bVrr )
+					s.flRest = flRest > 0 ? flRest : pPlay && pPlay->flExtraShare <= 0.5 && s.flVsyncShare >= 0.5 ? s.flRefresh * 0.5 : 0.0;
+				s.flWait += std::max( 0.0, s.flMissed ) + s.flRest;
 				s.flTotal = std::max( 0.0, s.flLine ) + std::max( 0.0, s.flHold ) + std::max( 0.0, s.flBlur ) + s.flWait + s.flDraw + std::max( 0.0, s.flHead );
 			}
 			s.bStages = m_bStages && s.flDraw >= 0;
@@ -863,7 +880,7 @@ namespace delayprofile
 		static double Ms( uint64_t ulNs ) { return delaysave::Ms( ulNs ); }
 		std::vector<Mean *> All()
 		{
-			std::vector<Mean *> v{ &m_Line, &m_Age, &m_Wait, &m_Paced, &m_Draw, &m_Head, &m_Host, &m_Missed, &m_Late, &m_Vsync, &m_Arrival, &m_Extra, &m_Lead,
+			std::vector<Mean *> v{ &m_Line, &m_Age, &m_Wait, &m_Paced, &m_Draw, &m_Head, &m_Host, &m_Missed, &m_Rest, &m_Late, &m_Vsync, &m_Arrival, &m_Extra, &m_Lead,
 			                       &m_WakeSaves, &m_OutputSaves, &m_AtLeast, &m_Blur, &m_Menu };
 			for ( Mean &m : m_aStage )
 				v.push_back( &m );
@@ -879,7 +896,7 @@ namespace delayprofile
 
 		Smooth m_e;
 		mutable std::mutex m_Mutex;
-		Mean m_Line, m_Age, m_Wait, m_Paced, m_Draw, m_Head, m_Host, m_Missed, m_Late, m_Vsync, m_Arrival, m_Extra, m_Lead;
+		Mean m_Line, m_Age, m_Wait, m_Paced, m_Draw, m_Head, m_Host, m_Missed, m_Rest, m_Late, m_Vsync, m_Arrival, m_Extra, m_Lead;
 		Mean m_WakeSaves, m_OutputSaves, m_AtLeast, m_Blur, m_Menu, m_aStage[ kStages ];
 		Reasons m_WakeWhy, m_OutputWhy;
 		uint64_t m_ulFrozenUntil = 0, m_ulPlayedUntil = 0, m_ulGpuDue = 0;

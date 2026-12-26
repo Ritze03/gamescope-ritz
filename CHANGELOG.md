@@ -11,7 +11,8 @@ All notable user-facing changes, newest first. Categories:
 
 ### Added
 - **Ultra low latency**: one switch in Display > General turns off everything drawn over
-  the game for the least delay; your settings come back when you turn it off.
+  the game, and FSR and NIS, for the least delay; your settings come back when you turn
+  it off.
 - **Delay profiler page**: Other > Delay profiler shows live what adds delay; click a
   cause such as Drawing to see each step in it and the setting that changes it.
 - **Start animation**: blurs the game, and its opening window wipes the blur away.
@@ -29,6 +30,8 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Added delay**: is measured while this menu is open, always without what the menu
   itself costs, and Frame generation and Motion blur are part of the one number now.
+- **Added delay at the top**: stands still while its value changes, is measured again right
+  after you change a setting, and its bar redistributes smoothly.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
 - **Export and import**: their windows are much larger, so you see more of the groups,

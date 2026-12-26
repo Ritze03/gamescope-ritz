@@ -265,6 +265,16 @@ TEST_CASE( "delay savings: a commit until shown, split", "[delay_savings]" )
 	// Shown at once, or painted for no refresh: all of it is the desktop's.
 	CHECK( SplitHost( kT0, kT0 + 5 * kMs, ulTarget, k144, Shown::AtOnce ).flDesktop == Approx( 5.0 ) );
 	CHECK( SplitHost( kT0, kT0 + 5 * kMs, 0, k144, Shown::OnRefresh ).flDesktop == Approx( 5.0 ) );
+	// On Frame generation's own timer: the way to the next refresh is a wait like any other picture's.
+	h = SplitHost( kT0, kT0 + 5 * kMs, kNextRefresh, k144, Shown::OnRefresh );
+	CHECK( h.flRest == Approx( 5.0 ) );
+	CHECK( h.flDesktop == Approx( 0.0 ) );
+	h = SplitHost( kT0, kT0 + 5 * kMs + k144, kNextRefresh, k144, Shown::OnRefresh );
+	CHECK( h.flRest == Approx( 5.0 ) );
+	CHECK( h.flDesktop == Approx( 6.944 ).margin( 0.001 ) );
+	h = SplitHost( kT0, kT0 + 5 * kMs, kNextRefresh, k144, Shown::AtOnce );
+	CHECK( h.flRest == 0 );
+	CHECK( h.flDesktop == Approx( 5.0 ) );
 	// Whatever the times: head start + missed + desktop = commit to shown, none negative.
 	for ( uint64_t ulCommit = kT0; ulCommit < kT0 + 6 * kMs; ulCommit += 333'333 )
 		for ( uint64_t ulShown = ulCommit; ulShown < kT0 + 30 * kMs; ulShown += 777'777 )

@@ -64,6 +64,14 @@ enum class GamescopeUpscaleScaler : uint32_t
     STRETCH,
 };
 
+// Ultra low latency (display.ultra_low_latency): FSR and NIS, a pass of their own, act as Linear. What is
+// wanted stays, and so do the filters that cost nothing extra.
+static constexpr GamescopeUpscaleFilter UpscaleFilterInForce( GamescopeUpscaleFilter eWanted, bool bUltraLowLatency )
+{
+    return bUltraLowLatency && ( eWanted == GamescopeUpscaleFilter::FSR || eWanted == GamescopeUpscaleFilter::NIS )
+        ? GamescopeUpscaleFilter::LINEAR : eWanted;
+}
+
 extern GamescopeUpscaleFilter g_upscaleFilter;
 extern GamescopeUpscaleScaler g_upscaleScaler;
 extern GamescopeUpscaleFilter g_wantedUpscaleFilter;

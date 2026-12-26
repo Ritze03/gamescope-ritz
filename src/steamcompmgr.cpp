@@ -3696,7 +3696,7 @@ paint_all( global_focus_t *pFocus, bool async )
 		}
 		frameInfo.bPlayDrawn = DelayProfile_Drawn( DelayProfile_Why( *oPlay ), *oPlay );
 	}
-	fghostshown::Get().ulPaintTargetNs = s_DelayFacts.ulTarget;
+	fghostshown::Get().ulPaintTargetNs = s_DelayFacts.eCause == delaysave::Cause::Extra && !s_DelayFacts.bVrr ? delaysave::kNextRefresh : s_DelayFacts.ulTarget;
 
 	if ( pConnector && pConnector->Present( &frameInfo, async ) != 0 )
 	{
@@ -12102,7 +12102,7 @@ steamcompmgr_main(int argc, char **argv)
 		{
 			g_bSteamIsActiveWindow = false;
 			g_upscaleScaler = g_wantedUpscaleScaler;
-			g_upscaleFilter = g_wantedUpscaleFilter;
+			g_upscaleFilter = UpscaleFilterInForce( g_wantedUpscaleFilter, gamescope::config::UltraLowLatency() );
 		}
 
 		// If we're in the middle of a fade, then keep us

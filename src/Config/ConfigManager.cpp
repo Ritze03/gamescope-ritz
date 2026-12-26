@@ -3211,6 +3211,8 @@ namespace gamescope::config
             return;
         s.gamescope.low_latency_wakeup = s.gamescope.low_latency_output = true;
         s.reshade.enabled = s.fps_display.enabled = s.crosshair.enabled = s.framegen.enabled = s.motion_blur.enabled = false;
+        if ( s.gamescope.filter == "FSR" || s.gamescope.filter == "NIS" )
+            s.gamescope.filter = "LINEAR";
     }
 
     const Settings &LiveInForce()

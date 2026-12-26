@@ -677,9 +677,10 @@ namespace gamescope
 			.StatusWhen( []() -> std::string {
 				if ( !Cfg().reshade.sharpener.enabled || !EffectsUsable() )
 					return {};
-				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::FSR )
+				const GamescopeUpscaleFilter eFilter = UpscaleFilterInForce( g_wantedUpscaleFilter, config::UltraLowLatency() );
+				if ( eFilter == GamescopeUpscaleFilter::FSR )
 					return "FSR sharpens too";
-				if ( g_wantedUpscaleFilter == GamescopeUpscaleFilter::NIS )
+				if ( eFilter == GamescopeUpscaleFilter::NIS )
 					return "NIS sharpens too";
 				return {};
 			} )

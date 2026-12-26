@@ -4580,7 +4580,14 @@ TEST_CASE( "Ultra low latency holds features off and changes none of their store
     CHECK_FALSE( held.motion_blur.enabled );
     CHECK( held.gamescope.low_latency_wakeup );
     CHECK( held.gamescope.low_latency_output );
-    CHECK( held.gamescope.filter == "FSR" );
+    CHECK( held.gamescope.filter == "LINEAR" );   // so does NIS; a filter without a pass of its own stays
+    CHECK( s.gamescope.filter == "FSR" );
+    for ( const auto &[ e, eUltra ] : { std::pair{ GamescopeUpscaleFilter::FSR, GamescopeUpscaleFilter::LINEAR }, { GamescopeUpscaleFilter::NIS, GamescopeUpscaleFilter::LINEAR },
+              { GamescopeUpscaleFilter::LINEAR, GamescopeUpscaleFilter::LINEAR }, { GamescopeUpscaleFilter::NEAREST, GamescopeUpscaleFilter::NEAREST }, { GamescopeUpscaleFilter::PIXEL, GamescopeUpscaleFilter::PIXEL } } )
+    {
+        CHECK( UpscaleFilterInForce( e, true ) == eUltra );
+        CHECK( UpscaleFilterInForce( e, false ) == e );
+    }
     CHECK( held.zoom.enabled );
     CHECK( held.reshade.vibrancy.enabled );   // only the page's main switch
 

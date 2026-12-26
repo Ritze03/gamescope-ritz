@@ -226,19 +226,24 @@ TEST_CASE( "delay stages: every cause's steps add up to it, in words too", "[del
 TEST_CASE( "delay stages: what Ultra low latency saves", "[delay_stages]" )
 {
 	StageTimes t = StagesOf( 10 * kS, 10 * kS + 3 * kMs, Times() );
-	// Scaling stays, so it is still drawn: only the effects go, and the wake-up comes later by them.
-	Snapshot s = Shown( kEffects | kHud | kReadout | kFsr, kFxBloom, t );
+	// Another scaling filter stays, so it is still drawn: only the effects go, and the wake-up comes later by them.
+	Snapshot s = Shown( kEffects | kHud | kReadout | kFilter, kFxBloom, t );
 	s.flHead = 0.75;
 	s.flTotal = 3 + s.flDraw + s.flHead;
 	CHECK( UltraSaves( s ) == Approx( 0.5 ) );
-	// Nothing else is drawn: the whole pass goes, and with tearing the picture does not wait.
-	s.uWhy &= ~kFsr;
+	// Nothing else is drawn (FSR and NIS act as Linear): the whole pass goes, and with tearing the picture does not wait.
+	s.uWhy = ( s.uWhy & ~kFilter ) | kFsr;
 	s.bGoesAtOnce = true;
 	CHECK( UltraSaves( s ) == Approx( s.flTotal - 0.4 - 0.2 ) );
 	// Frame generation's hold goes with it.
 	s.flHold = 6;
 	s.flTotal += 6;
 	CHECK( UltraSaves( s ) == Approx( s.flTotal - 0.6 ) );
+	// Its own timer goes too: the refresh paces the pictures again.
+	s.bGoesAtOnce = false;
+	s.flExtraShare = 1;
+	s.flRefresh = 6.9;
+	CHECK( UltraSaves( s ) == Approx( s.flTotal - 0.6 - 3.45 - 0.9 ) );
 	// Nothing to gain, nothing promised.
 	Snapshot n;
 	n.bPlayed = true;

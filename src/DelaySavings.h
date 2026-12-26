@@ -270,15 +270,25 @@ namespace delaysave
 	{
 		double flDesktop = 0;    // the host's own: also there without gamescope
 		double flMissed = 0;     // whole refreshes the picture came too late for: ours
+		double flRest = 0;       // kNextRefresh: the wait for the refresh, which every other picture has before its commit: ours
 		bool bLate = false;
 	};
-	// ulTarget: the refresh the paint aimed at, 0 = none (arrival, VRR, extra timer). Shown at
+	// A target that is none: painted on Frame generation's own timer, for whichever refresh comes next.
+	constexpr uint64_t kNextRefresh = 1;
+	// ulTarget: the refresh the paint aimed at, 0 = none (arrival, VRR). Shown at
 	// once: there was no target to miss. Unknown: the head start counts, so it is not the
 	// desktop's, but whether a refresh was missed is not known.
 	constexpr HostSplit SplitHost( uint64_t ulCommit, uint64_t ulPresented, uint64_t ulTarget, uint64_t ulRefresh, Shown eShown )
 	{
 		HostSplit h;
-		if ( eShown == Shown::AtOnce || !ulTarget || !ulRefresh )
+		if ( ulTarget == kNextRefresh && ulRefresh && eShown == Shown::OnRefresh )
+		{
+			const uint64_t ul = Since( ulCommit, ulPresented ), ulRest = ul % ulRefresh;
+			h.flRest = Ms( ul == ulRefresh ? ul : ulRest );
+			h.flDesktop = Ms( ul ) - h.flRest;
+			return h;
+		}
+		if ( eShown == Shown::AtOnce || ulTarget <= kNextRefresh || !ulRefresh )
 		{
 			h.flDesktop = Ms( Since( ulCommit, ulPresented ) );
 			return h;

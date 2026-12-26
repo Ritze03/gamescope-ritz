@@ -154,13 +154,66 @@ TEST_CASE( "delay menu: Frame generation that only the menu pauses counts as it 
 	CHECK( s.flHold == Approx( 5.0 ).margin( 0.01 ) );
 	CHECK( s.flWait == Approx( 3.0 ).margin( 0.01 ) );
 	CHECK( std::string( Explain( s )[ Id::FrameGen ].szText ) == "as it was while you played, paused in this menu" );
-	// Its settings were changed in the menu: nobody knows, and it says so.
+	// Its settings were changed in the menu: worked out from them, and it says so.
 	m.Changed();
 	m.FrameGenAsPlayed( false );
 	const Snapshot x = Run( 1700 );
 	CHECK_FALSE( x.bPausedByMenu );
 	CHECK( x.bFgUnknown );
 	CHECK( x.flHold < 0 );
+	m.Changed();
+	m.FrameGenAsPlayed( false, 9.7, 1.5 );
+	const Snapshot y = Run( 2400 );
+	CHECK( y.bFgUnknown );
+	CHECK( y.flHold + y.flWait == Approx( 9.7 ).margin( 0.05 ) );
+	CHECK( std::string( Explain( y )[ Id::FrameGen ].szText ) == "worked out, it is paused in this menu" );
+}
+
+TEST_CASE( "delay menu: Motion blur counts alone and with Frame generation, also paused", "[delay_menu]" )
+{
+	Scene c;
+	Snapshot play = Played( c );
+	const auto Run = [ & ]( bool bFg, bool bPlayed, float flLive )
+	{
+		Menu m;
+		m.FrameGenAsPlayed( bPlayed, bFg ? 9.7 : -1, 1.5 );
+		for ( int i = 1000; i < 1600; i++ )
+		{
+			Paint p = OnTick( c, i, 4.2, 4.95, true );
+			p.uWhy |= kMotionBlur | ( bFg ? kFrameGen : 0u );
+			p.facts.bBlur = true;
+			p.facts.bFrameGen = bFg;
+			if ( flLive >= 0 )   // this menu does not pause it
+			{
+				p.bPaced = true;
+				p.flBlurMs = flLive;
+				p.flOwnWaitMs = float( Ms( p.ulStart - p.ulReady ) );
+			}
+			GpuTimes g;
+			g.ulRecord = g.ulSubmit = p.ulStart + Ns( 0.3 );
+			g.ulDone = p.ulEnd - Ns( 0.1 );
+			g.flExec = 3.8;
+			g.aMs[ (size_t)Mark::PlayFull ] = 0.8;
+			g.bPlay = true;
+			m.Stages( p.ulStart, p.ulEnd, p.ulEnd, g, 0.0, true );
+			m.Note( p, play );
+		}
+		const Breakdown b = Explain( m.Live( play ) );
+		double fl = 0;
+		for ( Id e : kCauses )
+			fl += std::max( 0.0, b[ e ].flMs );
+		CHECK( fl == Approx( b.flTotal ) );
+		return b[ Id::MotionBlur ].flMs;
+	};
+	CHECK( Run( false, true, 2.0f ) == Approx( 2.0 ) );   // it runs behind the menu
+	CHECK( Run( false, false, -1 ) == Approx( 1.5 ) );    // paused and new: from its settings
+	play.uWhy |= kMotionBlur;
+	play.flBlur = 2.5;
+	CHECK( Run( false, true, -1 ) == Approx( 2.5 ) );     // paused: as it was played
+	play.uWhy |= kFrameGen;
+	play.flHold = 5; play.flWait = 3; play.flMissed = 0;
+	CHECK( Run( true, true, -1 ) == Approx( 2.5 ) );
+	CHECK( Run( true, false, -1 ) == Approx( 1.5 ) );
 }
 
 TEST_CASE( "delay menu: the calm number changes at most every two seconds", "[delay_menu]" )
@@ -178,7 +231,7 @@ TEST_CASE( "delay menu: the calm number changes at most every two seconds", "[de
 		flLast = fl;
 	}
 	CHECK( flLast > 0 );
-	CHECK( nChanges <= 5 );
+	CHECK( nChanges <= 9 );   // a few quick ones to settle, then every two seconds
 	Menu::Point a[ kHistory ];
 	const size_t n = m.History( a );
 	CHECK( n > 80 );
@@ -187,6 +240,6 @@ TEST_CASE( "delay menu: the calm number changes at most every two seconds", "[de
 	// A change of a setting starts it again, and soon.
 	m.Changed();
 	CHECK_FALSE( m.Steady().bPlayed );
-	Behind( m, c, play, 1000 + 144 * 9, 144 );
+	Behind( m, c, play, 1000 + 144 * 9, 60 );   // 0.42 s
 	CHECK( m.Steady().bPlayed );
 }
