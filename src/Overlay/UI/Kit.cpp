@@ -157,9 +157,9 @@ namespace gamescope::ui
 				if ( !g || !g->Visible )
 					return true;
 				const float k = flSize / pBaked->Size, flAscent = std::round( pBaked->Ascent );
-				// In a Slide the letter reaches half a texel over its cell, or its last row would be cut off.
-				// Not more: the cells stand one texel apart, and half a pixel is two texels across in the
-				// oversampled faces, which put a faint line of the next cell's letter beside this one.
+				// In a Slide the letter reaches half a pixel over its cell, or its last row would be cut off. But
+				// only half a TEXEL: there is one empty one between two letters, and sideways a pixel has up to
+				// four of them (OversampleH), so a whole half pixel would show a piece of the next letter.
 				const ImTextureData *pTex = pFont->OwnerAtlas->TexData;
 				const float eu = s_nSlides ? 0.5f / (float)pTex->Width : 0.0f, ev = s_nSlides ? 0.5f / (float)pTex->Height : 0.0f;
 				const float ex = eu * ( g->X1 - g->X0 ) / ( g->U1 - g->U0 ), ey = ev * ( g->Y1 - g->Y0 ) / ( g->V1 - g->V0 );

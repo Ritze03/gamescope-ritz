@@ -37,6 +37,12 @@ All notable user-facing changes, newest first. Categories:
   is on; the game itself runs as before.
 - **Log**: new lines glide into view instead of jumping, and the text you are reading
   stays where it is.
+- **Log over a still game**: new lines arrive there as well, and a game's colour codes no
+  longer show as odd characters.
+- **Dragging out of the window**: the menu keeps following the mouse when you drag
+  beyond the edge of the window.
+- **Text after a change of size**: thin stray lines beside letters after changing UI scale
+  or the window's size are gone.
 - **Export and import**: their windows are much larger, so you see more of the groups,
   the text and the changes at once.
 - **Scroll bars**: can be dragged and clicked on every page, in the log, in the search

@@ -64,6 +64,12 @@ with none it says "Nothing unusual in this session".
   are still captured; widening a filter brings them back.
 - **Diagnostics group**: *Buffer* facts (lines held, error count, per-ring counts, how many
   are shown).
+- **A line's text is shown without colour codes** (`LogPlain()`), as it is copied.
+- **Over a still game** nothing asks for a frame, so a page that shows the log arms
+  `LogCapture::WakeOnNextLine()` in every frame it draws: the next line forces one repaint.
+- **Small window or large UI scale**: where the chips and the Auto-scroll switch do not fit one row,
+  the switch and Copy all change places. A selected line does not open the right column over the list
+  there (it would cover what is being picked).
 - **Copy all** (`log.copy`) sends every line the filters show, **Copy** and Ctrl+C the selected ones:
   `12:34:56.789 warn xwm: text`, one per line, whole even where the row cuts it off, without the
   colour codes of a terminal (`LogCopyText()`). Both go through `controls::ClipboardWrite()` =
@@ -88,7 +94,7 @@ with none it says "Nothing unusual in this session".
 | Ctrl+click | adds or removes one |
 | Shift+click | from the anchor (the last line pressed without Shift) to here; with Ctrl it adds the range |
 | Press and drag | a range, back again when dragged back. With Ctrl it adds, or removes if it began on a selected line |
-| ... beyond the list | the list scrolls by itself, also under a pointer that stands still, faster the further out (`LogDragSpeed()`). It begins 0.4 rows inside: a menu at the screen's edge has no room outside |
+| ... beyond the list | the list scrolls by itself, also under a pointer that stands still, faster the further out (`LogDragSpeed()`). It begins 0.4 rows inside: a menu at the screen's edge has no room outside. Outside gamescope's own window it goes on: while a button is held the overlay takes the host's pointer out there too (`SettingsOverlay_IsSaneDraggedCoord()`) |
 | Ctrl+A, Ctrl+C | all lines the filters show; copy. In a text field both belong to the field |
 | Shift+Up, Down, Page Up, Page Down, Home, End | moves the range's end |
 | Page Up, Page Down, Home, End | scroll |

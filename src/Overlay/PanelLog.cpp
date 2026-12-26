@@ -66,6 +66,7 @@ namespace gamescope
 	{
 		using Clock = std::chrono::steady_clock;
 		static Clock::time_point s_At{};
+		LogCapture::WakeOnNextLine();   // before the compare: over a still game nothing else asks for a frame
 		if ( s_GamescopeTab.ulLastSeenGeneration == LogCapture::GetGamescopeLogGeneration() && s_GameTab.ulLastSeenGeneration == LogCapture::GetGameLogGeneration() )
 			return;
 		if ( Clock::now() - s_At < std::chrono::milliseconds( 33 ) )
@@ -165,7 +166,7 @@ namespace gamescope
 				vec.push_back( ui::ContentLine{
 					.nSeverity    = ContentSeverity( line.ePriority ),
 					.sScope       = line.sScope.empty() ? std::string( "gamescope" ) : line.sScope,
-					.sText        = line.sText,
+					.sText        = LogPlain( line.sText ),
 					.ulSeq        = line.ulSeq,
 					.ulTimeMs     = line.ulRealtimeMs } );
 			}
@@ -176,7 +177,7 @@ namespace gamescope
 				vec.push_back( ui::ContentLine{
 					.nSeverity    = ContentSeverity( line.ePriority ),
 					.sScope       = std::string( "game" ),
-					.sText        = line.sText,
+					.sText        = LogPlain( line.sText ),
 					.ulSeq        = line.ulSeq,
 					.ulTimeMs     = line.ulRealtimeMs } );
 			}

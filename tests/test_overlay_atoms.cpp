@@ -2345,3 +2345,64 @@ TEST_CASE( "pages: back and forward walk them like a browser's", "[overlay_atoms
 	PageAt();
 	t.Frame( 2 );
 }
+
+TEST_CASE( "slide: a letter shows nothing of its neighbour in the atlas", "[overlay_atoms]" )
+{
+	const ScopedScale scale( 1.0f );
+	Headless::Get();
+	for ( const TypeRole e : { TypeRole::Body, TypeRole::Label, TypeRole::Meta, TypeRole::Key, TypeRole::Control } )
+	{
+		std::vector<ImVec2> uv[ 2 ];
+		ImVec2 texel;
+		Session t( [ & ]
+		{
+			for ( int n = 0; n < 2; n++ )
+			{
+				ImDrawList *pDl = kit::Dl();
+				const int nFrom = pDl->VtxBuffer.Size;
+				{
+					const kit::Slide slide( ImVec2( 0.0f, n ? 0.25f : 0.0f ) );
+					DrawText( ImRect( 100, 100, 900, 130 ), e, IM_COL32_WHITE, "from /game/assets" );
+				}
+				uv[ n ].clear();
+				for ( int i = nFrom; i < pDl->VtxBuffer.Size; i++ )
+					uv[ n ].push_back( pDl->VtxBuffer[ i ].uv );
+			}
+			texel = ImGui::GetIO().Fonts->TexUvScale;
+		} );
+		t.Frame( 3 );
+		REQUIRE( uv[ 0 ].size() == uv[ 1 ].size() );
+		REQUIRE( uv[ 0 ].size() > 40 );
+		for ( size_t i = 0; i < uv[ 0 ].size(); i++ )
+		{
+			REQUIRE( std::fabs( uv[ 0 ][ i ].x - uv[ 1 ][ i ].x ) <= 0.51f * texel.x );
+			REQUIRE( std::fabs( uv[ 0 ][ i ].y - uv[ 1 ][ i ].y ) <= 0.51f * texel.y );
+		}
+	}
+}
+
+TEST_CASE( "fonts: after a new scale no strip of an old letter stands beside a new one", "[overlay_atoms]" )
+{
+	Headless::Get();
+	ImFontAtlas *pAtlas = ImGui::GetIO().Fonts;
+	const auto Dirty = [ & ]( float flSize )
+	{
+		int n = 0;
+		ImFont *pFont = ui::FontOf( TypeRole::Chip );
+		for ( ImWchar c = 0x21; c < 0x7f; c++ )
+		{
+			const ImFontGlyph *g = pFont->GetFontBaked( flSize )->FindGlyph( c );
+			const ImTextureData *t = pAtlas->TexData;   // it may have grown
+			const int x = (int)std::lround( g->U1 * (float)t->Width ), y0 = (int)std::lround( g->V0 * (float)t->Height ), y1 = (int)std::lround( g->V1 * (float)t->Height );
+			for ( int y = y0; y <= y1 && x < t->Width; y++ )
+				n += t->Pixels[ ( y * t->Width + x ) * t->BytesPerPixel + t->BytesPerPixel - 1 ] != 0;
+		}
+		return n;
+	};
+	for ( const float fl : { 14.0f, 21.0f, 33.0f } )
+		Dirty( fl );
+	fonts::Load( 1.31f );
+	const int nDirty = Dirty( 17.0f );
+	fonts::Load( 1.0f );
+	REQUIRE( nDirty == 0 );
+}
