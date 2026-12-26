@@ -839,10 +839,12 @@ namespace gamescope
 			.Short( "Turns off everything drawn on or over the game: Shaders with your own ReShade file, "
 			        "HUD, crosshair, Frame generation and Motion blur. FSR and NIS act as Linear, both "
 			        "low-latency switches as on. Your settings are kept and come back when you turn it off." )
-			.Help( "For the least delay: turns off everything Gamescope-Ritz draws on or over the game, which is "
+			.Help( "Turns off everything Gamescope-Ritz draws on or over the game, which is "
 			       "Shaders with your own ReShade file, the HUD, the crosshair, Frame generation and Motion "
 			       "blur. FSR and NIS act as Linear, both low-latency switches as on. None of these "
-			       "settings is changed, so turning it off brings everything back. Not touched: the "
+			       "settings is changed, so turning it off brings everything back. Frame generation and "
+			       "Motion blur add milliseconds; the rest adds next to nothing on a fast graphics card, and "
+			       "the line below says how much it is for you right now. Not touched: the "
 			       "other scaling filters, the resolution, "
 			       "Adaptive sync, Allow tearing, Zoom while you hold it, and messages." )
 			.Default( false )

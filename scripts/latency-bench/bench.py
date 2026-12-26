@@ -249,8 +249,8 @@ def run_one(a, tools, builds, case, outdir):
                     gpu0, gpu1 = gpu0 or now, now
             if tick % 5 == 0 and compiling():
                 info['disturbed'] = True
-            # Well before the first sample: the first status line costs one slow picture, after which the
-            # wake-up lead stays wide for a second.
+            # Well before the first sample: one slow picture at the start (probably the first status line)
+            # keeps the wake-up lead wide for a second.
             if not asked and os.path.exists(f'{outdir}/host.log') and open(f'{outdir}/host.log').read().count('\nF ') > 60:
                 asked = True
                 if config != 'floor':

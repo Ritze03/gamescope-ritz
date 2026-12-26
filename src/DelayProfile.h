@@ -57,12 +57,12 @@ namespace delayprofile
 		{
 			if ( m_e != Smooth::Window )
 			{
-				// Also after Drop() the glide starts with a plain mean, so that one odd first sample does not stay.
-				const double flTime = m_ulAt && ulNow > m_ulAt ? 1.0 - std::exp( -double( ulNow - m_ulAt ) / 0.7e9 ) : 1.0;
-				const double flMean = 1.0 / double( ++m_n );
-				if ( m_n == 1 )
-					m_flValue = 0.0;
-				m_flValue += ( v - m_flValue ) * ( m_e == Smooth::Glide ? std::max( flTime, flMean ) : flMean );
+				// Every sample counts the same and fades with its age. Not weighted by the time since the one
+				// before: at 60 fps on 144 Hz the frames after a longer gap are those that waited longer.
+				const double flKeep = m_e == Smooth::Glide && ulNow > m_ulAt ? std::exp( -double( ulNow - m_ulAt ) / 0.7e9 ) : 1.0;
+				m_flSum = m_flSum * flKeep + v;
+				m_flWeight = m_flWeight * flKeep + 1.0;
+				m_flValue = m_flSum / m_flWeight;
 				m_ulAt = ulNow;
 				return;
 			}
@@ -78,7 +78,7 @@ namespace delayprofile
 				Drop();
 			}
 		}
-		void Drop() { m_flSum = 0.0; m_n = 0; }
+		void Drop() { m_flSum = m_flWeight = 0.0; m_n = 0; }
 		// The value, or flNone if there is none as fresh as ulPlayedUntil.
 		double Get( uint64_t ulPlayedUntil, double flNone = -1.0 ) const
 		{
@@ -87,7 +87,7 @@ namespace delayprofile
 
 	private:
 		Smooth m_e;
-		double m_flSum = 0.0, m_flValue = 0.0;
+		double m_flSum = 0.0, m_flWeight = 0.0, m_flValue = 0.0;
 		uint32_t m_n = 0;
 		uint64_t m_ulStart = 0, m_ulAt = 0;
 	};

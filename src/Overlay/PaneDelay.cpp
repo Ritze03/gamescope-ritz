@@ -297,26 +297,34 @@ namespace gamescope::overlay
 		// Solid = the delay now, outlined = what the two switches save, together = the delay without them.
 		// The parts keep their unrounded places: they glide and grow by fractions of a pixel.
 		struct Slot { const dp::Entry *pE; const dp::Saving *pS; int nCause; float x, W; bool bThere; };   // !bThere: on its way out
-		// Every cause glides by itself, also one that comes or goes, and pictures::LayBar() makes shares of
-		// one length of them. bSaved: with what the switches save.
+		// The share of every cause glides by itself, also of one that comes or goes, and pictures::LayBar()
+		// makes them one length at every moment. Not the ms: a small total that becomes a large one would
+		// sweep the edges along in the first moment. bSaved: with what the switches save.
 		std::vector<Slot> SlotsOf( const Pen &g, const Now &d, float w, float flGap = 3.0f, bool bSaved = true )
 		{
 			std::vector<Slot> v;
 			std::vector<pictures::BarPart> a;
+			const auto Shown = [ & ]( dp::Id e ) { return d.Known() && d.abShown[ (size_t)e ]; };
+			const auto Saves = [ & ]( const dp::Saving &x ) { return bSaved && d.Known() && x.bOn && x.nTenths > 0; };
+			double flAll = 0.0;
+			for ( dp::Id e : dp::kCauses )
+				flAll += Shown( e ) ? d.b[ e ].flMs : 0.0;
+			for ( const dp::Saving &x : d.b.aSavings )
+				flAll += Saves( x ) ? x.flMs : 0.0;
 			const auto Put = [ & ]( const dp::Entry *pE, const dp::Saving *pS, int nCause, bool bThere, double flMs )
 			{
-				const float fl = g.Wide( Id( "bw", nCause ).c_str(), bThere ? (float)flMs : 0.0f );
-				if ( bThere || fl > 0.001f )
+				const float fl = g.Wide( Id( "bw", nCause ).c_str(), bThere && flAll > 0.0 ? float( flMs / flAll ) : 0.0f );
+				if ( bThere || fl > 0.0005f )
 				{
 					v.push_back( { pE, pS, nCause, 0.0f, 0.0f, bThere } );
 					a.push_back( { fl } );
 				}
 			};
 			for ( dp::Id e : dp::kCauses )
-				Put( &d.b[ e ], nullptr, (int)e, d.Known() && d.abShown[ (size_t)e ], d.b[ e ].flMs );
+				Put( &d.b[ e ], nullptr, (int)e, Shown( e ), d.b[ e ].flMs );
 			for ( const dp::Saving &x : d.b.aSavings )
 				if ( bSaved )
-					Put( nullptr, &x, kSaving + (int)( &x - d.b.aSavings ), d.Known() && x.bOn && x.nTenths > 0, x.flMs );
+					Put( nullptr, &x, kSaving + (int)( &x - d.b.aSavings ), Saves( x ), x.flMs );
 			pictures::LayBar( a, w, flGap );
 			for ( size_t i = 0; i < v.size(); i++ )
 				v[ i ].x = a[ i ].x, v[ i ].W = a[ i ].W;
@@ -651,6 +659,7 @@ namespace gamescope::overlay
 			return h + 24.0f;
 		}
 
+		constexpr const char *kUltraNothing = "what it turns off is done in time for the refresh anyway";
 		float Savings( const Pen &g, const Now &d, float w )
 		{
 			float y = 0.0f;
@@ -667,7 +676,7 @@ namespace gamescope::overlay
 			dp::Saving u{ .pszLabel = "Ultra low latency", .pszRow = "display.ultra_low_latency", .bOn = bUltra };
 			u.eNumber = s_flUltra < 0.0f ? dp::Saving::Number::NoData : s_flUltra < (float)delaysave::kShown ? dp::Saving::Number::Nothing : dp::Saving::Number::Saves;
 			u.nTenths = dp::detail::Tenths( s_flUltra );
-			snprintf( u.szWhy, sizeof( u.szWhy ), "nothing is drawn over the game" );
+			snprintf( u.szWhy, sizeof( u.szWhy ), "%s", u.eNumber == dp::Saving::Number::Nothing ? kUltraNothing : "nothing is drawn over the game" );
 			SaveRow( g, 0.0f, y, w, u, kSaving + 2 );
 			return y + kSaveH;
 		}
@@ -777,8 +786,11 @@ namespace gamescope::overlay
 		}
 	}
 
+	static int s_nPageFrame = -9;   // the frame the profiler's page was last drawn in
 	float DelayCard( ui::CardPicture eWhat, ImVec2 vPos, float flWidth, bool bDraw, std::string *psGo )
 	{
+		if ( bDraw && eWhat == ui::CardPicture::DelayProfiler )
+			s_nPageFrame = ImGui::GetFrameCount();
 		if ( const int n = ImGui::GetFrameCount(); bDraw && n != s_nHotFrame )
 		{
 			// What the pointer was on in the last frame is lit in this one.
@@ -805,7 +817,8 @@ namespace gamescope::overlay
 
 	float DelayHeader( const ImRect &rc, bool bWord, bool bDraw )
 	{
-		const Now &d = Read();
+		// Calm, but the same number as the profiler's page while that is open beside it.
+		const Now &d = Read( ImGui::GetFrameCount() - s_nPageFrame <= 1 );
 		const Pen g{ ImVec2( rc.Min.x, rc.GetCenter().y ), bDraw };
 		const float s = Pick( 14.5f, 13.5f );
 		ImGui::PushID( "delayheader" );
@@ -849,6 +862,11 @@ namespace gamescope::overlay
 			const bool bOn = config::UltraLowLatency();
 			if ( s_flUltra < 0.0f )
 				t = bOn ? "How much it saves is known once it has been off." : "How much it saves is known as soon as the game shows new pictures.";
+			else if ( s_flUltra < (float)delaysave::kShown )
+			{
+				b = "0 ms";
+				t = std::string( bOn ? "saved right now: " : "to gain right now: " ) + kUltraNothing;
+			}
 			else
 			{
 				b = "~" + Tenths( dp::detail::Tenths( s_flUltra ) ) + " ms";

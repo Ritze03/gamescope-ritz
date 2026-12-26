@@ -18,6 +18,7 @@
 #include "FrameGen/HybridVariants.h"
 #include "Config/AppId.h"
 #include "Config/ConfigManager.h"
+#include "main.hpp"
 #include "Config/ProfileExport.h"
 #include "Overlay/FpsDisplay.h"
 #include "Overlay/Zoom.h"

@@ -182,3 +182,21 @@ TEST_CASE( "delay profile: with Motion blur the picture is half its window older
 	CHECK( b[ Id::Draw ].flMs == Approx( 0.4 ) );
 	CHECK( b[ Id::FrameGen ].eKind == Kind::Off );
 }
+
+// 60 fps on 144 Hz: a frame waits for the next refresh, half of one on average. The pictures after a
+// longer gap are those that waited longer, so a mean weighted by the gaps reads 0.55 refreshes.
+TEST_CASE( "The gliding mean counts every picture the same", "[delay_profile]" )
+{
+	Mean glide( Smooth::Glide );
+	const double flRefresh = 1e9 / 144.0;
+	double flSum = 0.0;
+	int n = 0;
+	for ( int i = 1; i < 1200; i++ )
+	{
+		const double flArrives = i * ( 1e9 / 60.2 ), flPaint = std::ceil( flArrives / flRefresh ) * flRefresh;
+		glide.Add( ( flPaint - flArrives ) / 1e6, uint64_t( flPaint ) );
+		if ( i > 300 )
+			flSum += glide.Get( uint64_t( flPaint ) ), n++;
+	}
+	CHECK( std::abs( flSum / n - 3.472 ) < 0.05 );
+}

@@ -144,6 +144,8 @@ out for play:
   then every 2 s again. Until the first one the old number stands; then it glides to the new one. No sign tells
   about it (the user: *"just do a fast measurement after such a change instead of showing that symbol because it also
   shifts around stuff"*); after a second without a number the head line says so.
+- **Beside the profiler's page the top bar shows the page's live number**, not the calm one: two totals side by side must
+  not contradict each other. The line under the page's name has no number for the same reason.
 - **Nothing beside the number moves** (the user: *"the different values shift it around"*): it stands at the right of a
   room for two digits before the point (`Number()`), with digits of one width. Whether a value is worked out is said in
   words, in the head line and on the card at the pointer (`Now::Note()`), never with a sign before it.
@@ -227,10 +229,33 @@ arrival shares, what is held back, the pacer's own hold, the menu's part and eve
 open a second line `status: delay behind the menu ...` has what the menu shows. `scripts/latency-bench` reads it (`delay` in
 `results.jsonl`) and has the modifiers `+nowake` and `+noout`.
 
-**Open (2026-12-26): not yet run on a live picture.** The stages, Frame generation and Motion blur in the total, the
-menu's projection and Ultra low latency rest on unit tests only (`tests/test_delay_{stages,menu,profile,savings}.cpp`).
-Still to hold against the bench: `fsr+hud+fx+blur`, `fg-ll` and `fg-smooth` at 60 on 144 and 120 on 280 Hz, the same
-with `+ultra`, the two status lines against each other (menu open and closed), and the cost below.
+**Against the bench, 2026-12-26** (before the fixes named below; one run of 80 samples each; ms; bench = sent until shown,
+which starts a hair before our total and, passed through, contains the host's latch):
+
+| Case | 60 on 144: bench / profiler | 120 on 280: bench / profiler |
+|---|---|---|
+| nothing on | 4.88 / 5.06 | 3.66 / 3.32 |
+| FSR + HUD + three effects | 4.97 / 4.99 | 3.52 / 3.29 |
+| the same, Ultra low latency | 5.16 / 4.96 | 3.66 / 3.30 |
+| Motion blur alone | 5.46 / 9.56 | 3.98 / 5.79 |
+| Frame generation, Low latency | 10.85 / 11.72 | 6.53 / 6.18 |
+| ... with Motion blur | 13.66 / 14.11 | 9.52 / 7.83 |
+| ... with Ultra low latency | 5.35 / 4.97 | 3.50 / 3.31 |
+| Frame generation, Smoothness | 15.63 / 19.46 | 9.98 / 11.14 |
+
+- **With made pictures the two are not the same measure.** The bench's marker flips as soon as a picture is half new, so it
+  reads early (estimated 4.85 and 2.4 ms). Corrected, Low latency adds 10.8 / 5.3 ms, and the profiler, with the wait of
+  Frame generation's own timer counted, 10.0 / 4.7; Smoothness 15.6 / 8.7 against 17.7 / 9.7.
+- **Motion blur**: the bench sees the first trace of a new frame, the profiler counts the average age of the mix. The
+  bench cannot confirm it.
+- **Ask for the status before the first sample** (`bench.py` does): after one slow picture at the start
+  (probably the first reading) the wake-up lead is wide for a second. That looked like 1 to 2 ms the profiler did not see.
+- **Menu open against closed**: with Frame generation within 0.2 ms. Without it "Waiting" read 0.4 to 0.9 ms too much: the
+  gliding mean weighted every picture by the time since the one before (`Mean`, test "counts every picture the same").
+- **Ultra low latency** saves what Frame generation and Motion blur add. FSR, HUD and effects cost about half a ms of
+  drawing on a fast card, which is done in time for the refresh anyway: 0.0 to 0.1 ms, and the switch says so.
+
+Not yet run live: the fixes above, and Motion blur behind the menu with a moving pointer.
 
 Known gap: behind the menu, an HDR game on a host without colour management counts as passed through although it is
 drawn (`DelayProfile_Drawn()` does not ask the backend for it).
@@ -243,6 +268,10 @@ lead's formula; and on at most ten composites a second (`kGpuEvery`) one timesta
 paint later without waiting. With frame generation on, its paint split already timed every composite (status-line
 statistics are kept apart). Nothing is added when a picture is passed through. The second draw for the HUD's
 share, its images and pipelines exist only while the menu is open. Nothing a paint decides reads any of it.
+Measured (2026-12-26, 120 fps, FSR, HUD, three effects) against the build before it: painting thread 2.1 against 2.2 % of a
+core, longest drawing 0.78 to 0.81 against 0.74 to 0.76 ms. The seconds of more CPU time right after a first start are not
+this: `cs_composite_blur.comp`, larger since the start animation blurs, is compiled in 33 variants (4.8 against 1.9 s of one
+core, once per driver and build, then from the driver's cache).
 
 ## For other painters
 
@@ -277,7 +306,7 @@ numbers agree everywhere:
   soft edges (`Pen::Soft()`, `kit::Box()` with `flFree` 1); the graph is drawn 0.25 s behind the newest
   sample and moves with the time, not with the samples.
 
-**The parts of a bar are shares of one fixed length** (`pictures::LayBar()`, 2026-12-26): every cause glides by itself, and
+**The parts of a bar are shares of one fixed length** (`pictures::LayBar()`, 2026-12-26): the share of every cause glides by itself, and
 at every moment their sum is made the whole bar. The user, of Frame generation being switched on: *"it quickly expands over
 the designated length, and then it gets shorter again. It shouldn't do that, it should just redistribute"*. A new part grows
 from nothing and fades in, one that goes shrinks and fades; `tests/test_pictures.cpp` checks every moment of every change.

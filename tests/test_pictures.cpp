@@ -1,4 +1,5 @@
 // The arithmetic behind the menu's pictures (src/Overlay/PictureMath.h).
+#include <numeric>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
@@ -125,9 +126,15 @@ TEST_CASE( "the cost of a Motion version follows Quality and the pictures made",
 // ---- a bar whose parts come and go (LayBar) -------------------------------------
 TEST_CASE( "the parts of a bar are shares of one length at every moment", "[pictures]" )
 {
-	// Sizes from one state to another, each at its own pace, as the glides are.
-	const std::vector<std::vector<float>> states = { { 0, 0, 0, 3.5f, 0.4f, 1.4f }, { 0, 9.5f, 0, 5.9f, 0.3f, 0 }, { 0, 9.5f, 1.8f, 5.9f, 0.3f, 0 },
+	// The shares from one state (ms) to another, each at its own pace, as the glides are.
+	std::vector<std::vector<float>> states = { { 0, 0, 0, 3.5f, 0.4f, 1.4f }, { 0, 9.5f, 0, 5.9f, 0.3f, 0 }, { 0, 9.5f, 1.8f, 5.9f, 0.3f, 0 },
 		{ 0, 0, 0, 0, 0.1f, 0 }, { 14.0f, 0, 0, 3.0f, 0.1f, 1.5f } };
+	for ( auto &s : states )
+	{
+		const float flAll = std::accumulate( s.begin(), s.end(), 0.0f );
+		for ( float &fl : s )
+			fl /= flAll;
+	}
 	for ( const auto &from : states )
 		for ( const auto &to : states )
 			for ( const auto &[ w, gap ] : { std::pair{ 44.0f, 1.5f }, { 800.0f, 3.0f } } )
@@ -145,7 +152,7 @@ TEST_CASE( "the parts of a bar are shares of one length at every moment", "[pict
 						{
 							REQUIRE( p.x >= at - 1e-3f );                    // in order, never one over the other
 							flHoles += p.x - at;
-							REQUIRE( p.x - at <= 2.0f * gap + 1e-3f );       // no hole but the gap (and a sliver in it)
+							REQUIRE( p.x - at <= 3.0f * gap + 1e-3f );       // no hole but the gap (and up to two parts in it that are thinner than a gap)
 							at = p.x + p.W;
 							flSeen += p.W;
 						}
