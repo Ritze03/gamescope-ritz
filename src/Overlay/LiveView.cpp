@@ -45,6 +45,7 @@ namespace gamescope::overlay
 			uint64_t ulId = 0, ulNs = 0;
 			bool bAfter = false;
 			NativeEffectsState_t effects;   // that made the "after" half
+			LiveEffect eWithout = LiveEffect::Nothing;
 		};
 		struct Slot
 		{
@@ -86,6 +87,26 @@ namespace gamescope::overlay
 
 		ImGuiContext *s_pCtx = nullptr;
 		uint64_t s_ulAskedNs = 0;       // by anybody
+		LiveEffect s_eWithout = LiveEffect::Nothing;
+		uint64_t s_ulWithoutNs = 0;     // asked for
+
+		bool *Flag( NativeEffectsState_t &s, LiveEffect e )
+		{
+			switch ( e )
+			{
+				case LiveEffect::Saturation:           return &s.bSaturation;
+				case LiveEffect::Vibrancy:             return &s.bVibrancy;
+				case LiveEffect::ColorBoost:           return &s.bColorBoost;
+				case LiveEffect::PreSharpen:           return &s.bPreSharpen;
+				case LiveEffect::Sharpener:            return &s.bSharpener;
+				case LiveEffect::Bloom:                return &s.bBloom;
+				case LiveEffect::ShadowControl:        return &s.bShadowLift;
+				case LiveEffect::AdaptiveBrightness:   return &s.bAdaptiveBrightness;
+				case LiveEffect::AdaptiveGamma:        return &s.bAdaptiveGamma;
+				case LiveEffect::AdaptiveBrightnessV2: return &s.bAdaptiveV2;
+				default:                               return nullptr;
+			}
+		}
 		uint64_t s_ulCompositeNs = 0;   // the newest composite
 		bool s_bAllocated = false;
 
@@ -251,7 +272,8 @@ namespace gamescope::overlay
 			return vulkan_live_copy( pCmd, pSrc, eColorspace, to.tex, { r.x0, r.y0, r.W() / float( size.w ), r.H() / float( size.h ), size.w, size.h } );
 		}
 
-		void Record( CVulkanCmdBuffer *pCmd, Slot &s, const LiveViewInput &in, uint64_t ulNow )
+		// pBefore: the picture to compare with, null while it is not made because nothing is due.
+		void Record( CVulkanCmdBuffer *pCmd, Slot &s, const LiveViewInput &in, const Rc<CVulkanTexture> &pBefore, LiveEffect eWithout, uint64_t ulNow )
 		{
 			const uint32_t w = in.pBefore->width(), h = in.pBefore->height();
 			Content c;
@@ -263,6 +285,7 @@ namespace gamescope::overlay
 			c.ulNs = in.ulCommitNs;
 			c.bAfter = bool( in.pAfter );
 			c.effects = g_nativeEffects;
+			c.eWithout = eWithout;
 
 			// The newest picture there is already shows this frame (an effect may change on a still one).
 			const Content &have = s.content[ s.bNewer ? !s.nFront : s.nFront ];
@@ -275,13 +298,13 @@ namespace gamescope::overlay
 			}
 			// Changed effects are seen one paint after they are copied, and a still game brings none. Only
 			// a change asks: with "an effect is on" a still game would be painted without end.
-			if ( c.bAfter != have.bAfter || ( c.bAfter && !( c.effects == have.effects ) ) )
+			if ( c.bAfter != have.bAfter || ( c.bAfter && ( !( c.effects == have.effects ) || c.eWithout != have.eWithout ) ) )
 				force_repaint();
-			if ( !live::Due( ulNow, s.ulRecordedNs ) )
+			if ( !live::Due( ulNow, s.ulRecordedNs ) || !pBefore )
 				return;
 
 			const int nBack = !s.nFront;
-			if ( !Copy( pCmd, in.pBefore, in.eColorspace, s.img[ nBack ][ 0 ], c.game, c.size )
+			if ( !Copy( pCmd, pBefore, in.eColorspace, s.img[ nBack ][ 0 ], c.game, c.size )
 				|| ( c.bAfter && !Copy( pCmd, in.pAfter, in.eColorspace, s.img[ nBack ][ 1 ], c.game, c.size, &s.img[ nBack ][ 0 ] ) ) )
 			{
 				s.bFailed = true;
@@ -298,7 +321,11 @@ namespace gamescope::overlay
 			const uint64_t ulNs = bGame && in.ulCommitNs ? in.ulCommitNs : ulNow;
 			if ( ( in.ulCommitId == s.ulLastId && ( bGame || !in.bSubstituted ) ) || ulNs - s.ulLastNs + 500'000 < s.ulEveryNs )
 				return;
-			const Rc<CVulkanTexture> &pSrc = bGame ? in.pGame : in.pAfter ? in.pAfter : in.pBefore;
+			// Both rows with the effects: they compare frames, nothing else.
+			Rc<CVulkanTexture> pSrc = in.pAfter ? in.pAfter : bGame ? in.pGame : in.pBefore;
+			if ( bGame && in.pAfter && in.bSubstituted )
+				if ( pSrc = in.fnGrade( in.pGame, in.effects, UINT32_MAX ); !pSrc )
+					pSrc = in.pGame;
 			const live::Rect r{ 0.0f, 0.0f, float( pSrc->width() ), float( pSrc->height() ) };
 			const live::Size size = live::CopySize( r.W(), r.H(), std::min( s.vBox.x, kStripMaxW ), std::min( s.vBox.y, kStripMaxH ) );
 			const int n = int( s.ulWritten % kStripImages );
@@ -337,9 +364,26 @@ namespace gamescope::overlay
 		const bool bLog = cv_ritz_live_view_log;
 		const bool bTimed = bLog && CostBegin( pCmd );
 
+		// What "before" is: without any effect, or without the one that is compared.
+		Rc<CVulkanTexture> pBefore = in.pBefore;
+		LiveEffect eWithout = LiveEffect::Nothing;
+		NativeEffectsState_t others = in.effects;
+		if ( bool *pb = in.pAfter && Asked( s_ulWithoutNs, ulPaint ) ? Flag( others, s_eWithout ) : nullptr; pb && *pb )
+		{
+			eWithout = s_eWithout;
+			*pb = others.bPreviewSplit = false;
+			if ( others.AnyEnabled() )
+			{
+				pBefore = nullptr;
+				for ( const Slot *s : { &s_Whole, &s_Region[ 0 ], &s_Region[ 1 ], &s_Region[ 2 ], &s_Region[ 3 ] } )
+					if ( !pBefore && !s->bFailed && Asked( s->ulAskedNs, ulPaint ) && live::Due( ulNow, s->ulRecordedNs ) )
+						pBefore = in.fnGrade( in.pBefore, others, uint32_t( eWithout ) );
+			}
+		}
+
 		for ( Slot *s : { &s_Whole, &s_Region[ 0 ], &s_Region[ 1 ], &s_Region[ 2 ], &s_Region[ 3 ] } )
 			if ( !s->bFailed && Asked( s->ulAskedNs, ulPaint ) )
-				Record( pCmd, *s, in, ulNow );
+				Record( pCmd, *s, in, pBefore, eWithout, ulNow );
 		for ( int i = 0; i < 2; i++ )
 			if ( !s_Strip[ i ].bFailed && Asked( s_Strip[ i ].ulAskedNs, ulPaint ) )
 				Record( pCmd, s_Strip[ i ], i == int( LiveFrames::Game ), in, ulNow );
@@ -446,6 +490,12 @@ namespace gamescope::overlay
 		p.ulFrame = c.ulId;
 		p.ulFrameNs = c.ulNs;
 		return p;
+	}
+
+	void LiveView_Compare( LiveEffect e )
+	{
+		s_eWithout = e;
+		s_ulWithoutNs = PaintNs();
 	}
 
 	const LivePicture &LiveView_GetWhole( ImVec2 vDrawn ) { return Get( s_Whole, vDrawn ); }

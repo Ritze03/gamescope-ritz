@@ -1,3 +1,4 @@
+#include <array>
 // The pure parts of what the overlay's themes build on (superdoc/ui/THEME-API.md).
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -88,6 +89,41 @@ TEST_CASE( "cursor shapes: the table is usable", "[theme_api]" )
 	REQUIRE( overlay::PointerShapeIndex( "sparkly" ) == 0 );
 	REQUIRE_FALSE( overlay::CursorIsConvex( overlay::PointerShapeById( "pointy" ).outline ) );
 	REQUIRE( overlay::CursorIsConvex( overlay::PointerShapeById( "soft" ).outline ) );
+}
+
+// The size setting means the same for both, so nobody has to change it with the shape.
+TEST_CASE( "cursor shapes: Soft covers what Default covers", "[theme_api]" )
+{
+	using namespace overlay;
+	const PointerShape &def = PointerShapeById( "default" ), &soft = PointerShapeById( "soft" );
+	for ( const float flStroke : { 1.0f, 2.0f, 3.0f, 6.0f } )
+		for ( const float flScale : { 0.5f, 0.8f, 1.0f, 1.5f, 2.0f, 3.0f } )
+		{
+			INFO( "stroke " << flStroke << ", size " << flScale );
+			// In a game.
+			const CursorPaint paint{ .flScale = flScale, .flStroke = flStroke, .uOutlineRgb = 0x36BDDD };
+			const CursorBitmap a = RasteriseCursor( def, paint ), b = RasteriseCursor( soft, paint );
+			CHECK( a.nWidth == b.nWidth );
+			CHECK( a.nHeight == b.nHeight );
+			// The pixel at the hot spot is a drawn one.
+			CHECK( ( b.argb[ (size_t)b.nHotY * b.nWidth + b.nHotX ] >> 24 ) > 0 );
+			// In the menu, where a corner's miter counts.
+			const auto Box = [ & ]( PointerShape s )
+			{
+				const std::vector<CursorPoint> v = CursorMiteredOutline( s, flStroke );
+				s.outline = v;
+				std::array<float, 4> r = { 1e9f, 1e9f, -1e9f, -1e9f };
+				for ( s.nTipVertex = 0; s.nTipVertex < (int)v.size(); s.nTipVertex++ )
+				{
+					const CursorPoint o = CursorTipOffset( s, flStroke, true ), p = v[ s.nTipVertex ];
+					r = { std::min( r[ 0 ], p.x + o.x ), std::min( r[ 1 ], p.y + o.y ), std::max( r[ 2 ], p.x + o.x ), std::max( r[ 3 ], p.y + o.y ) };
+				}
+				return r;
+			};
+			const auto x = Box( def ), y = Box( soft );
+			for ( int i = 0; i < 4; i++ )
+				CHECK( std::abs( x[ i ] - y[ i ] ) * flScale < 0.5f );
+		}
 }
 
 TEST_CASE( "cursor shapes: concave outline, detail and fixed hotspot rasterise", "[theme_api]" )

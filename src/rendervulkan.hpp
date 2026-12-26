@@ -1063,6 +1063,9 @@ struct VulkanOutput_t
 	// the life of the output; its contents are the effect's cross-frame
 	// state, so it is never re-created on a resolution change.
 	gamescope::OwningRc<CVulkanTexture> effectsHistory;
+	// The same two for the menu's picture without one effect (record_menu_effects()); the output only
+	// lives while such a picture is asked for.
+	gamescope::OwningRc<CVulkanTexture> effectsMenuOutput, effectsMenuHistory;
 	// Host-mappable staging for the `effects_ab_log` debug readback: a copy
 	// of the history, and one probe pixel of effectsOutput. Created on the
 	// first logged frame, kept; only touched while a log is armed.

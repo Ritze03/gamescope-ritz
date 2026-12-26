@@ -25,11 +25,17 @@ namespace gamescope::overlay
 {
 	enum class LiveSource { Whole, Crop };
 
+	// The effects of the Shaders page. LiveView_Compare( e ), every frame: "before" is then the picture
+	// with every effect that is on but this one, instead of the picture with none. Costs a second pass
+	// of the effects per new picture while e is on; nothing while it is off.
+	enum class LiveEffect { Nothing, Saturation, Vibrancy, ColorBoost, PreSharpen, Sharpener, Bloom, ShadowControl, AdaptiveBrightness, AdaptiveGamma, AdaptiveBrightnessV2 };
+	void LiveView_Compare( LiveEffect e );
+
 	struct LivePicture
 	{
 		bool         bReady = false;        // == Live; else show pszReason, or the still
 		const char  *pszReason = "";
-		ImTextureRef texBefore, texAfter;   // for ImDrawList::AddImage; the same with no effect on
+		ImTextureRef texBefore, texAfter;   // for ImDrawList::AddImage; the same with no effect on. Before: see LiveView_Compare()
 		ImVec2       uvMax;                 // the picture's bottom right in both; the top left is 0,0
 		int          nWidth = 0, nHeight = 0;   // picture pixels; 0 = there is none, not even an old one
 		int          nGameWidth = 0, nGameHeight = 0;

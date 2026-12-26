@@ -12,6 +12,11 @@ All notable user-facing changes, newest first. Categories:
 ### Fixed
 - **Switches on the right of the menu**: effects and other settings that are off can now
   be turned on there too, not only turned off.
+- **Shaders comparison**: with an effect selected the left half now shows the game with
+  all your other effects, so you see what this one does.
+- **Frame generation picture**: both rows of frames now show your effects.
+- **Soft cursor**: has the same size as the default one now.
+- **Highlight behind tiles**: is equally wide on all sides.
 
 ## 2026-12-25
 

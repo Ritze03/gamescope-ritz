@@ -16,6 +16,18 @@ blur and the darkening, before the scaling to the screen, and both without and w
 It is the picture **before upscaling**, so FSR/NIS are not in it (for that, see [peek.md](peek.md)). ReShade
 effects and generated frames are part of "before", as they come earlier in the frame.
 
+**A comparison isolates one setting.** `LiveView_Compare( effect )`, called every frame, makes "before" the
+picture with every effect that is on **except that one**, and "after" stays what the game is really shown
+with. The Shaders picture does this for the selected effect ("Without Bloom" / "With Bloom"); with nothing
+selected it compares with no effect at all, and an effect that is off has no second half ("Bloom is off":
+the game as it is, so that the switch visibly does something). `Why:` the owner: against the raw picture
+the left half "basically tells the user nothing". A ReShade file is in both halves, it has no row to select.
+It is a second run of the same pre-pass (`record_menu_effects()` over `record_effects()` in
+`src/rendervulkan.cpp`) with an output and an **adaptation history of its own**, because the adaptive
+effects measure what the others left them. It only runs when a new picture is due, and its image is given
+back when no picture is asked for. The two rows of frames of Frame generation use the same run, so that
+both show the effects.
+
 ## How it works
 
 - **Where:** `LiveView_Record()` (`src/Overlay/LiveView.cpp`), called in `vulkan_composite()` after the
@@ -70,6 +82,7 @@ memory) on a Radeon RX 7900 XTX (RADV), per picture, i.e. at most 75 times a sec
 |---|---|---|
 | whole picture, GPU | 0.015 ms | 0.07 ms |
 | with an effect on (before and after) | 0.03 ms | 0.14 ms |
+| six effects on, one of them selected (second pre-pass) | 0.17 ms | 0.51 ms |
 | whole, 3 regions and both strips, effects on | 0.06 ms | 0.25 ms |
 | CPU, recording | 0.01 to 0.02 ms | the same |
 | memory, whole picture (with effects) | 1.3 MiB (2.5) | 5 MiB (10) |

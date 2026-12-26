@@ -5749,6 +5749,379 @@ static uint32_t blur_colorspace_mask( const FrameInfo_t *pFrameInfo, uint32_t uL
 	return pFrameInfo->colorspaceMask() & ( ( 1u << ( 3u * uLayers ) ) - 1u );   // descriptor_set.h's colorspace_max_bits
 }
 
+// Records the pre-pass: every dispatch of the effects that are on in `state`, over pSrc, into pOut.
+// The scratch images they need exist already, and what has none is off in `state`. No pHistory: no
+// adaptive effect. bShown: this is what the game is shown with, not a picture for the menu, so it is
+// timed and may feed the before/after strip.
+static void record_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTexture> &pSrc, const NativeEffectsState_t &state, float flAbDt,
+	const gamescope::OwningRc<CVulkanTexture> &pHistory, bool bHistoryCreated, bool bResetHistory, const gamescope::OwningRc<CVulkanTexture> &pOut, bool bShown )
+{
+	const uint32_t uWidth = pSrc->width(), uHeight = pSrc->height();
+	const bool bHaveHistory = pHistory != nullptr, bBloom = state.bBloom, bV2 = state.bAdaptiveV2, bV2Clarity = bV2 && state.flV2Clarity > 0.0f;
+
+	// One upload for every dispatch this block records: the
+	// measure pass and the per-pixel pass (and, on the frames
+	// it runs, V2's three guided-filter passes) all read the
+	// same effects_t block, and the descriptor offset
+	// uploadConstants() records persists until the next
+	// upload.
+	pCmd->uploadConstants<EffectsPushData_t>( state, flAbDt, bResetHistory, uHeight );
+
+	// Encoded in, encoded out: setTextureSrgb(0, true) selects the
+	// raw UNORM view (srgbView() == "values still sRGB-encoded";
+	// bind_all_layers does the same for SRGB layers), and the
+	// storage targets are written through their UNORM views too.
+	pCmd->bindTexture( 0, pSrc );
+	pCmd->setTextureSrgb( 0, true );
+	pCmd->setSamplerUnnormalized( 0, true );
+	pCmd->setSamplerNearest( 0, true );
+
+	// GPU TIMESTAMP (NEW 2026-09-14, Stage 0): brackets the
+	// WHOLE pre-pass -- measure, Bloom, V2's guided filter
+	// (Clarity's fine pair included), and the per-pixel
+	// apply below -- with effects_gpu_timer_end() at the
+	// other end, right before the sampler slots are
+	// cleared. No-op if the device does not support
+	// timestamps.
+	if ( bShown )
+		effects_gpu_timer_begin( pCmd );
+
+	if ( bHaveHistory )
+	{
+		// Adaptive Brightness measure/adapt: one workgroup that
+		// measures the graded base layer (mean + three
+		// percentiles) and blends the results into the 4x1
+		// history, which the per-pixel pass below
+		// reads THIS frame (no lag). Runs whenever the pre-pass
+		// runs (regardless of the switch), matching the .fx's
+		// Adapt pass -- but unlike the .fx, this history is
+		// NOT kept warm by tracking through a gap where the
+		// pre-pass doesn't run at all (see
+		// s_bEffectsPassRanLastTime above): a fully-off
+		// Adaptive Brightness stops this dispatch outright
+		// rather than paying full composite (DRM direct
+		// scanout would otherwise be defeated) to keep
+		// tracking an inactive effect, and resuming instead
+		// resets straight to the current measurement.
+		//
+		// HISTORY BARRIERS -- read carefully, this is the part a
+		// different driver would break silently. The history is
+		// bound to this dispatch both as sampler slot
+		// VKR_EFFECTS_HISTORY_SLOT and as the storage target, and
+		// dispatch() drives CVulkanCmdBuffer's per-command-buffer
+		// m_textureState in this order:
+		//   1. prepareSrcImage(history) -- first sight of the
+		//      image this command buffer: tracked with
+		//      discarded=false. Then prepareDestImage(history)
+		//      returns early (already tracked), so it does NOT
+		//      set discarded=true the way it does for a target it
+		//      sees first. insertBarrier() therefore emits either
+		//      nothing for the history (steady state: not dirty,
+		//      not discarded) or GENERAL->GENERAL -- never
+		//      oldLayout=UNDEFINED, which would license the driver
+		//      to drop last frame's value. That is what makes the
+		//      persistence a contract instead of the empirical
+		//      luck the .fx relied on (DECISIONS.md #14 spike).
+		//   2. The one exception is the creation frame: the
+		//      VkImage is genuinely in UNDEFINED layout, so
+		//      discardImage() below marks it discarded FIRST
+		//      (emplace wins; prepareSrcImage's emplace then no-
+		//      ops), insertBarrier() emits UNDEFINED->GENERAL, and
+		//      kResetHistory tells the shader not to read it.
+		//   3. dispatch() ends with markDirty(history). The per-
+		//      pixel dispatch below binds the history as a source
+		//      again; its insertBarrier() sees dirty=true and
+		//      emits srcAccess=SHADER_WRITE -> dstAccess=SHADER_READ,
+		//      GENERAL->GENERAL, ALL_COMMANDS->ALL_COMMANDS: the
+		//      read-after-write hazard between the two dispatches,
+		//      closed.
+		//   4. Across frames: the barrier in step 3 made frame
+		//      N's write available to every later shader read on
+		//      this queue (and the fresh command buffer's
+		//      m_textureState starts empty, so frame N+1 goes
+		//      through step 1 again). Frame N+1's measure dispatch
+		//      overwrites the texel frame N's per-pixel pass read
+		//      (a WAR hazard, execution-only): insertBarrier()
+		//      records a vkCmdPipelineBarrier ALL_COMMANDS ->
+		//      ALL_COMMANDS unconditionally, even with zero image
+		//      barriers, and pipeline barriers order against all
+		//      earlier work on the same queue across command
+		//      buffers, so N's read completes before N+1's write.
+		//      Every vulkan_composite() runs on this compute
+		//      queue; nothing else touches the history.
+		if ( bHistoryCreated )
+			pCmd->discardImage( pHistory.get() );
+		pCmd->bindTexture( VKR_EFFECTS_HISTORY_SLOT, pHistory );
+		pCmd->setTextureSrgb( VKR_EFFECTS_HISTORY_SLOT, true );
+		pCmd->setSamplerUnnormalized( VKR_EFFECTS_HISTORY_SLOT, true );
+		pCmd->setSamplerNearest( VKR_EFFECTS_HISTORY_SLOT, true );
+
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_MEASURE ) );
+		pCmd->bindTarget( pHistory );
+		pCmd->dispatch( 1, 1, 1 );
+
+		// The Inspector's before/after strip, when it has
+		// asked for a frame. Here and not elsewhere because
+		// this is the one point where BOTH halves of what it
+		// needs are current: slot 0 still holds layer 0 on
+		// the raw view, and the history one line above now
+		// holds this frame's statistics. Only an adaptive
+		// effect's own switch arms it, so this never runs
+		// on a frame neither is on for -- Adaptive Gamma
+		// shares the strip (they are mutually exclusive,
+		// so only one of them can ever be previewing).
+		// Adaptive Brightness V2 (2026-09-14) is armed here
+		// too, in EITHER Adaptation mode: its own preview
+		// re-derives the content anchor from the captured
+		// pixels directly (EffectPreviewMath.h), so it does
+		// not need NeedsStatistics()'s "Scene mode only"
+		// gate the way the GPU pass's history dependency does.
+		if ( bShown && ( state.NeedsStatistics() || state.bAdaptiveV2 ) )
+			effects_preview_record( pCmd );
+	}
+
+	// BLOOM'S THREE DISPATCHES. Bloom is the only effect in
+	// this pass that is not a per-pixel function, so it is
+	// the only one that needs work of its own before the
+	// per-pixel pass runs:
+	//
+	//   1. bright pass + 8x downsample  layer0 -> bloomA
+	//   2. separable Gaussian, horizontal  bloomA -> bloomB
+	//   3. ... and vertical                bloomB -> bloomA
+	//
+	// and cs_effects_layer0.comp below then samples bloomA
+	// bilinearly and screens it on. Everything after the
+	// first pass runs at 1/64 of the frame's pixels, which is
+	// what makes a wide, genuinely Gaussian glow affordable
+	// here; see superdoc/features/shader-effects.md's Bloom
+	// section for the cost breakdown.
+	//
+	// The ping-pong needs no hand-written barriers: every
+	// dispatch() calls prepareSrcImage() on each bound
+	// texture and prepareDestImage() on the target, and
+	// insertBarrier() emits the read-after-write between them
+	// (and, unconditionally, an ALL_COMMANDS execution
+	// dependency, which is what orders the write-after-read
+	// when pass 3 writes the texture pass 2 was reading).
+	// Nothing here is cross-frame state, so a first-sight
+	// UNDEFINED discard on either texture is correct: pass 1
+	// writes every texel of A and pass 2 every texel of B.
+	//
+	// Slot 0 is still the base layer from the bind above --
+	// pass 1 needs exactly that, with the same raw UNORM view
+	// and the same unnormalised nearest sampler grade()'s
+	// taps use everywhere else.
+	if ( bBloom )
+	{
+		const uint32_t uBloomW = g_output.effectsBloomA->width();
+		const uint32_t uBloomH = g_output.effectsBloomA->height();
+		const int nBloomGroup = 8;   // == the bloom shaders' local_size
+		const uint32_t uGroupsX = div_roundup( uBloomW, nBloomGroup );
+		const uint32_t uGroupsY = div_roundup( uBloomH, nBloomGroup );
+
+		auto BindBloomSource = [&]( const gamescope::OwningRc<CVulkanTexture> &tex )
+		{
+			pCmd->bindTexture( VKR_EFFECTS_BLOOM_SLOT, tex );
+			pCmd->setTextureSrgb( VKR_EFFECTS_BLOOM_SLOT, true );
+			pCmd->setSamplerUnnormalized( VKR_EFFECTS_BLOOM_SLOT, true );
+			pCmd->setSamplerNearest( VKR_EFFECTS_BLOOM_SLOT, true );
+		};
+
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_DOWN ) );
+		pCmd->bindTarget( g_output.effectsBloomA );
+		pCmd->dispatch( uGroupsX, uGroupsY );
+
+		BindBloomSource( g_output.effectsBloomA );
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_BLURH ) );
+		pCmd->bindTarget( g_output.effectsBloomB );
+		pCmd->dispatch( uGroupsX, uGroupsY );
+
+		BindBloomSource( g_output.effectsBloomB );
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_BLURV ) );
+		pCmd->bindTarget( g_output.effectsBloomA );
+		pCmd->dispatch( uGroupsX, uGroupsY );
+
+		// ... and leave the finished glow bound for the
+		// per-pixel pass below.
+		BindBloomSource( g_output.effectsBloomA );
+	}
+
+	// ADAPTIVE BRIGHTNESS V2's THREE DISPATCHES (NEW
+	// 2026-09-14) -- Stage 2's guided filter, the same
+	// ping-pong shape as Bloom's block just above:
+	//
+	//   1. quarter-res luma down pass     layer0 -> v2A.r
+	//   2. guided filter's first box      v2A    -> v2B.rg
+	//   3. ... and its second (smoothing)  v2B    -> v2A.rg
+	//
+	// and cs_effects_layer0.comp below then samples v2A
+	// bilinearly for the base B(p) = a * Y(p) + b. Slot 0 is
+	// still the base layer from the bind far above -- pass 1
+	// needs exactly that, same raw UNORM view, same
+	// unnormalised nearest sampler grade()'s taps use
+	// everywhere else. No hand-written barriers needed, for
+	// the same reason Bloom's ping-pong needs none: every
+	// dispatch() calls prepareSrcImage()/prepareDestImage()
+	// and insertBarrier() orders the read-after-write
+	// between them.
+	if ( bV2 )
+	{
+		const uint32_t uV2W = g_output.effectsV2A->width();
+		const uint32_t uV2H = g_output.effectsV2A->height();
+		const int nV2Group = 8;   // == the v2 shaders' local_size
+		const uint32_t uGroupsX = div_roundup( uV2W, nV2Group );
+		const uint32_t uGroupsY = div_roundup( uV2H, nV2Group );
+
+		auto BindV2Source = [&]( const gamescope::OwningRc<CVulkanTexture> &tex )
+		{
+			pCmd->bindTexture( VKR_EFFECTS_V2_SLOT, tex );
+			pCmd->setTextureSrgb( VKR_EFFECTS_V2_SLOT, true );
+			pCmd->setSamplerUnnormalized( VKR_EFFECTS_V2_SLOT, true );
+			pCmd->setSamplerNearest( VKR_EFFECTS_V2_SLOT, true );
+		};
+
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_DOWN ) );
+		pCmd->bindTarget( g_output.effectsV2A );
+		pCmd->dispatch( uGroupsX, uGroupsY );
+
+		BindV2Source( g_output.effectsV2A );
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX1 ) );
+		pCmd->bindTarget( g_output.effectsV2B );
+		pCmd->dispatch( uGroupsX, uGroupsY );
+
+		// STAGE 3 CLARITY'S FINE BOX1 (NEW 2026-09-14): reads
+		// the SAME Y4 the coarse box1 just read -- v2A is
+		// still untouched by anything downstream at this
+		// point (box1 wrote to v2B, not v2A), so this MUST
+		// run here, before the coarse box2 dispatch below
+		// overwrites v2A with (a, b) and destroys Y4. See
+		// update_effects_v2_fine_images()'s own comment for
+		// why this is a second buffer pair, not a widened
+		// v2A/B.
+		if ( bV2Clarity )
+		{
+			BindV2Source( g_output.effectsV2A );
+			pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX1_FINE ) );
+			pCmd->bindTarget( g_output.effectsV2FineB );
+			pCmd->dispatch( uGroupsX, uGroupsY );
+		}
+
+		BindV2Source( g_output.effectsV2B );
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX2 ) );
+		pCmd->bindTarget( g_output.effectsV2A );
+		pCmd->dispatch( uGroupsX, uGroupsY );
+
+		// ... and the fine pair's own second box, smoothing
+		// what box1_fine wrote -- independent of the coarse
+		// box2 above (different source, different target),
+		// so the order between these two is a formality.
+		if ( bV2Clarity )
+		{
+			BindV2Source( g_output.effectsV2FineB );
+			pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX2_FINE ) );
+			pCmd->bindTarget( g_output.effectsV2FineA );
+			pCmd->dispatch( uGroupsX, uGroupsY );
+		}
+
+		// ... and leave the finished coefficients bound for
+		// the per-pixel pass below: the coarse pair on its
+		// usual slot, the fine pair (if built this frame) on
+		// its own second slot -- cs_effects_layer0.comp reads
+		// BOTH at once (v2_coef_sample() and
+		// v2_coef_sample_fine()), unlike every other ping-
+		// pong pair here, which only ever needs its last
+		// write.
+		BindV2Source( g_output.effectsV2A );
+		if ( bV2Clarity )
+		{
+			pCmd->bindTexture( VKR_EFFECTS_V2_FINE_SLOT, g_output.effectsV2FineA );
+			pCmd->setTextureSrgb( VKR_EFFECTS_V2_FINE_SLOT, true );
+			pCmd->setSamplerUnnormalized( VKR_EFFECTS_V2_FINE_SLOT, true );
+			pCmd->setSamplerNearest( VKR_EFFECTS_V2_FINE_SLOT, true );
+		}
+	}
+
+	// THE SHARPENER'S EDGE PASS (NEW 2026-12-24): layer0 ->
+	// effectsSharp, full size. Both this pass and the per-pixel
+	// one below use textureGather, which needs a NORMALISED
+	// sampler; slot 0 goes back to the unnormalised one right
+	// after (the per-pixel pass only fetches from it).
+	if ( state.bSharpener )
+	{
+		pCmd->setSamplerUnnormalized( 0, false );
+		pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_SHARP_EDGES ) );
+		pCmd->bindTarget( g_output.effectsSharp );
+		pCmd->dispatch( div_roundup( uWidth, 8u ), div_roundup( uHeight, 8u ) );
+		pCmd->setSamplerUnnormalized( 0, true );
+
+		pCmd->bindTexture( VKR_EFFECTS_SHARP_SLOT, g_output.effectsSharp );
+		pCmd->setTextureSrgb( VKR_EFFECTS_SHARP_SLOT, true );
+		pCmd->setSamplerUnnormalized( VKR_EFFECTS_SHARP_SLOT, false );
+		pCmd->setSamplerNearest( VKR_EFFECTS_SHARP_SLOT, true );
+	}
+
+	pCmd->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_LAYER0 ) );
+	pCmd->bindTarget( pOut );
+
+	const int nPixelsPerGroup = 8;
+	pCmd->dispatch( div_roundup( uWidth, nPixelsPerGroup ), div_roundup( uHeight, nPixelsPerGroup ) );
+
+	// GPU TIMESTAMP (NEW 2026-09-14, Stage 0): the other
+	// half of the pair opened above.
+	if ( bShown )
+		effects_gpu_timer_end( pCmd );
+
+	// Leave slots 1 and 2 clear for the FSR/NIS/blit
+	// dispatches that follow; they bind layers 0..n-1 and
+	// would otherwise carry a stray history or glow
+	// descriptor on frames with fewer layers than that.
+	pCmd->bindTexture( VKR_EFFECTS_HISTORY_SLOT, nullptr );
+	pCmd->bindTexture( VKR_EFFECTS_BLOOM_SLOT, nullptr );
+	pCmd->bindTexture( VKR_EFFECTS_V2_SLOT, nullptr );
+	pCmd->bindTexture( VKR_EFFECTS_V2_FINE_SLOT, nullptr );
+	pCmd->bindTexture( VKR_EFFECTS_SHARP_SLOT, nullptr );
+}
+
+// ---- a second pass for the menu's pictures (Overlay/LiveView.h) ---------------------------------
+// The game with other effects than it is shown with: all but the one that is being judged. The same
+// pass with an output and a history of its own, because the adaptive effects measure what the others
+// left them. Null: no memory.
+static gamescope::Rc<CVulkanTexture> record_menu_effects( CVulkanCmdBuffer *pCmd, const gamescope::Rc<CVulkanTexture> &pSrc, const NativeEffectsState_t &state, uint32_t uWhat )
+{
+	static uint32_t s_uWhat = 0;
+	static uint64_t s_ulLast = 0;
+	CVulkanTexture::createFlags flags;
+	flags.bSampled = flags.bStorage = true;
+	const uint32_t uFormat = effects_storage_format( pSrc->drmFormat() );
+	gamescope::OwningRc<CVulkanTexture> &pOut = g_output.effectsMenuOutput, &pHistory = g_output.effectsMenuHistory;
+	if ( !pOut || pOut->width() != pSrc->width() || pOut->height() != pSrc->height() || pOut->drmFormat() != uFormat )
+	{
+		pOut = new CVulkanTexture();
+		if ( !pOut->BInit( pSrc->width(), pSrc->height(), 1u, uFormat, flags, nullptr ) )
+		{
+			pOut = nullptr;
+			return nullptr;
+		}
+	}
+	const bool bCreated = !pHistory;
+	if ( bCreated )
+	{
+		pHistory = new CVulkanTexture();
+		if ( !pHistory->BInit( kEffectsHistoryWidth, kEffectsHistoryHeight, 1u, DRM_FORMAT_ABGR8888, flags, nullptr ) )
+		{
+			pHistory = nullptr;
+			return nullptr;
+		}
+	}
+	const uint64_t ulNow = get_time_in_nanos();
+	const float flDt = float( ulNow - s_ulLast ) * 1e-9f;
+	const bool bReset = bCreated || uWhat != s_uWhat || flDt > 0.25f;
+	s_uWhat = uWhat;
+	s_ulLast = ulNow;
+	record_effects( pCmd, pSrc, state, bReset ? 0.0f : flDt, pHistory, bCreated, bReset, pOut, false );
+	return pOut;
+}
+
 std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrameInfo, gamescope::Rc<CVulkanTexture> pPipewireTexture, bool partial, gamescope::Rc<CVulkanTexture> pOutputOverride, bool increment, std::unique_ptr<CVulkanCmdBuffer> pInCommandBuffer )
 {
 	// THE CALLER'S FrameInfo_t IS NEVER WRITTEN. The two layer-0 effect
@@ -5974,6 +6347,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 	// The game's picture before the effects, for LiveView_Record() below.
 	const gamescope::Rc<CVulkanTexture> pBeforeEffects = frameInfo->layers.get( 0 ).tex;
+	NativeEffectsState_t effectsShown;   // what really ran
 
 	// What effects_ab_log_flush() prints after the submit below, captured
 	// here because the pre-pass state is local to this block.
@@ -6078,327 +6452,8 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 					if ( !bV2Clarity )
 						state.flV2Clarity = 0.0f;
 
-					// One upload for every dispatch this block records: the
-					// measure pass and the per-pixel pass (and, on the frames
-					// it runs, V2's three guided-filter passes) all read the
-					// same effects_t block, and the descriptor offset
-					// uploadConstants() records persists until the next
-					// upload.
-					cmdBuffer->uploadConstants<EffectsPushData_t>( state, flAbDt, bResetHistory, uHeight );
-
-					// Encoded in, encoded out: setTextureSrgb(0, true) selects the
-					// raw UNORM view (srgbView() == "values still sRGB-encoded";
-					// bind_all_layers does the same for SRGB layers), and the
-					// storage targets are written through their UNORM views too.
-					cmdBuffer->bindTexture( 0, layer0.tex );
-					cmdBuffer->setTextureSrgb( 0, true );
-					cmdBuffer->setSamplerUnnormalized( 0, true );
-					cmdBuffer->setSamplerNearest( 0, true );
-
-					// GPU TIMESTAMP (NEW 2026-09-14, Stage 0): brackets the
-					// WHOLE pre-pass -- measure, Bloom, V2's guided filter
-					// (Clarity's fine pair included), and the per-pixel
-					// apply below -- with effects_gpu_timer_end() at the
-					// other end, right before the sampler slots are
-					// cleared. No-op if the device does not support
-					// timestamps.
-					effects_gpu_timer_begin( cmdBuffer.get() );
-
-					if ( bHaveHistory )
-					{
-						bMeasureRanThisTime = true;
-
-						// Adaptive Brightness measure/adapt: one workgroup that
-						// measures the graded base layer (mean + three
-						// percentiles) and blends the results into the 4x1
-						// history, which the per-pixel pass below
-						// reads THIS frame (no lag). Runs whenever the pre-pass
-						// runs (regardless of the switch), matching the .fx's
-						// Adapt pass -- but unlike the .fx, this history is
-						// NOT kept warm by tracking through a gap where the
-						// pre-pass doesn't run at all (see
-						// s_bEffectsPassRanLastTime above): a fully-off
-						// Adaptive Brightness stops this dispatch outright
-						// rather than paying full composite (DRM direct
-						// scanout would otherwise be defeated) to keep
-						// tracking an inactive effect, and resuming instead
-						// resets straight to the current measurement.
-						//
-						// HISTORY BARRIERS -- read carefully, this is the part a
-						// different driver would break silently. The history is
-						// bound to this dispatch both as sampler slot
-						// VKR_EFFECTS_HISTORY_SLOT and as the storage target, and
-						// dispatch() drives CVulkanCmdBuffer's per-command-buffer
-						// m_textureState in this order:
-						//   1. prepareSrcImage(history) -- first sight of the
-						//      image this command buffer: tracked with
-						//      discarded=false. Then prepareDestImage(history)
-						//      returns early (already tracked), so it does NOT
-						//      set discarded=true the way it does for a target it
-						//      sees first. insertBarrier() therefore emits either
-						//      nothing for the history (steady state: not dirty,
-						//      not discarded) or GENERAL->GENERAL -- never
-						//      oldLayout=UNDEFINED, which would license the driver
-						//      to drop last frame's value. That is what makes the
-						//      persistence a contract instead of the empirical
-						//      luck the .fx relied on (DECISIONS.md #14 spike).
-						//   2. The one exception is the creation frame: the
-						//      VkImage is genuinely in UNDEFINED layout, so
-						//      discardImage() below marks it discarded FIRST
-						//      (emplace wins; prepareSrcImage's emplace then no-
-						//      ops), insertBarrier() emits UNDEFINED->GENERAL, and
-						//      kResetHistory tells the shader not to read it.
-						//   3. dispatch() ends with markDirty(history). The per-
-						//      pixel dispatch below binds the history as a source
-						//      again; its insertBarrier() sees dirty=true and
-						//      emits srcAccess=SHADER_WRITE -> dstAccess=SHADER_READ,
-						//      GENERAL->GENERAL, ALL_COMMANDS->ALL_COMMANDS: the
-						//      read-after-write hazard between the two dispatches,
-						//      closed.
-						//   4. Across frames: the barrier in step 3 made frame
-						//      N's write available to every later shader read on
-						//      this queue (and the fresh command buffer's
-						//      m_textureState starts empty, so frame N+1 goes
-						//      through step 1 again). Frame N+1's measure dispatch
-						//      overwrites the texel frame N's per-pixel pass read
-						//      (a WAR hazard, execution-only): insertBarrier()
-						//      records a vkCmdPipelineBarrier ALL_COMMANDS ->
-						//      ALL_COMMANDS unconditionally, even with zero image
-						//      barriers, and pipeline barriers order against all
-						//      earlier work on the same queue across command
-						//      buffers, so N's read completes before N+1's write.
-						//      Every vulkan_composite() runs on this compute
-						//      queue; nothing else touches the history.
-						if ( bHistoryCreated )
-							cmdBuffer->discardImage( g_output.effectsHistory.get() );
-						cmdBuffer->bindTexture( VKR_EFFECTS_HISTORY_SLOT, g_output.effectsHistory );
-						cmdBuffer->setTextureSrgb( VKR_EFFECTS_HISTORY_SLOT, true );
-						cmdBuffer->setSamplerUnnormalized( VKR_EFFECTS_HISTORY_SLOT, true );
-						cmdBuffer->setSamplerNearest( VKR_EFFECTS_HISTORY_SLOT, true );
-
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_MEASURE ) );
-						cmdBuffer->bindTarget( g_output.effectsHistory );
-						cmdBuffer->dispatch( 1, 1, 1 );
-
-						// The Inspector's before/after strip, when it has
-						// asked for a frame. Here and not elsewhere because
-						// this is the one point where BOTH halves of what it
-						// needs are current: slot 0 still holds layer 0 on
-						// the raw view, and the history one line above now
-						// holds this frame's statistics. Only an adaptive
-						// effect's own switch arms it, so this never runs
-						// on a frame neither is on for -- Adaptive Gamma
-						// shares the strip (they are mutually exclusive,
-						// so only one of them can ever be previewing).
-						// Adaptive Brightness V2 (2026-09-14) is armed here
-						// too, in EITHER Adaptation mode: its own preview
-						// re-derives the content anchor from the captured
-						// pixels directly (EffectPreviewMath.h), so it does
-						// not need NeedsStatistics()'s "Scene mode only"
-						// gate the way the GPU pass's history dependency does.
-						if ( state.NeedsStatistics() || state.bAdaptiveV2 )
-							effects_preview_record( cmdBuffer.get() );
-					}
-
-					// BLOOM'S THREE DISPATCHES. Bloom is the only effect in
-					// this pass that is not a per-pixel function, so it is
-					// the only one that needs work of its own before the
-					// per-pixel pass runs:
-					//
-					//   1. bright pass + 8x downsample  layer0 -> bloomA
-					//   2. separable Gaussian, horizontal  bloomA -> bloomB
-					//   3. ... and vertical                bloomB -> bloomA
-					//
-					// and cs_effects_layer0.comp below then samples bloomA
-					// bilinearly and screens it on. Everything after the
-					// first pass runs at 1/64 of the frame's pixels, which is
-					// what makes a wide, genuinely Gaussian glow affordable
-					// here; see superdoc/features/shader-effects.md's Bloom
-					// section for the cost breakdown.
-					//
-					// The ping-pong needs no hand-written barriers: every
-					// dispatch() calls prepareSrcImage() on each bound
-					// texture and prepareDestImage() on the target, and
-					// insertBarrier() emits the read-after-write between them
-					// (and, unconditionally, an ALL_COMMANDS execution
-					// dependency, which is what orders the write-after-read
-					// when pass 3 writes the texture pass 2 was reading).
-					// Nothing here is cross-frame state, so a first-sight
-					// UNDEFINED discard on either texture is correct: pass 1
-					// writes every texel of A and pass 2 every texel of B.
-					//
-					// Slot 0 is still the base layer from the bind above --
-					// pass 1 needs exactly that, with the same raw UNORM view
-					// and the same unnormalised nearest sampler grade()'s
-					// taps use everywhere else.
-					if ( bBloom )
-					{
-						const uint32_t uBloomW = g_output.effectsBloomA->width();
-						const uint32_t uBloomH = g_output.effectsBloomA->height();
-						const int nBloomGroup = 8;   // == the bloom shaders' local_size
-						const uint32_t uGroupsX = div_roundup( uBloomW, nBloomGroup );
-						const uint32_t uGroupsY = div_roundup( uBloomH, nBloomGroup );
-
-						auto BindBloomSource = [&]( const gamescope::OwningRc<CVulkanTexture> &tex )
-						{
-							cmdBuffer->bindTexture( VKR_EFFECTS_BLOOM_SLOT, tex );
-							cmdBuffer->setTextureSrgb( VKR_EFFECTS_BLOOM_SLOT, true );
-							cmdBuffer->setSamplerUnnormalized( VKR_EFFECTS_BLOOM_SLOT, true );
-							cmdBuffer->setSamplerNearest( VKR_EFFECTS_BLOOM_SLOT, true );
-						};
-
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_DOWN ) );
-						cmdBuffer->bindTarget( g_output.effectsBloomA );
-						cmdBuffer->dispatch( uGroupsX, uGroupsY );
-
-						BindBloomSource( g_output.effectsBloomA );
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_BLURH ) );
-						cmdBuffer->bindTarget( g_output.effectsBloomB );
-						cmdBuffer->dispatch( uGroupsX, uGroupsY );
-
-						BindBloomSource( g_output.effectsBloomB );
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_BLOOM_BLURV ) );
-						cmdBuffer->bindTarget( g_output.effectsBloomA );
-						cmdBuffer->dispatch( uGroupsX, uGroupsY );
-
-						// ... and leave the finished glow bound for the
-						// per-pixel pass below.
-						BindBloomSource( g_output.effectsBloomA );
-					}
-
-					// ADAPTIVE BRIGHTNESS V2's THREE DISPATCHES (NEW
-					// 2026-09-14) -- Stage 2's guided filter, the same
-					// ping-pong shape as Bloom's block just above:
-					//
-					//   1. quarter-res luma down pass     layer0 -> v2A.r
-					//   2. guided filter's first box      v2A    -> v2B.rg
-					//   3. ... and its second (smoothing)  v2B    -> v2A.rg
-					//
-					// and cs_effects_layer0.comp below then samples v2A
-					// bilinearly for the base B(p) = a * Y(p) + b. Slot 0 is
-					// still the base layer from the bind far above -- pass 1
-					// needs exactly that, same raw UNORM view, same
-					// unnormalised nearest sampler grade()'s taps use
-					// everywhere else. No hand-written barriers needed, for
-					// the same reason Bloom's ping-pong needs none: every
-					// dispatch() calls prepareSrcImage()/prepareDestImage()
-					// and insertBarrier() orders the read-after-write
-					// between them.
-					if ( bV2 )
-					{
-						const uint32_t uV2W = g_output.effectsV2A->width();
-						const uint32_t uV2H = g_output.effectsV2A->height();
-						const int nV2Group = 8;   // == the v2 shaders' local_size
-						const uint32_t uGroupsX = div_roundup( uV2W, nV2Group );
-						const uint32_t uGroupsY = div_roundup( uV2H, nV2Group );
-
-						auto BindV2Source = [&]( const gamescope::OwningRc<CVulkanTexture> &tex )
-						{
-							cmdBuffer->bindTexture( VKR_EFFECTS_V2_SLOT, tex );
-							cmdBuffer->setTextureSrgb( VKR_EFFECTS_V2_SLOT, true );
-							cmdBuffer->setSamplerUnnormalized( VKR_EFFECTS_V2_SLOT, true );
-							cmdBuffer->setSamplerNearest( VKR_EFFECTS_V2_SLOT, true );
-						};
-
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_DOWN ) );
-						cmdBuffer->bindTarget( g_output.effectsV2A );
-						cmdBuffer->dispatch( uGroupsX, uGroupsY );
-
-						BindV2Source( g_output.effectsV2A );
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX1 ) );
-						cmdBuffer->bindTarget( g_output.effectsV2B );
-						cmdBuffer->dispatch( uGroupsX, uGroupsY );
-
-						// STAGE 3 CLARITY'S FINE BOX1 (NEW 2026-09-14): reads
-						// the SAME Y4 the coarse box1 just read -- v2A is
-						// still untouched by anything downstream at this
-						// point (box1 wrote to v2B, not v2A), so this MUST
-						// run here, before the coarse box2 dispatch below
-						// overwrites v2A with (a, b) and destroys Y4. See
-						// update_effects_v2_fine_images()'s own comment for
-						// why this is a second buffer pair, not a widened
-						// v2A/B.
-						if ( bV2Clarity )
-						{
-							BindV2Source( g_output.effectsV2A );
-							cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX1_FINE ) );
-							cmdBuffer->bindTarget( g_output.effectsV2FineB );
-							cmdBuffer->dispatch( uGroupsX, uGroupsY );
-						}
-
-						BindV2Source( g_output.effectsV2B );
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX2 ) );
-						cmdBuffer->bindTarget( g_output.effectsV2A );
-						cmdBuffer->dispatch( uGroupsX, uGroupsY );
-
-						// ... and the fine pair's own second box, smoothing
-						// what box1_fine wrote -- independent of the coarse
-						// box2 above (different source, different target),
-						// so the order between these two is a formality.
-						if ( bV2Clarity )
-						{
-							BindV2Source( g_output.effectsV2FineB );
-							cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_V2_BOX2_FINE ) );
-							cmdBuffer->bindTarget( g_output.effectsV2FineA );
-							cmdBuffer->dispatch( uGroupsX, uGroupsY );
-						}
-
-						// ... and leave the finished coefficients bound for
-						// the per-pixel pass below: the coarse pair on its
-						// usual slot, the fine pair (if built this frame) on
-						// its own second slot -- cs_effects_layer0.comp reads
-						// BOTH at once (v2_coef_sample() and
-						// v2_coef_sample_fine()), unlike every other ping-
-						// pong pair here, which only ever needs its last
-						// write.
-						BindV2Source( g_output.effectsV2A );
-						if ( bV2Clarity )
-						{
-							cmdBuffer->bindTexture( VKR_EFFECTS_V2_FINE_SLOT, g_output.effectsV2FineA );
-							cmdBuffer->setTextureSrgb( VKR_EFFECTS_V2_FINE_SLOT, true );
-							cmdBuffer->setSamplerUnnormalized( VKR_EFFECTS_V2_FINE_SLOT, true );
-							cmdBuffer->setSamplerNearest( VKR_EFFECTS_V2_FINE_SLOT, true );
-						}
-					}
-
-					// THE SHARPENER'S EDGE PASS (NEW 2026-12-24): layer0 ->
-					// effectsSharp, full size. Both this pass and the per-pixel
-					// one below use textureGather, which needs a NORMALISED
-					// sampler; slot 0 goes back to the unnormalised one right
-					// after (the per-pixel pass only fetches from it).
-					if ( state.bSharpener )
-					{
-						cmdBuffer->setSamplerUnnormalized( 0, false );
-						cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_SHARP_EDGES ) );
-						cmdBuffer->bindTarget( g_output.effectsSharp );
-						cmdBuffer->dispatch( div_roundup( uWidth, 8u ), div_roundup( uHeight, 8u ) );
-						cmdBuffer->setSamplerUnnormalized( 0, true );
-
-						cmdBuffer->bindTexture( VKR_EFFECTS_SHARP_SLOT, g_output.effectsSharp );
-						cmdBuffer->setTextureSrgb( VKR_EFFECTS_SHARP_SLOT, true );
-						cmdBuffer->setSamplerUnnormalized( VKR_EFFECTS_SHARP_SLOT, false );
-						cmdBuffer->setSamplerNearest( VKR_EFFECTS_SHARP_SLOT, true );
-					}
-
-					cmdBuffer->bindPipeline( g_device.pipeline( SHADER_TYPE_EFFECTS_LAYER0 ) );
-					cmdBuffer->bindTarget( g_output.effectsOutput );
-
-					const int nPixelsPerGroup = 8;
-					cmdBuffer->dispatch( div_roundup( uWidth, nPixelsPerGroup ), div_roundup( uHeight, nPixelsPerGroup ) );
-
-					// GPU TIMESTAMP (NEW 2026-09-14, Stage 0): the other
-					// half of the pair opened above.
-					effects_gpu_timer_end( cmdBuffer.get() );
-
-					// Leave slots 1 and 2 clear for the FSR/NIS/blit
-					// dispatches that follow; they bind layers 0..n-1 and
-					// would otherwise carry a stray history or glow
-					// descriptor on frames with fewer layers than that.
-					cmdBuffer->bindTexture( VKR_EFFECTS_HISTORY_SLOT, nullptr );
-					cmdBuffer->bindTexture( VKR_EFFECTS_BLOOM_SLOT, nullptr );
-					cmdBuffer->bindTexture( VKR_EFFECTS_V2_SLOT, nullptr );
-					cmdBuffer->bindTexture( VKR_EFFECTS_V2_FINE_SLOT, nullptr );
-					cmdBuffer->bindTexture( VKR_EFFECTS_SHARP_SLOT, nullptr );
+					record_effects( cmdBuffer.get(), layer0.tex, state, flAbDt, bHaveHistory ? g_output.effectsHistory : gamescope::OwningRc<CVulkanTexture>{}, bHistoryCreated, bResetHistory, g_output.effectsOutput, true );
+					bMeasureRanThisTime = bHaveHistory;
 
 					// `effects_ab_log` debug readback (see the command above).
 					if ( bHaveHistory )
@@ -6412,6 +6467,7 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 
 					// The graded image stands in for layer 0 from here on, in
 					// this call's private copy of the struct only.
+					effectsShown = state;
 					SubstituteLayer0( g_output.effectsOutput );
 				}
 			}
@@ -6434,6 +6490,11 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 			in.pBefore = pBeforeEffects;
 			in.pAfter = pNow.get() == g_output.effectsOutput.get() ? pNow : nullptr;
 			in.eColorspace = game.colorspace;
+			in.effects = effectsShown;
+			in.fnGrade = [ & ]( const gamescope::Rc<CVulkanTexture> &pSrc, const NativeEffectsState_t &state, uint32_t uWhat )
+			{
+				return record_menu_effects( cmdBuffer.get(), pSrc, state, uWhat );
+			};
 			in.ulCommitId = pCallerFrameInfo->ulBaseCommitID;
 			in.ulCommitNs = pCallerFrameInfo->ulBaseCommitNs;
 			in.bSubstituted = bFgSubstituted;
@@ -6441,6 +6502,8 @@ std::optional<uint64_t> vulkan_composite( const struct FrameInfo_t *pCallerFrame
 		}
 		gamescope::overlay::LiveView_Record( cmdBuffer.get(), in );
 	}
+	else if ( !partial && !pOutputOverride && g_output.effectsMenuOutput )
+		g_output.effectsMenuOutput = nullptr;
 
 	// THE ZOOM (2026-09-14, FrameInfo_t::Zoom_t, superdoc/features/zoom.md).
 	// After the effects pre-pass, so the picture inside it is the graded

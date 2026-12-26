@@ -137,6 +137,8 @@ and `Key` (keycaps).
 - A value that is not the default has a small arrow in front, a press resets it. In a game profile an
   arrow up means "comes from the parent".
 - **What opens scrolls into view** (`Scroll::Reveal`), and opens where the pointer is.
+- The ground of a row of tiles or of a full-width control reaches equally far on all four sides of it (`Pad()`);
+  with no name line above, it rises into the card's heading (`Opt::bRise`, `ShellList.cpp`).
 - Lists in the middle have separator lines between rows (a setting); the right column has none.
 - Anything that resizes the menu while it is dragged goes through `controls::DeferToRelease()`: or the
   slider moves away from under the pointer (the user: *"it is almost impossible, to adjust"*).

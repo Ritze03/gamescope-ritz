@@ -100,8 +100,11 @@ shape, size and colours stay usable. `Why:` the user must never lose the pointer
 custom pointer; before, a nested session with a usable host cursor showed that one instead
 (`PresentOverlayCursor()` now gets `bEnabled`, which "Use everywhere" needs to be true anyway).
 
-**Soft** (`soft`, 2026-12-25) is the third shape: the Default triangle with rounded corners, 25 points; the
-first one is the middle of the rounded tip. While the outline follows the accent the user's own colour is
+**Soft** (`soft`, 2026-12-25) is the third shape: the Default triangle with rounded corners, 27 points; the
+first one is the middle of the rounded tip. It covers exactly what Default covers at every size and outline
+width (`bLikeDefault`, 2026-12-26; within one pixel). `Why:` the owner had to change the size when switching. ImGui miters
+Default's sharp corners and a round one has no miter, so for ImGui `CursorMiteredOutline()` stretches the
+outline by what that adds; the bitmap rounds every corner and needs nothing. While the outline follows the accent the user's own colour is
 kept in `overlay.cursor_outline_color_own`.
 
 ### Style: Default and Pointy (2026-11-08)

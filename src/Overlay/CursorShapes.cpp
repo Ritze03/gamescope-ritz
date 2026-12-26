@@ -20,20 +20,21 @@ namespace gamescope::overlay
 		constexpr CursorPoint kPointy[] = {
 			{ 0.0f, 0.0f }, { 10.0f * kP, 6.0f * kP }, { 5.5f * kP, 7.5f * kP }, { 3.5f * kP, 12.0f * kP } };
 
-		// Soft: the Default triangle with rounded corners. The first point is the middle of the
-		// rounded tip, so CursorTipOffset() gives the visible tip for every outline width.
+		// Soft: the Default triangle with corners of radius 1.8, stretched to cover what that covers
+		// (0..13.5 x 0..20), so both are the same size at every setting. The first point is the middle of
+		// the rounded tip, so CursorTipOffset() gives the visible tip for every outline width.
 		constexpr CursorPoint kSoft[] = {
-			{ 0.00f, 0.00f }, { 0.55f, -0.10f }, { 1.11f, 0.02f }, { 1.57f, 0.34f }, { 10.03f, 9.24f }, { 10.40f, 9.74f },
-			{ 10.64f, 10.32f }, { 10.74f, 10.93f }, { 10.69f, 11.56f }, { 10.49f, 12.15f }, { 10.16f, 12.68f }, { 9.71f, 13.11f },
-			{ 9.17f, 13.42f }, { 2.73f, 16.19f }, { 2.11f, 16.37f }, { 1.47f, 16.39f }, { 0.84f, 16.26f }, { 0.27f, 15.97f },
-			{ -0.22f, 15.56f }, { -0.59f, 15.03f }, { -0.82f, 14.44f }, { -0.90f, 13.80f }, { -0.90f, 1.33f }, { -0.79f, 0.78f },
-			{ -0.47f, 0.31f },
+			{ 1.25f, 0.15f }, { 1.83f, 0.00f }, { 2.41f, 0.04f }, { 2.97f, 0.28f }, { 3.43f, 0.68f }, { 12.95f, 11.76f },
+			{ 13.24f, 12.19f }, { 13.42f, 12.67f }, { 13.50f, 13.19f }, { 13.46f, 13.72f }, { 13.31f, 14.22f }, { 13.05f, 14.67f },
+			{ 12.71f, 15.04f }, { 12.30f, 15.30f }, { 2.78f, 19.83f }, { 2.30f, 19.98f }, { 1.81f, 20.00f }, { 1.33f, 19.89f },
+			{ 0.90f, 19.65f }, { 0.52f, 19.29f }, { 0.24f, 18.85f }, { 0.06f, 18.35f }, { 0.00f, 17.81f }, { 0.00f, 2.19f },
+			{ 0.09f, 1.55f }, { 0.34f, 0.96f }, { 0.74f, 0.48f },
 		};
 
 		constexpr PointerShape kShapes[] = {
 			{ .pszId = "default", .pszLabel = "Default", .outline = kDefault },   // the fallback: keep it first
 			{ .pszId = "pointy",  .pszLabel = "Pointy",  .outline = kPointy },
-			{ .pszId = "soft",    .pszLabel = "Soft",    .outline = kSoft, .nTipVertex = 0 },
+			{ .pszId = "soft",    .pszLabel = "Soft",    .outline = kSoft, .bLikeDefault = true },
 		};
 	}
 
@@ -72,6 +73,28 @@ namespace gamescope::overlay
 			return {};
 		const float flLength = flStroke * 0.5f / ( bMitered ? flSinHalf : 1.0f );
 		return { bx / bl * flLength, by / bl * flLength };
+	}
+
+	std::vector<CursorPoint> CursorMiteredOutline( const PointerShape &shape, float flStroke )
+	{
+		std::vector<CursorPoint> v( shape.outline.begin(), shape.outline.end() );
+		if ( !shape.bLikeDefault )
+			return v;
+		struct Box { CursorPoint lo{ 1e9f, 1e9f }, hi{ -1e9f, -1e9f }; void Add( CursorPoint p ) { lo = { std::min( lo.x, p.x ), std::min( lo.y, p.y ) }; hi = { std::max( hi.x, p.x ), std::max( hi.y, p.y ) }; } };
+		Box is, want;
+		for ( const CursorPoint &p : v )
+			is.Add( p );
+		PointerShape corner = kShapes[ 0 ];
+		for ( corner.nTipVertex = 0; corner.nTipVertex < (int)corner.outline.size(); corner.nTipVertex++ )
+		{
+			const CursorPoint p = corner.outline[ corner.nTipVertex ], o = CursorTipOffset( corner, flStroke, true );
+			want.Add( { p.x + o.x, p.y + o.y } );
+		}
+		const float h = flStroke * 0.5f;   // what the stroke adds to a round corner
+		for ( CursorPoint &p : v )
+			p = { want.lo.x + h + ( p.x - is.lo.x ) / ( is.hi.x - is.lo.x ) * ( want.hi.x - want.lo.x - flStroke ),
+			      want.lo.y + h + ( p.y - is.lo.y ) / ( is.hi.y - is.lo.y ) * ( want.hi.y - want.lo.y - flStroke ) };
+		return v;
 	}
 
 	bool CursorIsConvex( std::span<const CursorPoint> p )

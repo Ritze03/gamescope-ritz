@@ -42,6 +42,7 @@ namespace gamescope::overlay
 		CursorPoint hot;
 
 		std::span<const CursorDetail> details = {};
+		bool bLikeDefault = false;   // covers what the Default pointer covers, see CursorMiteredOutline()
 	};
 
 	std::span<const PointerShape> PointerShapes();
@@ -53,6 +54,11 @@ namespace gamescope::overlay
 	// AddPolyline miters it, (w/2)/sin(angle/2) out along the bisector; the bitmap is
 	// a distance fill, which rounds it, w/2 out. {0,0} without a tip vertex.
 	CursorPoint CursorTipOffset( const PointerShape &shape, float flStroke, bool bMitered );
+
+	// The outline as ImGui should draw it. A sharp corner's miter sticks out far, a round one does not:
+	// a bLikeDefault shape is stretched until it covers what the Default pointer covers with a stroke of
+	// flStroke (before the scale). The bitmap rounds every corner and needs nothing.
+	std::vector<CursorPoint> CursorMiteredOutline( const PointerShape &shape, float flStroke );
 
 	bool CursorIsConvex( std::span<const CursorPoint> points );
 

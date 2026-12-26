@@ -2,6 +2,8 @@
 // steamcompmgr.cpp, rendervulkan.cpp and SettingsOverlay.cpp call. All on the paint thread.
 #pragma once
 
+#include <functional>
+
 #include "rendervulkan.hpp"
 
 namespace gamescope::overlay
@@ -13,6 +15,10 @@ namespace gamescope::overlay
 		Rc<CVulkanTexture> pGame;              // the newest frame as the game drew it
 		Rc<CVulkanTexture> pBefore, pAfter;    // what is shown, before and after the Shaders effects (null: none on)
 		GamescopeAppTextureColorspace eColorspace = GAMESCOPE_APP_TEXTURE_COLORSPACE_SRGB;
+		NativeEffectsState_t effects;          // that made pAfter
+		// Another picture with other effects, for a comparison; null: no memory. The next call reuses it.
+		// uWhat names what it is: another one starts its adaptive effects afresh.
+		std::function<Rc<CVulkanTexture>( const Rc<CVulkanTexture> &pSrc, const NativeEffectsState_t &, uint32_t uWhat )> fnGrade;
 		uint64_t ulCommitId = 0, ulCommitNs = 0;
 		bool bSubstituted = false;             // pBefore is Frame generation's or Motion blur's output
 		bool bMade = false;                    // ... and a frame between two of the game's

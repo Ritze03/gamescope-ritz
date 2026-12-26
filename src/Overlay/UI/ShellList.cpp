@@ -45,7 +45,8 @@ namespace gamescope::ui::shell
 		}
 
 		// What a row can be: it sits in a list of others, or in a small grid.
-		struct Opt { float flRowH = 0.0f; bool bSlim = false, bSmall = false, bLine = false, bBare = false; };
+		struct Opt { float flRowH = 0.0f; bool bSlim = false, bSmall = false, bLine = false, bBare = false, bRise = false; };
+		// bBare: its name is the card's. bRise: directly under that, so its ground may reach into the heading.
 
 		bool IsSelected( const Entry &e ) { return s_sSelectedEntry == e.Id(); }
 		bool HasFocus( const Entry &e ) { return IsSelected( e ) && s_bKeyNav && s_eFocusRegion == Region::Sheet && s_nInlineFocus < 0; }
@@ -128,6 +129,7 @@ namespace gamescope::ui::shell
 			const auto &opts = e.Options();
 			const float g = ur( 8.0f ), x0 = rc.Min.x + ur( Pad() ), n = (float)opts.size();
 			const float w = std::floor( ( rc.GetWidth() - 2.0f * ur( Pad() ) - g * ( n - 1.0f ) ) / ImMax( 1.0f, n ) );
+			const auto TileX = [ & ]( size_t i ) { return x0 + std::round( (float)i * ( rc.GetWidth() - 2.0f * ur( Pad() ) + g ) / n ); };   // the last one ends where the row's inner edge is
 			const bool bNotes = CompactMode() != 1;
 			float hText = 0.0f;
 			for ( const Option &o : opts )
@@ -140,7 +142,7 @@ namespace gamescope::ui::shell
 			ImGui::PushID( e.Id().c_str() );
 			for ( size_t i = 0; i < opts.size(); i++ )
 			{
-				const ImRect rcT( x0 + (float)i * ( w + g ), y, x0 + (float)i * ( w + g ) + w, y + h );
+				const ImRect rcT( TileX( i ), y, TileX( i + 1 ) - g, y + h );
 				ImGui::PushID( (int)i );
 				const Hit hit = Press( "tile", rcT, !bDead );
 				ImGui::PopID();
@@ -177,13 +179,14 @@ namespace gamescope::ui::shell
 			const auto &opts = e.Options();
 			const float g = ur( 8.0f ), x0 = rc.Min.x + ur( Pad() ), n = (float)opts.size(), hPic = ur( s_View.f.bCompact ? 58.0f : 68.0f );
 			const float w = std::floor( ( rc.GetWidth() - 2.0f * ur( Pad() ) - g * ( n - 1.0f ) ) / ImMax( 1.0f, n ) ), h = hPic + ur( 27.0f );
+			const auto TileX = [ & ]( size_t i ) { return x0 + std::round( (float)i * ( rc.GetWidth() - 2.0f * ur( Pad() ) + g ) / n ); };   // the last one ends where the row's inner edge is
 			if ( !bDraw )
 				return h;
 			const int nNow = AsInt( e.Binding().Get() );
 			ImGui::PushID( e.Id().c_str() );
 			for ( size_t i = 0; i < opts.size(); i++ )
 			{
-				const ImRect rcT( x0 + (float)i * ( w + g ), y, x0 + (float)i * ( w + g ) + w, y + h );
+				const ImRect rcT( TileX( i ), y, TileX( i + 1 ) - g, y + h );
 				ImGui::PushID( (int)i );
 				const Hit hit = Press( "tile", rcT, !bDead );
 				ImGui::PopID();
@@ -467,7 +470,11 @@ namespace gamescope::ui::shell
 			if ( eStyle != RowStyle::Plain && eStyle != RowStyle::Delay && !o.bSmall )
 			{
 				const bool bHud = eStyle == RowStyle::HudTiles, bWays = eStyle == RowStyle::Ways;
-				const float flTop = bWays ? ur( 6.0f ) : bHud ? ur( 4.0f ) : 0.0f;
+				// The ground reaches equally far on every side of the tiles or the control: P, as at the sides.
+				// Above it a name has its own air; with none the ground rises over the row's upper edge.
+				const bool bNoName = bHud || ( o.bBare && ( eStyle == RowStyle::Bar || eStyle == RowStyle::Tiles ) );
+				const float flTop = bWays ? ur( 6.0f ) : bNoName && !o.bRise ? P : bHud ? ur( 4.0f ) : 0.0f;
+				const float flRise = !o.bRise ? 0.0f : bNoName ? P - flTop : eStyle == RowStyle::Place ? ur( 6.0f ) : 0.0f;
 				const auto Body = [ & ]( bool b )
 				{
 					const ImRect rc( x, y, x + w, y );
@@ -487,13 +494,13 @@ namespace gamescope::ui::shell
 						case RowStyle::Place:    yy += Place( e, rc, yy, bDead, b ); break;
 						default:                 yy += Ways( e, rc, yy, b ); break;
 					}
-					return yy + ur( 12.0f ) - y;
+					return yy + ImMax( ur( 12.0f ), bWays ? 0.0f : P ) - y;
 				};
 				const float h = Body( false );
 				if ( bDraw )
 				{
 					const ImRect rc( x, y, x + w, y + h );
-					Ground( e, rc );
+					Ground( e, ImRect( x, y - flRise, x + w, y + h - ImMax( ur( 12.0f ), bWays ? 0.0f : P ) + ( bWays ? ur( 6.0f ) : P ) ) );
 					if ( o.bLine )
 						Separator( rc );
 					Body( true );
@@ -685,6 +692,7 @@ namespace gamescope::ui::shell
 				o.bSlim = bSlim;
 				o.bLine = bAny;
 				o.bBare = p->Title() == c.sName;
+				o.bRise = !bAny && !c.pHead && !c.sName.empty();
 				if ( bDraw )
 				{
 					// A row that is new on a page one is already looking at fades in.

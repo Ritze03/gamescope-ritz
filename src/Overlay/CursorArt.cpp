@@ -43,9 +43,12 @@ namespace gamescope::overlay
 		return p;
 	}
 
-	void CursorArt_DrawShape( ImDrawList *pDrawList, const PointerShape &shape, const CursorPaint &paint,
+	void CursorArt_DrawShape( ImDrawList *pDrawList, const PointerShape &shapeIn, const CursorPaint &paint,
 	                          float flHotX, float flHotY )
 	{
+		PointerShape shape = shapeIn;
+		const std::vector<CursorPoint> outline = CursorMiteredOutline( shapeIn, paint.flStroke );
+		shape.outline = outline;
 		const int n = (int)shape.outline.size();
 		if ( !pDrawList || n < 3 || n > 64 || !( paint.flScale > 0.0f ) )
 			return;

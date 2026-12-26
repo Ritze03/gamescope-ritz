@@ -106,8 +106,10 @@ namespace gamescope::overlay
 		const float P = bLow ? 12.0f : 18.0f, gap = bLow ? 8.0f : 10.0f, cw = ( w - 2.0f * P - (float)( n - 1 ) * gap ) / (float)n, ch = bLow ? h - 24.0f : h - 92.0f;
 		const float s = std::min( cw * 0.42f, ch * 0.46f ) / 20.0f;      // the shapes are about 20 high
 		// What it covers with its outline, which grows outwards, and without.
-		const auto Extent = []( const PointerShape &q, float flStroke )
+		const auto Extent = []( PointerShape q, float flStroke )
 		{
+			const std::vector<CursorPoint> outline = CursorMiteredOutline( q, flStroke );
+			q.outline = outline;
 			ImRect r( FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX );
 			PointerShape corner = q;
 			for ( corner.nTipVertex = 0; corner.nTipVertex < (int)q.outline.size(); corner.nTipVertex++ )
@@ -118,15 +120,18 @@ namespace gamescope::overlay
 			return r;
 		};
 		// x, y: the top left of the shape; flScale in base units.
-		const auto Draw = [ & ]( const PointerShape &q, float x, float y, float flScale, float flStroke )
+		const auto Draw = [ & ]( const PointerShape &shape, float x, float y, float flScale, float flStroke )
 		{
+			PointerShape q = shape;
+			const std::vector<CursorPoint> outline = CursorMiteredOutline( shape, flStroke );
+			q.outline = outline;
 			CursorPaint c = paint;
 			c.flStroke = flStroke;
 			c.flScale = flScale * Scale();
 			const CursorPoint hot = q.nTipVertex >= 0 && q.nTipVertex < (int)q.outline.size() ? q.outline[ q.nTipVertex ] : q.hot;
 			const CursorPoint off = CursorTipOffset( q, c.flStroke * c.flScale, true );
 			const ImVec2 at = p.Px( x + hot.x * flScale, y + hot.y * flScale );
-			CursorArt_DrawShape( kit::Dl(), q, c, at.x + off.x, at.y + off.y );
+			CursorArt_DrawShape( kit::Dl(), shape, c, at.x + off.x, at.y + off.y );
 		};
 		for ( int i = 0; i < n; i++ )
 		{

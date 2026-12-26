@@ -8,6 +8,7 @@
 #include "FrameGen/FrameGenHost.h"
 #include "HudLayout.h"
 #include "HudPreview.h"
+#include "LiveView.h"
 #include "Keybinds.h"
 #include "PaneFx.h"
 #include "Palette.h"
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace gamescope::overlay
 {
@@ -48,29 +50,48 @@ namespace gamescope::overlay
 
 		// ---- the Shaders effects ----------------------------------------------------
 		const char *NoEffect() { return config::LiveSettings().reshade.enabled ? "No effect is on" : "Shaders are off"; }
-		std::vector<std::string> EffectsOn()
+		struct Effect { const char *pszRow, *pszName; LiveEffect e; bool bOn; };
+		std::vector<Effect> Effects()
 		{
 			const auto &r = config::LiveSettings().reshade;
-			if ( !r.enabled )
-				return {};
-			const std::pair<bool, const char *> all[] = {
-				{ r.saturation.enabled, "Saturation" }, { r.vibrancy.enabled, "Vibrancy" }, { r.color_boost.enabled, "Color Boost" },
-				{ r.pre_sharpen.enabled, "Pre-Sharpen" }, { r.sharpener.enabled, "Sharpener" }, { r.bloom.enabled, "Bloom" },
-				{ r.shadow_lift.enabled, "Shadow Control" }, { r.adaptive_brightness.enabled, "Adaptive Brightness" },
-				{ r.adaptive_gamma.enabled, "Adaptive Gamma" }, { r.adaptive_brightness_v2.enabled, "Adaptive Brightness V2" },
+			return {
+				{ "saturation", "Saturation", LiveEffect::Saturation, r.saturation.enabled }, { "vibrancy", "Vibrancy", LiveEffect::Vibrancy, r.vibrancy.enabled },
+				{ "color_boost", "Color Boost", LiveEffect::ColorBoost, r.color_boost.enabled }, { "presharpen", "Pre-Sharpen", LiveEffect::PreSharpen, r.pre_sharpen.enabled },
+				{ "sharpener", "Sharpener", LiveEffect::Sharpener, r.sharpener.enabled }, { "bloom", "Bloom", LiveEffect::Bloom, r.bloom.enabled },
+				{ "shadow_lift", "Shadow Control", LiveEffect::ShadowControl, r.shadow_lift.enabled },
+				{ "adaptive_brightness", "Adaptive Brightness", LiveEffect::AdaptiveBrightness, r.adaptive_brightness.enabled },
+				{ "adaptive_gamma", "Adaptive Gamma", LiveEffect::AdaptiveGamma, r.adaptive_gamma.enabled },
+				{ "adaptive_brightness_v2", "Adaptive Brightness V2", LiveEffect::AdaptiveBrightnessV2, r.adaptive_brightness_v2.enabled },
 			};
+		}
+		std::vector<std::string> EffectsOn()
+		{
 			std::vector<std::string> v;
-			for ( const auto &[ bOn, psz ] : all )
-				if ( bOn )
-					v.push_back( psz );
+			if ( config::LiveSettings().reshade.enabled )
+				for ( const Effect &e : Effects() )
+					if ( e.bOn )
+						v.push_back( e.pszName );
 			return v;
+		}
+		// The effect the selected row belongs to: its switch or one of its values.
+		std::optional<Effect> EffectOf( const std::string &sRow )
+		{
+			constexpr std::string_view kPage = "image.shaders.";
+			if ( !sRow.starts_with( kPage ) )
+				return {};
+			const std::string s = sRow.substr( kPage.size(), sRow.find( '.', kPage.size() ) - kPage.size() );
+			for ( const Effect &e : Effects() )
+				if ( s == e.pszRow )
+					return e;
+			return {};
 		}
 		float s_flSplit = 0.5f;
 	}
 	void PaneGame_MenuOpened() { s_flSplit = 0.5f; }
 
-	// Two pictures of the same moment: without any effect, and with all that are on. Sharpening is
-	// judged at whole pixels.
+	// Two pictures of the same moment. With an effect selected: everything that is on without it, and
+	// with it, so that only this one is judged. Else: no effect, and all of them. Sharpening is judged at
+	// whole pixels.
 	void View_Split( Pane &p )
 	{
 		const std::vector<std::string> on = EffectsOn();
@@ -82,6 +103,19 @@ namespace gamescope::overlay
 		{
 			if ( p.Game( cam ) )
 				p.Label( w * 0.5f, 10.0f, NoEffect(), { .a = A::Center } );
+			return;
+		}
+		const std::optional<Effect> one = EffectOf( p.sSel );
+		LiveView_Compare( one && one->bOn ? one->e : LiveEffect::Nothing );
+		if ( one && !one->bOn && !p.GameHdr() )
+		{
+			// Nothing to compare: the game as it is now, until the switch is turned.
+			if ( p.Game( cam ) )
+			{
+				p.Label( w * 0.5f, 10.0f, std::string( one->pszName ) + " is off", { .a = A::Center } );
+				if ( bSharp )
+					p.Label( 10.0f, h - 32.0f, Fmt( "%d : 1", nTimes ), { .bEven = true } );
+			}
 			return;
 		}
 		const float flAt = w * p.Seg( 0.0f, 1.0f );
@@ -116,21 +150,32 @@ namespace gamescope::overlay
 			p.Poly( { { x + s * 4.0f, h * 0.5f - 4.0f }, { x + s * 8.0f, h * 0.5f }, { x + s * 4.0f, h * 0.5f + 4.0f } }, IM_COL32( 0x1a, 0x1f, 0x26, 255 ), 1.75f );
 		p.Tip( x - 9.0f, h * 0.5f - 15.0f, 18.0f, 30.0f, "Drag the line", "A right click puts it back in the middle. So does opening the menu again.", 0.7f );
 
-		const std::string sWith = on.size() > 1 ? Fmt( "With %d effects", (int)on.size() ) : "With " + on[ 0 ];
-		std::string sAll;
-		for ( const std::string &s : on )
-			sAll += ( sAll.empty() ? "" : ", " ) + s;
-		const float flWith = p.TextW( sWith, { .s = 12.5f } ) + 14.0f, flWithout = p.TextW( "Without", { .s = 12.5f } ) + 14.0f;
+		const auto List = [ & ]( const char *pszNot )
+		{
+			std::string sAll;
+			for ( const std::string &s : on )
+				if ( !pszNot || s != pszNot )
+					sAll += ( sAll.empty() ? "" : ", " ) + s;
+			return sAll;
+		};
+		const std::string sWith = one ? std::string( "With " ) + one->pszName : on.size() > 1 ? Fmt( "With %d effects", (int)on.size() ) : "With " + on[ 0 ];
+		// In a narrow picture the name stands on the right only.
+		const std::string sLong = one ? std::string( "Without " ) + one->pszName : "Without", sOthers = one ? List( one->pszName ) : "";
+		const auto Wide = [ & ]( const std::string &t ) { return p.TextW( t, { .s = 12.5f } ) + 14.0f; };
+		const std::string sWithout = Wide( sLong ) + 20.0f < x ? sLong : "Without";
+		const std::string sLeft = !one ? "The game as it is." : sOthers.empty() ? "No other effect is on." : "Everything else stays on: " + sOthers + ".";
+		const std::string sRight = !one ? List( nullptr ) + "." : sOthers.empty() ? std::string( "Only " ) + one->pszName + "." : "As the game is shown now: " + List( nullptr ) + ".";
+		const float flWith = Wide( sWith ), flWithout = Wide( sWithout );
 		p.flAlpha = p.Seg( 0.4f, 1.0f );
 		if ( x > 80.0f )
 		{
-			p.Label( 10.0f, 10.0f, "Without" );
-			p.Tip( 10.0f, 10.0f, flWithout, 22.0f, "Without", "The game as it is.", 0.7f );
+			p.Label( 10.0f, 10.0f, sWithout );
+			p.Tip( 10.0f, 10.0f, flWithout, 22.0f, sWithout, sLeft, 0.7f );
 		}
 		if ( w - x > flWith + 20.0f )
 		{
 			p.Label( w - 10.0f, 10.0f, sWith, { .a = A::Right } );
-			p.Tip( w - 10.0f - flWith, 10.0f, flWith, 22.0f, "With", sAll + ".", 0.7f );
+			p.Tip( w - 10.0f - flWith, 10.0f, flWith, 22.0f, sWith, sRight, 0.7f );
 		}
 		if ( bSharp )
 			p.Label( 10.0f, h - 32.0f, Fmt( "%d : 1", nTimes ), { .bEven = true } );
@@ -139,6 +184,7 @@ namespace gamescope::overlay
 	// The game as it stands on the screen with the split preview on or off.
 	void View_ScreenSplit( Pane &p )
 	{
+		LiveView_Compare( LiveEffect::Nothing );
 		const Pane::Cam cam = p.Cover();
 		const bool bSplit = config::LiveSettings().reshade.preview_split && !p.GameHdr();
 		const float x = p.Glide( "split", bSplit ? p.w * 0.5f : 0.0f );
