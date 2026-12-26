@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 
 extern gamescope::ConVar<bool> cv_adaptive_sync;
 
@@ -44,9 +45,11 @@ namespace gamescope::overlay
 				int    nLimit = -1;
 			} s;
 
+			std::mutex s_mut;   // overlay_e2_dump_keys asks from the server's thread, where ImGui has no context either
+
 			void Read()
 			{
-				const double flNow = ImGui::GetTime();
+				const double flNow = (double)get_time_in_nanos() * 1e-9;
 				const int nLimit = LimitFps();
 				if ( flNow < s.flNext && s.flNext - flNow < 1.0 && nLimit == s.nLimit )
 					return;
@@ -82,8 +85,8 @@ namespace gamescope::overlay
 			}
 		}
 
-		Rate GameRate() { Read(); return s.rate; }
-		const Free &FreeRunning() { Read(); return s.free; }
+		Rate GameRate() { std::lock_guard l( s_mut ); Read(); return s.rate; }
+		Free FreeRunning() { std::lock_guard l( s_mut ); Read(); return s.free; }
 	}
 	using namespace panetime;
 

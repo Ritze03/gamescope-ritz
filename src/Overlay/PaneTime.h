@@ -49,7 +49,7 @@ namespace gamescope::overlay::panetime
 		float flMedian = 0.0f;      // 0: not known
 		bool  bNow = false;         // no limit acts at this moment
 	};
-	const Free &FreeRunning();
+	Free FreeRunning();
 
 	// Frame generation with today's settings: what it shows a second, and what one frame of the
 	// game costs the graphics card by the measured table. (PaneFrames.cpp)
