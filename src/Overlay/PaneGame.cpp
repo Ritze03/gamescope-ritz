@@ -125,8 +125,9 @@ namespace gamescope::overlay
 		if ( p.Over( 0.0f, 0.0f, w, h ) && ImGui::IsMouseClicked( ImGuiMouseButton_Right ) )
 			s_flSplit = 0.5f;
 		if ( d )
-			kit::SetGlide( ImGui::GetID( "split" ), s_flSplit );
-		const float x = flAt * p.Glide( "split", s_flSplit );
+			kit::SetGlide( ImGui::GetID( "line" ), kit::Whole( Px( w * s_flSplit - 1.0f ) ) / Scale() + 1.0f );
+		// The line stands on whole pixels and glides between them.
+		const float flEnd = kit::Whole( Px( w * s_flSplit - 1.0f ) ) / Scale() + 1.0f, x = flAt / w * p.Glide( "line", flEnd );
 		if ( p.GameReady() && p.GameHdr() )
 		{
 			p.Game( cam );
@@ -187,7 +188,7 @@ namespace gamescope::overlay
 		LiveView_Compare( LiveEffect::Nothing );
 		const Pane::Cam cam = p.Cover();
 		const bool bSplit = config::LiveSettings().reshade.preview_split && !p.GameHdr();
-		const float x = p.Glide( "split", bSplit ? p.w * 0.5f : 0.0f );
+		const float x = p.Glide( "split", bSplit ? kit::Whole( Px( p.w * 0.5f - 1.0f ) ) / Scale() + 1.0f : 0.0f );
 		if ( !p.Game( cam, true, x ) )
 			return;
 		p.Game( cam, false, 0.0f, x );

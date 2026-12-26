@@ -181,6 +181,9 @@ namespace gamescope::ui::shell
 		s_bInput = s_bPaletteOpen && !DropOpen();
 		ImDrawList *pDl = kit::Dl();
 		const int nVtx = pDl->VtxBuffer.Size;
+		// It unrolls from its upper edge.
+		const float flShift = t < 1.0f && bFull ? ( 1.0f - e ) * u( -8.0f ) : 0.0f;
+		kit::Slide in( ImVec2( 0.0f, flShift ) );
 		kit::Floating( pDl, rc, u( 14.0f ), bLauncher ? OverGame( Col( Role::Palette ) ) : Col( Role::Palette ), 24.0f, 70.0f, bLauncher ? OverGame( 0.50f ) : 0.50f );
 		Press( "ground", rc );   // the dropdown and the menu below keep still
 
@@ -227,11 +230,13 @@ namespace gamescope::ui::shell
 		ImGui::PushClipRect( rcL.Min, rcL.Max, true );
 		if ( !n )
 			DrawText( kit::Inset( rcL, ur( 14.0f ), 0.0f ), TypeRole::Bar, Col( Role::TextBody ), "Nothing has this name. Try a part of a word." );
+		kit::Slide lines( s_Scroll.Rest() );
 		for ( int i = (int)( s_Scroll.flPos / hR ); i < n && (float)i * hR < s_Scroll.flPos + hL; i++ )
 		{
-			const float yy = rcL.Min.y + (float)i * hR - std::round( s_Scroll.flPos );
+			const float yy = rcL.Min.y + (float)i * hR - s_Scroll.Pos();
 			Row( s_Last[ (size_t)i ], i, ImRect( rcL.Min.x, yy, rcL.Max.x, yy + hR ), bLauncher );
 		}
+		lines.End();
 		ImGui::PopClipRect();
 		if ( n > nMax )
 		{
@@ -262,14 +267,12 @@ namespace gamescope::ui::shell
 			DrawText( ImRect( rcF.Min.x + ur( 22.0f ), rcF.Min.y, x1, rcF.Max.y ), TypeRole::Meta, Col( Role::TextBody ), sText.c_str() );
 		}
 
-		// It unrolls from its upper edge.
+		in.End();
 		if ( t < 1.0f )
 		{
 			if ( bFull )
 			{
-				const float flCut = rc.Min.y + rc.GetHeight() * e, flShift = ( 1.0f - e ) * u( -8.0f );
-				for ( int i = nVtx; i < pDl->VtxBuffer.Size; i++ )
-					pDl->VtxBuffer[ i ].pos.y += flShift;
+				const float flCut = rc.Min.y + rc.GetHeight() * e;
 				for ( ImDrawCmd &cmd : pDl->CmdBuffer )
 					if ( cmd.ClipRect.w > flCut + flShift )
 						cmd.ClipRect.w = ImMax( cmd.ClipRect.y, flCut + flShift );

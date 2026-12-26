@@ -225,7 +225,8 @@ namespace gamescope::ui::shell
 
 		ImGui::PushClipRect( rcAll.Min, rcAll.Max, true );
 		ImGui::PushID( "rail" );
-		float y = rcAll.Min.y - std::round( s_RailScroll.flPos );
+		// Laid out where everything ends; flOff: what is still missing while categories above open or close.
+		float y = rcAll.Min.y - s_RailScroll.Pos(), flOff = s_RailScroll.Rest().y;
 		for ( const Cat &g : cats )
 		{
 			const bool bOpenG = GroupOpen( g.e );
@@ -239,6 +240,7 @@ namespace gamescope::ui::shell
 			}
 			ImGui::PushID( (int)g.e );
 			{
+				const kit::Slide slide( ImVec2( 0.0f, flOff ) );
 				const ImRect rc = R( v.X( p ), y, v.X( f.rail - p ), y + hG );
 				const Hit h = Press( "cat", rc );
 				const float hv = kit::Hover( h.id, h.bHover ), t = kit::Glide( h.id ^ 9u, !bOpenG && nAt >= 0 ? 1.0f : 0.0f, tok::kDurState, Motion::Fade );
@@ -270,7 +272,11 @@ namespace gamescope::ui::shell
 			const float flIn1 = kit::Glide( idH ^ 5u, bOpenG ? 1.0f : 0.0f, tok::kDurGlide, Motion::Fade );
 			if ( flH >= 0.5f )
 			{
-				const ImRect rcSubs = R( v.X( p ), y, v.X( f.rail - p ), y + flH );
+				const bool bGrows = flH != SubsH( g );
+				const kit::Slide slide( ImVec2( 0.0f, flOff ), bGrows );
+				ImRect rcSubs = R( v.X( p ), y, v.X( f.rail - p ), y + flH );
+				if ( bGrows )
+					rcSubs.Max.y = y + flH;
 				ImGui::PushClipRect( rcSubs.Min, rcSubs.Max, true );
 				const int nVtx = kit::Dl()->VtxBuffer.Size;
 				if ( bMini )
@@ -278,8 +284,9 @@ namespace gamescope::ui::shell
 				const float x0 = v.X( p + flIn );
 				if ( nAt >= 0 )
 				{
-					const float yy = y + kit::Glide( idH ^ 3u, (float)nAt * hA, tok::kDurGlide );
-					const ImRect rcHl = R( x0, yy, rcSubs.Max.x, yy + hA );
+					const float yy = y + (float)nAt * hA;
+					ImRect rcHl = R( x0, yy, rcSubs.Max.x, yy + hA );
+					rcHl.TranslateY( kit::Glide( idH ^ 3u, (float)nAt * hA, tok::kDurGlide ) - (float)nAt * hA );
 					Fill( rcHl, Col( Role::SelectionRail ), 9.0f );
 					if ( s_eFocusRegion == Region::Rail && s_bKeyNav )
 						kit::Ring( rcHl, u( 9.0f ), Col( Role::AccentBase ), u( 1.5f ) );
@@ -325,7 +332,8 @@ namespace gamescope::ui::shell
 					kit::FadeVertices( kit::Dl(), nVtx, flIn1 );
 				ImGui::PopClipRect();
 			}
-			y += flH;
+			y += SubsH( g );
+			flOff += flH - SubsH( g );
 			ImGui::PopID();
 		}
 		ImGui::PopID();
@@ -342,7 +350,8 @@ namespace gamescope::ui::shell
 		float flRise = 0.0f;
 		const float flAlpha = AreaFade( &flRise, 0.0f );
 		const int nVtx = kit::Dl()->VtxBuffer.Size;
-		const ImRect rc( v.X( f.rail + f.px ), v.Y( f.top ) + flRise, v.X( f.rail + f.list - f.px ), v.Y( f.top + f.head - ( c ? 6.0f : 8.0f ) ) + flRise );
+		const ImRect rc( v.X( f.rail + f.px ), v.Y( f.top ), v.X( f.rail + f.list - f.px ), v.Y( f.top + f.head - ( c ? 6.0f : 8.0f ) ) );
+		kit::Slide rise( ImVec2( 0.0f, flRise ) );
 		const float cy = rc.GetCenter().y;
 		float x1 = rc.Max.x;
 		if ( const Entry *pMain = area.MainEntry() )
@@ -369,6 +378,7 @@ namespace gamescope::ui::shell
 		const float h1 = u( c ? 26.0f : 35.0f ), h2 = u( c ? 19.0f : 22.0f ), y = std::round( cy - ( h1 + h2 ) * 0.5f );
 		DrawText( ImRect( rc.Min.x - u( ( c ? 23.0f : 28.0f ) * 0.045f ), y, x1, y + h1 ), TypeRole::Display, Col( Role::TextPrimary ), area.Title().c_str() );
 		DrawText( ImRect( rc.Min.x, y + h1, x1, y + h1 + h2 ), TypeRole::Sentence, Col( Role::TextBody ), sLine.c_str() );
+		rise.End();
 		if ( flAlpha < 1.0f )
 			kit::FadeVertices( kit::Dl(), nVtx, flAlpha );
 	}

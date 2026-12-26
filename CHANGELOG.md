@@ -19,6 +19,8 @@ All notable user-facing changes, newest first. Categories:
   Motion version; with Learned, Performance uses half precision.
 - **Switching profiles**: a right click on the profile at the top right opens the list
   of your profiles.
+- **Smoother movement**: scrolling, opening cards, bars and the pictures in the menu now
+  glide by fractions of a pixel instead of hopping from pixel to pixel.
 
 ### Fixed
 - **Added delay**: is measured while this menu is open, always without what the menu

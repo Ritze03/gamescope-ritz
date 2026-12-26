@@ -136,7 +136,9 @@ namespace gamescope
 			if ( a > 0.0f )
 			{
 				pDl->PushClipRect( ImVec2( X + q, 0.0f ), ev.vScreen );
-				DrawFace( pDl, name, X + q + flGap - ( 1.0f - a ) * ( nw + flGap ), cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade ), kName );
+				const float xName = x1 + q + flGap;
+				const kit::Slide slide( ImVec2( X - x1 - ( 1.0f - a ) * ( nw + flGap ), 0.0f ), false, pDl );
+				DrawFace( pDl, name, xName, cy + s * 0.35f, WithAlpha( Col( Role::OnPane ), 0.96f * flFade ), kName );
 				pDl->PopClipRect();
 			}
 			const float flIcon = Light( flFade * ( bFull ? LoadedStep( m, 60, 480 ) : 1.0f ) );

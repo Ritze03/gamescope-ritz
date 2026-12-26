@@ -139,6 +139,8 @@ namespace gamescope::ui
 			return std::round( cy + std::floor( ( std::round( flEm * 1.005f ) - std::round( flEm * 0.295f ) ) * 0.5f ) );
 		}
 
+		namespace { int s_nSlides = 0; }   // what is being drawn is on its way (Slide)
+
 		void Text( ImDrawList *pDl, ImVec2 pos, const TypeSpec &t, float flSize, ImU32 col, const char *pszText, const char *pszEnd )
 		{
 			if ( !pszText || !*pszText || ( col & IM_COL32_A_MASK ) == 0 )
@@ -155,9 +157,11 @@ namespace gamescope::ui
 				if ( !g || !g->Visible )
 					return true;
 				const float k = flSize / pBaked->Size, flAscent = std::round( pBaked->Ascent );
+				// In a Slide the letter reaches half a pixel over its cell, or its last row would be cut off.
+				const float e = s_nSlides ? 0.5f : 0.0f, eu = e * ( g->U1 - g->U0 ) / ( g->X1 - g->X0 ), ev = e * ( g->V1 - g->V0 ) / ( g->Y1 - g->Y0 );
 				pDl->PrimReserve( 6, 4 );
-				pDl->PrimRectUV( ImVec2( pos.x + x + g->X0 * k, pos.y + ( g->Y0 - flAscent ) * k ), ImVec2( pos.x + x + g->X1 * k, pos.y + ( g->Y1 - flAscent ) * k ),
-				                 ImVec2( g->U0, g->V0 ), ImVec2( g->U1, g->V1 ), col );
+				pDl->PrimRectUV( ImVec2( pos.x + x + ( g->X0 - e ) * k, pos.y + ( g->Y0 - e - flAscent ) * k ), ImVec2( pos.x + x + ( g->X1 + e ) * k, pos.y + ( g->Y1 + e - flAscent ) * k ),
+				                 ImVec2( g->U0 - eu, g->V0 - ev ), ImVec2( g->U1 + eu, g->V1 + ev ), col );
 				return true;
 			} );
 			pDl->PopTexture();
@@ -400,8 +404,8 @@ namespace gamescope::ui
 
 			float At( const Tween &t, double flNow )
 			{
-				if ( t.flDur <= 0.0f )
-					return t.flTo;
+				if ( t.flDur <= 0.0f || flNow - t.flStart >= (double)t.flDur )
+					return t.flTo;   // exactly: a Slide by next to nothing is still one
 				return t.flFrom + ( t.flTo - t.flFrom ) * Ease( (float)( ( flNow - t.flStart ) / (double)t.flDur ) );
 			}
 
@@ -432,6 +436,14 @@ namespace gamescope::ui
 		}
 		float Glide( ImGuiID id, float flTarget, float flSeconds, Motion eMotion ) { return GlideFrom( id, flTarget, flTarget, flSeconds, eMotion ); }
 		void  SetGlide( ImGuiID id, float fl ) { s_Tweens[ id ] = Tween{ fl, fl, ImGui::GetTime(), 0.0f, ImGui::GetFrameCount() }; }
+		float GlideFree( ImGuiID id )
+		{
+			const auto it = s_Tweens.find( id );
+			if ( it == s_Tweens.end() || it->second.flDur <= 0.0f )
+				return 0.0f;
+			const float t = (float)( ( ImGui::GetTime() - it->second.flStart ) / (double)it->second.flDur );
+			return t < 1.0f ? ImMin( 1.0f, 4.0f * ( 1.0f - Ease( t ) ) ) : 0.0f;
+		}
 		bool  Moving() { return s_bMoving; }
 		void  NoteMoving() { s_bMoving = true; }
 		void  Forget() { s_Tweens.clear(); s_Edges.clear(); s_bMoving = false; }
@@ -549,12 +561,82 @@ namespace gamescope::ui
 			flPos  = ImClamp( flPos, 0.0f, Max() );
 			if ( flPos != flGoal )
 			{
-				flPos = ScrollTowards( flPos, flGoal, io.DeltaTime );
-				if ( std::fabs( flPos - flGoal ) < 0.4f )
+				flPos = ScrollTowards( flPos, std::round( flGoal ), io.DeltaTime );   // it is drawn on whole pixels there
+				if ( std::fabs( flPos - std::round( flGoal ) ) < 0.08f )
 					flPos = flGoal;
 				else
 					s_bMoving = true;
 			}
+		}
+
+		// ---- Less than a pixel ------------------------------------------------------
+		// A command whose clip rectangle may have a fraction; ImGui leaves this field alone without a callback.
+		static void *const kSoftClip = (void *)&s_nSlides;
+
+		Slide::Slide( ImVec2 v, bool bClip, ImDrawList *pDl ) : m_v( v )
+		{
+			if ( v.x == 0.0f && v.y == 0.0f && !bClip )
+				return;
+			m_pDl = pDl ? pDl : Dl();
+			m_rcOuter = m_pDl->_CmdHeader.ClipRect;
+			m_nVtx  = m_pDl->VtxBuffer.Size;
+			m_nCmd  = m_pDl->CmdBuffer.Size - 1;
+			m_nEdge = s_Edges.size();
+			s_nSlides++;
+		}
+		void Slide::End()
+		{
+			if ( !m_pDl )
+				return;
+			s_nSlides--;
+			for ( int i = m_nVtx; i < m_pDl->VtxBuffer.Size; i++ )
+			{
+				ImVec2 &p = m_pDl->VtxBuffer.Data[ i ].pos;
+				p = ImVec2( p.x + m_v.x, p.y + m_v.y );
+			}
+			for ( size_t i = m_nEdge; i < s_Edges.size(); i++ )
+				if ( s_Edges[ i ].pDl == m_pDl )
+					s_Edges[ i ].rc.Translate( m_v );
+			for ( int i = ImMax( 0, m_nCmd ); i < m_pDl->CmdBuffer.Size; i++ )
+			{
+				ImDrawCmd &cmd = m_pDl->CmdBuffer[ i ];
+				ImVec4 &c = cmd.ClipRect;
+				const ImVec4 &o = m_rcOuter;
+				if ( cmd.UserCallback || !cmd.ElemCount || ( c.x <= o.x && c.y <= o.y && c.z >= o.z && c.w >= o.w ) )
+					continue;   // nothing is cut off inside the Slide
+				if ( c.x != o.x ) c.x = ImMax( o.x, c.x + m_v.x );
+				if ( c.y != o.y ) c.y = ImMax( o.y, c.y + m_v.y );
+				if ( c.z != o.z ) c.z = ImMin( o.z, c.z + m_v.x );
+				if ( c.w != o.w ) c.w = ImMin( o.w, c.w + m_v.y );
+				cmd.UserCallbackData = kSoftClip;
+			}
+			m_pDl = nullptr;
+		}
+
+		void Box( ImDrawList *pDl, ImVec2 a, ImVec2 b, ImU32 col, float flRound, ImDrawFlags nFlags, float flFree )
+		{
+			// ImGui's own rule: a rounding it cannot draw is none, and without one it cuts the edges hard.
+			const bool bRound = ImMin( flRound, ImMin( b.x - a.x, b.y - a.y ) * 0.5f - 1.0f ) >= 0.5f;
+			if ( bRound || ( !s_nSlides && flFree <= 0.0f ) )
+				return pDl->AddRectFilled( a, b, col, flRound, nFlags );
+			a = ImLerp( Whole( a ), a, flFree );
+			b = ImLerp( Whole( b ), b, flFree );
+			if ( b.x <= a.x || b.y <= a.y || ( col & IM_COL32_A_MASK ) == 0 )
+				return;
+			pDl->PathRect( a, b );
+			pDl->PathFillConvex( col );
+		}
+		void Grad( ImDrawList *pDl, ImVec2 a, ImVec2 b, ImU32 tl, ImU32 tr, ImU32 br, ImU32 bl )
+		{
+			if ( !s_nSlides )
+				return pDl->AddRectFilledMultiColor( a, b, tl, tr, br, bl );
+			// Things slide up and down: those two edges are soft. The sides may join the next one.
+			a = Whole( a );
+			b = Whole( b );
+			const float h = 0.5f;
+			pDl->AddRectFilledMultiColor( ImVec2( a.x, a.y - h ), ImVec2( b.x, a.y + h ), Dim( tl, 0.0f ), Dim( tr, 0.0f ), tr, tl );
+			pDl->AddRectFilledMultiColor( ImVec2( a.x, a.y + h ), ImVec2( b.x, b.y - h ), tl, tr, br, bl );
+			pDl->AddRectFilledMultiColor( ImVec2( a.x, b.y - h ), ImVec2( b.x, b.y + h ), bl, br, Dim( br, 0.0f ), Dim( bl, 0.0f ) );
 		}
 
 		// ---- Fades --------------------------------------------------------------
@@ -760,6 +842,22 @@ namespace gamescope::ui
 		{
 			if ( !pData )
 				return;
+			// The renderer cuts at whole pixels only. What a Slide moved is cut here, with one soft pixel.
+			std::vector<EdgeFade> soft;
+			for ( ImDrawList *pDl : pData->CmdLists )
+				for ( ImDrawCmd &cmd : pDl->CmdBuffer )
+				{
+					if ( cmd.UserCallback || cmd.UserCallbackData != kSoftClip )
+						continue;
+					ImVec4 &c = cmd.ClipRect;
+					cmd.UserCallbackData = nullptr;
+					const float a = c.y != std::floor( c.y ) ? 0.5f : 0.0f, b = c.w != std::floor( c.w ) ? 0.5f : 0.0f;
+					const ImRect rc( c.x, c.y - a, c.z, c.w + b );
+					c = ImVec4( std::floor( c.x ), std::floor( c.y ), std::ceil( c.z ), std::ceil( c.w ) );
+					if ( a + b > 0.0f && std::none_of( soft.begin(), soft.end(), [ & ]( const EdgeFade &e ) { return e.pDl == pDl && e.rc.Min.y == rc.Min.y && e.rc.Max.y == rc.Max.y && e.rc.Min.x == rc.Min.x && e.rc.Max.x == rc.Max.x; } ) )
+						soft.push_back( { pDl, rc, 2.0f * a, 2.0f * b } );
+				}
+			s_Edges.insert( s_Edges.begin(), soft.begin(), soft.end() );
 			for ( const EdgeFade &e : s_Edges )
 				for ( ImDrawList *pDl : pData->CmdLists )
 					if ( pDl == e.pDl )
