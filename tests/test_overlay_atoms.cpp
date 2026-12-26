@@ -2301,3 +2301,29 @@ TEST_CASE( "slide: a letter shows nothing of its neighbour in the atlas", "[over
 		}
 	}
 }
+
+TEST_CASE( "fonts: after a new scale no strip of an old letter stands beside a new one", "[overlay_atoms]" )
+{
+	Headless::Get();
+	ImFontAtlas *pAtlas = ImGui::GetIO().Fonts;
+	const auto Dirty = [ & ]( float flSize )
+	{
+		int n = 0;
+		ImFont *pFont = ui::FontOf( TypeRole::Chip );
+		for ( ImWchar c = 0x21; c < 0x7f; c++ )
+		{
+			const ImFontGlyph *g = pFont->GetFontBaked( flSize )->FindGlyph( c );
+			const ImTextureData *t = pAtlas->TexData;   // it may have grown
+			const int x = (int)std::lround( g->U1 * (float)t->Width ), y0 = (int)std::lround( g->V0 * (float)t->Height ), y1 = (int)std::lround( g->V1 * (float)t->Height );
+			for ( int y = y0; y <= y1 && x < t->Width; y++ )
+				n += t->Pixels[ ( y * t->Width + x ) * t->BytesPerPixel + t->BytesPerPixel - 1 ] != 0;
+		}
+		return n;
+	};
+	for ( const float fl : { 14.0f, 21.0f, 33.0f } )
+		Dirty( fl );
+	fonts::Load( 1.31f );
+	const int nDirty = Dirty( 17.0f );
+	fonts::Load( 1.0f );
+	REQUIRE( nDirty == 0 );
+}

@@ -326,6 +326,14 @@ namespace gamescope::fonts
 		// supported live-rebuild path for this backend generation, not
 		// Clear()'s.
 		io.Fonts->ClearFonts();
+		// The new letters are packed over the old ones from the first corner on, one empty texel
+		// apart -- which is empty only if somebody empties it. Left alone, a strip of an old letter
+		// stands beside a new one after every change of the scale or of the window's size.
+		if ( ImTextureData *pTex = io.Fonts->TexData; pTex && pTex->Pixels )
+		{
+			std::memset( pTex->Pixels, 0, (size_t)pTex->GetSizeInBytes() );
+			ImFontAtlasTextureBlockQueueUpload( io.Fonts, pTex, 0, 0, pTex->Width, pTex->Height );
+		}
 
 		ImFontConfig cfg;
 		cfg.FontDataOwnedByAtlas = false; // the byte arrays are static const, compiled-in data -- never ask ImGui to free() them
