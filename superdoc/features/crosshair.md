@@ -558,7 +558,9 @@ model — and fully back (gap 8) at 2603 ms.
 (`crosshair::HideAnimating()`: `f < 1` while held, `f > 0` while released),
 and `FpsDisplay_AddLayer()` then calls `force_repaint()` for one more
 frame — per frame, the way the HUD's lag-spike hold does, but at frame
-rate. Idle, fully hidden or fully back, it asks for nothing. The press and
+rate; over a running game it asks again after 6 ms, on purpose
+([why](fps-display.md#the-repaint-timer-thread-2026-12-15-109)). Idle, fully
+hidden or fully back, it asks for nothing. The press and
 release themselves call `force_repaint()` too, so the animation starts
 (and the reveal begins) on an idle game without waiting for it to commit.
 

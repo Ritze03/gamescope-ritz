@@ -246,6 +246,13 @@ with one ~300 ms burst per second (the glide) with the HUD on, versus about 120 
 burst with it off. The timer's old comment claimed a game at 60 fps or more paints every
 vblank anyway; that is false under VRR.
 
+**Two animations ask for paints over a running game all the same**, and stay that way: the
+[Zoom](zoom.md) fade (`Zoom_FillRequest()`: `force_repaint()` on every paint while it moves, no
+limit) and the [crosshair](crosshair.md)'s hide animation (`FpsDisplay.cpp`: again after
+`kLookEveryNs`, 6 ms). `Why:` the owner's decision (2026-12-27, looking at #109 again): in a game
+at 60 fps they must not lag or move only at the game's rate; the short run of extra refreshes
+under VRR while they move is accepted.
+
 ## The frame generation stats overlay (not the HUD)
 
 A separate, off-by-default debug readout of frame generation (a small text block in the top left corner), NOT part of

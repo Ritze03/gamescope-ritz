@@ -423,10 +423,10 @@ to 1 or 0 — which is byte-for-byte the pre-2026-09-16 behaviour.
 Two smaller consequences worth knowing:
 
 - While the progress is still moving, `Zoom_FillRequest()` calls
-  `force_repaint()`, exactly as `Crosshair_Draw()` does for its hide animation:
-  a paused game commits no frames of its own, and without this the fade would
-  stall halfway. It is called **only** while moving — parked at 0 or at 1 it is
-  not, so a static screen costs nothing.
+  `force_repaint()`: a paused game commits no frames of its own, and without this
+  the fade would stall halfway. It is called **only** while moving — parked at 0
+  or at 1 it is not, so a static screen costs nothing. Over a running game too, on
+  purpose: [why](fps-display.md#the-repaint-timer-thread-2026-12-15-109).
 - The last-advanced timestamp is **cleared whenever the progress parks**, at 0
   *or* at 1, so the frame that starts moving again measures a zero delta rather
   than however long the game happened to sit idle beforehand. Both ends need it
