@@ -162,7 +162,7 @@ multiplier and Target change `o`; the Motion version changes only the GPU part.
 | Changed-region compositing | GPU time | none: each game frame changes the whole picture | no | - | reject |
 | Graphics instead of compute queue | queueing | negative: it queues behind the game | compute too | - | keep compute |
 | Realtime queue and threads (`setcap`, `--rt`) | scheduling tails | U, small (M: realtime queue barely helped the HUD wait) | same option | `setcap` lost on every rebuild; `SCHED_RR` starvation | document only |
-| Frame-generation estimate submitted at arrival | lead under FG | up to about 1 ms | - | tried as "Early pair" and reverted (M); retry only after idea 1 | later |
+| Frame-generation estimate submitted at arrival | lead under FG | up to about 1 ms | - | tried as "Early pair" and reverted (M). Row 12 is the likely reason: it holds up the flip of the picture before | superseded 2026-12-27 by starting such a paint earlier ([pacing](../features/frame-generation-pacing.md#costly-paints-start-earlier-2026-12-27)) |
 | Swapchain depth in the layer | FIFO queue | 0 for vsync-off games | no | games assume 3 images | skip |
 | Late-latched cursor or crosshair | - | none: host cursor, static crosshair | - | - | reject |
 | Mouse warp without generation (turn real frames at paint) | render + queue + lead, camera only | several ms perceived | no | artifacts at edges and HUD, library work | later experiment |

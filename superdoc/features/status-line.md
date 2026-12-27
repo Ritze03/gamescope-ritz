@@ -109,6 +109,11 @@ frame shown now and the one shown before). Pure arithmetic in `fgjudder::Meter`
   periodic uneven steps. `gap` is literal: with paints below the refresh rate every longer step counts
   even when gamescope simply had nothing new, so read it against `paints`.
 
+**On a host that tears, `gap` and `uneven` are mostly the measure.** A torn picture is reported with the start of the refresh
+it cuts into, not with the moment it appears. A picture handed over a millisecond late can so miss "its" refresh, and
+the step reads 7 to 9 ms while the screen showed one of about 4.5 (measured 2026-12-27, 280 Hz, VRR). They still serve to compare two
+settings, but a `gap` there does not mean that a picture was missing. The time from start to hand-over (`exec` of the paint split) says more.
+
 **Limits.** Only the toplevel (plane 0) has feedback. In the direct-plane path (no full composite)
 headless sway answered every toplevel commit with `discarded` (cause not established; plane 0 then
 holds the black backing or the game's buffer, the game on a subsurface), so the judder line and the
@@ -175,6 +180,8 @@ feedback_anchor 1 grid_tolerance 1% one_per_vblank 1
 - `switches`: `ritz_timer_draw_per_tick`, `ritz_timer_feedback_anchor`,
   `ritz_timer_grid_tolerance`, `ritz_timer_one_per_vblank` (help strings in `vblankmanager.cpp`;
   the defaults are the fix, `0`/`0` for anchor and one-per-vblank restores the old behaviour).
+- `head start`: how much earlier frame generation's costly paints start (`ritz_fg_head_start`), by kind, 0.00 = not
+  measured yet; `pace`: `ritz_fg_refresh_pace`. See [Costly paints start earlier](frame-generation-pacing.md#costly-paints-start-earlier-2026-12-27).
 
 Reading it: `ticks` should equal the refresh (the nested one when set) with `target-short` 0;
 `feedback` mostly on the grid on a fixed-refresh host (`phase abs` microseconds), mostly off it

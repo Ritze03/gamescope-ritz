@@ -13,6 +13,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include "FrameGen/AtRefreshExtra.h"
+#include "FrameGen/HeadStart.h"
 #include "Overlay/PictureMath.h"
 #include "pacing.h"
 
@@ -190,6 +191,123 @@ TEST_CASE( "at the refresh the extra timer drives the output where it can exceed
 	};
 	REQUIRE( commits( fgatrefresh::TimerIntervalMs( flTick, flTick ) ) > 280 );
 	REQUIRE( commits( flTick ) < 280 );
+}
+
+TEST_CASE( "a costly paint starts earlier by what it costs more", "[framegen_pacing]" )
+{
+	using namespace fgheadstart;
+	HeadStart h;
+	// Paint 1 copies frame 1; the pair 1-2 is new once; a real frame (no pair) is none; the pair 2-3 comes with frame 3.
+	CHECK( h.Paint( 1, 0, 0 ) == NewFrame );
+	CHECK( h.Paint( 2, 1, 2 ) == Both );
+	CHECK( h.Paint( 2, 1, 2 ) == Plain );
+	CHECK( h.Paint( 2, 0, 0 ) == Plain );
+	CHECK( h.Paint( 3, 1, 2 ) == NewFrame );
+	CHECK( h.KindOf( 3, 2, 3 ) == NewPair );
+	CHECK( h.KindOf( 3, 2, 3 ) == NewPair );   // only asked: nothing remembered
+	CHECK( h.Paint( 3, 2, 3 ) == NewPair );
+
+	constexpr uint64_t kT = 1'000'000'000;
+	CHECK( h.StartNs( kT, Both, 0 ) == kT );   // nothing measured yet
+	h.Took( Both, 2.8 );
+	CHECK( h.StartNs( kT, Both, 0 ) == kT );
+	h.Took( Plain, 1.1 );
+	CHECK( h.StartNs( kT, Both, 0 ) == Catch::Approx( double( kT - 1'700'000 ) ).margin( 2 ) );
+	CHECK( h.StartNs( kT, Plain, 0 ) == kT );
+	// Not while the last picture's flip may still be waiting for the GPU, and never after the target.
+	CHECK( h.StartNs( kT, Both, kT - 2'000'000 ) == kT - 1'500'000 );
+	CHECK( h.StartNs( kT, Both, kT - 100'000 ) == kT );
+	// One paint stuck behind something is no new measure; a lasting change is followed.
+	h.Took( Both, 40.0 );
+	CHECK( h.ExtraMs( Both ) < 1.8 );
+	for ( int i = 0; i < 60; i++ )
+		h.Took( Both, 4.1 );
+	CHECK( h.ExtraMs( Both ) == Catch::Approx( 3.0 ).margin( 0.05 ) );
+}
+
+// The output timer's loop with the library's pacer, 280 Hz, a game at 45 to 65 fps, paints that cost what was measured
+// on a real screen: with the head start the pictures are the same ones (pair, t) and their hand-over keeps the beat.
+TEST_CASE( "the head start evens the hand-over and changes no picture", "[framegen_pacing]" )
+{
+	struct Shown { uint64_t prev, curr; float t; double flHandOver; };
+	for ( const auto ePriority : { fgpacing::Priority::Smoothness, fgpacing::Priority::LowLatency } )
+	{
+		std::vector<Shown> run[ 2 ];
+		for ( const bool bHead : { false, true } )
+		{
+			fgpacing::Pacer pacer;
+			fgheadstart::HeadStart head;
+			fgpacing::Pacer::Inputs in;
+			in.mode = fgpacing::Mode::Target;
+			in.targetFps = 0;
+			in.refreshHz = 280.0;
+			in.priority = ePriority;
+			in.pauseAtRefresh = false;
+			in.canExceedRefresh = true;
+			in.rendererOk = true;
+			const double flStep = fgatrefresh::TimerIntervalMs( 1000.0 / 280.0, 1000.0 / 280.0 );
+			const auto Ns = []( double flMs ) { return fgpacing::Ns( flMs * 1e6 ); };
+			const auto Arrival = []( uint64_t id ) { return 5.0 + 18.9 * double( id ) + 3.4 * std::sin( double( id ) * 1.7 ); };   // ms
+			uint64_t id = 0;
+			double flTarget = 5.0 + 18.9, flEnd = 0.0;
+			const auto Arrive = [&]( double flNow ) {
+				while ( Arrival( id + 1 ) <= flNow )
+				{
+					id++;
+					pacer.OnArrival( id, Ns( Arrival( id ) ), 1, fgpacing::FrameFormat{ 1920, 1080, 87 } );
+				}
+			};
+			Arrive( flTarget );
+			for ( int k = 0; k < 3000; k++, flTarget = std::max( flTarget + flStep, flEnd ) )
+			{
+				const auto Start = [&] {
+					if ( !bHead )
+						return flTarget;
+					fgpacing::Pacer next = pacer;
+					in.now = Ns( flEnd );
+					in.presentNs = Ns( flTarget );
+					const auto d = next.OnPaint( in, id, true );
+					return double( head.StartNs( Ns( flTarget ), head.KindOf( d.newestId, d.prevId, d.currId ), Ns( flEnd ) ) ) / 1e6;
+				};
+				double flStart = std::max( Start(), flEnd );
+				// A frame that comes while the timer waits: armed anew.
+				while ( Arrival( id + 1 ) <= flStart )
+				{
+					const double flNow = Arrival( id + 1 );
+					Arrive( flNow );
+					flStart = std::max( { Start(), flNow, flEnd } );
+				}
+				in.now = Ns( flStart );
+				in.presentNs = Ns( flTarget );
+				const auto d = pacer.OnPaint( in, id, true );
+				const auto eKind = head.Paint( d.newestId, d.prevId, d.currId );
+				const double flCost = 1.1 + ( eKind & fgheadstart::NewFrame ? 1.0 : 0.0 ) + ( eKind & fgheadstart::NewPair ? 0.7 : 0.0 );
+				head.Took( eKind, flCost );
+				flEnd = flStart + flCost;
+				run[ bHead ].push_back( { d.prevId, d.currId, d.t, flEnd - flTarget } );
+			}
+		}
+		// Off the beat = handed over more than 0.3 ms later or earlier after its target than a plain paint is.
+		int nOff[ 2 ] = {}, nOther = 0, nLater = 0;
+		double flSum[ 2 ] = {};
+		for ( size_t i = 300; i < run[ 0 ].size(); i++ )
+		{
+			for ( const int b : { 0, 1 } )
+			{
+				nOff[ b ] += std::abs( run[ b ][ i ].flHandOver - 1.1 ) > 0.3;
+				flSum[ b ] += run[ b ][ i ].flHandOver;
+			}
+			nOther += run[ 0 ][ i ].prev != run[ 1 ][ i ].prev || run[ 0 ][ i ].curr != run[ 1 ][ i ].curr || run[ 0 ][ i ].t != run[ 1 ][ i ].t;
+			nLater += run[ 1 ][ i ].flHandOver > run[ 0 ][ i ].flHandOver + 1e-3;
+		}
+		INFO( "priority " << int( ePriority ) << ": off the beat " << nOff[ 0 ] << " -> " << nOff[ 1 ] << " of " << run[ 0 ].size() - 300
+			<< ", hand-over after the target " << flSum[ 0 ] / 2700 << " -> " << flSum[ 1 ] / 2700 << " ms, other pictures " << nOther << ", later " << nLater );
+		CHECK( nOther == 0 );
+		CHECK( nLater == 0 );
+		CHECK( nOff[ 0 ] > 400 );
+		// What is left: frames that come so late before the target that no time is left to start early.
+		CHECK( nOff[ 1 ] * 3 < nOff[ 0 ] * 2 );
+	}
 }
 
 // The picture on the Frame generation page says which pictures on the screen are the game's own

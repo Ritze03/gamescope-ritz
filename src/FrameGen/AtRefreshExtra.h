@@ -35,8 +35,8 @@ namespace fgatrefresh
 	}
 
 	// The interval the extra timer ticks at for plan interval flOutMs.
-	inline double TimerIntervalMs( double flOutMs, double flTickMs )
+	inline double TimerIntervalMs( double flOutMs, double flTickMs, double flPace = kOversupply )
 	{
-		return flOutMs >= flTickMs * ( 1.0 - kBand ) ? std::min( flOutMs, flTickMs * kOversupply ) : flOutMs;
+		return flOutMs >= flTickMs * ( 1.0 - kBand ) ? std::min( flOutMs, flTickMs * std::max( flPace, 0.5 ) ) : flOutMs;
 	}
 }

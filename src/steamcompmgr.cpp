@@ -124,6 +124,7 @@
 #include "FrameGen/FrameGenCapture.h"
 #include "FrameGen/FrameGenHost.h"
 #include "FrameGen/FrameGenV3.h"
+#include "FrameGen/HeadStart.h"
 #include "FrameGen/HostShown.h"
 #include "FrameGen/MouseEvents.h"
 #include "FrameGen/MouseWarp.h"
@@ -8270,9 +8271,10 @@ namespace
 		// V of the last paint (the timer's target for an extra tick, else the
 		// vblank's): the next extra frame is due one output interval after it.
 		uint64_t ulLastV = 0;
-		// g_FrameGenExtraTimer is armed for ulArmedTarget.
+		// g_FrameGenExtraTimer is armed for ulArmedTarget, when ulArmedNewest was the game's newest frame.
 		bool bExtraArmed = false;
 		uint64_t ulArmedTarget = 0;
+		uint64_t ulArmedNewest = 0;
 		// The timer has fired; its target is ulFiredTarget. Consumed by the main
 		// loop (FrameGen_TakeExtraTick()).
 		bool bExtraFired = false;
@@ -8280,6 +8282,12 @@ namespace
 		// A paint on the timer is due even though nothing else asked for one (the
 		// rest of the pair in progress: what force_repaint() is on the vblank path).
 		bool bExtraWantNext = false;
+		// Costly paints start earlier (FrameGen/HeadStart.h): what the last paint was, its start and its end.
+		fgheadstart::HeadStart headStart;
+		fgheadstart::Kind ePaintKind = fgheadstart::Plain;
+		uint64_t ulPaintStart = 0;      // 0 = not a paint of the extra timer
+		uint64_t ulPaintEnd = 0;
+		fgpacing::Pacer::Inputs lastIn; // the last paint's, for the look at the next one
 
 		// -- cadence-skip vblanks (FrameGen_PrePaint() returns true) --
 		// The last force_repaint() came from FrameGen_PostPaint() / a skip, not from
@@ -8519,11 +8527,35 @@ namespace
 		return pBackend->SupportsTearing() && bTearingNow;
 	}
 
+	gamescope::ConVar<bool> cv_ritz_fg_head_start( "ritz_fg_head_start", true,
+		"Test switch. Frame generation: a paint that takes longer (a new game frame, a new pair's motion) starts earlier by "
+		"that much, so that its picture is handed over on time. 0 = every paint starts at its target." );
+	gamescope::ConVar<float> cv_ritz_fg_refresh_pace( "ritz_fg_refresh_pace", fgatrefresh::kOversupply,
+		"Test value. Frame generation at the refresh rate with Pause at refresh rate off: the time between two pictures, "
+		"in refreshes (0.5 to 1)." );
+
+	// What the paint for ulTarget will have to do, asked of a copy of the pacer. A wrong guess (the pair span guard's rare
+	// pairs, a changed setting) only means that this one paint starts at another time.
+	fgheadstart::Kind FrameGen_NextPaintKind( uint64_t ulTarget, uint64_t ulNewestId )
+	{
+		if ( !ulNewestId || !s_FrameGen.ulLastV )
+			return fgheadstart::Plain;
+		static fgpacing::Pacer s_Next;   // static: 37 KB
+		s_Next = s_FrameGen.pacer;
+		fgpacing::Pacer::Inputs in = s_FrameGen.lastIn;
+		in.now = get_time_in_nanos();
+		in.presentNs = ulTarget;
+		const fgpacing::Pacer::Decision d = s_Next.OnPaint( in, ulNewestId, true );
+		return s_FrameGen.headStart.KindOf( d.newestId, d.prevId, d.currId );
+	}
+
 	// After every main-loop iteration: arm the timer for the next output frame
 	// when one is wanted (a new real frame, a UI repaint, the rest of the pair in
 	// progress), disarm it when the extra mode has ended. Only the timer paints in
 	// this mode, so without this nothing would ever wake the next paint.
-	void FrameGen_ArmExtraTimer( bool bWantsPaint )
+	// ulNewestId: the game's newest frame, which that paint will show or use. One that comes
+	// while the timer waits makes its paint a longer one: armed anew, for the same target.
+	void FrameGen_ArmExtraTimer( bool bWantsPaint, uint64_t ulNewestId )
 	{
 		FrameGenPacing_t &F = s_FrameGen;
 		if ( !FrameGen_ExtraPaced() )
@@ -8536,13 +8568,18 @@ namespace
 			F.bExtraWantNext = false;
 			return;
 		}
-		if ( F.bExtraArmed || !( bWantsPaint || F.bExtraWantNext ) )
+		if ( F.bExtraArmed ? !cv_ritz_fg_head_start || ulNewestId == F.ulArmedNewest : !( bWantsPaint || F.bExtraWantNext ) )
 			return;
-		const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs() );
-		const uint64_t ulTarget = fgpacing::NextExtraTargetNs( F.ulLastV, get_time_in_nanos(), flOutMs );
-		F.ulArmedTarget = ulTarget;
+		if ( !F.bExtraArmed )
+		{
+			const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs(), cv_ritz_fg_refresh_pace );
+			F.ulArmedTarget = fgpacing::NextExtraTargetNs( F.ulLastV, get_time_in_nanos(), flOutMs );
+		}
+		F.ulArmedNewest = ulNewestId;
 		F.bExtraArmed = true;
-		g_FrameGenExtraTimer.ArmTimer( ulTarget );
+		// The target stays the picture's time (V), whenever its paint starts: same pair, same t.
+		g_FrameGenExtraTimer.ArmTimer( cv_ritz_fg_head_start
+			? F.headStart.StartNs( F.ulArmedTarget, FrameGen_NextPaintKind( F.ulArmedTarget, ulNewestId ), F.ulPaintEnd ) : F.ulArmedTarget );
 	}
 
 	// "fixed 3x" / "target 240 fps" / "target display refresh", for the log.
@@ -8979,7 +9016,8 @@ static void StatusLine_Tick()
 			" | rearms %.1f shift mean %+.3f ms earlier %.1f later %.1f overdue %.1f kept %.1f | retarget %.1f | refresh %.3f Hz"
 			" | latency min %.2f mean %.2f max %.2f ms early %.1f same-buffer %.1f | mark host %.1f present-wait %.1f drm %.1f openvr %.1f"
 			" | host commits %.1f no-new-buffer %.1f | game commits new %.1f same-buffer %.1f recommit %.1f dropped %.1f"
-			" | arrivals new %.1f recommit %.1f same-as-last %.1f | switches draw_per_tick %d feedback_anchor %d grid_tolerance %d%% one_per_vblank %d",
+			" | arrivals new %.1f recommit %.1f same-as-last %.1f | switches draw_per_tick %d feedback_anchor %d grid_tolerance %d%% one_per_vblank %d"
+			" | head start %s new frame %.2f new pair %.2f both %.2f ms, pace %.3f",
 			R( C.ulTimerTicks ), R( T.ulWakeups ), R( T.ulShortGaps ), T.ulMinGap / 1e6, R( T.ulTargetShort ), R( T.ulMissed ),
 			R( C.ulPaintsTick ), R( C.ulPaintsExtra ), R( C.ulPaintsOther ),
 			pszLead, Timer.GetLastLead() / 1e6, Timer.GetRecentMaxDrawTime() / 1e6, T.ulMaxDraw / 1e6,
@@ -8997,7 +9035,9 @@ static void StatusLine_Tick()
 			R( C.ulGameCommitsNew ), R( C.ulGameCommitsSameBuf ), R( C.ulGameCommitsRecommit ), R( C.ulGameCommitsDropped ),
 			R( C.ulArrivalsNew ), R( C.ulArrivalsRecommit ), R( C.ulArrivalsSameBuf ),
 			int( bool( gamescope::cv_ritz_timer_draw_per_tick ) ), int( gamescope::cv_ritz_timer_feedback_anchor ),
-			int( gamescope::cv_ritz_timer_grid_tolerance ), int( bool( gamescope::cv_ritz_timer_one_per_vblank ) ) );
+			int( gamescope::cv_ritz_timer_grid_tolerance ), int( bool( gamescope::cv_ritz_timer_one_per_vblank ) ),
+			cv_ritz_fg_head_start ? "on" : "off", s_FrameGen.headStart.ExtraMs( fgheadstart::NewFrame ), s_FrameGen.headStart.ExtraMs( fgheadstart::NewPair ),
+			s_FrameGen.headStart.ExtraMs( fgheadstart::Both ), float( cv_ritz_fg_refresh_pace ) );
 		// The delay profiler's numbers as the menu shows them: of play, and while the menu is open those
 		// worked out for play. "-1" = no value. superdoc/features/delay-profiler.md, "Checking it".
 		const delayprofile::Snapshot Play = delayprofile::Global().Read();
@@ -9283,6 +9323,11 @@ static bool FrameGen_PrePaint( global_focus_t *pPaintFocus, bool bVblank, uint64
 		return true;
 	}
 	s_FrameGen.bArrivalRepaint = false;
+	s_FrameGen.ePaintKind = s_FrameGen.headStart.Paint( d.newestId, d.prevId, d.currId );
+	s_FrameGen.ulPaintStart = ulExtraTarget ? ulNow : 0;
+	s_FrameGen.lastIn = in;
+	s_FrameGen.lastIn.mouse = nullptr;   // valid for that OnPaint() only
+	s_FrameGen.lastIn.mouseCount = 0;
 
 	if ( d.reset )
 		fghost::Reset();
@@ -12456,6 +12501,10 @@ steamcompmgr_main(int argc, char **argv)
 						};
 					}
 					paint_all( pPaintFocus, ( eFlipType == FlipType::Async && !bFGWaits ) || bFGTearPresent || bAutoVsyncAsync || bGameAsync );
+					// How long this kind of paint takes, from its start to the hand-over (paint_all() waits for the GPU).
+					s_FrameGen.ulPaintEnd = get_time_in_nanos();
+					if ( const uint64_t ulStart = std::exchange( s_FrameGen.ulPaintStart, 0 ) )
+						s_FrameGen.headStart.Took( s_FrameGen.ePaintKind, double( s_FrameGen.ulPaintEnd - ulStart ) / 1e6 );
 					// Auto V-Sync: was this paint one the loop never flips async, whatever the
 					// game asks (composited, or an overlay window up)? See AutoVsync.h.
 					s_AutoVsyncGate.Note( get_time_in_nanos(), bHasOverlay || ( GetVBlankTimer().WasCompositing() && !bHostTears ) );
@@ -12493,7 +12542,8 @@ steamcompmgr_main(int argc, char **argv)
 
 		// Frame generation's output timer, if it paces the output right now (a
 		// no-op, and no timer armed, otherwise).
-		FrameGen_ArmExtraTimer( hasRepaint || hasRepaintNonBasePlane || g_bForceRepaint.load() || is_fading_out() );
+		FrameGen_ArmExtraTimer( hasRepaint || hasRepaintNonBasePlane || g_bForceRepaint.load() || is_fading_out(),
+			fghost::Active() ? FrameGen_Layer0Id( GetCurrentFocus() ) : 0 );
 
 		GetVBlankTimer().DisarmDrawSample();   // a later paint is not the first after a wake-up
 		s_ePaintCause = PaintCause_t::Other;

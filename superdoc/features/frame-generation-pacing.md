@@ -384,6 +384,79 @@ The first design, releasing at the end of the pair, collapsed the game to its 50
 fps unheld, 20-25 fps held). `Why` nothing replaced it: with the stall gone, the uncapped game
 and Frame generation share the GPU without a cap, and a fixed limit is the Frame limiter's job.
 
+## Costly paints start earlier (2026-12-27)
+
+`src/FrameGen/HeadStart.h`, `FrameGen_ArmExtraTimer()`; only while the output timer paces (Target = refresh or above
+it). Test switch `ritz_fg_head_start` (default 1, live).
+
+**Which paints were uneven.** A user's game on a real 280 Hz VRR screen that tears (49 fps, V4, UI protection
+whole screen, Smoothness, ~311 pictures a second, 2 x 40 s, 25 000 paints recorded with their start, hand-over and
+the host's time). Start to hand-over, ms:
+
+| Paint | per second | p25 | p50 | p75 | p90 |
+| --- | --- | --- | --- | --- | --- |
+| plain (one generated frame of a known pair) | 229 | 1.02 | 1.12 | 1.29 | 1.56 |
+| first of a new pair: + motion estimate | 32 | 1.70 | 1.79 | 1.92 | 2.16 |
+| first to see a new game frame: + ring copy, UI detection | 32 | 2.07 | 2.13 | 2.19 | 2.28 |
+| both in one paint | 17 | 2.71 | 2.81 | 2.94 | 3.16 |
+
+All of them started on time (p50 0.03-0.06 ms after the target), so it was no timer and no CPU matter: the picture
+is simply handed over later by what its paint costs more. 94-96 % of the `gap`s ended with the first paint that saw a
+new game frame, which is why there were about half as many as game frames: the step before it is 4.4 to 4.9
+instead of 3.2 ms, and whether that crosses the 1.5 refreshes depends on the phase against the screen.
+
+**The change.** What a paint has to do is known before it starts: a new game frame is there or not, and a copy of the
+pacer asked for the next target tells whether a new pair begins. What each kind costs hardly varies, and is measured
+as it goes (`HeadStart::Took()`, a running median per kind). So the timer is armed that much before the target; a
+game frame that comes while the timer waits arms it anew. The target stays the picture's time `V`, so pair, `t` and
+picture are the same, and nothing is delayed: these pictures come earlier than before. The renderer is not touched.
+
+`Why not` move the work out of the paint (the "Early pair" above, and the first plan here: detection and estimate
+sent right after a picture is handed over). Every submission of ours lists the output images, and the host's flip waits
+for those still running ([low-latency-analysis](../planning/low-latency-analysis.md), row 12). On a host without
+explicit sync, work sent right behind a picture holds up that very picture by its own length, so the unevenness only
+changes places. That also fits what the Early pair measured ("the wait rose by the same amount"). Before its own
+paint the same work holds up nothing. For the same reason a paint does not start until 0.5 ms (`kFlipNs`) after the last
+hand-over. Putting the detection off to a paint with more room was simulated and gained nothing further.
+
+**Measured** (headless host, one build, the switch flipped live, 4 interleaved segments of 4 s per value, the same
+settings as above, a Vulkan load at 45-71 fps with random frame times). "Game-like": the load asks for 60 %
+of the card, 8 of 10 cores busy; a plain paint takes 1.4, the first one with a new game frame 2.3 ms (p50, Smoothness). "Heavy": 80 % with
+more shading, every core busy; 2.1 and 3.6 ms. Old -> new:
+
+| | Smoothness | Low latency | Smoothness, heavy | Low latency, heavy |
+| --- | --- | --- | --- | --- |
+| hand-over after the target, mean ms | 1.74 -> 1.48 | 1.57 -> 1.41 | 2.95 -> 2.54 | 2.55 -> 2.19 |
+| step between two hand-overs against the step of the content, mean ms | 0.65 -> 0.29 | 1.06 -> 0.67 | 1.79 -> 1.18 | 2.00 -> 1.18 |
+| ... wrong by more than half a refresh, per s | 33 -> 0.3 | 95 -> 32 | 110 -> 90 | 102 -> 73 |
+| through the screen model below: step error mean ms | 0.93 -> 0.72 | 1.12 -> 0.96 | 1.73 -> 1.35 | 1.86 -> 1.37 |
+| ... `gap`/s | 19 -> 4 | 42 -> 21 | 50 -> 31 | 53 -> 43 |
+| target to shown on that host, mean ms | 2.43 -> 1.69 | 2.75 -> 2.01 | 3.51 -> 3.03 | 3.32 -> 2.80 |
+| pictures/s | 311 -> 311 | 306 -> 308 | 263 -> 285 | 265 -> 291 |
+
+Low latency gains less: its costly paint needs the newest game frame, so it cannot start before that frame has come. The look at
+the next paint costs 0.7 us of CPU. **What headless cannot show:** that host neither tears nor varies its
+refresh. It shows a picture at its hand-over but never sooner than 3.0 ms after the last one (right for 99-100 % of them),
+so its own `uneven` count is lower the longer pictures queue there, and must not be used for this comparison.
+
+**What is left, and the pace.** The recorded runs replayed with the timer's and the pacer's own rules, through a
+model of such a screen (a picture cuts into the refresh that runs; the next refresh follows after 3.58 ms if one did,
+else it waits for the next picture; checked against the host's times, right for 93-94 % of the steps):
+
+| Replay | step error mean ms | uneven steps/s | `gap`/s | content age ms |
+| --- | --- | --- | --- | --- |
+| as recorded | 0.93 | 56 | 22 | 3.42 |
+| the same, replayed | 0.90 | 53 | 19 | 3.39 |
+| head start | 0.71 | 38 | 3.3 | 3.17 |
+| one picture per refresh instead of 0.9 (see "At the refresh itself") | 0.53 | 41 | 3.6 | 3.68 |
+| both | 0.25 | 19 | 2.0 | 3.39 |
+
+The headless runs above, put through the same model, agree: head start and one picture per refresh together give 0.27 ms with
+Smoothness and 0.57 with Low latency (0.72 and 0.96 at the pace of 0.9), under the heavy load 0.96 and 1.02 (1.35 and 1.37).
+So with even paints the largest part left is the beat of 311 pictures a second against 280 refreshes. `ritz_fg_refresh_pace`
+(default 0.9 as before, live; 1 = one per refresh) is there to judge that on a real screen; the default stays until
+somebody has seen it, because the surplus also covers late paints on hosts that show one picture per refresh.
+
 ## Paint split readout (diagnostic, 2026-11-04)
 
 The status line carries `paint split: pair n=170 miss=160 cpu 0.3/0.9 exec 4.1/5.2 wait 0.2/6.8, other n=1000 miss=20 cpu ... ms` (mean/max over the line's period, two buckets: paints that consumed a new real frame, and all others; no behaviour change). `Why:` Minecraft on 280 Hz lost about one paint per real frame while the GPU was only half busy, and two causes look identical in `draw max`: gamescope's own work is long (the pair's flow estimate runs in the paint that first sees the frame), or the composite is submitted on time but queues behind the game's GPU burst. `exec` is GPU execution of frame generation's command buffer plus the composite's (timestamp pairs, `vulkan_paint_split_*` in `rendervulkan.cpp`, read a paint later, never blocking); `wait` is first submit to GPU-finished minus `exec`, so high `exec` means suspect 1 and high `wait` with low `exec` means suspect 2. `cpu` is vblank wake to the composite's submit. Caveats: "GPU finished" is the CPU time `vulkan_wait()` returned (every backend waits right after the composite; a late wait would inflate `wait`); `miss` is wake to GPU-finished past the wake-up lead, so it can undercount versus the timer's draw time (Present's tail is not in it); `cpu` is long for a paint not woken by the vblank timer.
@@ -555,6 +628,9 @@ the host reports the time of the last vblank, so two pictures can carry one time
 the host had proven that it tears, meant to let the variable screen wait for each picture. On the real screen
 with Low latency (one short run, 253 pictures/s, all torn): 64 to 68 gaps/s, no better than the 49 to 52 of
 the torn Smoothness runs with the surplus.
+
+(Judged by `gap`, which on such a host is mostly the measure, and with uneven paints: see "Costly paints start
+earlier" for what the pace itself does.)
 
 **Smoothness waits for the screen under VRR (2026-12-26)**, `fgtear::WaitsForRefresh()`: while it generates,
 nested, the tearing hint is held at `vsync` even with Allow tearing on, and the host counts as one that does

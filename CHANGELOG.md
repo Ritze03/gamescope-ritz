@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-27
+
+### Fixed
+- **Frame generation**: pictures come at a steadier pace, so motion looks smoother, most
+  of all with Smoothness.
+
 ## 2026-12-26
 
 ### Added
