@@ -5393,6 +5393,37 @@ TEST_CASE( "framegen: debug options default to false and round-trip", "[config]"
     REQUIRE( IsSettingsKey( "framegen.debug_stats" ) );
 }
 
+// "Extra pictures (Legacy)" (2026-12-27): off for everybody, a profile from before included.
+TEST_CASE( "framegen: extra_pictures is off by default and without its key, round-trips and is inherited", "[config]" )
+{
+    TempConfigHome home;
+    REQUIRE_FALSE( FrameGenSettings{}.extra_pictures );
+    REQUIRE_FALSE( LoadFrameGenFrom( R"({ "enabled": true, "pause_at_refresh": false, "priority": "low_latency" })" ).extra_pictures );
+    REQUIRE_FALSE( LoadFrameGenFrom( R"({ "extra_pictures": "yes" })" ).extra_pictures );
+    REQUIRE( LoadFrameGenFrom( R"({ "extra_pictures": true })" ).extra_pictures );
+    REQUIRE( IsSettingsKey( "framegen.extra_pictures" ) );
+    for ( const bool b : { true, false } )
+    {
+        Settings s{};
+        s.framegen.extra_pictures = b;
+        REQUIRE( SaveSections( s ) );
+        REQUIRE( LoadSections().framegen.extra_pictures == b );
+        REQUIRE( FrameGenEffective( s.framegen ).extra_pictures == b );   // Expert settings and Debug options leave it alone
+    }
+
+    // A game profile follows its parent until it has its own, and again once that is the parent's.
+    Settings parent{};
+    parent.framegen.extra_pictures = true;
+    REQUIRE( SaveProfile( General( "Comp" ), parent ) );
+    REQUIRE( SaveProfile( Game( "Rust", "252490", "Comp" ), parent ) );
+    REQUIRE( ReadText( ProfilePath( "Rust" ) ).find( "extra_pictures" ) == std::string::npos );
+    REQUIRE( LoadProfile( "Rust" )->framegen.extra_pictures );
+    REQUIRE( SaveProfile( General( "Comp" ), Settings{} ) );
+    REQUIRE_FALSE( LoadProfile( "Rust" )->framegen.extra_pictures );
+    REQUIRE( SaveProfile( Game( "Rust", "252490", "Comp" ), parent ) );
+    REQUIRE( LoadProfile( "Rust" )->framegen.extra_pictures );
+}
+
 TEST_CASE( "framegen: wrong-typed debug keys load false", "[config]" )
 {
     TempConfigHome home;

@@ -181,7 +181,7 @@ feedback_anchor 1 grid_tolerance 1% one_per_vblank 1
   `ritz_timer_grid_tolerance`, `ritz_timer_one_per_vblank` (help strings in `vblankmanager.cpp`;
   the defaults are the fix, `0`/`0` for anchor and one-per-vblank restores the old behaviour).
 - `head start`: how much earlier frame generation's costly paints start (`ritz_fg_head_start`), by kind, 0.00 = not
-  measured yet; `pace`: `ritz_fg_refresh_pace`. See [Costly paints start earlier](frame-generation-pacing.md#costly-paints-start-earlier-2026-12-27).
+  measured yet; `pace`: refreshes from one picture to the next at the refresh rate, 1, or 0.9 with "Extra pictures (Legacy)". See [Costly paints start earlier](frame-generation-pacing.md#costly-paints-start-earlier-2026-12-27).
 
 Reading it: `ticks` should equal the refresh (the nested one when set) with `target-short` 0;
 `feedback` mostly on the grid on a fixed-refresh host (`phase abs` microseconds), mostly off it

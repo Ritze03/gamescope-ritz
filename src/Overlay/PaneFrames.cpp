@@ -6,11 +6,13 @@
 #include "Config/ConfigManager.h"
 #include "CursorArt.h"
 #include "FpsDisplay.h"
+#include "FrameGen/AtRefreshExtra.h"
 #include "FrameGen/FrameGenHost.h"
 #include "FrameGen/MouseWarp.h"
 #include "LiveView.h"
 #include "PictureMath.h"
 #include "convar.h"
+#include "steamcompmgr.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +62,7 @@ namespace gamescope::overlay
 		{
 			Rate  game;
 			float flOut = 60.0f;   // shown per second, if nothing stops it
+			float flPace = 1.0f;   // refreshes from one picture to the next while flOut is the refresh (Extra pictures)
 			int   m = 1;           // pictures shown for one of the game, rounded; 1: nothing is made
 			bool  bTarget = false, bSmooth = false;
 			float Ratio() const { return flOut / game.flFps; }   // the same, exactly: 40 fps on 60 Hz is 1.5
@@ -76,6 +79,11 @@ namespace gamescope::overlay
 			f.flOut = std::max( f.game.flFps, std::min( flWant, flHz ) );
 			if ( c.enabled )
 				f.m = f.Ratio() < 1.05f ? 1 : std::clamp( (int)std::round( f.Ratio() ), 2, fghost::kMaxMultiplier );
+			if ( f.m > 1 && fgatrefresh::AtRefresh( 1000.0 / f.flOut, 1000.0 / flHz ) && steamcompmgr_framegen_pace_counts() )
+			{
+				f.flPace = (float)fgatrefresh::Pace( c.extra_pictures );
+				f.flOut /= f.flPace;
+			}
 			return f;
 		}
 
@@ -122,6 +130,7 @@ namespace gamescope::overlay
 			v.bIdle = c.enabled && f.game.bMeasured && f.m == 1 && !v.bLive;
 			s_flRatio = pictures::CalmRatio( s_flRatio, std::max( 1.0f, s_Out.Target() / std::max( 1.0f, s_Game.Target() ) ) );
 			v.flRatio = s_flRatio;
+			v.flPace = f.flPace;
 
 			// Measured as long as there is a reading; while it does not work, the last one.
 			const fghost::RenderStatus rs = fghost::GetRenderStatus();
@@ -168,7 +177,7 @@ namespace gamescope::overlay
 		{
 			const FrameGenView v = FrameGenNow();
 			const float G = 1000.0f / std::max( 1.0f, v.flGame );
-			return pictures::SteadyHold( G, G / std::max( 1.0f, v.bIdle ? 1.0f : v.flRatio ), bSmoothness );
+			return pictures::SteadyHold( G, G / std::max( 1.0f, v.bIdle ? 1.0f : v.flRatio ) / v.flPace, bSmoothness );
 		}
 		void SetRow( const char *pszId, int nValue )
 		{
@@ -230,7 +239,7 @@ namespace gamescope::overlay
 		// What the pacing really does right now; not for a case that is only an example.
 		const HeldView hold = HeldNow();
 		const bool bLive = now.bLive && hold.eState == delayprofile::LiveHold::State::Live && !gl && !pr && !cur;
-		const float G = 1000.0f / gIn, flHeld = bLive ? hold.flMs : pictures::SteadyHold( G, G / r, !ll );
+		const float G = 1000.0f / gIn, flHeld = bLive ? hold.flMs : pictures::SteadyHold( G, G / r / now.flPace, !ll );
 		// The box is as wide as the hold is long. It and the row behind it glide to a new value.
 		const float offTo = m > 1 ? std::min( 1.8f, ( bLive ? hold.flTo : flHeld ) / G ) * T1w : 0.0f;
 		const float off = p.Glide( "fgo", offTo ), rDraw = p.Glide( "fgr", r );

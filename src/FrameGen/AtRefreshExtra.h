@@ -10,17 +10,17 @@
 // (o, delay, content time) is unchanged.
 #pragma once
 
-#include <algorithm>
-
 namespace fgatrefresh
 {
 	// o within this fraction of one tick counts as "at the refresh".
 	constexpr double kBand = 0.02;
-	// Paint every kOversupply * tick instead of every tick: the host shows only the newest
-	// buffer per vblank, so a timer at exactly the refresh loses outputs where a late paint
-	// and its successor land in one host vblank, and has no slack to make a late one up.
-	// A little surplus is what the user's 320-on-280 workaround amounted to (0.875 tick).
+	// The time between two paints at the refresh, in refreshes. One picture per refresh (2026-12-27);
+	// with the Legacy switch framegen.extra_pictures kOversupply, what everybody had from 2026-11-03
+	// on: a little surplus, for a host that shows only the newest buffer per vblank. Why no longer
+	// the default: on a variable-refresh screen the surplus beats against the refresh
+	// (superdoc/features/frame-generation-pacing.md, "One picture per refresh").
 	constexpr double kOversupply = 0.9;
+	constexpr double Pace( bool bExtraPictures ) { return bExtraPictures ? kOversupply : 1.0; }
 
 	inline bool AtRefresh( double flOutMs, double flTickMs )
 	{
@@ -34,9 +34,16 @@ namespace fgatrefresh
 		return bCanExceed && !bPause && AtRefresh( flOutMs, flTickMs );
 	}
 
-	// The interval the extra timer ticks at for plan interval flOutMs.
-	inline double TimerIntervalMs( double flOutMs, double flTickMs, double flPace = kOversupply )
+	// Can Pace() count with these settings at all? With a target it has to be the refresh (0 is). A fixed
+	// multiplier (pass 0) may land on it whatever it is. bPause: as in fghost::Config, never set with a target.
+	inline bool PaceCounts( int nTargetFps, bool bPause, double flTickMs )
 	{
-		return flOutMs >= flTickMs * ( 1.0 - kBand ) ? std::min( flOutMs, flTickMs * std::max( flPace, 0.5 ) ) : flOutMs;
+		return !bPause && ( nTargetFps <= 0 || AtRefresh( 1000.0 / nTargetFps, flTickMs ) );
+	}
+
+	// The interval the extra timer ticks at for plan interval flOutMs.
+	inline double TimerIntervalMs( double flOutMs, double flTickMs, bool bExtraPictures )
+	{
+		return flOutMs >= flTickMs * ( 1.0 - kBand ) ? flTickMs * Pace( bExtraPictures ) : flOutMs;
 	}
 }

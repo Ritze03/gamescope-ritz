@@ -170,13 +170,26 @@ TEST_CASE( "at the refresh the extra timer drives the output where it can exceed
 	REQUIRE_FALSE( fgatrefresh::UseExtraTimer( false, false, flTick, flTick ) );
 	REQUIRE_FALSE( fgatrefresh::UseExtraTimer( true, true, flTick, flTick ) );
 
-	// Timer spacing: a little faster than the tick at the refresh, untouched elsewhere.
-	REQUIRE( fgatrefresh::TimerIntervalMs( flTick, flTick ) == Catch::Approx( flTick * 0.9 ) );
-	REQUIRE( fgatrefresh::TimerIntervalMs( flTick * 0.5, flTick ) == Catch::Approx( flTick * 0.5 ) );
+	// Timer spacing at the refresh: exactly the tick, also for a plan a little beside it; 0.9 of it with Extra
+	// pictures (Legacy). Untouched elsewhere by either.
+	for ( const double o : { 0.985, 1.0, 1.015 } )
+	{
+		REQUIRE( fgatrefresh::TimerIntervalMs( flTick * o, flTick, false ) == Catch::Approx( flTick ) );
+		REQUIRE( fgatrefresh::TimerIntervalMs( flTick * o, flTick, true ) == Catch::Approx( flTick * 0.9 ) );
+	}
+	for ( const bool bExtra : { false, true } )
+		REQUIRE( fgatrefresh::TimerIntervalMs( flTick * 0.5, flTick, bExtra ) == Catch::Approx( flTick * 0.5 ) );
+
+	// Where the switch is shown: a target of the refresh, or a multiplier without the cap.
+	REQUIRE( fgatrefresh::PaceCounts( 0, false, flTick ) );
+	REQUIRE( fgatrefresh::PaceCounts( 280, false, flTick ) );
+	REQUIRE_FALSE( fgatrefresh::PaceCounts( 240, false, flTick ) );
+	REQUIRE_FALSE( fgatrefresh::PaceCounts( 320, false, flTick ) );
+	REQUIRE_FALSE( fgatrefresh::PaceCounts( 0, true, flTick ) );
 
 	// Late paints: 6.3 ms every 10th paint, 2.6 ms otherwise (the user's journal). A timer
 	// at exactly the tick loses time on each late one; at 0.9 tick the mean leaves slack
-	// and it delivers more than one commit per tick on average.
+	// and it delivers more than one commit per tick on average. That is what Extra pictures is for.
 	auto commits = [&]( double flIntervalMs ) {
 		fgpacing::Ns last = 0, now = 0;
 		int n = 0;
@@ -189,8 +202,8 @@ TEST_CASE( "at the refresh the extra timer drives the output where it can exceed
 		}
 		return n;
 	};
-	REQUIRE( commits( fgatrefresh::TimerIntervalMs( flTick, flTick ) ) > 280 );
-	REQUIRE( commits( flTick ) < 280 );
+	REQUIRE( commits( fgatrefresh::TimerIntervalMs( flTick, flTick, true ) ) > 280 );
+	REQUIRE( commits( fgatrefresh::TimerIntervalMs( flTick, flTick, false ) ) < 280 );
 }
 
 TEST_CASE( "a costly paint starts earlier by what it costs more", "[framegen_pacing]" )
@@ -245,7 +258,7 @@ TEST_CASE( "the head start evens the hand-over and changes no picture", "[frameg
 			in.pauseAtRefresh = false;
 			in.canExceedRefresh = true;
 			in.rendererOk = true;
-			const double flStep = fgatrefresh::TimerIntervalMs( 1000.0 / 280.0, 1000.0 / 280.0 );
+			const double flStep = fgatrefresh::TimerIntervalMs( 1000.0 / 280.0, 1000.0 / 280.0, false );
 			const auto Ns = []( double flMs ) { return fgpacing::Ns( flMs * 1e6 ); };
 			const auto Arrival = []( uint64_t id ) { return 5.0 + 18.9 * double( id ) + 3.4 * std::sin( double( id ) * 1.7 ); };   // ms
 			uint64_t id = 0;

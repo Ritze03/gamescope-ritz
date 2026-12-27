@@ -453,9 +453,36 @@ else it waits for the next picture; checked against the host's times, right for 
 
 The headless runs above, put through the same model, agree: head start and one picture per refresh together give 0.27 ms with
 Smoothness and 0.57 with Low latency (0.72 and 0.96 at the pace of 0.9), under the heavy load 0.96 and 1.02 (1.35 and 1.37).
-So with even paints the largest part left is the beat of 311 pictures a second against 280 refreshes. `ritz_fg_refresh_pace`
-(default 0.9 as before, live; 1 = one per refresh) is there to judge that on a real screen; the default stays until
-somebody has seen it, because the surplus also covers late paints on hosts that show one picture per refresh.
+So with even paints the largest part left was the beat of 311 pictures a second against 280 refreshes. Since the same day it
+is gone: [one picture per refresh](#one-picture-per-refresh-2026-12-27).
+
+## One picture per refresh (2026-12-27)
+
+At the refresh rate the output timer ticks once per refresh (`fgatrefresh::Pace()`, `TimerIntervalMs()`), for every
+profile, new or old. The former 0.9 refreshes are the switch **Extra pictures (Legacy)** (`framegen.extra_pictures`,
+default off, [where it shows](frame-generation-settings.md)), under Pacing in the right column.
+
+`Why` the owner's decision (their screen: 280 Hz, variable refresh): *"Then lets go with 1. You can add a
+checkbox under pacing (inspector rail), so a user can still enable it. Mark it with "Legacy". Off by default"*. The surplus
+beats against the screen: 311 pictures cannot be spread evenly over 280 refreshes, whatever the paints do. It was brought in
+when a late paint lost its refresh for good; since "Costly paints start earlier" few paints are late.
+
+Measured headless with both values in turn (280 Hz, 70 fps game, paints started early, mean of the runs), the recorded
+hand-overs put through two screen models; each cell is Legacy → one per refresh:
+
+| Pacing, load | made /s | tearing variable refresh: step error | uneven steps /s | one picture per refresh: shown /s | uneven steps /s |
+|---|---|---|---|---|---|
+| Smoothness, light | 311 → 280 | 0.72 → 0.25 ms | 39 → 19 | 276 → 270 | 31 → 9 |
+| Smoothness, heavy | 286 → 264 | 1.32 → 0.99 ms | 77 → 65 | 243 → 237 | 47 → 38 |
+| Low latency, light | 308 → 278 | 0.95 → 0.57 ms | 56 → 42 | 259 → 253 | 35 → 25 |
+| Low latency, heavy | 276 → 256 | 1.59 → 1.31 ms | 95 → 86 | 227 → 222 | 70 → 62 |
+
+So a host that shows one picture per refresh loses about 2% of its shown pictures and moves more evenly all the same; it
+still shows more than with 0.9 before the paints started early (262, 221, 242 and 209 in the order above). Two limits. The
+output timer is not locked to such a host's refresh: when the two happen to run in step (the worst of 24 phases, Smoothness,
+light load) it can fall to about 219 shown with 88 uneven steps a second until they drift apart. And under heavy load with
+Smoothness the tearing screen went more than one and a half refreshes without a new picture more often (29 → 40 times a
+second). The switch is there for both.
 
 ## Paint split readout (diagnostic, 2026-11-04)
 
@@ -550,8 +577,9 @@ of 6-10 ms against a 2.6 ms mean. A target of 320 reached the full 280 because i
 driven: a late paint is presented at once and the next follows, and the host discards the surplus.
 Fix, host side only (`src/FrameGen/AtRefreshExtra.h`, used by `FrameGen_ExtraPaced()` /
 `FrameGen_ArmExtraTimer()`): when the last paint could exceed the refresh (`bCanExceed`), the cap is
-off and `o` is within 2% of a tick, the extra timer drives it too, ticking every 0.9 tick
-(`kOversupply`, ~311 Hz at 280). `Why` the oversupply and not just `o == tick` on the extra timer:
+off and `o` is within 2% of a tick, the extra timer drives it too. Until 2026-12-27 it ticked every 0.9 tick
+(`kOversupply`, ~311 Hz at 280), now only with "Extra pictures (Legacy)" on, else
+[once per refresh](#one-picture-per-refresh-2026-12-27). `Why` the oversupply and not just `o == tick` on the extra timer:
 the host shows only the newest buffer per vblank, so a timer at exactly the refresh still loses an
 output wherever a late paint and its successor land in one host vblank and has no slack to catch
 up; the surplus is what the 320 workaround amounted to (0.875 tick). The library's plan (`o`, delay,
@@ -574,7 +602,8 @@ machine, runs discarded) and a heavy GPU-saturated case. Also seen: the host sho
 170 of the roughly 280-311 frames sent per second (the rest are `discarded`), at every value
 (explained the same day: the host's draw waits for the game's GPU job, not gamescope; see
 "Frames the host shows" under Logging).
-`Why:` do not lower the value on this evidence; revisit with a late-paint workload.
+`Why:` do not lower the value on this evidence; revisit with a late-paint workload. (Revisited 2026-12-27:
+[one picture per refresh](#one-picture-per-refresh-2026-12-27).)
 
 **A host that does not tear (2026-11-21, ConVar `ritz_fg_host_vsync`, default 1; since 2026-11-22 the cap is in force only while Display > General > Auto V-Sync is on, `autovsync::FrameGenCap()`, so it is off by default).** A user's
 report (nested Wayland, 280 Hz, not VRR, tearing hint `async`, Target = display refresh, Low
@@ -634,7 +663,7 @@ earlier" for what the pace itself does.)
 
 **Smoothness waits for the screen under VRR (2026-12-26)**, `fgtear::WaitsForRefresh()`: while it generates,
 nested, the tearing hint is held at `vsync` even with Allow tearing on, and the host counts as one that does
-not tear: capped at the refresh with Auto V-Sync on, a surplus without (see above). `Why:` the
+not tear: capped at the refresh with Auto V-Sync on, paced at it by the output timer without. `Why:` the
 journal above: the same game with the same late paints was even in the spells the host did not tear, because
 the screen then takes the newest picture at each refresh and a paint late by less than that is not seen; pacing
 alone cannot hide it. (Those four ran with the surplus and had its beat, 30 small uneven steps a second, but

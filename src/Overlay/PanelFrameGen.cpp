@@ -61,6 +61,7 @@
 #include "FrameGen/MouseWarp.h"   // MouseWarpText(), MouseState()
 #include "FrameGen/FrameGenV3.h"   // MotionFromKeys(): motion_version + variant -> Motion + blend
 #include "main.hpp"   // g_nNestedWidth / g_nNestedHeight, the game-size fallback
+#include "steamcompmgr.hpp"   // steamcompmgr_framegen_pace_counts()
 #include "UltraLowLatency.h"
 
 namespace gamescope
@@ -257,6 +258,7 @@ namespace gamescope
 			c.targetFps = f.target_fps;
 			c.priority = IndexOf( f.priority, kPriorityKeys, 2, 1 ) == 1
 				? fghost::Priority::Smoothness : fghost::Priority::LowLatency;
+			c.extraPictures = f.extra_pictures;
 			c.pauseAtRefresh = f.pause_at_refresh;
 			c.pauseWhenCursorVisible = f.pause_when_cursor_visible;
 			c.gpuLimit = f.gpu_limit;
@@ -699,6 +701,19 @@ namespace gamescope
 				// worked out from that.
 				return overlay::panetime::Ms( overlay::panetime::FrameGenAdds( n == 1 ).flMs );
 			} );
+
+		// Why it is there at all, and off: superdoc/features/frame-generation-pacing.md, "One picture per refresh".
+		a.Switch( "framegen.extra_pictures", "Extra pictures (Legacy)",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.extra_pictures; },
+				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.extra_pictures = b; PersistAndPush(); } ) )
+			.Brief( "As in earlier versions" )
+			.Help( "Makes about a tenth more pictures than your screen shows, as earlier versions did, "
+			       "which can judder on a screen with a variable refresh rate." )
+			.Default( false )
+			.Keywords( "frame generation framegen pacing legacy old extra more pictures frames refresh rate oversupply surplus judder stutter vrr" )
+			.ShownWhen( steamcompmgr_framegen_pace_counts )
+			.PartOf( "framegen.priority" );
 
 		a.Choice( "framegen.motion_version", "Motion version",
 			ui::AnyBind::Of<int>(

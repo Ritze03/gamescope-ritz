@@ -212,6 +212,8 @@ extern gamescope::ConVar<bool> cv_tearing_enabled;
 // Auto V-Sync (Display > General): the switch, and the limit it holds the game to now (0 = none).
 extern gamescope::ConVar<bool> cv_ritz_auto_vsync;
 extern int steamcompmgr_auto_vsync_fps();
+// Does "Extra pictures (Legacy)" change anything with the settings as they are, Frame generation being on?
+extern bool steamcompmgr_framegen_pace_counts();
 // Low-latency output (Display > General): the switch over this fork's frame-output timing.
 extern gamescope::ConVar<bool> cv_ritz_low_latency_output;
 

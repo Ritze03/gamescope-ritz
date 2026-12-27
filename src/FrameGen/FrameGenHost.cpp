@@ -154,6 +154,7 @@ namespace fghost
 		std::atomic<uint32_t> g_uReach{ PackReach( Config{} ) };
 		std::atomic<uint64_t> g_ulV3{ PackV3( Config{} ) };
 		std::atomic<uint32_t> g_uMouse{ PackMouse( Config{} ) };   // Mouse warp's three settings
+		std::atomic<bool> g_bExtraPictures{ Config{}.extraPictures };   // read by steamcompmgr only
 		CameraFits g_Fits;   // Mouse warp's camera fits, render thread -> pacer
 
 		// The motion-blur config, its own word (the frame generation word is full):
@@ -1913,6 +1914,7 @@ namespace fghost
 		g_uReach.store( PackReach( cfg ), std::memory_order_relaxed );
 		g_ulV3.store( PackV3( cfg ), std::memory_order_relaxed );
 		g_uMouse.store( PackMouse( cfg ), std::memory_order_relaxed );
+		g_bExtraPictures.store( cfg.extraPictures, std::memory_order_relaxed );
 		UpdateGate();
 		// The Stats overlay (FgStats.cpp) follows the switch: repaint, so its last picture does not stay.
 		if ( Enabled() != bWasEnabled )
@@ -1970,7 +1972,9 @@ namespace fghost
 
 	Config GetConfig()
 	{
-		return Unpack( g_uConfig.load( std::memory_order_relaxed ), g_uUiBox.load( std::memory_order_relaxed ), g_uLearned.load( std::memory_order_relaxed ), g_uReach.load( std::memory_order_relaxed ), g_ulV3.load( std::memory_order_relaxed ), g_uMouse.load( std::memory_order_relaxed ) );
+		Config c = Unpack( g_uConfig.load( std::memory_order_relaxed ), g_uUiBox.load( std::memory_order_relaxed ), g_uLearned.load( std::memory_order_relaxed ), g_uReach.load( std::memory_order_relaxed ), g_ulV3.load( std::memory_order_relaxed ), g_uMouse.load( std::memory_order_relaxed ) );
+		c.extraPictures = g_bExtraPictures.load( std::memory_order_relaxed );
+		return c;
 	}
 
 	bool Enabled()

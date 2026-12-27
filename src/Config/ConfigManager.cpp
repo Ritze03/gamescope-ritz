@@ -380,6 +380,7 @@ namespace gamescope::config
                 const std::string sPriority = JGetString( *pFrameGen, "priority", f.priority );
                 if ( sPriority == "low_latency" || sPriority == "smoothness" )
                     f.priority = sPriority;
+                f.extra_pictures = JGetBool( *pFrameGen, "extra_pictures", f.extra_pictures );
                 f.pause_at_refresh = JGetBool( *pFrameGen, "pause_at_refresh", f.pause_at_refresh );
                 f.pause_when_cursor_visible = JGetBool( *pFrameGen, "pause_when_cursor_visible", f.pause_when_cursor_visible );
                 f.gpu_limit = JGetBool( *pFrameGen, "gpu_limit", f.gpu_limit );
@@ -1027,6 +1028,7 @@ namespace gamescope::config
             jFrameGen[ "multiplier" ] = fg.multiplier;
             jFrameGen[ "target_fps" ] = fg.target_fps;
             jFrameGen[ "priority" ] = fg.priority;
+            jFrameGen[ "extra_pictures" ] = fg.extra_pictures;
             jFrameGen[ "pause_at_refresh" ] = fg.pause_at_refresh;
             jFrameGen[ "pause_when_cursor_visible" ] = fg.pause_when_cursor_visible;
             jFrameGen[ "gpu_limit" ] = fg.gpu_limit;

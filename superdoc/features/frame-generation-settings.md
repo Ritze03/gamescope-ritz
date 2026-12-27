@@ -14,6 +14,7 @@ keybind, config section `framegen` (schema stays 5; additive).
 | `framegen.multiplier` | 2..8 (default 2) | fixed mode's multiplier; normalised to 2..8 on load (below 2 -> 2, above 8 -> 8) |
 | `framegen.target_fps` | 0, 30..1000 | target mode: 0 = the display's refresh; below 30 clamps to 30, above 1000 to 1000 |
 | `framegen.priority` | `low_latency` / `smoothness` (default) | what pacing trades under jittery frame times |
+| `framegen.extra_pictures` | `false` (default) / `true` | the switch "Extra pictures (Legacy)", a part of the row "Pacing" (right column): at the refresh rate 0.9 refreshes from one picture to the next, as everybody had until 2026-12-27, instead of one picture per refresh ([why](frame-generation-pacing.md#one-picture-per-refresh-2026-12-27)); additive, absent loads `false`, also for older profiles; schema stays 5. Shown only where it can act, whatever Frame generation's own switch says (`steamcompmgr_framegen_pace_counts()`): Multiplier Dynamic with Target fps at the refresh rate (or 0), or a fixed multiplier with Pause at refresh rate off, and an output that may pass the refresh (nested Wayland unless Auto V-Sync holds it there; DRM with tearing). While hidden the search leads to Pacing |
 | `framegen.pause_at_refresh` | `true` (default) / `false` | stop generating once the game reaches the refresh (on), or keep generating above it (off); additive, an older config loads `true` |
 | `framegen.pause_when_cursor_visible` | `false` (default) / `true` | the row "Pause while cursor visible": real frames pass through while the game's cursor shows (see [its section](frame-generation-pacing.md#pause-while-cursor-visible-framegenpause_when_cursor_visible)); additive, absent loads `false`, schema stays 5 |
 | `framegen.gpu_limit` | `false` (default) / `true` | the row "Limit to GPU speed": the cost guard (see "Cost guard" in the pacing section) on (lower the output rate, then pass through) or off (always generate at the chosen rate); additive, absent loads `false`, schema stays 5 |
@@ -137,6 +138,9 @@ Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each 
   by the pacer (`presentedFps`) while it works, else worked out from the settings. `Why counted:` near the
   screen's rate the pacer decides with its own hysteresis, and with Pause at refresh rate off it goes past
   the screen's rate, so the worked-out number was wrong in both cases.
+  "Extra pictures (Legacy)" is in the worked-out number too (a ninth more than the refresh) and, through the same
+  source, in the picture and the subtitle. What is held back does not depend on it (`FrameGenView::flPace`): the
+  pacer's plan stays one picture per refresh, only the timer is quicker.
 
 ## Expert settings
 

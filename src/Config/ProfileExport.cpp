@@ -70,6 +70,7 @@ namespace gamescope::config::profile_export
             // ---- Motion
             add( "motion.framegen", "Motion", "Frame generation", "switch, multiplier, quality", true,
                  { "framegen.enabled", "framegen.mode", "framegen.multiplier", "framegen.target_fps", "framegen.priority",
+                   "framegen.extra_pictures",
                    "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality", "framegen.learned_half",
                    "framegen.expert",
                    "framegen.mouse_warp", "framegen.mouse_catch_up", "framegen.mouse_fov",

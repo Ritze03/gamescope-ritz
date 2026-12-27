@@ -59,6 +59,7 @@ namespace gamescope::overlay::panetime
 	{
 		float flGame = 60.0f, flOut = 60.0f;   // frames of the game, and pictures on the screen, a second
 		float flRatio = 1.0f;                  // the one to the other, standing still while the rates only wobble
+		float flPace = 1.0f;                   // refreshes from picture to picture at the refresh; under 1 with Extra pictures
 		float flCost = 0.0f;                   // ms of the graphics card for one frame of the game
 		bool  bMeasured = false;               // a game runs; else its rate is an example
 		bool  bLive = false;                   // it makes frames right now, flOut is counted

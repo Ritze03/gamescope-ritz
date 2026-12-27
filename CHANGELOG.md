@@ -10,8 +10,9 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-27
 
 ### Fixed
-- **Frame generation**: pictures come at a steadier pace, so motion looks smoother, most
-  of all with Smoothness.
+- **Frame generation**: pictures come at a steadier pace, one for each refresh of the
+  screen, so motion looks smoother; the old pace is still there under Pacing, as Extra
+  pictures (Legacy).
 
 ## 2026-12-26
 

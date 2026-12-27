@@ -263,6 +263,9 @@ namespace fghost
 		// Target: the output fps to aim for, 30..1000; 0 = the display's refresh.
 		int targetFps = 0;
 		Priority priority = Priority::Smoothness;
+		// "Extra pictures (Legacy)": the pace at the refresh (AtRefreshExtra.h Pace()). The host's timer
+		// alone reads it, so it is no part of the packed words the library's settings depend on.
+		bool extraPictures = false;
 		// "Pause at refresh rate". true (default): the output is capped at the
 		// refresh rate, so generation stops once the game alone reaches it. false:
 		// no refresh cap -- a fixed multiplier keeps generating N-1 frames per real

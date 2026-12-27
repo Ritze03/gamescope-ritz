@@ -54,7 +54,7 @@ namespace gamescope::overlay
 			}
 			bool Same( const DelaySettings &o ) const
 			{
-				return SameMotion( o ) && gs.filter == o.gs.filter && gs.vrr_enabled == o.gs.vrr_enabled && gs.tearing_enabled == o.gs.tearing_enabled
+				return SameMotion( o ) && fg.extra_pictures == o.fg.extra_pictures && gs.filter == o.gs.filter && gs.vrr_enabled == o.gs.vrr_enabled && gs.tearing_enabled == o.gs.tearing_enabled
 					&& gs.auto_vsync == o.gs.auto_vsync && gs.fps_limit == o.gs.fps_limit && gs.scaler == o.gs.scaler && gs.hdr_enabled == o.gs.hdr_enabled
 					&& gs.nested_width == o.gs.nested_width && gs.nested_height == o.gs.nested_height && gs.nested_refresh_hz == o.gs.nested_refresh_hz
 					&& gs.low_latency_wakeup == o.gs.low_latency_wakeup && gs.low_latency_output == o.gs.low_latency_output && gs.ultra_low_latency == o.gs.ultra_low_latency

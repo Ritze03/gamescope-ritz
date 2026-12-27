@@ -8530,9 +8530,6 @@ namespace
 	gamescope::ConVar<bool> cv_ritz_fg_head_start( "ritz_fg_head_start", true,
 		"Test switch. Frame generation: a paint that takes longer (a new game frame, a new pair's motion) starts earlier by "
 		"that much, so that its picture is handed over on time. 0 = every paint starts at its target." );
-	gamescope::ConVar<float> cv_ritz_fg_refresh_pace( "ritz_fg_refresh_pace", fgatrefresh::kOversupply,
-		"Test value. Frame generation at the refresh rate with Pause at refresh rate off: the time between two pictures, "
-		"in refreshes (0.5 to 1)." );
 
 	// What the paint for ulTarget will have to do, asked of a copy of the pacer. A wrong guess (the pair span guard's rare
 	// pairs, a changed setting) only means that this one paint starts at another time.
@@ -8572,7 +8569,7 @@ namespace
 			return;
 		if ( !F.bExtraArmed )
 		{
-			const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs(), cv_ritz_fg_refresh_pace );
+			const double flOutMs = fgatrefresh::TimerIntervalMs( F.pacer.OutputMs(), FrameGen_TickMs(), fghost::GetConfig().extraPictures );
 			F.ulArmedTarget = fgpacing::NextExtraTargetNs( F.ulLastV, get_time_in_nanos(), flOutMs );
 		}
 		F.ulArmedNewest = ulNewestId;
@@ -8872,6 +8869,13 @@ int steamcompmgr_auto_vsync_fps()
 	return s_nAutoVsyncFps.load( std::memory_order_relaxed );
 }
 
+bool steamcompmgr_framegen_pace_counts()
+{
+	const fghost::Config c = fghost::GetConfig();
+	return fgatrefresh::PaceCounts( c.mode == fghost::Mode::Target ? c.targetFps : 0, c.pauseAtRefresh, FrameGen_TickMs() )
+		&& FrameGen_CanExceedRefresh( cv_tearing_enabled );
+}
+
 // The user's limit -> the limit to apply; logs each change of state (not per frame).
 // The host verdict is the raw one (fghostshown), not FrameGen_HostVsync(): the
 // ritz_fg_host_vsync switch is frame generation's own test switch, not this feature's.
@@ -9037,7 +9041,7 @@ static void StatusLine_Tick()
 			int( bool( gamescope::cv_ritz_timer_draw_per_tick ) ), int( gamescope::cv_ritz_timer_feedback_anchor ),
 			int( gamescope::cv_ritz_timer_grid_tolerance ), int( bool( gamescope::cv_ritz_timer_one_per_vblank ) ),
 			cv_ritz_fg_head_start ? "on" : "off", s_FrameGen.headStart.ExtraMs( fgheadstart::NewFrame ), s_FrameGen.headStart.ExtraMs( fgheadstart::NewPair ),
-			s_FrameGen.headStart.ExtraMs( fgheadstart::Both ), float( cv_ritz_fg_refresh_pace ) );
+			s_FrameGen.headStart.ExtraMs( fgheadstart::Both ), fgatrefresh::Pace( fghost::GetConfig().extraPictures ) );
 		// The delay profiler's numbers as the menu shows them: of play, and while the menu is open those
 		// worked out for play. "-1" = no value. superdoc/features/delay-profiler.md, "Checking it".
 		const delayprofile::Snapshot Play = delayprofile::Global().Read();

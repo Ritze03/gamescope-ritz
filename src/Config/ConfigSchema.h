@@ -576,6 +576,10 @@ namespace gamescope::config
         // What pacing trades when the game's frame times jitter:
         // "low_latency" | "smoothness".
         std::string priority = "smoothness";
+        // "Extra pictures (Legacy)" (2026-12-27): at the refresh rate 0.9 refreshes between two
+        // pictures, as before that day, instead of one picture per refresh (FrameGen/AtRefreshExtra.h).
+        // ADDITIVE: absent loads false, also for a profile from before.
+        bool extra_pictures = false;
         // "Pause at refresh rate" (2026-10-04). true: output is capped at the
         // refresh rate and generation stops once the game alone reaches it.
         // false: no refresh cap (a fixed multiplier keeps generating, a target
