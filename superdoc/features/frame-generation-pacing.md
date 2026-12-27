@@ -470,19 +470,33 @@ when a late paint lost its refresh for good; since "Costly paints start earlier"
 Measured headless with both values in turn (280 Hz, 70 fps game, paints started early, mean of the runs), the recorded
 hand-overs put through two screen models; each cell is Legacy → one per refresh:
 
-| Pacing, load | made /s | tearing variable refresh: step error | uneven steps /s | one picture per refresh: shown /s | uneven steps /s |
+| Pacing, load | made /s | variable refresh, tearing: step error | wrong steps /s | fixed refresh: wrong steps /s | pictures shown /s |
 |---|---|---|---|---|---|
-| Smoothness, light | 311 → 280 | 0.72 → 0.25 ms | 39 → 19 | 276 → 270 | 31 → 9 |
-| Smoothness, heavy | 286 → 264 | 1.32 → 0.99 ms | 77 → 65 | 243 → 237 | 47 → 38 |
-| Low latency, light | 308 → 278 | 0.95 → 0.57 ms | 56 → 42 | 259 → 253 | 35 → 25 |
-| Low latency, heavy | 276 → 256 | 1.59 → 1.31 ms | 95 → 86 | 227 → 222 | 70 → 62 |
+| Smoothness, light | 311 → 280 | 0.72 → 0.25 ms | 39 → 19 | 39 → 21 | 276 → 270 |
+| Smoothness, heavy | 286 → 264 | 1.32 → 0.99 ms | 77 → 65 | 85 → 75 | 243 → 237 |
+| Low latency, light | 308 → 278 | 0.95 → 0.57 ms | 56 → 42 | 71 → 52 | 259 → 253 |
+| Low latency, heavy | 276 → 256 | 1.59 → 1.31 ms | 95 → 86 | 115 → 104 | 227 → 222 |
 
-So a host that shows one picture per refresh loses about 2% of its shown pictures and moves more evenly all the same; it
-still shows more than with 0.9 before the paints started early (262, 221, 242 and 209 in the order above). Two limits. The
-output timer is not locked to such a host's refresh: when the two happen to run in step (the worst of 24 phases, Smoothness,
-light load) it can fall to about 219 shown with 88 uneven steps a second until they drift apart. And under heavy load with
-Smoothness the tearing screen went more than one and a half refreshes without a new picture more often (29 → 40 times a
-second). The switch is there for both.
+A wrong step: one refresh to the next, the picture moved more than half a refresh too much or too little. A held picture and the
+jump after it are two (a first count left the held ones out). Under heavy load with Smoothness the tearing variable screen went
+more than one and a half refreshes without a new picture more often (29 → 40 times a second). A variable screen that does not
+tear, light load: 31-41 pictures a second out of step → none.
+
+**Is there a screen on which Legacy is better, so that it could switch itself on?** None found (2026-12-27). A fixed refresh
+without tearing was the candidate, because one picture per refresh shows about 2% fewer there: it is still the more even one
+in the recordings above, at 120 Hz (wrong steps 26 → 5 light, 33 → 17 heavy, and more pictures shown, not fewer), and with the
+recorded lateness replayed at 60, 120, 144 and 240 Hz. Only an overloaded card (185 of 280 shown) makes no difference (161 → 161). The
+real screen said the same in November: 0.9 was seen as stutter on just such a host ("A host that does not tear" above), and
+one per refresh, there locked to the screen, took it away. With tearing on a
+fixed refresh every line of the screen is a host of its own phase, so the column is the mean over the screen: the same
+numbers. (Not in them: at one per refresh the tear stands nearly still, with Legacy it runs over the screen.)
+
+What stays is the phase: the output timer is not locked to a fixed screen's refresh. Smoothness, light load, 280 Hz: in a
+fifth of the phases it is worse than Legacy (70 wrong steps a second against 39, 107 at the very worst), in the others 9. Four
+real screens ran 9 to 11 ppm beside the system clock, so left alone it stays in the bad part about a minute out of six; late paints
+move the timer on as well, with those as recorded it is 7 seconds each time. At 60 Hz (replayed)
+it is 1.5 to 5.5 minutes out of 28. The cure is not the surplus, which has its beat all the time, but a timer that follows the
+screen: that is what Auto V-Sync does on a host found not to tear.
 
 ## Paint split readout (diagnostic, 2026-11-04)
 
