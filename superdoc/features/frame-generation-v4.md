@@ -1,7 +1,7 @@
 # Frame generation: V4 and V4 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22; library pin `8106f79` since 2026-12-28 (the faster Quality), before it `6d15bd9` the same day ([Advanced edge detection](#advanced-edge-detection)), before that `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `ab43d2d` since 2026-12-28 (a fix for a failed switch of the edge detection), before it `8106f79` (the faster Quality) and `6d15bd9` the same day ([Advanced edge detection](#advanced-edge-detection)), before that `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
