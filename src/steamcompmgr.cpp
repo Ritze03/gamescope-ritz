@@ -8648,7 +8648,7 @@ namespace
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V35Label( 1, nV35 == 1 ).c_str() );
 		if ( nV4 )
 		{
-			const int nRuns = ( nV4 - 1 ) % 4, nAsked = ( nV4 - 1 ) / 4;
+			const int nRuns = ( nV4 - 1 ) % 8, nAsked = ( nV4 - 1 ) / 8;   // the factor of nV4 above
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s %s", fghost::V4Label( nRuns != 0 ).c_str(),
 				fghost::V4EdgesLabel( nAsked, nRuns != 0 && nRuns - 1 != nAsked ).c_str() );
 		}
