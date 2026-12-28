@@ -1,7 +1,7 @@
 # Frame generation: V4 and V4 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22; library pin `6d15bd9` since 2026-12-28 ([Advanced edge detection](#advanced-edge-detection)), before it `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `fb55f66` since 2026-12-28 (a new Quality for [Advanced edge detection](#advanced-edge-detection)), before it `6d15bd9` (the setting itself), before that `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
@@ -28,12 +28,23 @@ motion: the head dissolves, outlines turn blocky.
 
 - **Performance**: V4's search and memory changed so that what moves with the camera keeps its motion. The
   figure stays whole much more often. Little more GPU time, V4's memory.
-- **Quality**: beside V4's passes a second look at the pair, around the screen and around the turning camera,
-  and a choice per spot. Also a cleaner background around the figure. About twice V4's GPU time, about 18 MB
-  more memory at 1080p (32 MB at 1440p).
+- **Quality**: the camera is found as a rigid motion; from it follow what the background can do and what moves
+  in front of it. The figure stays whole and the background around it is much cleaner. In a fast turn about
+  1.6 times V4's GPU time at 2x (1.5 times at 4x; provisional, see [Time in the product](#time-in-the-product);
+  1.15 times in a calm scene), and V4's state buffer is
+  33.5 MB instead of 18.8 at 1080p (about 15 MB more). A format without its own synthesis build (none of the
+  formats this repo builds) would run V4's synthesis.
+- **Limits** (with either choice the very fastest turns still break up; Quality's full list is the library's
+  `gpu/V4-EDGES.md`, "Quality 11"): in a very fast turn a hand, the far arm or a shin can still go with the
+  background, above all in the first pair after a start or a cut; above about 400 px of the frame per pair
+  arms and bag show patches; foliage that hardly matches came out 1.3 % worse than V4 in one recording.
+  Measured on one graphics card and, for third person, on captures of one game.
 
 It is **not** the `framegen.quality` row (Quality / Performance), which sets how finely motion is calculated
 and applies to every choice.
+
+`Why Quality was replaced (2026-12-28):` a later implementation won the comparison [below](#advanced-edge-detection-measurements):
+much cleaner surroundings for less GPU time. Off and Performance did not change.
 
 `Why one setting and not versions of their own:` the owner compared three implementations as separate test
 versions (2026-12-27), kept two, and wanted them as part of V4 with Off / Performance / Quality. Off is V4
@@ -59,43 +70,59 @@ median of 3 alternating runs. **Absolute times compare only within one table** (
 
 ### Independent comparison
 
-By neither implementation's author, V4 Hybrid (Consistency), four recordings set aside, each choice as its own
-test build. "Dropped" is a third implementation that is not in the product; it had tuned one constant on these
-recordings.
+By none of the implementations' authors: V4 Hybrid (Consistency), recordings nobody tuned on, judged blind by eye
+at 12 moments (0-10); time on one difficult pair.
 
-| | Off | Performance | Quality | dropped |
-|---|---|---|---|---|
-| Time, one difficult pair, 2x | 1.13 | 1.21 (+6 %) | 2.34 (+106 %) | 1.47 (+30 %) |
-| Time, same pair, 4x | 1.91 | 1.99 (+4 %) | 3.23 (+69 %) | 2.28 (+19 %) |
-| Character, blind by eye, 8 pairs, 0-10 | 6.2 | 7.0 | 7.1 | 7.1 |
-| Surroundings, same | 4.1 | 4.2 | 4.5 | 3.9 |
-| Error in the box around the character, 23 left-out real frames | 34.80 | 34.49 | 34.14 | 33.56 |
-| Error in the rest of the picture | 35.41 | 35.22 | 35.01 | 35.85 |
+| | Off | Performance | Quality |
+|---|---|---|---|
+| Time, 2x | 1.10 | 1.18 (+7 %) | 1.75 (+59 %) |
+| Time, 4x | 1.87 | 1.94 (+4 %) | 2.77 (+48 %) |
+| Character, blind by eye | 7.9 | 8.2 | 8.3 |
+| Surroundings, same | 4.9 | 5.0 | 6.5 |
+
+### Earlier version of Quality
+
+The first Quality (library `6d15bd9`: a search around the screen and one around the camera, an arbiter per flow
+pixel), replaced the same day. Kept so that the comparison is not lost.
+
+| | Off | earlier Quality | Quality |
+|---|---|---|---|
+| Time, 2x / 4x, independent comparison | 1.10 / 1.87 | 2.30 / 3.17 | 1.75 / 2.77 |
+| Character / surroundings, independent comparison | 7.9 / 4.9 | 8.2 / 5.0 | 8.3 / 6.5 |
+| First round: character / surroundings, 8 pairs | 6.2 / 4.1 | 7.1 / 4.5 | not judged |
+| State buffer at 1080p | 18.8 MB | +18.2 MB | +14.7 MB |
+| V4: 1080p 2x / 4x / 2x Perf, [in the product](#time-in-the-product) | 1.03 / 1.71 / 0.61 | 2.20 / 2.98 / 1.16 | 1.68 / 2.61 / not measured (provisional) |
+| V4 Hybrid: same | 1.11 / 1.94 / 0.69 | 2.27 / 3.20 / 1.23 | 1.76 / 2.84 / not measured (provisional) |
 
 ### Extra memory of Quality over Off
 
-About 18.2 MB at 1080p, 32.4 MB at 1440p, 72.8 MB at 2160p (the implementation's own figures; in the host,
-1080p, the process held 17.4 MiB more). Performance takes V4's memory.
+V4's state buffer is larger: 33.5 MB in place of 18.8 at 1080p (flow scale 2), 131.7 in place of 73.1 at flow scale
+1, 8.9 in place of 5.2 at 4 (the library's figures; in the host, 1080p, the process held 14.1 MiB more). Performance
+takes V4's memory.
 
 ### Time in the product
 
-2026-12-28, this integration's own run, which the cost picture's figures come from: the library's `fgtest --bench 60`,
-8-bit, default settings, one pair of consecutive real frames from a fast camera turn in a game recording, median of 3
-alternating rounds (spread at most 3 %). "Perf" is the **Quality** row on Performance (flow scale 4).
+2026-12-28, this integration's own run, which the cost picture's figures for Off and Performance come from: the
+library's `fgtest --bench 60`, 8-bit, default settings, one pair of consecutive real frames from a fast camera turn in a
+game recording, median of 3 alternating rounds (spread at most 3 %). "Perf" is the **Quality** row on Performance (flow
+scale 4). **The Quality rows are provisional**: they are the Off row plus what Quality cost over Off for V4 Hybrid in the
+independent comparison (+0.65 ms at 2x, +0.90 ms at 4x, one hard pair), used for V4 too; 2x Perf was not measured. They
+are to be replaced by a run of the same kind as the other rows.
 
 | | 1080p 2x | 1080p 4x | 1080p 2x Perf |
 |---|---|---|---|
 | V4, Off | 1.03 | 1.71 | 0.61 |
 | V4, Performance | 1.08 | 1.76 | 0.62 |
-| V4, Quality | 2.20 | 2.98 | 1.16 |
+| V4, Quality (provisional) | 1.68 | 2.61 | not measured |
 | V4 Hybrid, Off | 1.11 | 1.94 | 0.69 |
 | V4 Hybrid, Performance | 1.16 | 2.00 | 0.69 |
-| V4 Hybrid, Quality | 2.27 | 3.20 | 1.23 |
+| V4 Hybrid, Quality (provisional) | 1.76 | 2.84 | not measured |
 
 The V4 rows with Off agree with [Cost](#cost)'s (1.00, 1.61, 0.64; V4 Hybrid 1.08, 1.82, 0.73) to within 7 %. The
-picture therefore adds what a choice costs over Off (`pictures::kEdgeCost`) to the figures it already had. Quality's
-cost depends on the pair: where its camera fit finds no usable motion, the later passes return early (on such a pair
-it added 0.35 ms instead of 1.17).
+picture therefore adds what a choice costs over Off (`pictures::kEdgeCost`) to the figures it already had; a figure
+that was not measured is shown as "not measured" (Quality with the **Quality** row on Performance). Quality's cost
+depends on the pair: where hardly anything moves it finds no camera to look for and most of its passes return early
+(the library's figure for a calm scene: 1.15 times V4).
 
 ## Cost
 
@@ -241,11 +268,13 @@ This repo lists the library's shaders itself (`src/meson.build`):
 - Mandatory for [Mouse warp](frame-generation-mouse-warp.md): `v4_hold`, `v4_turnfit`, `v4_sure`, `v4_turn`
   (14 `v4_*` passes in all; `v4_turn.glsl` is only included).
 - Mandatory for [Advanced edge detection](#advanced-edge-detection): `v4_coarse`, `v4_search`, `v4_tree`,
-  `v4_keep` with `-DV4_EDGES_PERF=1` (`*_perf`); `v4q_cells`, `v4q_peaks`, `v4q_vote`, `v4q_fit`,
-  `v4q_match`, `v4q_reg`, `v4q_pix`, `v4q_ev`, `v4q_final`; `v3_fill`, `v3_project` with
-  `-DV4=1 -DV4_EDGES_QUAL=1` (`*_4q`).
-- Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
-  builds: V4 is then refused in that format, or V4 Hybrid silently runs the rule blend in 10-bit. Likewise
+  `v4_keep` with `-DV4_EDGES_PERF=1` (`*_perf`); `v4_coarse`, `v4_search`, `v4_tree`, `v4_keep`, `v4_edge`,
+  `v4q_cam`, `v4q_vote`, `v4q_pts`, `v4q_rans`, `v4q_rig`, `v4q_line`, `v4q_plane`, `v4q_back`, `v4q_two`,
+  `v4q_splat` with `-DV4_EDGES_QUAL=1` (`*_q`); `v3_fill`, `v3_project`, `v3_synth` with
+  `-DV4=1 -DV4_EDGES_QUAL=1` (`*_4q`) and `v3_synth` with `-DV3B=1` on top (`v3_synth_4qb`).
+- Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`, and Quality's
+  `v3_synth_4q_rgb10`, `v3_synth_4q_f16`, `v3_synth_4qb_rgb10`. A missing one still builds: V4 is then refused in that
+  format, or V4 Hybrid silently runs the rule blend in 10-bit, or Quality runs V4's synthesis there. Likewise
   `v4_turn_rgb10` and `v4_turn_f16`: without one Mouse warp is inactive in that format.
 - NV12 / P010 are not built, as for every other version.
 

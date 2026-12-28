@@ -14,6 +14,10 @@ All notable user-facing changes, newest first. Categories:
   your character whole in fast camera turns in third-person games, off unless you pick
   Performance or Quality.
 
+### Fixed
+- **Advanced edge detection**: Quality now gives a much cleaner background around your
+  character and takes less of the graphics card than before.
+
 ## 2026-12-27
 
 ### Fixed

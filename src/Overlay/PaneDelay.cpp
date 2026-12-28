@@ -768,7 +768,7 @@ namespace gamescope::overlay
 			const Cell a[] = {
 				{ !bOn || v.bIdle ? "0" : Fmt( h.bMeasured ? "%.1f" : "~%.1f", h.flMs ), "ms", "more delay", !bOn || v.bIdle ? "" : !h.bMeasured ? "worked out" : h.bAsPlayed ? "last play" : "",
 				  "A frame in between can only be made once the next real frame is there. What the Delay profiler counts for it: holding back and making." },
-				{ !bOn || v.bIdle ? "0" : Fmt( v.bCostMeasured ? "%.2f" : "~%.2f", v.flCost ), "ms", "graphics card", !bOn || v.bIdle ? "" : !v.bCostMeasured ? "example" : v.bLive ? "" : "last play",
+				{ !bOn || v.bIdle ? "0" : !v.bCostMeasured && v.bNoFigure ? std::string( "-" ) : Fmt( v.bCostMeasured ? "%.2f" : "~%.2f", v.flCost ), "ms", "graphics card", !bOn || v.bIdle ? "" : !v.bCostMeasured ? ( v.bNoFigure ? "not measured" : "example" ) : v.bLive ? "" : "last play",
 				  std::string( "How long it works on the new frames, for every frame of the game." ) + ( v.bCostMeasured ? " Measured on your graphics card." : " Not measured here yet: from a Radeon RX 7900 XTX at 1080p." ) },
 				{ Fmt( "%.0f", v.flOut ), "fps", "on your screen", v.bMeasured ? "" : "example", v.bLive ? "Counted: the game's own frames and the made ones." : v.bMeasured ? "Worked out from the game's own rate and these settings." : "No game rate is known, so this is an example." },
 			};

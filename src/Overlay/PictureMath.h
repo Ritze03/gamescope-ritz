@@ -96,9 +96,10 @@ namespace gamescope::pictures
 		{ 1.56f, 0.89f, 0.34f, false }, { 1.00f, 0.64f, 0.305f, false }, { 1.08f, 0.73f, 0.37f, false } };
 	// V4's advanced edge detection (framegen.v4_edge_detection): what it adds to the above under V4 and V4 Hybrid, Performance first,
 	// then Quality. Measured the same way, against V4 without it in the same run (frame-generation-v4.md, "Time in the product").
+	// Quality's figures are provisional (V4 Hybrid's on one hard pair, used for V4 too) and not measured on Performance (< 0).
 	inline constexpr MotionCost kEdgeCost[ 2 ][ 2 ] = {
 		{ { 0.054f, 0.005f, 0.001f, false }, { 0.056f, 0.005f, 0.002f, false } },
-		{ { 1.17f, 0.55f, 0.05f, false }, { 1.164f, 0.542f, 0.051f, false } } };
+		{ { 0.65f, -1.0f, 0.125f, false }, { 0.65f, -1.0f, 0.125f, false } } };
 	// flMade: pictures made for one frame of the game (not whole with a target).
 	inline float MotionCostMs( int nVersion, bool bPerformance, float flMade = 1.0f )
 	{
@@ -106,13 +107,20 @@ namespace gamescope::pictures
 		return ( bPerformance ? c.flPerformance : c.flQuality ) + c.flMore * ( std::max( 0.0f, flMade ) - 1.0f );
 	}
 	// What the edge detection (1 Performance, 2 Quality) adds to the above for Motion version V4 (nVersion 7) or V4 Hybrid (8), 0 for
-	// Off and every other version.
+	// Off, every other version and a figure that was not measured (EdgeCostUnmeasured).
 	inline float EdgeCostMs( int nVersion, int nEdges, bool bPerformance, float flMade = 1.0f )
 	{
 		if ( ( nVersion != 7 && nVersion != 8 ) || nEdges < 1 || nEdges > 2 )
 			return 0.0f;
 		const MotionCost &e = kEdgeCost[ nEdges - 1 ][ nVersion - 7 ];
+		if ( bPerformance && e.flPerformance < 0.0f )
+			return 0.0f;
 		return ( bPerformance ? e.flPerformance : e.flQuality ) + e.flMore * ( std::max( 0.0f, flMade ) - 1.0f );
+	}
+	inline bool EdgeCostUnmeasured( int nVersion, int nEdges, bool bPerformance )
+	{
+		return bPerformance && ( nVersion == 7 || nVersion == 8 ) && nEdges >= 1 && nEdges <= 2
+			&& kEdgeCost[ nEdges - 1 ][ nVersion - 7 ].flPerformance < 0.0f;
 	}
 
 	// ---- motion blur --------------------------------------------------------------
