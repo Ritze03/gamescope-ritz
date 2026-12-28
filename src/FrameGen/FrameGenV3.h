@@ -14,7 +14,7 @@
 //                              1..kHybridBlendMax are written, today 1..2; four bits, the range is small today)
 //   bit  56     v3Motion       1 = V3.5
 //   bit  57     v4             1 = V4 (Motion::V3 plus this bit; v3Motion is 0 then)
-//   bits 58-59  v4Edges        V4's advanced edge detection (with bit 57): 0 off, 1 performance, 2 quality, 3 quality plus
+//   bits 58-59  v4Edges        V4's advanced edge detection (with bit 57): 0 off, 1 performance, 2 quality
 //   bits 60-63  unused, written as 0 and ignored on unpack
 // The whole word is the applied key's comparison in EnsureReady(), so a change to either switch is noticed.
 // `Why a sixth word:` the five existing words (config, UI box, Learned, reach, blur) and the 64-bit applied key in
@@ -36,8 +36,8 @@
 namespace fghost
 {
 	// The stored strings of framegen.v4_edge_detection, indexed by Config::v4Edges (the library's V4Edges values).
-	inline constexpr const char *kV4EdgeKeys[] = { "off", "performance", "quality", "quality_plus" };
-	inline constexpr int kV4EdgesMax = 3;
+	inline constexpr const char *kV4EdgeKeys[] = { "off", "performance", "quality" };
+	inline constexpr int kV4EdgesMax = 2;
 
 	// Every choice is offered: V4 Hybrid, and plain V4 with framegen.v4_quality_unlock. Plain V4 without it has Off and Performance.
 	inline bool V4AllEdges( std::string_view svMotion, bool bUnlock ) { return svMotion == "v4_hybrid" || ( svMotion == "v4" && bUnlock ); }

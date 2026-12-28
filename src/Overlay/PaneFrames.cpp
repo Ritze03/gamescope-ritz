@@ -53,7 +53,7 @@ namespace gamescope::overlay
 			return kVersions[ 0 ];
 		}
 		// V4's advanced edge detection as it would run under Motion version pszKey (Motion blur has no V4): 0 off, 1 Performance,
-		// 2 Quality, 3 Quality+.
+		// 2 Quality.
 		int Edges( const char *pszKey )
 		{
 			const config::FrameGenSettings &f = config::LiveSettings().framegen;

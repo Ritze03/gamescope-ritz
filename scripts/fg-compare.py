@@ -30,6 +30,7 @@ def load_capture(d):
     vk = int(head.get('vk_format', 0))
     if vk not in (37, 43, 44, 50): sys.exit('only 8-bit captures (this one: %s)' % head.get('format_name', 'no capture line'))
     if not pairs: sys.exit('the capture holds no generated frame')
+    if sets.get('v4Edges') == '3': sets['v4Edges'] = 'quality'   # a 2026-12-28 build's fourth value: the same picture; fgtest refuses 3
     return int(head['width']), int(head['height']), vk in (44, 50), sets, pairs
 
 
@@ -217,12 +218,13 @@ def self_test():
         frames[3][100:140, 200:240] = 255           # pair 3 moves a patch, pair 2 nothing
         for i, f in enumerate(frames): f.tofile(os.path.join(d, 'r%d' % i))
         with open(os.path.join(d, 'capture.txt'), 'w') as f:
-            f.write('capture v=1 width=%d height=%d vk_format=44\nsetting newer=1 text=x\nsetting flowScale=2\n' % (W, H))
+            f.write('capture v=1 width=%d height=%d vk_format=44\nsetting newer=1 text=x\nsetting flowScale=2\nsetting v4Edges=3\n' % (W, H))
             for i in range(3): f.write('frame seq=%d prev_file=r%d curr_file=r%d\n' % (i, i, i + 1))
         fake = os.path.join(d, 'fake.py')
         with open(fake, 'w') as f: f.write(FAKE)
         os.chmod(fake, 0o755)
         out, anim = os.path.join(d, 'o.png'), os.path.join(d, 'o.webp')
+        assert load_capture(d)[3]['v4Edges'] == 'quality'
         pair, box = main([d, '--row', 'Off=%s:v4Edges=off' % fake, '--row', 'Quality=%s' % fake, '-o', out, '--anim', anim])
         x, y, w, h = box
         assert pair == 3, pair

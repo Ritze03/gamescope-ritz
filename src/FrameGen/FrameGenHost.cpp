@@ -649,8 +649,8 @@ namespace fghost
 				if ( bOk && !s.mouseTurn )
 					fg_log.warnf( "frame generation: Mouse warp refused, running without it: %s", pszTurn );
 			}
-			// fp16 has no learned blend (Interpolator::v3BlendActive()), so V4 Hybrid runs V4's rule there, where Quality and
-			// Quality+ leave ghosts: it gets Performance, as plain V4 does without the unlock. The status reads edges=...(off).
+			// fp16 has no learned blend (Interpolator::v3BlendActive()), so V4 Hybrid runs V4's rule there, where Quality
+			// leaves ghosts: it gets Performance, as plain V4 does without the unlock. The status reads edges=...(off).
 			if ( H.plan.eFormat == framegen::Format::RgbaF16 && c.v3Blend && s.v4Edges > framegen::V4Edges::Performance )
 				s.v4Edges = framegen::V4Edges::Performance;
 			// V4 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings

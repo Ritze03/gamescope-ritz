@@ -450,10 +450,9 @@ TEST_CASE( "framegen v3: V4's edge detection takes bits 58-59 and is V4's alone"
 		o.v4 = false;
 		REQUIRE( DropV4Ignored( o ).v4Edges == 0 );
 	}
-	c.v4Edges = 4;   // not a value: off
+	c.v4Edges = 3;   // not a value: off
 	REQUIRE( PackV3( c ) == uOff );
 	REQUIRE( V4EdgesLabel( 2, false ) == "edges=quality" );
-	REQUIRE( V4EdgesLabel( 3, false ) == "edges=quality_plus" );
 	REQUIRE( V4EdgesLabel( 1, true ) == "edges=performance(off)" );
 	REQUIRE( V4EdgesLabel( 0, false ) == "edges=off" );
 }
@@ -462,7 +461,7 @@ TEST_CASE( "framegen v3: the edge detection that runs, for every Motion version,
 {
 	// { stored, under V4 Hybrid and unlocked V4, under locked V4 }
 	const struct { const char *pszStored; int nAll, nLocked; } kStored[] = {
-		{ "off", 0, 0 }, { "performance", 1, 1 }, { "quality", 2, 1 }, { "quality_plus", 3, 1 }, { "quality+", 0, 0 }, { "", 0, 0 }, { "Quality", 0, 0 } };
+		{ "off", 0, 0 }, { "performance", 1, 1 }, { "quality", 2, 1 }, { "best", 0, 0 }, { "", 0, 0 }, { "Quality", 0, 0 } };
 	for ( const auto &s : kStored )
 		for ( const bool bUnlock : { false, true } )
 		{

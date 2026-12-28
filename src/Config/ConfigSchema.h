@@ -665,7 +665,7 @@ namespace gamescope::config
         // unknown value loads "fluidity"; the old "a_c" loads "fluidity" and "ar4_c" "consistency" (fghost::HybridKeyFromStored()).
         // ADDITIVE. Not an Expert tuning value: always in force, never reset by FrameGenEffective(). Applies live.
         std::string v3_hybrid_variant = "fluidity";
-        // V4's advanced edge detection (2026-12-28, experimental; library Settings::v4Edges): "off" | "performance" | "quality" | "quality_plus". Read
+        // V4's advanced edge detection (2026-12-28, experimental; library Settings::v4Edges): "off" | "performance" | "quality". Read
         // only while motion_version is "v4" / "v4_hybrid". ADDITIVE: absent, wrong-typed or unknown loads "off"; an older build ignores
         // the key and runs plain V4. The test builds' motion_version "v4e..." loads as V4 with a choice here (ConfigManager.cpp).
         std::string v4_edge_detection = "off";

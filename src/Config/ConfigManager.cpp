@@ -406,8 +406,10 @@ namespace gamescope::config
                 const std::string sMotion = JGetString( *pFrameGen, "motion_version", f.motion_version );
                 if ( sMotion == "v1" || sMotion == "v2" || sMotion == "learned" || sMotion == "v3" || sMotion == "v3_hybrid" || sMotion == "v3_5" || sMotion == "v3_5_hybrid" || sMotion == "v4" || sMotion == "v4_hybrid" )
                     f.motion_version = sMotion;
-                const std::string sEdges = JGetString( *pFrameGen, "v4_edge_detection", f.v4_edge_detection );
-                if ( sEdges == "off" || sEdges == "performance" || sEdges == "quality" || sEdges == "quality_plus" )
+                std::string sEdges = JGetString( *pFrameGen, "v4_edge_detection", f.v4_edge_detection );
+                if ( sEdges == "quality_plus" )   // stored by a build of 2026-12-28: the same picture as Quality
+                    sEdges = "quality";
+                if ( sEdges == "off" || sEdges == "performance" || sEdges == "quality" )
                     f.v4_edge_detection = sEdges;
                 f.v4_quality_unlock = JGetBool( *pFrameGen, "v4_quality_unlock", f.v4_quality_unlock );
                 // The test builds' own versions (2026-12-27) are V4 with a choice of the setting.

@@ -244,9 +244,6 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 	m4.v4Edges = framegen::V4Edges::Quality;
 	const auto wq = FormatSettingLines( m4 );
 	REQUIRE( std::find( wq.begin(), wq.end(), std::string( "setting v4Edges=2 text=quality" ) ) != wq.end() );
-	m4.v4Edges = framegen::V4Edges::QualityPlus;
-	const auto wp = FormatSettingLines( m4 );
-	REQUIRE( std::find( wp.begin(), wp.end(), std::string( "setting v4Edges=3 text=quality_plus" ) ) != wp.end() );
 	REQUIRE( Has( "setting v3Blend=3" ) );
 	REQUIRE( Has( "setting uiBoxOffsetX=-5" ) );
 	REQUIRE( Has( "setting subpixel=0" ) );
