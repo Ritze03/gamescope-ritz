@@ -269,6 +269,11 @@ click with a real pointer.
 `Why:` two search results of one id shared their clicks, and ImGui showed its red message in the menu;
 a release build now never shows ImGui's own messages (`kit::HideImGuiMessages()`).
 
+## Frame generation: compare versions on a capture
+
+`fg-compare.py` renders one captured moment (`gamescopectl ritz_fg_capture`) with several settings or library builds and
+puts them in one picture, or a slow animation. Use and layout: `superdoc/features/frame-generation-compare.md`.
+
 ## Settings audit: is every setting actually saved, to the right file, and back after a restart
 
 `settings-audit.sh` walks **every row the overlay registers** through the real

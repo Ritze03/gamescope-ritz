@@ -56,7 +56,7 @@ exactly as before, so nothing changes for anyone by itself.
 cost less (V4 Hybrid at 1080p 2x: 1.74 against 2.27 ms), but it broke limbs and shadows that move by themselves
 into hard blocks. In play that is more annoying than a soft blur, most of all at a low game frame rate, where
 most shown frames are generated. Still images of the midpoint did not show it. The lesson: judge over several
-points in time and in motion.
+points in time and in motion ([how to show a comparison](frame-generation-compare.md)).
 
 ## Advanced edge detection: measurements
 

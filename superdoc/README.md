@@ -91,6 +91,7 @@ indented under it.
   - [Mouse motion log](features/mouse-motion-log.md)
   - [Debug options (only generated frames, stats overlay)](features/frame-generation-debug.md)
   - [Capture (`ritz_fg_capture`)](features/frame-generation-capture.md)
+  - [Comparing versions on a capture (`fg-compare.py`)](features/frame-generation-compare.md)
   - [Stale real frames (the guard at the ring copy)](features/frame-generation-stale-frames.md)
   - [Pass-through, costs, limitations, build and testing](features/frame-generation-limits.md)
 - [Motion blur](features/motion-blur.md) — interpolation-based blur, with or without frame
