@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -5767,6 +5768,69 @@ TEST_CASE( "motion_blur: motion_version v4 and v4_hybrid are rejected like any u
             "\"motion_blur\": { \"motion_version\": \"" << psz << "\" } }";
         REQUIRE( LoadSections().motion_blur.motion_version == "v1" );
     }
+}
+
+// V4's advanced edge detection (2026-12-28): a key of its own, and the test builds' motion versions load as V4 with it.
+TEST_CASE( "framegen: v4_edge_detection round-trips, and the test builds' versions map onto it", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    REQUIRE( FrameGenSettings{}.v4_edge_detection == "off" );
+    REQUIRE( LoadFrameGenFrom( R"({ "v4_edge_detection": "best" })" ).v4_edge_detection == "off" );
+    for ( const char *pszEdges : { "off", "performance", "quality" } )
+    {
+        Settings s{};
+        s.framegen.motion_version = "v4_hybrid";
+        s.framegen.v4_edge_detection = pszEdges;
+        REQUIRE( SaveSections( s ) );
+        REQUIRE( LoadSections().framegen.v4_edge_detection == pszEdges );
+    }
+    const std::array<std::array<const char *, 3>, 8> kMap = { { { "v4e", "v4", "performance" }, { "v4e_h", "v4", "performance" },
+        { "v4e_m", "v4", "performance" }, { "v4e_eh", "v4", "quality" }, { "v4e_hybrid", "v4_hybrid", "performance" },
+        { "v4e_hybrid_h", "v4_hybrid", "performance" }, { "v4e_hybrid_m", "v4_hybrid", "performance" }, { "v4e_hybrid_eh", "v4_hybrid", "quality" } } };
+    for ( const auto &[ pszStored, pszMotion, pszEdges ] : kMap )
+    {
+        ResetSessionRoutingForTests();
+        const FrameGenSettings f = LoadFrameGenFrom( std::string( R"({ "motion_version": ")" ) + pszStored + "\" }" );
+        INFO( pszStored );
+        REQUIRE( f.motion_version == pszMotion );
+        REQUIRE( f.v4_edge_detection == pszEdges );
+    }
+}
+
+TEST_CASE( "framegen: game profiles under a test build's parent keep what they showed", "[config]" )
+{
+    TempConfigHome home;
+    std::filesystem::create_directories( ConfigRoot() + "/profiles" );
+    const auto Child = []( const char *pszName, const char *pszSections )
+    {
+        std::ofstream( ProfilePath( pszName ) ) << "{ \"schema_version\": 5, \"name\": \"" << pszName << "\", \"kind\": \"game\", \"app_id\": \"" << pszName
+            << "\", \"game_name\": \"" << pszName << "\", \"inherits\": \"P\"" << pszSections << " }" << std::flush;
+    };
+    std::ofstream( ProfilePath( "P" ) ) << R"({ "schema_version": 5, "name": "P", "kind": "general",
+        "framegen": { "motion_version": "v4e_eh" } })" << std::flush;
+    Child( "Inherits", "" );
+    Child( "Plain", R"(, "framegen": { "motion_version": "v4_hybrid" })" );   // plain V4 Hybrid in the test build
+    Child( "Own", R"(, "framegen": { "motion_version": "v4e_h" })" );
+    ResetSessionRoutingForTests();
+
+    const auto Shows = []( const char *pszProfile, const char *pszMotion, const char *pszEdges )
+    {
+        const Settings s = *LoadProfile( pszProfile );
+        return s.framegen.motion_version == pszMotion && s.framegen.v4_edge_detection == pszEdges;
+    };
+    const auto Check = [ & ]
+    {
+        REQUIRE( Shows( "P", "v4", "quality" ) );
+        REQUIRE( Shows( "Inherits", "v4", "quality" ) );
+        REQUIRE( Shows( "Plain", "v4_hybrid", "off" ) );
+        REQUIRE( Shows( "Own", "v4", "performance" ) );
+    };
+    Check();
+    // The parent is saved by this build (V4 and the key): nobody below it changes.
+    REQUIRE( SaveProfile( *LoadProfileMeta( "P" ), *LoadProfile( "P" ) ) );
+    ResetSessionRoutingForTests();
+    Check();
 }
 
 TEST_CASE( "framegen: Mouse warp's three keys default off / 100 / 90, round-trip and clamp", "[config]" )

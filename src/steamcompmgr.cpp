@@ -8610,7 +8610,8 @@ namespace
 		const int nBlend = cfg.motion == fghost::Motion::V3 ? cfg.v3Blend : 0;
 		const bool bBlendActive = nBlend != 0 && fghost::BlendActive();   // published by the render thread, see FrameGenHost.cpp
 		const int nV35 = cfg.motion != fghost::Motion::V3 || cfg.v3Motion != 1 ? 0 : fghost::V35Active() ? 1 : 2;
-		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : fghost::V4Active() ? 1 : 2;
+		// 0 = not asked; else what runs (0 or 1 + its edge detection) and what was asked.
+		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : 1 + ( fghost::V4Active() ? 1 + fghost::V4EdgesActive() : 0 ) + 4 * cfg.v4Edges;
 		// Mouse warp's state (0 and no text while it is off): the words change the line at once, the numbers with the period.
 		const fghost::MouseWarpState mouse = fghost::MouseState( cfg, status, fghost::MouseTurnActive() );
 		const std::string sMouseState = fghost::MouseWarpStateText( mouse );   // without Dynamic's percentage
@@ -8646,7 +8647,11 @@ namespace
 		if ( nV35 )
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V35Label( 1, nV35 == 1 ).c_str() );
 		if ( nV4 )
-			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s", fghost::V4Label( nV4 == 1 ).c_str() );
+		{
+			const int nRuns = ( nV4 - 1 ) % 4, nAsked = ( nV4 - 1 ) / 4;
+			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", motion=%s %s", fghost::V4Label( nRuns != 0 ).c_str(),
+				fghost::V4EdgesLabel( nAsked, nRuns != 0 && nRuns - 1 != nAsked ).c_str() );
+		}
 		if ( nMouse )
 			snprintf( szMode + strlen( szMode ), sizeof( szMode ) - strlen( szMode ), ", %s", fghost::MouseWarpLogText( mouse ).c_str() );
 		const char *pszPriority = cfg.priority == fghost::Priority::Smoothness ? "smoothness" : "low latency";

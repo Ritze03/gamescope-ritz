@@ -160,7 +160,9 @@ foreach name : ['luma', 'down', 'medhist', 'search', 'median3', 'subpix', 'pixfi
                 'v4_pyr', 'v4_code', 'v4_check', 'v4_coarse', 'v4_search', 'v4_tree', 'v4_cam', 'v4_edge', 'v4_keep', 'v4_ui',
                 # Mouse turn (Settings::mouseTurn; library 03552d5): 4 plain compiles, mandatory. v4_turn writes colour, so it
                 # is also in framegen_colour_shaders below (probed by the library; without one the turn is inactive there).
-                'v4_hold', 'v4_turnfit', 'v4_sure', 'v4_turn']
+                'v4_hold', 'v4_turnfit', 'v4_sure', 'v4_turn',
+                # V4's advanced edge detection, Quality (Settings::v4Edges): its own 9 passes, mandatory.
+                'v4q_cells', 'v4q_peaks', 'v4q_vote', 'v4q_fit', 'v4q_match', 'v4q_reg', 'v4q_pix', 'v4q_ev', 'v4q_final']
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', '--vn', name + '_spv',
              '-o', '@OUTPUT@', framegen_gpu_dir / 'shaders' / (name + '.comp')]
   if framegen_has_depfile
@@ -217,7 +219,12 @@ foreach h : [['-DV3J=1', 'v3_search', 'v3_search_j'], ['-DV3J=1', 'v3_search_top
              # Motion version 4 (library gpu/meson.build v4_gen / v4b_gen): V3's occlusion, fill, projection and synthesis with -DV4=1,
              # and the synthesis with V4 Hybrid's nets (-DV4=1 -DV3B=1). All mandatory: framegen.cpp includes them without a probe.
              ['-DV4=1', 'v3_occl', 'v3_occl_4'], ['-DV4=1', 'v3_fill', 'v3_fill_4'], ['-DV4=1', 'v3_project', 'v3_project_4'],
-             ['-DV4=1', 'v3_synth', 'v3_synth_4'], [['-DV4=1', '-DV3B=1'], 'v3_synth', 'v3_synth_4b']]
+             ['-DV4=1', 'v3_synth', 'v3_synth_4'], [['-DV4=1', '-DV3B=1'], 'v3_synth', 'v3_synth_4b'],
+             # V4's advanced edge detection (library gpu/meson.build perf_gen / qual_gen), all mandatory. Performance: four of V4's
+             # passes with -DV4_EDGES_PERF=1. Quality: V4's fill and projection with -DV4_EDGES_QUAL=1.
+             ['-DV4_EDGES_PERF=1', 'v4_coarse', 'v4_coarse_perf'], ['-DV4_EDGES_PERF=1', 'v4_search', 'v4_search_perf'],
+             ['-DV4_EDGES_PERF=1', 'v4_tree', 'v4_tree_perf'], ['-DV4_EDGES_PERF=1', 'v4_keep', 'v4_keep_perf'],
+             [['-DV4=1', '-DV4_EDGES_QUAL=1'], 'v3_fill', 'v3_fill_4q'], [['-DV4=1', '-DV4_EDGES_QUAL=1'], 'v3_project', 'v3_project_4q']]
   fg_args = ['-V', '--target-env', 'vulkan1.2', '--quiet', h[0], '--vn', h[2] + '_spv',
              '-o', '@OUTPUT@', framegen_gpu_dir / 'shaders' / (h[1] + '.comp')]
   if framegen_has_depfile

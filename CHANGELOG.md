@@ -7,6 +7,13 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-28
+
+### Added
+- **Advanced edge detection**: a new setting for Motion version V4 and V4 Hybrid that keeps
+  your character whole in fast camera turns in third-person games, off unless you pick
+  Performance or Quality.
+
 ## 2026-12-27
 
 ### Fixed

@@ -14,7 +14,8 @@
 //                              1..kHybridBlendMax are written, today 1..2; four bits, the range is small today)
 //   bit  56     v3Motion       1 = V3.5
 //   bit  57     v4             1 = V4 (Motion::V3 plus this bit; v3Motion is 0 then)
-//   bits 58-63  unused, written as 0 and ignored on unpack
+//   bits 58-59  v4Edges        V4's advanced edge detection (with bit 57): 0 off, 1 performance, 2 quality
+//   bits 60-63  unused, written as 0 and ignored on unpack
 // The whole word is the applied key's comparison in EnsureReady(), so a change to either switch is noticed.
 // `Why a sixth word:` the five existing words (config, UI box, Learned, reach, blur) and the 64-bit applied key in
 // EnsureReady() have no free bit left, and four values at twelve bits need 48.
@@ -34,6 +35,10 @@
 
 namespace fghost
 {
+	// The stored strings of framegen.v4_edge_detection, indexed by Config::v4Edges (the library's V4Edges values).
+	inline constexpr const char *kV4EdgeKeys[] = { "off", "performance", "quality" };
+	inline constexpr int kV4EdgesMax = 2;
+
 	namespace v3detail
 	{
 		inline uint64_t Hundredths( float v, float flMin, float flMax, float flDefault )
@@ -61,7 +66,8 @@ namespace fghost
 			| ( uint64_t( c.v3Guard >= 1 && c.v3Guard <= 2 ? c.v3Guard : 0 ) << 50 )
 			| ( uint64_t( c.v3Blend >= 1 && c.v3Blend <= nBlendMax ? c.v3Blend : 0 ) << 52 )
 			| ( uint64_t( c.v3Motion == 1 ? 1 : 0 ) << 56 )    // V3.5: the library's kV3MotionMax is 1
-			| ( uint64_t( c.v4 ) << 57 );
+			| ( uint64_t( c.v4 ) << 57 )
+			| ( uint64_t( c.v4Edges >= 1 && c.v4Edges <= kV4EdgesMax ? c.v4Edges : 0 ) << 58 );
 	}
 
 	inline void UnpackV3( uint64_t u, Config *c, int nBlendMax = kHybridBlendMax )
@@ -83,6 +89,7 @@ namespace fghost
 		}
 		c->v3Motion = int( ( u >> 56 ) & 1u );
 		c->v4 = ( ( u >> 57 ) & 1u ) != 0;
+		c->v4Edges = int( ( u >> 58 ) & 3u ) <= kV4EdgesMax ? int( ( u >> 58 ) & 3u ) : 0;
 	}
 
 	// The settings V4 ignores, set to Off for a V4 request: their rows are hidden then, and the host's V3 fallback must not run
@@ -95,6 +102,8 @@ namespace fghost
 			c.v3ColourWindow = false;
 			c.v3DetailSplit = false;
 		}
+		else
+			c.v4Edges = 0;   // V4's alone
 		return c;
 	}
 
@@ -157,5 +166,11 @@ namespace fghost
 	inline std::string V4Label( bool bActive )
 	{
 		return bActive ? "V4" : "V4(off)";
+	}
+
+	// V4's edge detection as the status line writes it: "edges=quality", or "edges=quality(off)" while V4 runs with another one.
+	inline std::string V4EdgesLabel( int nAsked, bool bNotActive )
+	{
+		return std::string( "edges=" ) + kV4EdgeKeys[ std::clamp( nAsked, 0, kV4EdgesMax ) ] + ( bNotActive ? "(off)" : "" );
 	}
 }

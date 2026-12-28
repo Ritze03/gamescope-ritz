@@ -123,6 +123,19 @@ TEST_CASE( "the cost of a Motion version follows Quality and the pictures made",
 	REQUIRE( std::fabs( MotionCostMs( 3, false, 3.0f ) - 1.66f ) < 0.001f );   // V3 at 4x, as measured
 }
 
+TEST_CASE( "the advanced edge detection costs something under V4 and V4 Hybrid alone", "[pictures]" )
+{
+	for ( int nVersion = 0; nVersion < (int)std::size( kMotionCost ); nVersion++ )
+	{
+		REQUIRE( EdgeCostMs( nVersion, 0, false ) == 0.0f );
+		if ( nVersion != 7 && nVersion != 8 )
+			REQUIRE( EdgeCostMs( nVersion, 2, false ) == 0.0f );
+		else
+			REQUIRE( ( EdgeCostMs( nVersion, 1, false ) > 0.0f && EdgeCostMs( nVersion, 2, false ) > EdgeCostMs( nVersion, 1, false ) ) );
+	}
+	REQUIRE( std::fabs( MotionCostMs( 7, false, 3.0f ) + EdgeCostMs( 7, 2, false, 3.0f ) - ( 1.00f + 2.0f * 0.305f + 1.17f + 2.0f * 0.05f ) ) < 0.001f );   // V4 Quality at 4x
+}
+
 // ---- a bar whose parts come and go (LayBar) -------------------------------------
 TEST_CASE( "the parts of a bar are shares of one length at every moment", "[pictures]" )
 {

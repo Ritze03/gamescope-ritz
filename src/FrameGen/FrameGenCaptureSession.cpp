@@ -842,6 +842,8 @@ namespace fghost::capture
 		h.bBlendOff = !env.bBlendActive;
 		h.nV35 = env.nV35;
 		h.bV35Off = !env.bV35Active;
+		h.nEdges = env.nEdges;
+		h.bEdgesOff = env.bEdgesOff;
 		h.nView = env.nView;
 		h.bMouseWarp = env.bMouseWarp;
 		h.nDynamic = env.nDynamic;

@@ -6,6 +6,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fghost
 {
@@ -49,5 +50,20 @@ namespace fghost
 		if ( svStored == "ar4_c" )
 			return "consistency";
 		return HybridBlendFromKey( svStored ) != 0 ? std::string( svStored ) : std::string( kHybridVariants[ 0 ].pszKey );
+	}
+
+	// The test builds of 2026-12-27 stored the edge detection as motion versions of their own: { motion_version, v4_edge_detection } for one of
+	// those strings, { nullptr, nullptr } for every other.
+	inline std::pair<const char *, const char *> FromTestBuildMotion( std::string_view sv )
+	{
+		if ( sv == "v4e" || sv == "v4e_h" || sv == "v4e_m" )
+			return { "v4", "performance" };
+		if ( sv == "v4e_hybrid" || sv == "v4e_hybrid_h" || sv == "v4e_hybrid_m" )
+			return { "v4_hybrid", "performance" };
+		if ( sv == "v4e_eh" )
+			return { "v4", "quality" };
+		if ( sv == "v4e_hybrid_eh" )
+			return { "v4_hybrid", "quality" };
+		return { nullptr, nullptr };
 	}
 }

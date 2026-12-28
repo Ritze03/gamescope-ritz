@@ -406,6 +406,15 @@ namespace gamescope::config
                 const std::string sMotion = JGetString( *pFrameGen, "motion_version", f.motion_version );
                 if ( sMotion == "v1" || sMotion == "v2" || sMotion == "learned" || sMotion == "v3" || sMotion == "v3_hybrid" || sMotion == "v3_5" || sMotion == "v3_5_hybrid" || sMotion == "v4" || sMotion == "v4_hybrid" )
                     f.motion_version = sMotion;
+                const std::string sEdges = JGetString( *pFrameGen, "v4_edge_detection", f.v4_edge_detection );
+                if ( sEdges == "off" || sEdges == "performance" || sEdges == "quality" )
+                    f.v4_edge_detection = sEdges;
+                // The test builds' own versions (2026-12-27) are V4 with a choice of the setting.
+                if ( const auto [ pszMotion, pszEdges ] = fghost::FromTestBuildMotion( sMotion ); pszMotion )
+                {
+                    f.motion_version = pszMotion;
+                    f.v4_edge_detection = pszEdges;
+                }
                 // Quality and Learned's precision are one setting since 2026-12-26, stored in two
                 // keys. Older builds could set them apart: then the one that was in force wins.
                 if ( f.motion_version == "learned" )
@@ -1057,6 +1066,7 @@ namespace gamescope::config
             jFrameGen[ "v3_detail_split" ] = fg.v3_detail_split;
             jFrameGen[ "v3_guard" ] = fg.v3_guard;
             jFrameGen[ "v3_hybrid_variant" ] = fg.v3_hybrid_variant;
+            jFrameGen[ "v4_edge_detection" ] = fg.v4_edge_detection;
             jFrameGen[ "mouse_warp" ] = fg.mouse_warp;
             jFrameGen[ "mouse_catch_up" ] = fg.mouse_catch_up;
             jFrameGen[ "mouse_dynamic" ] = fg.mouse_dynamic;
@@ -2804,6 +2814,36 @@ namespace gamescope::config
             }
         }
 
+        // A test build's parent profile (motion_version "v4e...") carries its edge detection in the version's name. A child with its
+        // own motion_version had plain V4 where it said "v4", and would now inherit the parent's choice: write "off" down in it.
+        void KeepPlainV4InChildren()
+        {
+            for ( const std::string &sChild : ListJsonStems( ProfilesDir() ) )
+            {
+                const std::optional<nlohmann::json> oChild = CurrentProfileJson( sChild );
+                if ( !oChild )
+                    continue;
+                const ProfileMeta meta = MetaFromJson( *oChild, sChild );
+                if ( meta.kind != ProfileKind::Game || meta.inherits.empty() )
+                    continue;
+                const std::optional<nlohmann::json> oParent = CurrentProfileJson( meta.inherits );
+                if ( !oParent )
+                    continue;
+                const auto FrameGen = []( const nlohmann::json &jFile )
+                {
+                    const nlohmann::json j = SectionsOf( jFile );
+                    const nlohmann::json *p = JGetObject( j, "framegen" );
+                    return p ? *p : nlohmann::json::object();
+                };
+                const nlohmann::json own = FrameGen( *oChild );
+                const std::string sOwn = JGetString( own, "motion_version", "" );
+                if ( sOwn.empty() || own.contains( "v4_edge_detection" ) || fghost::FromTestBuildMotion( sOwn ).first
+                    || !fghost::FromTestBuildMotion( JGetString( FrameGen( *oParent ), "motion_version", "" ) ).first )
+                    continue;
+                PatchProfileFile( sChild, []( nlohmann::json &j ) { j[ "framegen" ][ "v4_edge_detection" ] = "off"; } );
+            }
+        }
+
         void MigrateOldFormat();
         void EnsureMigrated()
         {
@@ -2812,6 +2852,7 @@ namespace gamescope::config
             s_bMigrationChecked = true;
             MigrateOldFormat();
             AlignQualityKeys();
+            KeepPlainV4InChildren();
         }
 
         void MigrateOldFormat()

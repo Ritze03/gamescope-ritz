@@ -1,7 +1,7 @@
 # Frame generation: V4 and V4 Hybrid
 
 Part of [Frame generation](frame-generation.md). Two experimental, opt-in entries in the **Motion version**
-list (added 2026-12-22; library pin `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
+list (added 2026-12-22; library pin `6d15bd9` since 2026-12-28 ([Advanced edge detection](#advanced-edge-detection)), before it `af3a318` since 2026-12-23 (Mouse warp: ground beside a held weapon), before it `44eed4c` (calibration kept, thin HUD text), before that `4d906cb` (one speed for the scenery), before that `8e68498` (Mouse warp next to walls), before that `03552d5` (Mouse warp fix), before that `597966c` (Mouse warp), before that `b7232b0`, before that `45d672f`). The default stays V1 and no stored config is moved to V4.
 
 - **V4**: the library's `MotionVersion::V4`: V3's frame with a new motion search. A motion version of its
   own in the library, not V3 with a flag.
@@ -15,6 +15,87 @@ V3 and no GPU error logged.
 
 All of the above was run on `45d672f`. **`b7232b0`, the crosshair fix ([below](#crosshair-v2)) and the Smear
 change, has not run on a GPU**: it was built here and nothing more.
+
+## Advanced edge detection
+
+`framegen.v4_edge_detection`: `off` (default) / `performance` / `quality`, the row **Advanced edge
+detection**, a dropdown directly below Motion version, shown while V4 or V4 Hybrid is selected,
+with Expert settings on or off (2026-12-28, experimental). It applies to both alike and is the library's
+`Settings::v4Edges` (the library's `gpu/V4-EDGES.md` has the design and the measurements).
+
+For fast camera turns in third-person games, where V4 gives parts of the player's own figure the scenery's
+motion: the head dissolves, outlines turn blocky.
+
+- **Performance**: V4's search and memory changed so that what moves with the camera keeps its motion. The
+  figure stays whole much more often. Little more GPU time, V4's memory.
+- **Quality**: beside V4's passes a second look at the pair, around the screen and around the turning camera,
+  and a choice per spot. Also a cleaner background around the figure. About twice V4's GPU time, about 18 MB
+  more memory at 1080p (32 MB at 1440p).
+
+It is **not** the `framegen.quality` row (Quality / Performance), which sets how finely motion is calculated
+and applies to every choice.
+
+`Why one setting and not versions of their own:` the owner compared three implementations as separate test
+versions (2026-12-27), kept two, and wanted them as part of V4 with Off / Performance / Quality. Off is V4
+exactly as before, so nothing changes for anyone by itself.
+
+- **Older builds** ignore the key and run plain V4.
+- **The test builds** stored `motion_version` `v4e`, `v4e_h`, `v4e_m` (and `v4e_hybrid...`) and `v4e_eh`,
+  `v4e_hybrid_eh`. They load as `v4` / `v4_hybrid` with `performance`, and with `quality` for the `_eh` ones
+  (`fghost::FromTestBuildMotion()`). A game profile with its own plain `v4` under such a parent gets `off`
+  written down at the start, so it does not inherit the parent's choice (`KeepPlainV4InChildren()`).
+- **Where it cannot be created** (the size limit, or pipelines or buffers), V4 runs without it, then V3 as
+  [below](#the-failure-path). The status line and the capture header then read `edges=quality(off)`.
+- **A change takes effect at once.** V4 starts without a memory of earlier pairs, and the host releases the
+  choice left (one GPU wait), so only the selected one holds buffers.
+- **Host:** `Config::v4Edges`, bits 58-59 of the V3 word (`PackV3()`); `DropV4Ignored()` clears it without V4.
+- **Cost picture:** the second part of V4's and V4 Hybrid's bar is what the chosen edge detection adds
+  (`pictures::kEdgeCost`, [measured](#time-in-the-product)). Motion blur's own Motion version has no V4.
+
+## Advanced edge detection: measurements
+
+2026-12-27 / 28, RX 7900 XTX (RADV), 1920x1080, flow scale 2. Times are GPU ms per real frame pair, back to back,
+median of 3 alternating runs. **Absolute times compare only within one table** (other pairs, other runs).
+
+### Independent comparison
+
+By neither implementation's author, V4 Hybrid (Consistency), four recordings set aside, each choice as its own
+test build. "Dropped" is a third implementation that is not in the product; it had tuned one constant on these
+recordings.
+
+| | Off | Performance | Quality | dropped |
+|---|---|---|---|---|
+| Time, one difficult pair, 2x | 1.13 | 1.21 (+6 %) | 2.34 (+106 %) | 1.47 (+30 %) |
+| Time, same pair, 4x | 1.91 | 1.99 (+4 %) | 3.23 (+69 %) | 2.28 (+19 %) |
+| Character, blind by eye, 8 pairs, 0-10 | 6.2 | 7.0 | 7.1 | 7.1 |
+| Surroundings, same | 4.1 | 4.2 | 4.5 | 3.9 |
+| Error in the box around the character, 23 left-out real frames | 34.80 | 34.49 | 34.14 | 33.56 |
+| Error in the rest of the picture | 35.41 | 35.22 | 35.01 | 35.85 |
+
+### Extra memory of Quality over Off
+
+About 18.2 MB at 1080p, 32.4 MB at 1440p, 72.8 MB at 2160p (the implementation's own figures; in the host,
+1080p, the process held 17.4 MiB more). Performance takes V4's memory.
+
+### Time in the product
+
+2026-12-28, this integration's own run, which the cost picture's figures come from: the library's `fgtest --bench 60`,
+8-bit, default settings, one pair of consecutive real frames from a fast camera turn in a game recording, median of 3
+alternating rounds (spread at most 3 %). "Perf" is the **Quality** row on Performance (flow scale 4).
+
+| | 1080p 2x | 1080p 4x | 1080p 2x Perf |
+|---|---|---|---|
+| V4, Off | 1.03 | 1.71 | 0.61 |
+| V4, Performance | 1.08 | 1.76 | 0.62 |
+| V4, Quality | 2.20 | 2.98 | 1.16 |
+| V4 Hybrid, Off | 1.11 | 1.94 | 0.69 |
+| V4 Hybrid, Performance | 1.16 | 2.00 | 0.69 |
+| V4 Hybrid, Quality | 2.27 | 3.20 | 1.23 |
+
+The V4 rows with Off agree with [Cost](#cost)'s (1.00, 1.61, 0.64; V4 Hybrid 1.08, 1.82, 0.73) to within 7 %. The
+picture therefore adds what a choice costs over Off (`pictures::kEdgeCost`) to the figures it already had. Quality's
+cost depends on the pair: where its camera fit finds no usable motion, the later passes return early (on such a pair
+it added 0.35 ms instead of 1.17).
 
 ## Cost
 
@@ -43,7 +124,8 @@ blur were not measured.
 
 ## Config and mapping
 
-`framegen.motion_version` accepts two more strings, **`v4`** and **`v4_hybrid`**. No new key.
+`framegen.motion_version` accepts two more strings, **`v4`** and **`v4_hybrid`**. The one key of V4's own is
+[`framegen.v4_edge_detection`](#advanced-edge-detection).
 `motion_blur.motion_version` rejects them like any unknown string (it keeps `v1`).
 
 | `motion_version` | variant | `fghost::Motion` | `Config::v3Blend` | `Config::v4` |
@@ -136,13 +218,18 @@ Nothing retries per frame; the next settings change asks for V4 again (and may h
 
 | State | Status log line | Stats overlay line 1 | Capture header |
 |---|---|---|---|
-| V4 running | `motion=V4` | `V4 ...` | `motion_wanted=V4 motion_effective=V4` |
-| asked, V3 running | `motion=V4(off)` | `V4(off) ...` | `motion_wanted=V4 motion_effective=V3 fallback_v1=0` |
+| V4 running | `motion=V4 edges=quality` | `V4 ...` | `motion_wanted=V4 motion_effective=V4 ... edges=quality` |
+| asked, V3 running | `motion=V4(off) edges=quality` | `V4(off) ...` | `motion_wanted=V4 motion_effective=V3 fallback_v1=0 ... edges=quality` |
+| edge detection not created | `motion=V4 edges=quality(off)` | `V4 ...` | `motion_wanted=V4 motion_effective=V4 ... edges=quality(off)` |
+
+`edges=` is there whenever V4 is selected, `off` included, so captures can be told apart. The capture's
+`setting v4Edges=` line records what the library ran.
 
 With the Hybrid the blend is named too (`blend=Fluidity`, `V4 Hybrid Fluidity`; `(off)` when the nets do not
-run: they exist for 8-bit and 10-bit only). The row's Status line adds `· V4(off)` while generating. The
-host log also has `Motion version V4` / `V4 requested but not active`. `g_bV4Active` is read from the
-library's settings in effect (`fghost::V4Active()`). `fallback_v1` is 1 only when V1 runs.
+run: they exist for 8-bit and 10-bit only). The row's Status line adds `· V4(off)` while generating, or
+`· edges=quality(off)`. The host log also has `Motion version V4, edges=...` / `V4 requested but not active`.
+`g_uV4Active` is read from the library's settings in effect (`fghost::V4Active()`, `V4EdgesActive()`).
+`fallback_v1` is 1 only when V1 runs.
 
 ## Build
 
@@ -153,6 +240,10 @@ This repo lists the library's shaders itself (`src/meson.build`):
   `v3_synth_4b` (`-DV4=1 -DV3B=1`).
 - Mandatory for [Mouse warp](frame-generation-mouse-warp.md): `v4_hold`, `v4_turnfit`, `v4_sure`, `v4_turn`
   (14 `v4_*` passes in all; `v4_turn.glsl` is only included).
+- Mandatory for [Advanced edge detection](#advanced-edge-detection): `v4_coarse`, `v4_search`, `v4_tree`,
+  `v4_keep` with `-DV4_EDGES_PERF=1` (`*_perf`); `v4q_cells`, `v4q_peaks`, `v4q_vote`, `v4q_fit`,
+  `v4q_match`, `v4q_reg`, `v4q_pix`, `v4q_ev`, `v4q_final`; `v3_fill`, `v3_project` with
+  `-DV4=1 -DV4_EDGES_QUAL=1` (`*_4q`).
 - Probed with `__has_include`: `v3_synth_4_rgb10`, `v3_synth_4_f16`, `v3_synth_4b_rgb10`. A missing one still
   builds: V4 is then refused in that format, or V4 Hybrid silently runs the rule blend in 10-bit. Likewise
   `v4_turn_rgb10` and `v4_turn_f16`: without one Mouse warp is inactive in that format.
@@ -162,13 +253,14 @@ This repo lists the library's shaders itself (`src/meson.build`):
 
 The library's figures at flow scale 2, device memory: 73.3 MiB at 1080p (V3's 56.0 + 17.3), 130.2 MiB at
 1440p, 292.9 MiB at 4K. A version that was used earlier keeps its own buffers until frame generation is torn
-down.
+down, or until [Advanced edge detection](#advanced-edge-detection) is changed, which releases them.
 
 ## Tests
 
-`tests/test_framegen_v3.cpp` (mapping, bit 57, distinct words, `V4Label()`,
-`DropV4Ignored()`), `tests/test_config.cpp` (round
-trip, Motion blur rejects), `tests/test_framegen_capture.cpp` (header, settings dump),
+`tests/test_framegen_v3.cpp` (mapping, bits 57-59, distinct words, `V4Label()`, `V4EdgesLabel()`,
+`DropV4Ignored()`, the test builds' strings), `tests/test_config.cpp` (round trip, Motion blur rejects, the
+test builds' profiles, inherited ones included), `tests/test_framegen_capture.cpp` (header, settings dump),
+`tests/test_pictures.cpp` (cost picture),
 `tests/test_fps_counter.cpp` (stats line). No automated test needs a GPU, so none covers V4 running or the
 fallback to V3.
 

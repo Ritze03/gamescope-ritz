@@ -432,6 +432,48 @@ TEST_CASE( "framegen v3: v4 takes bit 57, so every V3-family version packs diffe
 	REQUIRE( V4Label( false ) == "V4(off)" );
 }
 
+TEST_CASE( "framegen v3: V4's edge detection takes bits 58-59 and is V4's alone", "[framegen_v3]" )
+{
+	Config c;
+	c.motion = Motion::V3;
+	c.v4 = true;
+	const uint64_t uOff = PackV3( c );
+	for ( int n = 0; n <= kV4EdgesMax; n++ )
+	{
+		c.v4Edges = n;
+		REQUIRE( PackV3( c ) == ( uOff | ( uint64_t( n ) << 58 ) ) );
+		Config r;
+		UnpackV3( PackV3( c ), &r );
+		REQUIRE( r.v4Edges == n );
+		REQUIRE( DropV4Ignored( c ).v4Edges == n );
+		Config o = c;
+		o.v4 = false;
+		REQUIRE( DropV4Ignored( o ).v4Edges == 0 );
+	}
+	c.v4Edges = 3;   // not a value: off
+	REQUIRE( PackV3( c ) == uOff );
+	REQUIRE( V4EdgesLabel( 2, false ) == "edges=quality" );
+	REQUIRE( V4EdgesLabel( 1, true ) == "edges=performance(off)" );
+	REQUIRE( V4EdgesLabel( 0, false ) == "edges=off" );
+}
+
+TEST_CASE( "framegen v3: the test builds' motion versions are V4 with an edge detection", "[framegen_v3]" )
+{
+	const auto Is = []( const char *psz, const char *pszMotion, const char *pszEdges )
+	{
+		const auto [ m, e ] = FromTestBuildMotion( psz );
+		return m && e && std::string_view( m ) == pszMotion && std::string_view( e ) == pszEdges;
+	};
+	for ( const char *psz : { "v4e", "v4e_h", "v4e_m" } )
+		REQUIRE( Is( psz, "v4", "performance" ) );
+	for ( const char *psz : { "v4e_hybrid", "v4e_hybrid_h", "v4e_hybrid_m" } )
+		REQUIRE( Is( psz, "v4_hybrid", "performance" ) );
+	REQUIRE( Is( "v4e_eh", "v4", "quality" ) );
+	REQUIRE( Is( "v4e_hybrid_eh", "v4_hybrid", "quality" ) );
+	for ( const char *psz : { "v4", "v4_hybrid", "v3", "v4e_x", "" } )
+		REQUIRE( FromTestBuildMotion( psz ).first == nullptr );
+}
+
 TEST_CASE( "framegen v3: a V4 request drops the settings V4 ignores, and only those", "[framegen_v3]" )
 {
 	Config c;

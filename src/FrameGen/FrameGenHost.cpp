@@ -113,7 +113,7 @@ namespace fghost
 			return PackUiBox( c.uiBoxE5, c.uiWholeFrame );   // bits 0-16 the size, bit 31 Whole screen V2
 		}
 
-		static_assert( sizeof( framegen::Settings ) == 172, "framegen::Settings changed size: re-check ToLibrarySettings() and the library pin" );
+		static_assert( sizeof( framegen::Settings ) == 176, "framegen::Settings changed size: re-check ToLibrarySettings() and the library pin" );
 		static_assert( uint8_t( framegen::DebugView::Off ) == 0 && uint8_t( framegen::DebugView::Motion ) == 1
 			&& uint8_t( framegen::DebugView::UiMask ) == 2 && uint8_t( framegen::DebugView::UiClean ) == 3
 			&& uint8_t( framegen::DebugView::Held ) == 4,
@@ -271,7 +271,7 @@ namespace fghost
 		// literal, "" = no cheap reason). Read by the compositor thread's status line through BlendActive() / BlendWhy().
 		std::atomic<bool> g_bBlendActive{ false };
 		std::atomic<bool> g_bV35Active{ false };   // V3.5's motion passes really run (Interpolator::v3MotionActive())
-		std::atomic<bool> g_bV4Active{ false };    // the library really runs MotionVersion::V4
+		std::atomic<uint8_t> g_uV4Active{ 0 };     // the library really runs MotionVersion::V4: 1 + its Settings::v4Edges, else 0
 		std::atomic<bool> g_bMouseTurn{ false };   // Mouse warp: the library can turn (mouseTurnActive())
 		std::atomic<const char *> g_pszBlendWhy{ "" };
 		// Debug view: the row's index of the view the library draws now (0 = none), and whether the wanted one was refused.
@@ -586,6 +586,7 @@ namespace fghost
 			s.motionVersion = c.motion == Motion::V2 ? framegen::MotionVersion::V2
 				: c.motion == Motion::Learned ? framegen::MotionVersion::Learned
 				: c.motion == Motion::V3 ? ( c.v4 ? framegen::MotionVersion::V4 : framegen::MotionVersion::V3 ) : framegen::MotionVersion::V1;
+			s.v4Edges = framegen::V4Edges( std::clamp( c.v4Edges, 0, kV4EdgesMax ) );   // 0 without V4 (DropV4Ignored)
 			// Learned's activation precision (its Performance), zero-motion test and static guard (every other
 			// version ignores all three). The library has ONE net and refuses any other value
 			// under EVERY motion version, so the net is always E2v5.
@@ -650,6 +651,15 @@ namespace fghost
 			}
 			// V4 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings
 			// (the same blend), checked below like any V3 request. Logged here; this only runs on a settings change.
+			// Its edge detection refused (a size its buffers cannot hold): V4 without it first.
+			if ( s.v4Edges != framegen::V4Edges::Off )
+			{
+				if ( const char *pszEdges = H.interp.settingsError( s ) )
+				{
+					fg_log.warnf( "frame generation: V4 %s refused, running V4 without it: %s", V4EdgesLabel( int( s.v4Edges ), false ).c_str(), pszEdges );
+					s.v4Edges = framegen::V4Edges::Off;
+				}
+			}
 			if ( s.motionVersion == framegen::MotionVersion::V4 )
 			{
 				const char *pszV4 = H.interp.settingsError( s );
@@ -802,7 +812,7 @@ namespace fghost
 			g_bDebugViewRefused.store( false, std::memory_order_relaxed );
 			g_bBlendActive.store( false, std::memory_order_relaxed );
 			g_bV35Active.store( false, std::memory_order_relaxed );
-			g_bV4Active.store( false, std::memory_order_relaxed );
+			g_uV4Active.store( 0, std::memory_order_relaxed );
 			g_bMouseTurn.store( false, std::memory_order_relaxed );
 			g_pszBlendWhy.store( "", std::memory_order_relaxed );
 			g_uGate.fetch_and( ~kGateLive, std::memory_order_relaxed );
@@ -915,15 +925,21 @@ namespace fghost
 				H.nV35Logged = nV35;
 				fg_log.infof( "frame generation: Motion version 3 motion detection %s", nV35 == 1 ? "V3.5" : nV35 == 2 ? "V3.5 requested but not active (V3's own runs)" : "V3 (own)" );
 			}
-			// V4: the same three states (0 not asked, 1 running, 2 asked but not running).
+			// V4 and its edge detection: logged on a change of what was asked or of what runs (nV4 = 0: not asked).
 			const bool bV4Asked = c.motion == Motion::V3 && c.v4;
 			const bool bV4 = bV4Asked && H.interp.settings().motionVersion == framegen::MotionVersion::V4;
-			g_bV4Active.store( bV4, std::memory_order_relaxed );
-			const int nV4 = !bV4Asked ? 0 : bV4 ? 1 : 2;
+			const int nEdges = int( H.interp.settings().v4Edges ), nEdgesAsked = std::clamp( c.v4Edges, 0, kV4EdgesMax );
+			g_uV4Active.store( bV4 ? 1 + nEdges : 0, std::memory_order_relaxed );
+			const int nV4 = !bV4Asked ? 0 : 1 + ( bV4 ? 1 + nEdges : 0 ) + 4 * nEdgesAsked;
 			if ( nV4 != H.nV4Logged )
 			{
 				H.nV4Logged = nV4;
-				fg_log.infof( "frame generation: Motion version %s", nV4 == 1 ? "V4" : nV4 == 2 ? "V4 requested but not active" : "V4 off" );
+				if ( !bV4Asked )
+					fg_log.infof( "frame generation: Motion version V4 off" );
+				else if ( !bV4 )
+					fg_log.infof( "frame generation: Motion version V4 requested but not active" );
+				else
+					fg_log.infof( "frame generation: Motion version V4, %s", V4EdgesLabel( nEdgesAsked, nEdges != nEdgesAsked ).c_str() );
 			}
 			// Mouse warp: the same three states. Off logs nothing.
 			const bool bTurn = MouseWarpInForce( c ) && H.interp.settings().mouseTurn && H.interp.mouseTurnActive();
@@ -1131,6 +1147,7 @@ namespace fghost
 					want.subpixel = true;
 				}
 				const framegen::MotionVersion eMotionWas = H.interp.settings().motionVersion;
+				const framegen::V4Edges eEdgesWas = H.interp.settings().v4Edges;
 				const framegen::UiProtection eUiWas = H.interp.settings().uiProtection;
 				const float flUiBoxWas = H.interp.settings().uiBoxHeightFrac;
 				const uint32_t uUiBoxWWas = H.interp.settings().uiBoxWidth, uUiBoxHWas = H.interp.settings().uiBoxHeight;
@@ -1149,8 +1166,14 @@ namespace fghost
 					bool bDone = TryWithoutTurnFirst( want, Drop, Reconfigure );
 					if ( bDone && bTurnAsked && !want.mouseTurn )
 						fg_log.errorf( "frame generation: the library could not create Mouse warp; running without it" );
-					// A refusal or a failed V4 pipeline creation changes nothing: retry as V3, so a structural change that
-					// lands together with V4 never ends frame generation.
+					// A refusal or a failed V4 pipeline creation changes nothing: retry without V4's edge detection, then as V3, so a
+					// structural change that lands together with V4 never ends frame generation.
+					if ( !bDone && want.v4Edges != framegen::V4Edges::Off )
+					{
+						fg_log.errorf( "frame generation: the library could not create V4 %s; running V4 without it", V4EdgesLabel( int( want.v4Edges ), false ).c_str() );
+						want.v4Edges = framegen::V4Edges::Off;
+						bDone = H.interp.reconfigure( want );
+					}
 					if ( !bDone && want.motionVersion == framegen::MotionVersion::V4 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V4; running Motion version 3" );
@@ -1184,6 +1207,14 @@ namespace fghost
 					if ( bSet && bTurnAsked && !want.mouseTurn )
 						fg_log.errorf( "frame generation: the library could not create Mouse warp; running without it" );
 					// V4's 24 pipelines (Mouse warp adds 4, above) are created here the first time: if that fails, V3 with the same settings.
+					// Its edge detection has pipelines and buffers of its own: without it first.
+					if ( !bSet && want.v4Edges != framegen::V4Edges::Off )
+					{
+						fg_log.errorf( "frame generation: the library could not create V4 %s (its pipelines or buffers); running V4 without it",
+							V4EdgesLabel( int( want.v4Edges ), false ).c_str() );
+						want.v4Edges = framegen::V4Edges::Off;
+						bSet = H.interp.setSettings( want );
+					}
 					if ( !bSet && want.motionVersion == framegen::MotionVersion::V4 )
 					{
 						fg_log.errorf( "frame generation: the library could not create V4 (its pipelines or buffers); running Motion version 3" );
@@ -1219,8 +1250,15 @@ namespace fghost
 				// output the other version made. ponytail: releaseUnusedMotion() is never
 				// called -- it needs a GPU wait and there is no natural spot (the ring-shrink
 				// wait is rare); the unused version's pipelines/buffers stay until teardown.
-				if ( H.interp.settings().motionVersion != eMotionWas )
+				const bool bEdgesChanged = H.interp.settings().v4Edges != eEdgesWas;
+				if ( H.interp.settings().motionVersion != eMotionWas || bEdgesChanged )
 				{
+					// V4's edge detection holds only the selected choice's memory: one GPU wait per change of it.
+					if ( bEdgesChanged )
+					{
+						g_device.waitIdle();
+						H.interp.releaseUnusedMotion();
+					}
 					H.bEstimateValid = false;
 					InvalidateOutputs( H );
 				}
@@ -2043,7 +2081,8 @@ namespace fghost
 
 	bool BlendActive() { return g_bBlendActive.load( std::memory_order_relaxed ); }
 	bool V35Active() { return g_bV35Active.load( std::memory_order_relaxed ); }
-	bool V4Active() { return g_bV4Active.load( std::memory_order_relaxed ); }
+	bool V4Active() { return g_uV4Active.load( std::memory_order_relaxed ) != 0; }
+	int V4EdgesActive() { return std::max( 0, int( g_uV4Active.load( std::memory_order_relaxed ) ) - 1 ); }
 	bool MouseTurnActive() { return g_bMouseTurn.load( std::memory_order_relaxed ); }
 	bool TakeCameraFit( CameraFitMsg *pOut ) { return g_Fits.Take( pOut ); }
 	const char *BlendWhy() { return g_pszBlendWhy.load( std::memory_order_relaxed ); }
@@ -2171,6 +2210,8 @@ namespace fghost
 				env.bBlendActive = g_pHost->interp.v3BlendActive();
 				env.nV35 = cfg.motion == Motion::V3 ? cfg.v3Motion : 0;
 				env.bV35Active = g_pHost->interp.v3MotionActive();
+				env.nEdges = cfg.motion == Motion::V3 && cfg.v4 ? cfg.v4Edges : -1;
+				env.bEdgesOff = V4Active() && V4EdgesActive() != cfg.v4Edges;
 				env.nView = DebugViewActive();   // what the library really draws (0 when refused)
 				env.bMouseWarp = cfg.mouseWarp;
 				env.bMouseActive = MouseTurnActive();

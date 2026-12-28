@@ -186,6 +186,16 @@ TEST_CASE( "capture: the header line is key=value tokens in one line", "[framege
 	v4.sMotionEffective = "V3";
 	REQUIRE( FormatHeaderLine( v4 ).find( "motion_wanted=V4 motion_effective=V3 fallback_v1=0 " ) != std::string::npos );
 
+	// V4 names its edge detection, chosen or not; nothing else does.
+	REQUIRE( FormatHeaderLine( v4 ).find( "edges=" ) == std::string::npos );
+	v4.nEdges = 2;
+	REQUIRE( FormatHeaderLine( v4 ).find( " fallback_v1=0 edges=quality flowScale=2" ) != std::string::npos );
+	v4.nEdges = 0;
+	REQUIRE( FormatHeaderLine( v4 ).find( " edges=off " ) != std::string::npos );
+	v4.nEdges = 1;
+	v4.bEdgesOff = true;
+	REQUIRE( FormatHeaderLine( v4 ).find( " edges=performance(off) " ) != std::string::npos );
+
 	// An empty value stays a token; a space inside one cannot split it.
 	h.sLibraryCommit = "";
 	h.sRitzVersion = "a b";
@@ -198,7 +208,7 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 {
 	const framegen::Settings s;
 	const auto v = FormatSettingLines( s );
-	REQUIRE( v.size() == 48 );   // every field (the static_assert in FrameGenCapture.cpp guards the struct's size)
+	REQUIRE( v.size() == 49 );   // every field (the static_assert in FrameGenCapture.cpp guards the struct's size)
 	std::set<std::string> names;
 	for ( const std::string &l : v )
 	{
@@ -209,7 +219,7 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 		REQUIRE( nEq != std::string::npos );
 		names.insert( t[ 1 ].substr( 0, nEq ) );
 	}
-	REQUIRE( names.size() == 48 );   // all distinct
+	REQUIRE( names.size() == 49 );   // all distinct
 	for ( const char *pszName : { "trustLow", "searchPenalty", "uiProtection", "blurWeights", "motionVersion", "v2Mode", "v2StaticMask",
 		"v3Smear", "v3Guard", "v3Blend", "learnedNet", "learnedStaticGuard", "flowScale", "pyramidMinSide", "uiBoxOffsetX" } )
 		REQUIRE( names.count( pszName ) == 1 );
@@ -230,6 +240,10 @@ TEST_CASE( "capture: one setting line per field of framegen::Settings", "[frameg
 	m4.motionVersion = framegen::MotionVersion::V4;
 	const auto w4 = FormatSettingLines( m4 );
 	REQUIRE( std::find( w4.begin(), w4.end(), std::string( "setting motionVersion=4 text=V4" ) ) != w4.end() );
+	REQUIRE( std::find( w4.begin(), w4.end(), std::string( "setting v4Edges=0 text=off" ) ) != w4.end() );
+	m4.v4Edges = framegen::V4Edges::Quality;
+	const auto wq = FormatSettingLines( m4 );
+	REQUIRE( std::find( wq.begin(), wq.end(), std::string( "setting v4Edges=2 text=quality" ) ) != wq.end() );
 	REQUIRE( Has( "setting v3Blend=3" ) );
 	REQUIRE( Has( "setting uiBoxOffsetX=-5" ) );
 	REQUIRE( Has( "setting subpixel=0" ) );

@@ -329,6 +329,8 @@ namespace fghost::capture
 		int nBlend = 0;              // V3 Hybrid's variant (1 = Fluidity, 2 = Consistency), 0 = none: no `blend=` token
 		bool bBlendOff = false;      // the variant is selected but the library runs V3's rule: the token reads `blend=Fluidity(off)`
 		int nV35 = 0;                // V3.5 requested (1), 0 = no `v3motion=` token
+		int nEdges = -1;             // V4 chosen: its edge detection wanted (0..2), the token `edges=quality`; -1 = no token
+		bool bEdgesOff = false;      // V4 runs with another one: `edges=quality(off)`
 		bool bV35Off = false;        // requested but not running: the token reads `v3motion=V3.5(off)`
 		int nView = 0;               // the Debug view the library draws (the row's index: 1 UI highlighted, 2 UI removed, 3 Motion map, 4 Held areas), 0 = none: no `view=` token
 		bool bMouseWarp = false;     // the setting; false = no `mouse_warp=` token
@@ -401,6 +403,8 @@ namespace fghost::capture
 		int nBlend = 0;                            // V3 Hybrid's variant selected (0 = none), see HeaderInfo::nBlend
 		bool bBlendActive = true;                  // Interpolator::v3BlendActive() at the start
 		int nV35 = 0;                              // V3.5 requested (HeaderInfo::nV35)
+		int nEdges = -1;                           // V4's edge detection wanted (HeaderInfo::nEdges)
+		bool bEdgesOff = false;                    // ... and another one runs
 		bool bV35Active = true;                    // Interpolator::v3MotionActive() at the start
 		int nView = 0;                             // the Debug view in effect (HeaderInfo::nView)
 		bool bMouseWarp = false, bMouseActive = false;   // Mouse warp (HeaderInfo)

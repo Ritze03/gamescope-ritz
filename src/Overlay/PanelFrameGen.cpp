@@ -88,6 +88,9 @@ namespace gamescope
 			{ 0, "Low latency", "Least delay. Can stutter when the game runs unevenly." },
 			{ 1, "Smoothness", "Evenly spaced. Costs about one game frame of delay." } };
 		constexpr ui::Option kQualityOptions[] = { { 0, "Quality" }, { 1, "Performance" } };
+		// V4's advanced edge detection; the ids are Config::v4Edges' values (fghost::kV4EdgeKeys).
+		constexpr ui::Option kEdgeOptions[] = { { 0, "Off", "V4 as it is" }, { 1, "Performance", "Keeps your character whole" },
+			{ 2, "Quality", "Also a cleaner background" } };
 		// Display order V1, V2, V3, V3 Hybrid, V3.5, V3.5 Hybrid, Learned; the values stay the kMotionKeys indices (a Choice maps a click to
 		// Option::nValue, not to the array position).
 		constexpr ui::Option kMotionOptions[]  = {
@@ -279,6 +282,7 @@ namespace gamescope
 				c.v3Blend = m.blend;
 				c.v3Motion = m.v3Motion;
 				c.v4 = m.v4;
+				c.v4Edges = IndexOf( f.v4_edge_detection, fghost::kV4EdgeKeys, 3, 0 );
 			}
 			c.mouseWarp = f.mouse_warp;
 			c.mouseCatchUp = f.mouse_catch_up;
@@ -358,6 +362,14 @@ namespace gamescope
 			// V3 Hybrid, V3.5 and V4 are V3 for every row rule, except: the rows V4 ignores are hidden (V4InForce()), and V3.5 greys
 			// Colour-weighted matching (V35InForce()).
 			return s == "v3" || s == "v3_hybrid" || s == "v3_5" || s == "v3_5_hybrid" || s == "v4" || s == "v4_hybrid";
+		}
+
+		// Frame generation's own Motion version is V4 or V4 Hybrid: the edge detection's row.
+		bool V4Selected()
+		{
+			EnsureConfigLoaded();
+			const std::string &s = s_Settings.framegen.motion_version;
+			return s == "v4" || s == "v4_hybrid";
 		}
 
 		// V4 runs (Frame generation's own row, unless Motion blur has its own plain V3): it ignores the Motion guard,
@@ -553,9 +565,16 @@ namespace gamescope
 					s += rs.formatTag;
 				}
 				// V4 was asked for but Motion version 3 runs.
-				if ( ( f.motion_version == "v4" || f.motion_version == "v4_hybrid" ) && !fghost::V4Active()
+				if ( ( f.motion_version == "v4" || f.motion_version == "v4_hybrid" )
 					&& !( s_Settings.motion_blur.enabled && !s_Settings.motion_blur.same_as_framegen ) )
-					s += " · " + fghost::V4Label( false );
+				{
+					const int nEdges = IndexOf( f.v4_edge_detection, fghost::kV4EdgeKeys, 3, 0 );
+					if ( !fghost::V4Active() )
+						s += " · " + fghost::V4Label( false );
+					// The chosen edge detection could not be created: V4 runs without it.
+					else if ( fghost::V4EdgesActive() != nEdges )
+						s += " · " + fghost::V4EdgesLabel( nEdges, true );
+				}
 				// V2 was asked for but the library refused it for this content or GPU: its reason.
 				if ( rs.motionNote && rs.motionNote[ 0 ] )
 				{
@@ -618,7 +637,7 @@ namespace gamescope
 
 		a.Card( "Multiplier", { "framegen.mode", "framegen.target_fps" } );
 		a.Card( "Pacing", { "framegen.priority" } );
-		a.Card( "Motion", { "framegen.motion_version", "framegen.quality" } );
+		a.Card( "Motion", { "framegen.motion_version", "framegen.v4_edge_detection", "framegen.quality" } );
 		a.Card( "Artifact protection", { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection" } );
 		a.Card( "Cost", {}, 1 ).Draws( ui::CardPicture::FrameGenCost );
 		a.Card( "Advanced", { "framegen.expert", "framegen.debug" }, 1 );
@@ -751,6 +770,29 @@ namespace gamescope
 			       "Status line says why and V1 runs." )
 			.Default( 0 )
 			.Keywords( "frame generation motion version v1 v2 v3 v3.5 v4 v4.0 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" );
+
+		a.Choice( "framegen.v4_edge_detection", "Advanced edge detection",
+			ui::AnyBind::Of<int>(
+				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.v4_edge_detection, fghost::kV4EdgeKeys, 3, 0 ); },
+				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.v4_edge_detection = fghost::kV4EdgeKeys[ ClampIdx( n, fghost::kV4EdgesMax ) ]; PersistAndPush(); } ),
+			kEdgeOptions, std::size( kEdgeOptions ) )
+			.Dropdown()   // beside segments the name would be cut off
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Keeps your character whole" )
+			.Short( "For fast camera turns in third-person games. Performance keeps your character whole; Quality also "
+			        "cleans the background around it. Not the Quality row, which sets how finely motion is calculated." )
+			.Help( "For fast camera turns in third-person games, where V4 gives parts of your own character the motion of "
+			       "the scenery: the head dissolves and the outline turns blocky. Off: V4 as it is. Performance: V4's motion "
+			       "search also remembers what moves with the camera, so your character stays whole much more often; it costs "
+			       "little more GPU time and no more memory. Quality: looks at the two frames a second time, once from the "
+			       "screen and once from the turning camera, and decides for every spot; the character stays whole and the "
+			       "background around it is clearly cleaner, at about twice V4's GPU time and about 18 MB more memory at "
+			       "1080p. Applies to V4 and V4 Hybrid. Experimental. It is not the Quality row, which sets how finely "
+			       "motion is calculated and applies to every choice here." )
+			.Default( 0 )
+			.Keywords( "frame generation v4 advanced edge detection third person character figure camera turn outline halo "
+			           "background performance quality off experimental" )
+			.ShownWhen( V4Selected );
 
 		a.Choice( "framegen.v3_hybrid_variant", "Hybrid variant",
 			ui::AnyBind::Of<int>(
