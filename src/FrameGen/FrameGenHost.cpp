@@ -649,6 +649,10 @@ namespace fghost
 				if ( bOk && !s.mouseTurn )
 					fg_log.warnf( "frame generation: Mouse warp refused, running without it: %s", pszTurn );
 			}
+			// fp16 has no learned blend (Interpolator::v3BlendActive()), so V4 Hybrid runs V4's rule there, where Quality and
+			// Quality+ leave ghosts: it gets Performance, as plain V4 does without the unlock. The status reads edges=...(off).
+			if ( H.plan.eFormat == framegen::Format::RgbaF16 && c.v3Blend && s.v4Edges > framegen::V4Edges::Performance )
+				s.v4Edges = framegen::V4Edges::Performance;
 			// V4 refused (the format's V4 shaders missing, or a size it cannot hold): Motion version 3 with the same settings
 			// (the same blend), checked below like any V3 request. Logged here; this only runs on a settings change.
 			// Its edge detection refused (a size its buffers cannot hold): V4 without it first.
@@ -930,7 +934,7 @@ namespace fghost
 			const bool bV4 = bV4Asked && H.interp.settings().motionVersion == framegen::MotionVersion::V4;
 			const int nEdges = int( H.interp.settings().v4Edges ), nEdgesAsked = std::clamp( c.v4Edges, 0, kV4EdgesMax );
 			g_uV4Active.store( bV4 ? 1 + nEdges : 0, std::memory_order_relaxed );
-			const int nV4 = !bV4Asked ? 0 : 1 + ( bV4 ? 1 + nEdges : 0 ) + 4 * nEdgesAsked;
+			const int nV4 = !bV4Asked ? 0 : 1 + ( bV4 ? 1 + nEdges : 0 ) + 8 * nEdgesAsked;
 			if ( nV4 != H.nV4Logged )
 			{
 				H.nV4Logged = nV4;

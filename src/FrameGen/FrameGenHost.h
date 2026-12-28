@@ -333,7 +333,7 @@ namespace fghost
 		// Where the library refuses it, V3 runs with the same settings. Packed with the V3 word.
 		bool v4 = false;
 		// With v4 only, runtime (2026-12-28, experimental): V4's advanced edge detection, the library's Settings::v4Edges (0 = off,
-		// 1 = performance, 2 = quality; kV4EdgeKeys, FrameGenV3.h). Where the library refuses it, V4 runs without. Packed with the V3 word.
+		// 1 = performance, 2 = quality, 3 = quality plus; kV4EdgeKeys, FrameGenV3.h). Where the library refuses it, V4 runs without. Packed with the V3 word.
 		int v4Edges = 0;
 		// Mouse warp (experimental, 2026-12-22; FrameGen/MouseWarp.h): turn the finished picture by the mouse's movement.
 		// In force only under V4 / V4 Hybrid. Catch-up in percent (the pacer's), the field of view in degrees. Their

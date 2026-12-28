@@ -91,7 +91,7 @@ namespace gamescope
 		constexpr ui::Option kQualityOptions[] = { { 0, "Quality" }, { 1, "Performance" } };
 		// V4's advanced edge detection; the ids are Config::v4Edges' values (fghost::kV4EdgeKeys).
 		constexpr ui::Option kEdgeOptions[] = { { 0, "Off", "V4 as it is" }, { 1, "Performance", "Keeps your character whole" },
-			{ 2, "Quality", "Also a cleaner background" } };
+			{ 2, "Quality", "Recommended: also a cleaner background" }, { 3, "Quality+", "The original, slower Quality" } };
 		// Display order V1, V2, V3, V3 Hybrid, V3.5, V3.5 Hybrid, Learned; the values stay the kMotionKeys indices (a Choice maps a click to
 		// Option::nValue, not to the array position).
 		constexpr ui::Option kMotionOptions[]  = {
@@ -780,7 +780,7 @@ namespace gamescope
 
 		a.Choice( "framegen.v4_edge_detection", "Advanced edge detection",
 			ui::AnyBind::Of<int>(
-				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.v4_edge_detection, fghost::kV4EdgeKeys, 3, 0 ); },
+				[]{ EnsureConfigLoaded(); return IndexOf( s_Settings.framegen.v4_edge_detection, fghost::kV4EdgeKeys, fghost::kV4EdgesMax + 1, 0 ); },
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.v4_edge_detection = fghost::kV4EdgeKeys[ ClampIdx( n, fghost::kV4EdgesMax ) ]; PersistAndPush(); } ),
 			kEdgeOptions, std::size( kEdgeOptions ) )
 			.Dropdown()   // beside segments the name would be cut off
@@ -788,14 +788,11 @@ namespace gamescope
 			.Brief( "Keeps your character whole" )
 			.Short( "For fast camera turns in third-person games. Performance keeps your character whole; Quality also "
 			        "cleans the background around it. Not the Quality row, which sets how finely motion is calculated." )
-			.Help( "For fast camera turns in third-person games, where V4 gives parts of your own character the motion of "
-			       "the scenery: the head dissolves and the outline turns blocky. Off: V4 as it is. Performance: V4's motion "
-			       "search also remembers what moves with the camera, so your character stays whole much more often; it costs "
-			       "little more GPU time and no more memory. Quality: looks at the two frames a second time, once from the "
-			       "screen and once from the turning camera, and decides for every spot; the character stays whole and the "
-			       "background around it is clearly cleaner, at about twice V4's GPU time and about 18 MB more memory at "
-			       "1080p. Quality is made for V4 Hybrid. Experimental. It is not the Quality row, which sets how finely "
-			       "motion is calculated and applies to every choice here." )
+			.Help( "For fast camera turns in third-person games, where parts of your character can dissolve or turn blocky. "
+			       "Off: V4 as it is. Performance: your character stays whole much more often, for little more GPU time. "
+			       "Quality, recommended: also a cleaner background around it, for more GPU time and memory. Quality+: the "
+			       "original, slower form of Quality with a nearly identical picture, kept to compare. Both are made for V4 "
+			       "Hybrid. Experimental. Not the Quality row, which sets how finely motion is calculated." )
 			.Default( 0 )
 			.Keywords( "frame generation v4 advanced edge detection third person character figure camera turn outline halo "
 			           "background performance quality off experimental" )
@@ -839,7 +836,7 @@ namespace gamescope
 						ui::shell::Select( ui::shell::Reg().FindEntry( V4EdgesRowId() ) );
 				} ) )
 			.Brief( "Made for V4 Hybrid" )
-			.Help( "Quality is made for V4 Hybrid; with V4 it can leave ghosts around moving figures in fast turns." )
+			.Help( "Quality and Quality+ are made for V4 Hybrid; with V4 they can leave ghosts around moving figures in fast turns." )
 			.Default( false )
 			.Keywords( "frame generation v4 advanced edge detection quality unlock ghosts" )
 			.ShownWhen( V4PlainSelected )

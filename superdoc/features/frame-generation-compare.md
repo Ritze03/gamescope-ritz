@@ -19,7 +19,7 @@ Use one the owner made, or ask for one: `gamescopectl ritz_fg_capture` while the
 ```sh
 B=<build of the library>/fgtest
 scripts/fg-compare.py <capture folder> \
-  --row "Off=$B:v4Edges=off" --row "Performance=$B:v4Edges=performance" --row "Quality=$B:v4Edges=quality" \
+  --row "Off=$B:v4Edges=off" --row "Performance=$B:v4Edges=performance" --row "Quality=$B:v4Edges=quality" --row "Quality+=$B:v4Edges=qualityplus" \
   -o <somewhere under $HOME>/compare.png --anim <same>/compare.webp --lock <GPU lock file> --open
 ```
 
@@ -36,7 +36,7 @@ scripts/fg-compare.py <capture folder> \
 
 ## 3. What to show
 
-- **Plain names**, as in the menu ("Off", "Performance", "Quality"). Never internal or working names, and no
+- **Plain names**, as in the menu ("Off", "Performance", "Quality", "Quality+"). Never internal or working names, and no
   abbreviations in labels: the owner had to ask what they meant.
 - Always include **Off, Performance and the version that ships** beside the new one.
 - **Several points in time**, never only the midpoint, and **look at it in motion** too: stills at one moment misled

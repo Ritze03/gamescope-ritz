@@ -5777,7 +5777,7 @@ TEST_CASE( "framegen: v4_edge_detection round-trips, and the test builds' versio
     std::filesystem::create_directories( ConfigRoot() + "/profiles" );
     REQUIRE( FrameGenSettings{}.v4_edge_detection == "off" );
     REQUIRE( LoadFrameGenFrom( R"({ "v4_edge_detection": "best" })" ).v4_edge_detection == "off" );
-    for ( const char *pszEdges : { "off", "performance", "quality" } )
+    for ( const char *pszEdges : { "off", "performance", "quality", "quality_plus" } )
     {
         Settings s{};
         s.framegen.motion_version = "v4_hybrid";
@@ -5806,16 +5806,17 @@ TEST_CASE( "framegen: v4_quality_unlock is off by default and round-trips beside
     REQUIRE_FALSE( LoadFrameGenFrom( R"({ "v4_quality_unlock": "yes" })" ).v4_quality_unlock );
     REQUIRE( LoadFrameGenFrom( R"({ "v4_quality_unlock": true })" ).v4_quality_unlock );
     REQUIRE( IsSettingsKey( "framegen.v4_quality_unlock" ) );
-    for ( bool b : { true, false } )
-    {
-        Settings s{};
-        s.framegen.motion_version = "v4";
-        s.framegen.v4_edge_detection = "quality";   // stays stored, whatever plain V4 runs
-        s.framegen.v4_quality_unlock = b;
-        REQUIRE( SaveSections( s ) );
-        REQUIRE( LoadSections().framegen.v4_quality_unlock == b );
-        REQUIRE( LoadSections().framegen.v4_edge_detection == "quality" );
-    }
+    for ( const char *pszEdges : { "quality", "quality_plus" } )
+        for ( bool b : { true, false } )
+        {
+            Settings s{};
+            s.framegen.motion_version = "v4";
+            s.framegen.v4_edge_detection = pszEdges;   // stays stored, whatever plain V4 runs
+            s.framegen.v4_quality_unlock = b;
+            REQUIRE( SaveSections( s ) );
+            REQUIRE( LoadSections().framegen.v4_quality_unlock == b );
+            REQUIRE( LoadSections().framegen.v4_edge_detection == pszEdges );
+        }
 }
 
 TEST_CASE( "framegen: game profiles under a test build's parent keep what they showed", "[config]" )

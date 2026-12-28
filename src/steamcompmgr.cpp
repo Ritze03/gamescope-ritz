@@ -8611,7 +8611,7 @@ namespace
 		const bool bBlendActive = nBlend != 0 && fghost::BlendActive();   // published by the render thread, see FrameGenHost.cpp
 		const int nV35 = cfg.motion != fghost::Motion::V3 || cfg.v3Motion != 1 ? 0 : fghost::V35Active() ? 1 : 2;
 		// 0 = not asked; else what runs (0 or 1 + its edge detection) and what was asked.
-		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : 1 + ( fghost::V4Active() ? 1 + fghost::V4EdgesActive() : 0 ) + 4 * cfg.v4Edges;
+		const int nV4 = cfg.motion != fghost::Motion::V3 || !cfg.v4 ? 0 : 1 + ( fghost::V4Active() ? 1 + fghost::V4EdgesActive() : 0 ) + 8 * cfg.v4Edges;
 		// Mouse warp's state (0 and no text while it is off): the words change the line at once, the numbers with the period.
 		const fghost::MouseWarpState mouse = fghost::MouseState( cfg, status, fghost::MouseTurnActive() );
 		const std::string sMouseState = fghost::MouseWarpStateText( mouse );   // without Dynamic's percentage

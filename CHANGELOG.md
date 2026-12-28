@@ -13,6 +13,8 @@ All notable user-facing changes, newest first. Categories:
 - **Advanced edge detection**: a new setting for Motion version V4 and V4 Hybrid that keeps
   your character whole in fast camera turns in third-person games, off unless you pick
   Performance or Quality.
+- **Quality+**: Advanced edge detection's Quality is now faster with nearly the same
+  picture, and the slower version stays beside it as Quality+ to compare.
 
 ### Fixed
 - **Advanced edge detection**: with Motion version V4 it is now an on/off switch, which
