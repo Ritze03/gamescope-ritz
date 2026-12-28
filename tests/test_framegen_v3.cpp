@@ -457,6 +457,24 @@ TEST_CASE( "framegen v3: V4's edge detection takes bits 58-59 and is V4's alone"
 	REQUIRE( V4EdgesLabel( 0, false ) == "edges=off" );
 }
 
+TEST_CASE( "framegen v3: the edge detection that runs, for every Motion version, stored value and unlock", "[framegen_v3]" )
+{
+	// { stored, under V4 Hybrid and unlocked V4, under locked V4 }
+	const struct { const char *pszStored; int nAll, nLocked; } kStored[] = {
+		{ "off", 0, 0 }, { "performance", 1, 1 }, { "quality", 2, 1 }, { "quality_plus", 0, 0 }, { "", 0, 0 }, { "Quality", 0, 0 } };
+	for ( const auto &s : kStored )
+		for ( const bool bUnlock : { false, true } )
+		{
+			INFO( s.pszStored << " " << bUnlock );
+			REQUIRE( V4EdgesEffective( "v4_hybrid", s.pszStored, bUnlock ) == s.nAll );
+			REQUIRE( V4EdgesEffective( "v4", s.pszStored, bUnlock ) == ( bUnlock ? s.nAll : s.nLocked ) );
+			for ( const char *pszOther : { "v1", "v2", "v3", "v3_hybrid", "v3_5", "v3_5_hybrid", "learned", "", "v5" } )
+				REQUIRE( V4EdgesEffective( pszOther, s.pszStored, bUnlock ) == 0 );
+		}
+	REQUIRE( ( V4AllEdges( "v4_hybrid", false ) && V4AllEdges( "v4", true ) ) );
+	REQUIRE_FALSE( ( V4AllEdges( "v4", false ) || V4AllEdges( "v3", true ) ) );
+}
+
 TEST_CASE( "framegen v3: the test builds' motion versions are V4 with an edge detection", "[framegen_v3]" )
 {
 	const auto Is = []( const char *psz, const char *pszMotion, const char *pszEdges )

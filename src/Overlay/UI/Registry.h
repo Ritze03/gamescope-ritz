@@ -529,8 +529,10 @@ namespace gamescope::ui
 		// under another one would change the id every search, command and doc knows.
 		// A part owns no parts itself.
 		Entry &PartOf( const char *pszParentId );
-		bool  IsPart() const { return !m_sPartOf.empty(); }
-		const std::string &PartOfId() const { return m_sPartOf; }
+		// A part whose row changes with a setting: one of two rows that take each other's place.
+		Entry &PartOf( std::function<std::string()> fn ) { m_PartOfFn = std::move( fn ); return *this; }
+		bool  IsPart() const { return !m_sPartOf.empty() || m_PartOfFn; }
+		std::string PartOfId() const { return m_PartOfFn ? m_PartOfFn() : m_sPartOf; }
 		// The shown parts of this row in the order they were declared, without the opacity
 		// a colour names with Alpha().
 		std::vector<const Entry *> Parts() const;
@@ -559,7 +561,7 @@ namespace gamescope::ui
 		// parent without saying so. Without either a hidden row cannot be found.
 		Entry &LeadsTo( std::function<std::string()> fn ) { m_LeadsTo = std::move( fn ); return *this; }
 		Entry &LeadsTo( const char *pszId ) { return LeadsTo( [ s = std::string( pszId ) ]{ return s; } ); }
-		std::string LeadsToId() const { return m_LeadsTo ? m_LeadsTo() : m_sPartOf; }
+		std::string LeadsToId() const { return m_LeadsTo ? m_LeadsTo() : PartOfId(); }
 
 		// An Action's button text when it changes with the state ("Record" / "Record again").
 		Entry &VerbText( std::function<std::string()> fn ) { m_VerbText = std::move( fn ); return *this; }
@@ -1001,6 +1003,7 @@ namespace gamescope::ui
 		std::function<bool()> m_OtherWhen;
 		std::string m_sOtherBrief, m_sOtherShort;
 		std::string m_sBrief, m_sShort, m_sPartOf, m_sRowSuffix, m_sAlpha;
+		std::function<std::string()> m_PartOfFn;
 		bool        m_bOnRow = false, m_bBigSlider = false;
 		RowStyle    m_eRowStyle = RowStyle::Plain;
 		std::function<std::string()>      m_LeadsTo, m_NoEffect;

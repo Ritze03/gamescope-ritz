@@ -3,6 +3,7 @@
 // Solid = measured, outlined = saved, with a "~". Where the delay itself is worked out, words say so:
 // a sign before the number would push it to and fro.
 #include "DelayView.h"
+#include "FrameGen/FrameGenV3.h"   // V4EdgesEffective()
 
 #include "Config/ConfigManager.h"
 #include "DelayMenu.h"
@@ -48,7 +49,9 @@ namespace gamescope::overlay
 			{
 				return fg.enabled == o.fg.enabled && ( !fg.enabled || ( fg.mode == o.fg.mode && fg.multiplier == o.fg.multiplier
 						&& fg.target_fps == o.fg.target_fps && fg.priority == o.fg.priority && fg.quality == o.fg.quality
-						&& fg.motion_version == o.fg.motion_version && fg.v3_hybrid_variant == o.fg.v3_hybrid_variant ) )
+						&& fg.motion_version == o.fg.motion_version && fg.v3_hybrid_variant == o.fg.v3_hybrid_variant
+						&& fghost::V4EdgesEffective( fg.motion_version, fg.v4_edge_detection, fg.v4_quality_unlock )
+							== fghost::V4EdgesEffective( o.fg.motion_version, o.fg.v4_edge_detection, o.fg.v4_quality_unlock ) ) )
 					&& blur.enabled == o.blur.enabled && ( !blur.enabled || ( blur.samples == o.blur.samples && blur.amount == o.blur.amount
 						&& blur.relative == o.blur.relative ) );
 			}

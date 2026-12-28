@@ -19,9 +19,23 @@ change, has not run on a GPU**: it was built here and nothing more.
 ## Advanced edge detection
 
 `framegen.v4_edge_detection`: `off` (default) / `performance` / `quality`, the row **Advanced edge
-detection**, a dropdown directly below Motion version, shown while V4 or V4 Hybrid is selected,
-with Expert settings on or off (2026-12-28, experimental). It applies to both alike and is the library's
-`Settings::v4Edges` (the library's `gpu/V4-EDGES.md` has the design and the measurements).
+detection** directly below Motion version, shown while V4 or V4 Hybrid is selected, with Expert settings on or
+off (2026-12-28, experimental). It is the library's `Settings::v4Edges` (the library's `gpu/V4-EDGES.md` has the
+design and the measurements).
+
+- **V4 Hybrid:** a dropdown with every choice.
+- **V4:** an on/off switch, On = Performance. The switch **Quality with V4** beside it (in the row's inspector;
+  `framegen.v4_quality_unlock`, default off) gives plain V4 the dropdown as well.
+- **What runs** is one function of the Motion version, the stored value and the unlock
+  (`fghost::V4EdgesEffective()`): under plain V4 without the unlock a stored `quality` runs as Performance. The
+  menu, the host, the status line, the capture and the cost figures all use it. The stored value is not
+  rewritten: back on V4 Hybrid it is Quality again. Only an edit of the row writes it (the switch: `off` or
+  `performance`).
+
+`Why plain V4 gets the switch (2026-12-28):` in play, Quality with plain V4 left ghosts in the figure's colours
+beside it in fast camera turns. On the same captured frames Off and Performance ghost too, but less, and Quality
+with V4 Hybrid is almost clean. The likely cause, not proven in the code: V4's rule blend mixes the frame in
+which the figure covers the ground into the ground, and the learned blend picks the other frame.
 
 For fast camera turns in third-person games, where V4 gives parts of the player's own figure the scenery's
 motion: the head dissolves, outlines turn blocky.

@@ -669,6 +669,8 @@ namespace gamescope::config
         // only while motion_version is "v4" / "v4_hybrid". ADDITIVE: absent, wrong-typed or unknown loads "off"; an older build ignores
         // the key and runs plain V4. The test builds' motion_version "v4e..." loads as V4 with a choice here (ConfigManager.cpp).
         std::string v4_edge_detection = "off";
+        // Offers every edge detection choice under plain V4 too (fghost::V4EdgesEffective()).
+        bool v4_quality_unlock = false;
         // Mouse warp (2026-12-22, experimental; superdoc/features/frame-generation-mouse-warp.md): turns the finished picture by
         // the mouse's movement. Acts only under motion_version "v4" / "v4_hybrid". ADDITIVE: absent loads off, 100 and 90. Not an
         // Expert tuning value. mouse_catch_up: percent, 0..100 (the pacer's, how far the view runs ahead of the game's own

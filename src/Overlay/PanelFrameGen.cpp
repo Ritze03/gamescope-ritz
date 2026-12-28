@@ -47,6 +47,7 @@
 #include "FgStats.h"
 #include "PaneTime.h"
 #include "PanelFrameGen.h"
+#include "UI/ShellState.h"   // keeping the edge detection's row selected
 
 #include <algorithm>
 #include <cmath>
@@ -282,7 +283,7 @@ namespace gamescope
 				c.v3Blend = m.blend;
 				c.v3Motion = m.v3Motion;
 				c.v4 = m.v4;
-				c.v4Edges = IndexOf( f.v4_edge_detection, fghost::kV4EdgeKeys, 3, 0 );
+				c.v4Edges = fghost::V4EdgesEffective( f.motion_version, f.v4_edge_detection, f.v4_quality_unlock );
 			}
 			c.mouseWarp = f.mouse_warp;
 			c.mouseCatchUp = f.mouse_catch_up;
@@ -364,13 +365,19 @@ namespace gamescope
 			return s == "v3" || s == "v3_hybrid" || s == "v3_5" || s == "v3_5_hybrid" || s == "v4" || s == "v4_hybrid";
 		}
 
-		// Frame generation's own Motion version is V4 or V4 Hybrid: the edge detection's row.
-		bool V4Selected()
+		// Which of the edge detection's two rows is there: the choice (all of them), or plain V4's on/off switch.
+		bool V4AllEdgesRow()
 		{
 			EnsureConfigLoaded();
-			const std::string &s = s_Settings.framegen.motion_version;
-			return s == "v4" || s == "v4_hybrid";
+			return fghost::V4AllEdges( s_Settings.framegen.motion_version, s_Settings.framegen.v4_quality_unlock );
 		}
+		bool V4PlainSelected()
+		{
+			EnsureConfigLoaded();
+			return s_Settings.framegen.motion_version == "v4";
+		}
+		bool V4EdgeSwitchRow() { return V4PlainSelected() && !s_Settings.framegen.v4_quality_unlock; }
+		const char *V4EdgesRowId() { return V4EdgeSwitchRow() ? "framegen.v4_edges_switch" : "framegen.v4_edge_detection"; }
 
 		// V4 runs (Frame generation's own row, unless Motion blur has its own plain V3): it ignores the Motion guard,
 		// Colour-weighted matching and Detail from one frame.
@@ -568,7 +575,7 @@ namespace gamescope
 				if ( ( f.motion_version == "v4" || f.motion_version == "v4_hybrid" )
 					&& !( s_Settings.motion_blur.enabled && !s_Settings.motion_blur.same_as_framegen ) )
 				{
-					const int nEdges = IndexOf( f.v4_edge_detection, fghost::kV4EdgeKeys, 3, 0 );
+					const int nEdges = fghost::V4EdgesEffective( f.motion_version, f.v4_edge_detection, f.v4_quality_unlock );
 					if ( !fghost::V4Active() )
 						s += " · " + fghost::V4Label( false );
 					// The chosen edge detection could not be created: V4 runs without it.
@@ -637,7 +644,7 @@ namespace gamescope
 
 		a.Card( "Multiplier", { "framegen.mode", "framegen.target_fps" } );
 		a.Card( "Pacing", { "framegen.priority" } );
-		a.Card( "Motion", { "framegen.motion_version", "framegen.v4_edge_detection", "framegen.quality" } );
+		a.Card( "Motion", { "framegen.motion_version", "framegen.v4_edge_detection", "framegen.v4_edges_switch", "framegen.quality" } );
 		a.Card( "Artifact protection", { "framegen.v3_guard", "framegen.safety", "framegen.hud_protection", "framegen.ui_protection" } );
 		a.Card( "Cost", {}, 1 ).Draws( ui::CardPicture::FrameGenCost );
 		a.Card( "Advanced", { "framegen.expert", "framegen.debug" }, 1 );
@@ -787,12 +794,56 @@ namespace gamescope
 			       "little more GPU time and no more memory. Quality: looks at the two frames a second time, once from the "
 			       "screen and once from the turning camera, and decides for every spot; the character stays whole and the "
 			       "background around it is clearly cleaner, at about twice V4's GPU time and about 18 MB more memory at "
-			       "1080p. Applies to V4 and V4 Hybrid. Experimental. It is not the Quality row, which sets how finely "
+			       "1080p. Quality is made for V4 Hybrid. Experimental. It is not the Quality row, which sets how finely "
 			       "motion is calculated and applies to every choice here." )
 			.Default( 0 )
 			.Keywords( "frame generation v4 advanced edge detection third person character figure camera turn outline halo "
 			           "background performance quality off experimental" )
-			.ShownWhen( V4Selected );
+			.ShownWhen( V4AllEdgesRow );
+
+		// Plain V4's form of the same setting: Off and Performance as a switch. A stored higher choice shows as on and is only
+		// written over when the user turns the switch.
+		a.Switch( "framegen.v4_edges_switch", "Advanced edge detection",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return fghost::V4EdgesEffective( "v4", s_Settings.framegen.v4_edge_detection, false ) != 0; },
+				[]( bool b )
+				{
+					EnsureConfigLoaded();
+					if ( b == ( fghost::V4EdgesEffective( "v4", s_Settings.framegen.v4_edge_detection, false ) != 0 ) )
+						return;
+					s_Settings.framegen.v4_edge_detection = fghost::kV4EdgeKeys[ b ? 1 : 0 ];
+					PersistAndPush();
+				} ) )
+			.Key( "framegen.v4_edge_detection" )
+			.Picture( ui::PictureKind::Cost )
+			.Brief( "Keeps your character whole" )
+			.Help( "For fast camera turns in third-person games: V4 remembers what moves with the camera, so your character "
+			       "stays whole much more often, for little more GPU time. V4 Hybrid also offers Quality." )
+			.Default( false )
+			.Keywords( "frame generation v4 advanced edge detection third person character figure camera turn outline halo "
+			           "performance experimental" )
+			.ShownWhen( V4EdgeSwitchRow );
+
+		a.Switch( "framegen.v4_quality_unlock", "Quality with V4",
+			ui::AnyBind::Of<bool>(
+				[]{ EnsureConfigLoaded(); return s_Settings.framegen.v4_quality_unlock; },
+				[]( bool b )
+				{
+					EnsureConfigLoaded();
+					const ui::Entry *pSelected = ui::shell::SelectedEntry();
+					const bool bOnEdges = pSelected && pSelected->Id() == V4EdgesRowId();
+					s_Settings.framegen.v4_quality_unlock = b;
+					PersistAndPush();
+					// The row this switch belongs to is the other one now: it stays selected.
+					if ( bOnEdges )
+						ui::shell::Select( ui::shell::Reg().FindEntry( V4EdgesRowId() ) );
+				} ) )
+			.Brief( "Made for V4 Hybrid" )
+			.Help( "Quality is made for V4 Hybrid; with V4 it can leave ghosts around moving figures in fast turns." )
+			.Default( false )
+			.Keywords( "frame generation v4 advanced edge detection quality unlock ghosts" )
+			.ShownWhen( V4PlainSelected )
+			.PartOf( []{ return std::string( V4EdgesRowId() ); } );
 
 		a.Choice( "framegen.v3_hybrid_variant", "Hybrid variant",
 			ui::AnyBind::Of<int>(

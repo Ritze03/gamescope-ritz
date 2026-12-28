@@ -409,6 +409,7 @@ namespace gamescope::config
                 const std::string sEdges = JGetString( *pFrameGen, "v4_edge_detection", f.v4_edge_detection );
                 if ( sEdges == "off" || sEdges == "performance" || sEdges == "quality" )
                     f.v4_edge_detection = sEdges;
+                f.v4_quality_unlock = JGetBool( *pFrameGen, "v4_quality_unlock", f.v4_quality_unlock );
                 // The test builds' own versions (2026-12-27) are V4 with a choice of the setting.
                 if ( const auto [ pszMotion, pszEdges ] = fghost::FromTestBuildMotion( sMotion ); pszMotion )
                 {
@@ -1067,6 +1068,7 @@ namespace gamescope::config
             jFrameGen[ "v3_guard" ] = fg.v3_guard;
             jFrameGen[ "v3_hybrid_variant" ] = fg.v3_hybrid_variant;
             jFrameGen[ "v4_edge_detection" ] = fg.v4_edge_detection;
+            jFrameGen[ "v4_quality_unlock" ] = fg.v4_quality_unlock;
             jFrameGen[ "mouse_warp" ] = fg.mouse_warp;
             jFrameGen[ "mouse_catch_up" ] = fg.mouse_catch_up;
             jFrameGen[ "mouse_dynamic" ] = fg.mouse_dynamic;

@@ -2495,6 +2495,26 @@ TEST_CASE( "main switch off: rows Motion blur uses too stay usable while it is o
 	REQUIRE( ( Why( "t.version" ).empty() && Why( "t.own" ).empty() ) );
 }
 
+TEST_CASE( "a part can belong to whichever of two rows is there", "[overlay_ui][cards]" )
+{
+	using namespace gamescope::ui;
+	Registry reg;
+	static bool s_b, s_bSecond;
+	s_b = s_bSecond = false;
+	const auto B = AnyBind::Of<bool>( []{ return s_b; }, []( bool b ){ s_b = b; } );
+	Area &a = reg.Add( "t.p", "P", Section::Display );
+	a.Switch( "t.first", "Row", B ).Help( "H." );
+	a.Switch( "t.second", "Row", B ).Help( "H." );
+	a.Switch( "t.part", "Part", B ).Help( "H." ).PartOf( []{ return std::string( s_bSecond ? "t.second" : "t.first" ); } );
+	for ( bool bSecond : { false, true } )
+	{
+		s_bSecond = bSecond;
+		const Entry *pRow = reg.FindEntry( bSecond ? "t.second" : "t.first" ), *pOther = reg.FindEntry( bSecond ? "t.first" : "t.second" );
+		REQUIRE( ( pRow->Parts().size() == 1 && pOther->Parts().empty() ) );
+		REQUIRE( reg.RowOf( *reg.FindEntry( "t.part" ) ) == pRow );
+	}
+}
+
 TEST_CASE( "a colour keeps its opacity to itself", "[overlay_ui][cards]" )
 {
 	using namespace gamescope::ui;

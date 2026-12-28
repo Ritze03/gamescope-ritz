@@ -39,6 +39,23 @@ namespace fghost
 	inline constexpr const char *kV4EdgeKeys[] = { "off", "performance", "quality" };
 	inline constexpr int kV4EdgesMax = 2;
 
+	// Every choice is offered: V4 Hybrid, and plain V4 with framegen.v4_quality_unlock. Plain V4 without it has Off and Performance.
+	inline bool V4AllEdges( std::string_view svMotion, bool bUnlock ) { return svMotion == "v4_hybrid" || ( svMotion == "v4" && bUnlock ); }
+
+	// The edge detection that runs (Config::v4Edges' values) for a framegen.motion_version, a stored framegen.v4_edge_detection and the
+	// unlock: under plain V4 without the unlock a stored higher choice runs as Performance, and stays stored. 0 for every other version
+	// and for an unknown stored value. Menu, host, status, capture and cost figures all go through this.
+	inline int V4EdgesEffective( std::string_view svMotion, std::string_view svStored, bool bUnlock )
+	{
+		if ( svMotion != "v4" && svMotion != "v4_hybrid" )
+			return 0;
+		int nStored = 0;
+		for ( int i = 1; i <= kV4EdgesMax; i++ )
+			if ( svStored == kV4EdgeKeys[ i ] )
+				nStored = i;
+		return V4AllEdges( svMotion, bUnlock ) ? nStored : std::min( nStored, 1 );
+	}
+
 	namespace v3detail
 	{
 		inline uint64_t Hundredths( float v, float flMin, float flMax, float flDefault )

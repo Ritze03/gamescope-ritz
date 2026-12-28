@@ -14,6 +14,10 @@ All notable user-facing changes, newest first. Categories:
   your character whole in fast camera turns in third-person games, off unless you pick
   Performance or Quality.
 
+### Fixed
+- **Advanced edge detection**: with Motion version V4 it is now an on/off switch, which
+  avoids ghosts around moving figures; Quality stays with V4 Hybrid, or can be unlocked.
+
 ## 2026-12-27
 
 ### Fixed

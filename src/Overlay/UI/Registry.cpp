@@ -446,7 +446,7 @@ namespace gamescope::ui
 			for ( size_t i = 0; i < m_pArea->EntryCount(); i++ )
 			{
 				const Entry &e = m_pArea->EntryAt( i );
-				if ( e.m_sPartOf == m_sId && e.m_sId != m_sAlpha )
+				if ( e.IsPart() && e.PartOfId() == m_sId && e.m_sId != m_sAlpha )
 					out.push_back( &e );
 			}
 		return out;

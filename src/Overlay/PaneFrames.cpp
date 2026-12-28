@@ -8,6 +8,7 @@
 #include "FpsDisplay.h"
 #include "FrameGen/AtRefreshExtra.h"
 #include "FrameGen/FrameGenHost.h"
+#include "FrameGen/FrameGenV3.h"   // V4EdgesEffective()
 #include "FrameGen/MouseWarp.h"
 #include "LiveView.h"
 #include "PictureMath.h"
@@ -51,11 +52,12 @@ namespace gamescope::overlay
 					return v;
 			return kVersions[ 0 ];
 		}
-		// V4's advanced edge detection, of Frame generation's own row (Motion blur has no V4): 0 off, 1 Performance, 2 Quality.
-		int Edges()
+		// V4's advanced edge detection as it would run under Motion version pszKey (Motion blur has no V4): 0 off, 1 Performance,
+		// 2 Quality.
+		int Edges( const char *pszKey )
 		{
-			const std::string &s = config::LiveSettings().framegen.v4_edge_detection;
-			return Is( s, "performance" ) ? 1 : Is( s, "quality" ) ? 2 : 0;
+			const config::FrameGenSettings &f = config::LiveSettings().framegen;
+			return fghost::V4EdgesEffective( pszKey, f.v4_edge_detection, f.v4_quality_unlock );
 		}
 		float GuardCost( const Version &v )
 		{
@@ -162,7 +164,7 @@ namespace gamescope::overlay
 				const float r = f.m == 1 ? 2.0f : f.Ratio();
 				const bool bPerf = Is( bOwn ? all.motion_blur.quality : c.quality, "performance" );
 				const float flMade = f.bSmooth ? r : r - 1.0f;
-				v.flCost = s_Cost.Set( pictures::MotionCostMs( ver.nOption, bPerf, flMade ) + pictures::EdgeCostMs( ver.nOption, Edges(), bPerf, flMade ) + GuardCost( ver ) );
+				v.flCost = s_Cost.Set( pictures::MotionCostMs( ver.nOption, bPerf, flMade ) + pictures::EdgeCostMs( ver.nOption, Edges( ver.pszKey ), bPerf, flMade ) + GuardCost( ver ) );
 			}
 			v.bGliding = s_Game.Gliding() || s_Out.Gliding() || s_Cost.Gliding();
 			return v;
@@ -418,7 +420,7 @@ namespace gamescope::overlay
 		// The scale holds the longest bar, second part included.
 		float flMax = 1.95f;
 		for ( const Version *v : list )
-			flMax = std::max( flMax, pictures::MotionCostMs( v->nOption, perf ) + ( mb ? 0.0f : GuardCost( *v ) + pictures::EdgeCostMs( v->nOption, Edges(), perf ) ) );
+			flMax = std::max( flMax, pictures::MotionCostMs( v->nOption, perf ) + ( mb ? 0.0f : GuardCost( *v ) + pictures::EdgeCostMs( v->nOption, Edges( v->pszKey ), perf ) ) );
 		const float x0 = P + nw + 14.0f, rx = w - P - ( lo ? 16.0f : 0.0f ), x1 = rx - 58.0f, k = ( x1 - x0 - 2.0f ) / flMax;
 		p.Text( P, y0 - ( lo ? 12.0f : 20.0f ), "Work for the graphics card" );
 		p.Text( w - P, y0 - ( lo ? 12.0f : 20.0f ), perf ? "Performance" : "Quality",
@@ -429,7 +431,7 @@ namespace gamescope::overlay
 			const Version &v = *list[ i ];
 			// The second part of a bar: Motion guard's cost under V3, the advanced edge detection's under V4.
 			const float y = y0 + (float)i * rh, m = y + rh * 0.5f, cost = pictures::MotionCostMs( v.nOption, perf ),
-				x = mb ? 0.0f : GuardCost( v ) + pictures::EdgeCostMs( v.nOption, Edges(), perf );
+				x = mb ? 0.0f : GuardCost( v ) + pictures::EdgeCostMs( v.nOption, Edges( v.pszKey ), perf );
 			const bool sel = &v == &cur, bRough = perf && pictures::kMotionCost[ v.nOption ].bRough;
 			const float W = p.Glide( Id( "co", v.nOption ).c_str(), cost ) * k * p.Seg( (float)i * 0.05f, (float)i * 0.05f + 0.6f );
 			bool bHover = false;
