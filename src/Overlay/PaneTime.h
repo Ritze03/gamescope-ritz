@@ -65,7 +65,6 @@ namespace gamescope::overlay::panetime
 		bool  bLive = false;                   // it makes frames right now, flOut is counted
 		bool  bIdle = false;                   // it is on, but the game is fast enough alone and nothing is made
 		bool  bCostMeasured = false;           // flCost is this graphics card's
-		bool  bNoFigure = false;               // not measured here and no stored figure for these settings
 		bool  bGliding = false;
 	};
 	FrameGenView FrameGenNow();

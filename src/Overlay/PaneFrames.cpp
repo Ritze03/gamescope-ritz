@@ -163,7 +163,6 @@ namespace gamescope::overlay
 				const bool bPerf = Is( bOwn ? all.motion_blur.quality : c.quality, "performance" );
 				const float flMade = f.bSmooth ? r : r - 1.0f;
 				v.flCost = s_Cost.Set( pictures::MotionCostMs( ver.nOption, bPerf, flMade ) + pictures::EdgeCostMs( ver.nOption, Edges(), bPerf, flMade ) + GuardCost( ver ) );
-				v.bNoFigure = pictures::EdgeCostUnmeasured( ver.nOption, Edges(), bPerf );
 			}
 			v.bGliding = s_Game.Gliding() || s_Out.Gliding() || s_Cost.Gliding();
 			return v;
@@ -432,7 +431,6 @@ namespace gamescope::overlay
 			const float y = y0 + (float)i * rh, m = y + rh * 0.5f, cost = pictures::MotionCostMs( v.nOption, perf ),
 				x = mb ? 0.0f : GuardCost( v ) + pictures::EdgeCostMs( v.nOption, Edges(), perf );
 			const bool sel = &v == &cur, bRough = perf && pictures::kMotionCost[ v.nOption ].bRough;
-			const bool bNoFigure = !mb && pictures::EdgeCostUnmeasured( v.nOption, Edges(), perf );
 			const float W = p.Glide( Id( "co", v.nOption ).c_str(), cost ) * k * p.Seg( (float)i * 0.05f, (float)i * 0.05f + 0.6f );
 			bool bHover = false;
 			if ( ( !mb || own ) && p.Click( Id( "v", v.nOption ).c_str(), P - 6.0f, y, w - 2.0f * P + 12.0f, rh, &bHover ) )
@@ -443,11 +441,10 @@ namespace gamescope::overlay
 			p.Rect( x0, m - 4.0f, W, 8.0f, sel ? Accent( 1.0f ) : palette::White( 0.34f ), 2.0f );
 			if ( x > 0.0f )
 				p.Rect( x0 + W + 2.0f, m - 4.0f, x * k * p.p, 8.0f, sel ? Col( Role::DelayDraw ) : palette::White( 0.20f ), 2.0f );
-			p.Text( rx, m + 4.5f, bNoFigure ? std::string( "not measured" ) : Fmt( bRough ? "~%.2f ms" : "%.2f ms", cost + x ), { .s = fs, .c = Col( sel ? Role::OnPane : Role::OnPane2 ), .a = Align::Right, .bEven = true } );
+			p.Text( rx, m + 4.5f, Fmt( bRough ? "~%.2f ms" : "%.2f ms", cost + x ), { .s = fs, .c = Col( sel ? Role::OnPane : Role::OnPane2 ), .a = Align::Right, .bEven = true } );
 			const bool bV4 = v.nOption == 7 || v.nOption == 8;
 			std::string s = std::string( v.pszNote ) + "." + ( x > 0.0f ? bV4 ? " The second part is Advanced edge detection." : " The second part is Motion guard." : "" )
-				+ " Time per frame of the game at 1080p and 2x, on a Radeon RX 7900 XTX." + ( bRough ? " Measured at another time than the others." : "" )
-				+ ( bNoFigure ? " With Advanced edge detection on Quality this has not been measured on Performance." : "" );
+				+ " Time per frame of the game at 1080p and 2x, on a Radeon RX 7900 XTX." + ( bRough ? " Measured at another time than the others." : "" );
 			if ( sel && now.bCostMeasured )
 				s += Fmt( " On your graphics card, right now: %.2f ms.", now.flCost );
 			p.Tip( x0, y + 1.0f, w - P - x0, rh - 2.0f, v.pszName, s );

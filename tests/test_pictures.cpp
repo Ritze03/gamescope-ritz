@@ -133,10 +133,7 @@ TEST_CASE( "the advanced edge detection costs something under V4 and V4 Hybrid a
 		else
 			REQUIRE( ( EdgeCostMs( nVersion, 1, false ) > 0.0f && EdgeCostMs( nVersion, 2, false ) > EdgeCostMs( nVersion, 1, false ) ) );
 	}
-	REQUIRE( std::fabs( MotionCostMs( 7, false, 3.0f ) + EdgeCostMs( 7, 2, false, 3.0f ) - ( 1.00f + 2.0f * 0.305f + 0.65f + 2.0f * 0.125f ) ) < 0.001f );   // V4 Quality at 4x
-	// Quality on Performance was not measured: said, not guessed.
-	REQUIRE( ( EdgeCostUnmeasured( 7, 2, true ) && EdgeCostUnmeasured( 8, 2, true ) && EdgeCostMs( 7, 2, true ) == 0.0f ) );
-	REQUIRE( !( EdgeCostUnmeasured( 7, 2, false ) || EdgeCostUnmeasured( 7, 1, true ) || EdgeCostUnmeasured( 6, 2, true ) ) );
+	REQUIRE( std::fabs( MotionCostMs( 7, false, 3.0f ) + EdgeCostMs( 7, 2, false, 3.0f ) - ( 1.00f + 2.0f * 0.305f + 1.17f + 2.0f * 0.05f ) ) < 0.001f );   // V4 Quality at 4x
 }
 
 // ---- a bar whose parts come and go (LayBar) -------------------------------------

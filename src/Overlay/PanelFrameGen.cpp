@@ -784,12 +784,11 @@ namespace gamescope
 			.Help( "For fast camera turns in third-person games, where V4 gives parts of your own character the motion of "
 			       "the scenery: the head dissolves and the outline turns blocky. Off: V4 as it is. Performance: V4's motion "
 			       "search also remembers what moves with the camera, so your character stays whole much more often; it costs "
-			       "little more GPU time and no more memory. Quality: works out how the camera itself has turned, and from that "
-			       "how the background can have moved and what is in front of it; the character stays whole and the background "
-			       "around it is much cleaner. In a fast turn that takes about one and a half times V4's time on the graphics "
-			       "card, less in a calm scene, and about 15 MB more memory at 1080p. With either choice the very fastest "
-			       "turns still break up. Applies to V4 and V4 Hybrid. Experimental. It is not the Quality row, which sets how "
-			       "finely motion is calculated and applies to every choice here." )
+			       "little more GPU time and no more memory. Quality: looks at the two frames a second time, once from the "
+			       "screen and once from the turning camera, and decides for every spot; the character stays whole and the "
+			       "background around it is clearly cleaner, at about twice V4's GPU time and about 18 MB more memory at "
+			       "1080p. Applies to V4 and V4 Hybrid. Experimental. It is not the Quality row, which sets how finely "
+			       "motion is calculated and applies to every choice here." )
 			.Default( 0 )
 			.Keywords( "frame generation v4 advanced edge detection third person character figure camera turn outline halo "
 			           "background performance quality off experimental" )
