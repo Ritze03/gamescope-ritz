@@ -788,9 +788,19 @@ namespace gamescope
 			.Brief( "Keeps your character whole" )
 			.Short( "For fast camera turns in third-person games. Performance keeps your character whole; Quality also "
 			        "cleans the background around it. Not the Quality row, which sets how finely motion is calculated." )
+			.TextsWhen( []
+				{
+					EnsureConfigLoaded();
+					const config::FrameGenSettings &f = s_Settings.framegen;
+					return fghost::V4EdgesEffective( f.motion_version, f.v4_edge_detection, f.v4_quality_unlock ) == 2;   // Quality runs
+				},
+				"Can break up fine details",
+				"Quality follows edges very closely and can get too close to fine details. If the HUD or thin parts break up, "
+				"go back to Performance." )
 			.Help( "For fast camera turns in third-person games, where parts of your character can dissolve or turn blocky. "
 			       "Off: V4 as it is. Performance: your character stays whole much more often, for little more GPU time. "
 			       "Quality: also a cleaner background around it, for more GPU time and memory; it is made for V4 Hybrid. "
+			       "Quality follows edges very closely: if the HUD or thin parts break up, go back to Performance. "
 			       "Experimental. Not the Quality row, which sets how finely motion is calculated." )
 			.Default( 0 )
 			.Keywords( "frame generation v4 advanced edge detection third person character figure camera turn outline halo "

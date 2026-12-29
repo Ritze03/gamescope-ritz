@@ -32,6 +32,13 @@ motion: the head dissolves, outlines turn blocky.
   and a choice per spot. Also a cleaner background around the figure. About 1.5 times V4's GPU time at 1080p 2x,
   about 18 MB more memory at 1080p (32 MB at 1440p).
 
+While Quality runs (`fghost::V4EdgesEffective()`, so not under plain V4 without the unlock) the row says, in
+place of its usual line and short text, that it can break up fine details and that Performance is the way back
+(`Entry::TextsWhen()`); Help says it too. On fp16 games, where the host runs Performance instead, the row still
+shows it. `Why (2026-12-29):` the owner, in play: Quality is strong at edges, it now generates even between the
+figure's legs, but it can get too close to really fine detail, and the user should be told to go back to
+Performance then.
+
 `Why only one Quality:` a second, slower variant (stored as `quality_plus`, which now loads as `quality`) was
 tried and dropped on 2026-12-28 because its picture was the same.
 

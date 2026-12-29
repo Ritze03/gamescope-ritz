@@ -7,6 +7,12 @@ All notable user-facing changes, newest first. Categories:
 **Removed** (things taken out), 
 **Info** (notes worth knowing). 
 
+## 2026-12-29
+
+### Info
+- **Advanced edge detection**: the menu now says that Quality can break up fine details,
+  such as parts of a game's HUD, and that Performance is the way back.
+
 ## 2026-12-28
 
 ### Added
