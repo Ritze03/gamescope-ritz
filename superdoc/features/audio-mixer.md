@@ -64,7 +64,7 @@ alongside every other action — see
   `EnqueueRoutedWrite()`, so the sink is created or destroyed on the spot. `Why:` a routed
   write does not bump the config generation, so the live-apply hook (`ritz_apply_config_live()`,
   which also calls `SetWanted()`) never runs for it; until 2026-10-22 the switch therefore
-  only saved and took effect at the next restart or profile switch. Its help says where the audio goes: wherever it was
+  only saved and took effect at the next restart or profile switch. The captured audio goes wherever it was
   headed before capture (e.g. EasyEffects when it processes all outputs), otherwise the
   default output (audio-capture.md's "The original route"; this replaced the first cut's
   "bypasses EasyEffects", plan D8, on the user's request). Diagnostics has a "capture

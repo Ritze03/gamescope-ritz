@@ -836,17 +836,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>( []{ return Cfg().gamescope.ultra_low_latency; }, SetUltraLowLatency ) )
 			.Key( "gamescope.ultra_low_latency" )
 			.Brief( "Nothing is drawn over the game" )
-			.Short( "Turns off everything drawn on or over the game: Shaders with your own ReShade file, "
-			        "HUD, crosshair, Frame generation and Motion blur. FSR and NIS act as Linear, both "
-			        "low-latency switches as on. Your settings are kept and come back when you turn it off." )
-			.Help( "Turns off everything Gamescope-Ritz draws on or over the game, which is "
-			       "Shaders with your own ReShade file, the HUD, the crosshair, Frame generation and Motion "
-			       "blur. FSR and NIS act as Linear, both low-latency switches as on. None of these "
-			       "settings is changed, so turning it off brings everything back. Frame generation and "
-			       "Motion blur add milliseconds; the rest adds next to nothing on a fast graphics card, and "
-			       "the line below says how much it is for you right now. Not touched: the "
-			       "other scaling filters, the resolution, "
-			       "Adaptive sync, Allow tearing, Zoom while you hold it, and messages." )
+			.Help( "For when every millisecond counts. It turns off everything drawn over the game: Shaders, "
+			       "HUD, crosshair, Frame generation and Motion blur. FSR and NIS become plain scaling. "
+			       "Frame generation and Motion blur are where you really save time. Your settings come back "
+			       "when you turn it off." )
 			.Default( false )
 			.Keywords( "ultra low latency mode lowest least delay input lag competitive disable all off shaders "
 			           "reshade hud crosshair frame generation motion blur fsr nis upscaling linear quick toggle" );

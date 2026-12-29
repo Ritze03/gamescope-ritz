@@ -765,15 +765,9 @@ namespace gamescope
 						QueueSave();
 					} ) )
 				.Brief( "Needed for volume and effects" )
-				.Short( "Runs the game's sound through an output of its own, so volume and effects act on "
-				        "nothing else. Off: the Mixer has to guess which sound is the game's." )
-				.Help( "Plays the game's audio into a private output of its own first, so the Game "
-				       "volume below controls exactly the game's sound and nothing is guessed. The "
-				       "processed audio then goes wherever the game's audio was headed before it was "
-				       "captured (for example EasyEffects, when it processes all outputs), otherwise "
-				       "to the system's default output. Turning it off sends the game's audio where it "
-				       "went before. If the private output cannot be created, the Mixer falls back to "
-				       "guessing the game's stream; Compatibility > Current state says why." )
+				.Help( "Gives the game's sound a channel of its own, so the volume and effects here only touch "
+				       "the game, not your music or voice chat. Leave it on unless it causes trouble. Without "
+				       "it, the Mixer has to guess which sound belongs to the game." )
 				.Default( true )
 				.Keywords( "capture game audio sink pipewire output route easyeffects default" );
 

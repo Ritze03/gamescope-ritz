@@ -10,6 +10,8 @@ All notable user-facing changes, newest first. Categories:
 ## 2026-12-29
 
 ### Info
+- **Shorter descriptions**: the longest setting descriptions are rewritten to say in a
+  few sentences why you would want the setting and whether you need it.
 - **Advanced edge detection**: the menu now says that Quality can break up fine details,
   such as parts of a game's HUD, and that Performance is the way back.
 

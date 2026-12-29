@@ -237,16 +237,9 @@ namespace gamescope
 				} ) )
 			.Key( "gamescope.force_grab_keyboard" )
 			.Brief( "Desktop shortcuts go to the game" )
-			.Short( "Alt+Tab and other desktop shortcuts go to the game. Gamescope-Ritz's own keys "
-			        "always work. On DRM, OpenVR and headless it counts from the next start." )
-			.Help( "Stops your desktop's own shortcuts (Alt+Tab, a Meta-key launcher, ...) from "
-			       "stealing keys while Gamescope-Ritz is focused. Gamescope-Ritz's own hotkeys "
-			       "(RShift to open Settings) always still work -- this never locks you out. Live on "
-			       "the SDL and Wayland nested backends; on DRM/OpenVR/Headless it applies the next "
-			       "time Gamescope-Ritz starts (there's no host desktop to grab from there). On SDL "
-			       "you can also flip it in-window with Super+G (not Ctrl+G). On Wayland, if the host "
-			       "compositor is Hyprland, its own escape is a bind flagged bypass ('p') -- see "
-			       "Keyboard grab under Compatibility > Current state." )
+			.Help( "Sends Alt+Tab, the Meta key and other desktop shortcuts to the game. Turn it on if your "
+			       "desktop keeps taking keys you need while playing. Gamescope-Ritz's own shortcuts always "
+			       "work, so you can't lock yourself out." )
 			.Default( false )
 			.Keywords( "keyboard grab capture host shortcuts alt-tab focus sdl wayland" )
 			// -g/--grab sets g_bGrabbed directly in the getopt loop, which

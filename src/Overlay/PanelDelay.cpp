@@ -50,15 +50,10 @@ namespace gamescope
 		a.Group( "Added delay" );
 		a.Facts( "diagnostics.delay_profiler", "Added delay", []{ return Total(); } )
 			.Brief( "What Gamescope-Ritz adds" )
-			.Short( "Measured live, from a finished picture of the game until Gamescope-Ritz hands it on. "
-			        "What this menu itself costs is taken out. Click a cause to see what it is made of." )
-			.Help( "How much later you see a picture because Gamescope-Ritz is there: waiting for the "
-			       "screen, drawing, the head start, and what Frame generation and Motion blur add. "
-			       "All of it is in the one number. It is measured while this menu is open, without what the "
-			       "menu itself costs, so it is the delay you have while you play. A picture that Frame "
-			       "generation makes shows a moment between two pictures of the game, and its delay counts "
-			       "from that moment. If this menu pauses Frame generation, its part is the one from the "
-			       "last second of play. Your desktop comes after all this and is not counted." )
+			.Help( "How much later you see the game because Gamescope-Ritz is running. Use it to find out "
+			       "what a setting really costs you. The menu's own share is left out, so this is what you "
+			       "get while playing. Click a cause to see what's behind it. Whatever your desktop adds "
+			       "isn't included." )
 			.Keywords( "delay latency input lag profiler total milliseconds performance while playing "
 			           "savings low-latency head start queue in line without "
 			           "waiting refresh wake-up vblank drawing compositing paint desktop host compositor "

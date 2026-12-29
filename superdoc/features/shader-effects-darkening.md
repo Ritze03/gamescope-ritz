@@ -194,8 +194,7 @@ capture (below), where Scene adaptation drives a much smaller `g` than this work
 example's static 0.7 (the frame is extremely dark overall, so the curve is far steeper),
 the SAME inequality pulls a mid-shadow statistic (the 90th percentile, itself still deep
 in shadow) down by over 30 codes from the lift-only picture, though it stays net ABOVE
-raw. This is the direct, unavoidable cost of the fixed point above, not a bug — the "Max
-darken" panel row's own help text says so, and it is why "corridor unchanged" — true of
+raw. This is the direct, unavoidable cost of the fixed point above, not a bug, and it is why "corridor unchanged" — true of
 the FIRST CUT, and this redesign's own original prediction before it was actually
 measured — is NOT true of a real, very dark scene under this redesign: see the capture
 section below for the numbers.

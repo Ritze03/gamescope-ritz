@@ -748,33 +748,9 @@ namespace gamescope
 			kMotionOptions, std::size( kMotionOptions ) )
 			.Picture( ui::PictureKind::Cost )
 			.Brief( "Which method makes them" )
-			.Short( "How the frames in between are made. Switching shows real frames for an instant. "
-			        "V3.5, V4, the hybrids and Learned are experimental." )
-			.Help( "V2 is a newer, experimental way of making the in-between frames: it bends the "
-			       "picture along the motion and stretches it over gaps instead of falling back to "
-			       "the real frame spot by spot, and it is cheaper on the GPU. The delay is the same "
-			       "as V1. It works in every game format, HDR and 10-bit included; a GPU without the "
-			       "shader features it needs stays on V1 (the Status line says why). Switching shows "
-			       "real frames for an instant. Motion blur follows this and Quality unless you turn "
-			       "off its \"Use Frame generation's settings\" switch; then, while Motion blur is "
-			       "on, its own two settings are used instead. V3: fills areas that one of the two "
-			       "frames hides and never keeps patches of a real frame; smears where it is unsure; "
-			       "costs about three times V1. V3 Hybrid: Motion version 3 with a learned blend "
-			       "(experimental). V3.5 (experimental): V3 with improved motion detection: smoother, "
-			       "connected motion, fewer wrong vectors on flat surfaces, camera turns and zooms; "
-			       "about 0.5 ms more per frame pair at 1080p. V3.5 Hybrid: V3.5 with the learned "
-			       "blend. The first switch to either may stall for a moment. V4 (experimental): a "
-			       "new way of finding the motion, with V3's picture generation on top; about a third "
-			       "less GPU time than V3.5 at 2x on Quality. V4 Hybrid: V4 with the learned blend. "
-			       "The first switch to either may stall for a moment. Where V4 cannot run, V3 runs "
-			       "instead and the Status line says so. Learned is an experimental, opt-in "
-			       "estimator: a small neural network finds the motion instead of V1's search, then "
-			       "V1 makes the picture. It costs several times V1's GPU time (1080p 2x on an RX "
-			       "7900 XTX: about 1.4 ms, V1 0.3 ms) ; the Quality row's "
-			       "Performance takes about a quarter off that. Static HUD text over moving scenery can "
-			       "still get a little torn; the Zero-motion test (shown with Expert settings on) "
-			       "fixes most of it. Two identical frames are left alone. If it cannot run the "
-			       "Status line says why and V1 runs." )
+			.Help( "This decides how the in-between frames are made, so it shapes the picture more than "
+			       "anything else here. V4 Hybrid is a good place to start. If your graphics card is already "
+			       "busy, V1 and V2 cost the least." )
 			.Default( 0 )
 			.Keywords( "frame generation motion version v1 v2 v3 v3.5 v4 v4.0 hybrid learned neural network ml net morph interpolation algorithm experimental fluid smear" );
 
@@ -877,25 +853,13 @@ namespace gamescope
 			kQualityOptions, std::size( kQualityOptions ) )
 			.Picture( ui::PictureKind::Cost )
 			.Brief( "Performance is cheaper" )
-			.Short( "Performance costs roughly half and is a little less clean; thin, fast detail can "
-			        "get lost." )
 			.TextsWhen( []{ EnsureConfigLoaded(); return s_Settings.framegen.motion_version == "learned"; },
 				"Performance uses half precision",
 				"Performance runs the network at half precision: about a quarter less time (1.1 "
 				"instead of 1.4 ms at 1080p) and half the memory, hardly visible." )
-			.Help( "Quality is the default look; Performance is cheaper on the GPU and a little "
-			       "less clean. Motion version V1: Performance estimates motion at a quarter "
-			       "resolution and can miss thin, fast detail (roughly 35-50% cheaper; 1440p 2x: "
-			       "0.50 -> 0.25 ms per game frame, RX 7900 XTX); switching pauses the picture for "
-			       "an instant. Motion version V2: Quality works out a motion value for every pixel "
-			       "and keeps the side of the picture that is still visible at edges, Performance "
-			       "is a simpler warp, a little less clean around moving edges (1080p 2x, RX 7900 "
-			       "XTX: V1 0.30, V2 Quality 0.24, V2 Performance 0.14 ms per game frame); "
-			       "switching does not interrupt the picture. Motion versions V3 and V4: Performance "
-			       "estimates motion at a quarter resolution instead of half. Learned: Quality runs "
-			       "the network at full precision, Performance at half precision: half the memory "
-			       "and about a quarter less GPU time (1080p 2x: about 1.1 ms instead of 1.4) for a "
-			       "tiny, hardly visible difference; the resolution stays the same." )
+			.Help( "Switch to Performance if Frame generation takes too much away from your game. It costs "
+			       "the graphics card roughly half as much, but the picture gets a little less clean and "
+			       "thin, fast things can get lost. If you have power to spare, stay on Quality." )
 			.Segmented()
 			.Default( 0 )
 			.Keywords( "frame generation quality performance cost gpu motion estimation v2 mode learned precision half full fp16 fp32 float memory" );
@@ -942,17 +906,10 @@ namespace gamescope
 			kGuardOptions, std::size( kGuardOptions ) )
 			.Picture( ui::PictureKind::Cost )
 			.Brief( "Checks the motion of V3" )
-			.Short( "Experimental. Guard lets V2's search correct V3 and removes some large errors. "
-			        "V2 motion removes more, but loses V3's strength in fast motion. Both cost about "
-			        "0.3 ms per real frame. Only with V3." )
-			.Help( "Experiment. Off (default): Motion version 3 alone. Guard: V2's motion search also runs "
-			       "and corrects V3 where V2 matches the two frames clearly better. Reduces some large "
-			       "artifacts (objects held in front of a moving background, frame edges); does not fix a "
-			       "radar or minimap. About +0.34 ms per real frame and 14 MiB. V2 motion: V2's motion "
-			       "everywhere, V3's picture generation on top. Removes more of V3's large artifacts but "
-			       "loses V3's advantage on fast motion (looks like V2 there). About +0.31 ms per real "
-			       "frame. While it is not Off, the Motion search rows and Search penalty act on it. "
-			       "Only used while Motion version is V3." )
+			.Help( "Try this if V3 leaves big errors, for example around things in front of a moving "
+			       "background. Guard lets V2 correct V3 where V2 clearly does better. V2 motion removes "
+			       "even more, but gives up V3's strength in fast movement. Both cost about 0.3 ms per game "
+			       "frame." )
 			.Segmented()
 			.Default( 0 )
 			.Keywords( "frame generation v3 motion guard v2 motion artifacts experiment large artifacts" )
@@ -979,17 +936,9 @@ namespace gamescope
 				} ) )
 			.Picture( ui::PictureKind::Ramp )
 			.Brief( "Real frame for bad spots" )
-			.Short( "Where a made frame goes wrong, the real frame shows instead. The level High does "
-			        "it early, Very low late. Off is smoothest, but fast flicks smear." )
-			.Help( "Decides when a pixel the motion estimate got wrong falls back to the real frame. "
-			       "Each level sets the mismatch range (0-255 levels) between fully interpolated and "
-			       "fully real: High 8-28, Default 12-40, Low 16-56, Very low 40-68 (smoothest ramp, ghosts "
-			       "more where the motion is wrong). All four also show the real "
-			       "frame when more than 15% of the picture is untrusted or on a scene cut. Off "
-			       "never falls back: smoothest, but expect smearing on fast flicks and blended "
-			       "scene cuts. The V3 and V4 Motion versions have no mismatch ranges (they have "
-			       "their own Smear and Unsure settings): for them only Off matters, which stops "
-			       "their failed-estimate fallback." )
+			.Help( "Generated frames sometimes guess wrong. This shows the real frame in those spots instead "
+			       "of a smear. High steps in early; Low and Very low look smoother, but ghost more. Turned "
+			       "off it's smoothest of all, until a fast flick smears. V3 and V4 only know on and off." )
 			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.framegen.safety != "off" }; } )
 			.Default( true )
 			.Keywords( "frame generation artifact safety artefacts ghosting trust fallback" )
@@ -1048,18 +997,9 @@ namespace gamescope
 				} ) )
 			.Picture( ui::PictureKind::UiBox )
 			.Brief( "Keeps fixed text steady" )
-			.Short( "Holds still text, bars and lists steady. The level Strong holds harder, but can "
-			        "keep slow motion near them back. It does not make them exact, UI protection "
-			        "does." )
-			.Help( "A soft bias towards \"stay put\" when frames are generated, so a motionless "
-			       "or see-through HUD wobbles less. It only nudges the motion estimate: it "
-			       "cannot make a HUD pixel-exact (that is UI protection below). Strong "
-			       "can hold back genuinely slow motion near the HUD. Under Motion version 3 it "
-			       "steadies fixed overlays (text, lists, panels) against fast scene motion and "
-			       "does not affect slow movement. Strong holds overlays harder but can cost a "
-			       "little picture quality in busy scenes; it does not fix a radar or minimap "
-			       "whose map itself moves. V4 uses this setting too, in its own way; its effect "
-			       "there is untested." )
+			.Help( "Keeps health bars, lists and text from wobbling while the game moves behind them. It "
+			       "steadies them but doesn't make them pixel-perfect; that's what UI protection is for. "
+			       "Strong holds them tighter, but the picture around them can suffer a little." )
 			.FromSettings( []( const config::Settings &s ) { return ui::Value{ s.framegen.hud_protection != "off" }; } )
 			.Default( true )
 			.Keywords( "frame generation static hud protection ui wobble see-through" )
@@ -1102,23 +1042,10 @@ namespace gamescope
 			kUiOptions, std::size( kUiOptions ) )
 			.Picture( ui::PictureKind::UiBox )
 			.Brief( "Keeps the crosshair exact" )
-			.Short( "Keeps a still crosshair exact, or with Whole screen everything that stands "
-			        "still. The V2 kinds are for thin things like text and lines, not for wide "
-			        "panels. See-through or changing parts cannot be protected." )
-			.Help( "Keeps a still crosshair in the middle of the screen pixel-exact. Crosshair V2 "
-			       "only protects pixels that stay still and stand out from what is behind them, "
-			       "never pastes over moving content and has no fill-in step, so the specks and "
-			       "moving patterns around the crosshair are gone, and a moving background no "
-			       "longer drags a copy of it along, so no second crosshair while panning (an "
-			       "opaque, unchanging crosshair only). Crosshair is the older method, kept to compare. Whole screen does the "
-			       "older method for every solid still HUD element too (minimap, ammo, text), at "
-			       "a small extra cost. Whole screen V2 uses Crosshair V2's method on the whole "
-			       "picture; it costs more GPU time than the other modes. The V2 modes protect thin elements "
-			       "(crosshairs, text, lines) but not wide solid panels; Whole screen protects solid "
-			       "panels but can miss thin lines over a moving picture. None can protect see-through or changing UI. Off for "
-			       "racing games or anything without a fixed HUD. Select this row or the box size "
-			       "to see what lies under the box. While Mouse warp is on, Crosshair V2 is used "
-			       "whatever is chosen here (your choice is kept); Whole screen V2 stays as it is." )
+			.Help( "Keeps your crosshair sharp and still while everything behind it moves. If that's all you "
+			       "need, pick Crosshair V2. Whole screen also looks after the minimap, ammo and other solid "
+			       "parts of the HUD. In games without a fixed HUD, such as racing games, you can turn it "
+			       "off." )
 			.Default( 1 )
 			.Keywords( "frame generation ui protection crosshair v2 hud whole screen minimap static pixel exact specks artifacts" );
 
@@ -1404,14 +1331,9 @@ namespace gamescope
 				[]( int n ) { EnsureConfigLoaded(); s_Settings.framegen.search_radius = std::clamp( n, 1, 12 ); PersistAndPush(); } ) )
 			.Picture( ui::PictureKind::Live )
 			.Brief( "How far it looks" )
-			.Short( "How far each step of the search looks. More follows faster motion and costs "
-			        "time: 12 instead of 2 can take four times as long." )
-			.Help( "How far the motion search looks around its guess at each step, in pixels of "
-			       "the motion map, 1 to 12. A larger radius follows faster motion between two real "
-			       "frames. Above 6 a wider, slower search runs. Large values cost GPU time and can "
-			       "make frame generation lower its output rate: 12 / 12 / 16 at 1080p measured 1.29 ms "
-			       "per game frame in V1 against 0.29 ms at the defaults (this fork's V1 budget at 1080p "
-			       "is 0.33 ms). Motion versions V1 and V2, and V3 while Motion guard is on; Learned motion and V3 with the guard off ignore it." )
+			.Help( "How far around itself the search looks for where something moved. Raise it in small "
+			       "steps if fast movement breaks up: 12 instead of 2 can take four times as long and leave "
+			       "you with fewer frames. If nothing breaks up, leave it alone." )
 			.Range( 1.0f, 12.0f ).Step( 1.0f )
 			.Default( 2 )
 			.Keywords( "frame generation expert motion search radius reach fast motion vectors v1 v2" )
@@ -1449,15 +1371,9 @@ namespace gamescope
 			kPyramidOptions, std::size( kPyramidOptions ) )
 			.Picture( ui::PictureKind::Live )
 			.Brief( "The coarsest step" )
-			.Short( "How small the coarsest picture may get. Smaller finds longer motion, costs a "
-			        "little and can match wrongly. Changing it pauses the picture for an instant." )
-			.Help( "How small the coarsest picture of the motion search may get, as the shorter "
-			       "side in pixels of the motion map. A smaller value adds levels: motion can be longer "
-			       "(16 gives 6 levels instead of 4 at 1080p), costs a little more and risks a wrong "
-			       "match on the coarsest level. Changing it re-creates the frame generation buffers and "
-			       "pauses the picture for an instant. Large reach costs GPU time and can make frame "
-			       "generation lower its output rate (see Search radius). Applies to every motion "
-			       "version; V3 builds its own and uses it only for the Motion guard's V2 search." )
+			.Help( "Decides how long a movement can be before the search loses it. Try a smaller value if "
+			       "the picture falls apart in very fast camera turns. That costs a little more and can "
+			       "sometimes match the wrong spot. If nothing bothers you, leave it at 48." )
 			.Default( 48 )
 			.Keywords( "frame generation expert motion search pyramid levels smallest minimum side reach long vectors" )
 			.ShownWhen( ShowPenaltyRows )
@@ -1500,16 +1416,10 @@ namespace gamescope
 				[]{ EnsureConfigLoaded(); return s_Settings.framegen.mouse_warp; },
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.framegen.mouse_warp = b; PersistAndPush(); } ) )
 			.Picture( ui::PictureKind::MouseTurn )
-			.Short( "Turns every shown picture by the mouse movement since the game drew it. Needs V4 "
-			        "or V4 Hybrid and a game that holds the mouse. The Crosshair box must cover the "
-			        "whole crosshair, or its tips turn too." )
-			.Help( "Makes the view react to your mouse sooner: each shown picture is turned "
-			       "by the movement you made since the game drew it. Needs Motion version V4 or V4 Hybrid "
-			       "and a game that has captured the mouse. Move the mouse first so it learns how the game turns. Nothing turns while "
-			       "the game is as fast as your display. UI protection is then Crosshair V2 (or Whole "
-			       "screen V2, if chosen). The Crosshair box must cover the whole crosshair, or its tips "
-			       "turn with the picture: select Crosshair box size to see the box. Thin lines outside "
-			       "it, such as a sniper scope's, turn too; a larger box keeps them in place." )
+			.Help( "Makes looking around feel more direct by turning every picture along with your latest "
+			       "mouse movement. Try it if aiming feels sluggish with Frame generation. It needs V4 or V4 "
+			       "Hybrid and a game that locks the mouse. Make the Crosshair box large enough for your "
+			       "whole crosshair, or its tips turn too." )
 			.Default( false )
 			.Keywords( "frame generation mouse warp turn latency delay lag input experimental v4 camera" )
 			.DisabledUnless( MouseWarpRowUsable, pszNeedsV4 );
@@ -1598,16 +1508,9 @@ namespace gamescope
 			kDebugViewOptions, std::size( kDebugViewOptions ) )
 			.Picture( ui::PictureKind::DebugViews )
 			.Brief( "What the method sees" )
-			.Short( "Draws a test view onto the made frames. The two UI views need UI protection." )
-			.Help( "Draws a test view onto the generated frames. UI highlighted marks what UI protection "
-			       "treats as UI: magenta is pasted back, cyan is recognised but changed in this frame, the "
-			       "yellow line is the box. UI removed shows the picture with that UI filled in from nearby "
-			       "pixels, without any marking. With Crosshair and Whole screen this is the game's frame as "
-			       "frame generation uses it. Crosshair V2 and Whole screen V2 keep the UI in the picture for "
-			       "frame generation, so there the fill is made only for this view. A large UI area keeps its "
-			       "middle. The UI views need UI protection. Motion map tints moving areas: the "
-			       "colour is the direction, the strength the speed. Held areas marks in red what Mouse warp keeps "
-			       "still instead of turning. The game's own frames are not marked." )
+			.Help( "Shows you what Frame generation sees, painted onto the generated frames. You don't need "
+			       "it for playing, but it helps you find out why something smears or flickers. The two UI "
+			       "views only work while UI protection is on." )
 			.Default( 0 )
 			.Keywords( "frame generation debug view ui protection highlighted removed filtered motion map vectors direction test" )
 			.PartOf( "framegen.debug" )

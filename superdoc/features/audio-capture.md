@@ -226,7 +226,8 @@ The playback callback runs it between `CopyPlaneSafe()` and the second `ClampPla
 Everything degrades to "as before": no PipeWire (`pw_context_connect` fails), a stream
 error, a lost connection, or no `default` metadata (WirePlumber not running) leaves
 `Active()` false, records a one-line `StatusText()` for the Mixer's Diagnostics, and
-the stream guesser keeps working. No reconnect (`ponytail:` a PipeWire restart takes
+the stream guesser keeps working. Compatibility > Current state shows the capture status, so
+the reason for a failure. No reconnect (`ponytail:` a PipeWire restart takes
 the game's own streams with it; capture stays off until gamescope restarts). Compiled
 without libpipewire, every function is a no-op and `StatusText()` says so.
 

@@ -157,7 +157,7 @@ Two independent escapes exist if a grab ever feels stuck, one per backend, becau
 the side holding the inhibitor can release it:
 
 - **SDL:** **Super+G** (`LGUI+G` — `SDLBackend.cpp`'s `SDL_KEYUP` handler, `KEY_G`),
-  **not Ctrl+G**; the row's help text says so explicitly, since Ctrl+G is the
+  **not Ctrl+G**, though Ctrl+G is the
   commonly-assumed default from other software and would be the wrong thing to type here.
 - **Wayland:** the **host compositor's own** mechanism, since only it can lift an
   inhibitor it granted — gamescope has no protocol request to force this itself.
@@ -171,8 +171,8 @@ the side holding the inhibitor can release it:
   reaches Hyprland even with the grab on. This is a **compositor-side** escape the user
   sets up in their own Hyprland config, not something gamescope-ritz can add for them —
   gamescope-ritz's own contribution to "cannot lock you out" is that its OWN hotkeys never
-  depend on the host at all (previous paragraph), and the switch's help text points at the
-  `p` flag as Hyprland's own way out if a grab ever feels stuck.
+  depend on the host at all (previous paragraph). The `p` flag is Hyprland's own way out if a
+  grab ever feels stuck.
 - The switch defaults to **off** on both backends, and a fresh empty profile (`ritz_profile
   <name>` with no prior file) never has it set.
 

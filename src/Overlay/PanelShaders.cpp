@@ -1427,19 +1427,9 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.max_darken; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.max_darken, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.max_darken" )
-				.Short( "The most a bright spot may be darkened. 1.0 means not at all, and Darken then "
-				        "does nothing." )
-				.Help( "The hardest anything above Target may be darkened, anywhere in the frame -- "
-				       "the mirror of Max lift, on the OTHER side of Target. 1.0 means \"do not darken "
-				       "at all\", and this whole row is a no-op, whatever Darken is set to; higher lets "
-				       "a washed-out bright map be pulled back down, never below raw/Max-darken, so a "
-				       "dark enemy silhouette in front of it keeps its own contrast instead of "
-				       "vanishing into the glare. Above 1.0, the picture above Target can end up "
-				       "DARKER than the raw scene, not merely less bright than the lift curve alone "
-				       "would have made it -- and Target becomes the exact brightness nothing ever "
-				       "moves past, which pins the shadows below it a hair differently than at 1.0 "
-				       "even at Darken 0 (both sides of Target are now measured against Target itself, "
-				       "not against the lift curve's own continuation past it)." )
+				.Help( "Sets how far bright areas may be darkened. Raise it if a glaring sky or a bright wall "
+				       "swallows the dark figures in front of it. At 1.0 nothing gets darkened, and Darken has "
+				       "no effect." )
 				.Range( 1.0f, 4.0f )
 				.Step( 0.5f )
 				.Default( V2Defaults{}.max_darken )
@@ -1448,17 +1438,9 @@ namespace gamescope
 					[]{ return Cfg().reshade.adaptive_brightness_v2.darken; },
 					[]( float f ) { SetEffectFloat( &Cfg().reshade.adaptive_brightness_v2.darken, f ); } ) )
 				.Key( "reshade.adaptive_brightness_v2.darken" )
-				.Short( "How much bright areas such as sky are always darkened. Needs Max darken above "
-				        "1.0. 0 is off." )
-				.Help( "The darken that is ALWAYS there, whatever Adaptation says: how much a bright "
-				       "area (sky, a lit wall) is pulled down below its own raw value, once Max darken "
-				       "is raised above 1.0 (like Lift, this needs its own Max slider off the floor to "
-				       "do anything -- at Max darken 1.0 this is a no-op, whatever it is set to). 0 is "
-				       "off. Mirrors Lift; the two apply on opposite sides of Target brightness, in "
-				       "the same frame, and Target itself never moves either way. With Max darken "
-				       "raised, going above 0 here is still its own visible change: everything "
-				       "brighter than Target starts being COMPRESSED toward it instead of merely "
-				       "having its own lift-curve overshoot undone." )
+				.Help( "Always pulls bright areas, such as the sky or a sunlit wall, down by this much. Use it "
+				       "if bright scenes tire your eyes or hide what's in front of them. It needs Max darken "
+				       "above 1.0, and at 0 it's off." )
 				.Range( 0.0f, 1.0f )
 				.Step( 0.05f )
 				.Default( V2Defaults{}.darken );

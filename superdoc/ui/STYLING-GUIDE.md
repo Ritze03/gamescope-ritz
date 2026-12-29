@@ -54,7 +54,11 @@ a.Card( "Look", { "example.opacity" } );                    // optional: which c
 ## Words
 
 - Name: what it is, 1 to 3 words, normal case. Line under it: what it does, at most about seven
-  words, no full stop. Help: plain sentences, the effect first.
+  words, no full stop.
+- Description (`.Help()`): one short, fluent text that tells the user why they would want the
+  setting and whether they need it, about 300 characters at most. No mechanism, no measured
+  times; details go to `superdoc/`. Leave `.Short()` out, so this one text is all there is.
+  `Why:` the owner, 2026-12-29: the long ones were not worth reading.
 - State the effect, not the mechanism. No sales words, no comparison that is not true everywhere
   (Motion version 3 is never "the most fluid").
 - Reasons are whole sentences with a way out: "Works once Frame generation is on".

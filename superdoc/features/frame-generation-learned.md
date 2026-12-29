@@ -45,7 +45,7 @@ zero-motion test on, static guard off.
   test / guard rows of its own** (its Quality is its own while "Use Frame generation's
   settings" is off): the rows above are Frame generation's and the
   blur borrows them. `Why:` one interpolator serves both features, and more rows for a 3-way
-  experiment was not worth it; the help text says so.
+  experiment was not worth it.
 - **Host plumbing** (`FrameGenHost.{h,cpp}`): `fghost::Motion::Learned`,
   `Config::learnedZeroTest` / `learnedStaticGuard`; the library's `learnedHalf` comes from
   `Config::quality` in `ToLibrarySettings()`. The main packed config

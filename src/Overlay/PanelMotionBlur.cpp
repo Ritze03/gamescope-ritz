@@ -346,21 +346,9 @@ namespace gamescope
 			kMotionOptions, std::size( kMotionOptions ) )
 			.Picture( ui::PictureKind::Cost )
 			.Brief( "How they are made" )
-			.Short( "How the moments in between are made. Switching shows real frames for an instant." )
-			.Help( "V2 is a newer, experimental way of making the in-between frames the blur "
-			       "averages: it bends the picture along the motion and stretches it over gaps "
-			       "instead of falling back to the real frame spot by spot, and it is cheaper on the "
-			       "GPU. It works in every game format, HDR and 10-bit included; a GPU without the "
-			       "shader features it needs stays on V1 (the Status line says why). V3: fills areas "
-			       "that one of the two frames hides and never keeps patches of a real frame; smears "
-			       "where it is unsure; costs about three times V1; its settings are Frame "
-			       "generation's V3 rows (shown with its Expert settings on). Learned is an "
-			       "experimental neural-network estimator (several times V1's GPU time; "
-			       "see Frame generation's Motion version help); its "
-			       "zero-motion test and static guard are Frame generation's Learned rows "
-			       "(shown with Expert settings on), this area has none of its own. Switching shows "
-			       "real frames for an instant. Shown greyed out with Frame generation's value while "
-			       "\"Use Frame generation's settings\" is on." )
+			.Help( "Motion blur is mixed from in-between moments, and this decides how those are made. You "
+			       "only need it if the blur should use another method than Frame generation. V2 costs the "
+			       "least; V3 fills gaps better, but costs about three times as much as V1." )
 			.Default( 0 )
 			.Keywords( "motion blur motion version v1 v2 v3 learned neural network ml morph interpolation algorithm experimental" )
 			.DisabledUnless( OwnInterp, "It uses Frame generation's settings" );

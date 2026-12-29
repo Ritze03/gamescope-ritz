@@ -336,18 +336,9 @@ namespace gamescope
 				[]( bool b ) { EnsureConfigLoaded(); s_Settings.overlay.cursor_override_game = b; QueueSave(); } ) )
 			.Picture( ui::PictureKind::Live )
 			.Brief( "Also instead of the game's pointers" )
-			.Short( "Replaces the game's own cursors too, also those that tell you something, like a "
-			        "resize arrow. No effect while a game holds the mouse." )
-			.Help( "Off (default): a cursor the game draws through the system -- a menu pointer, an "
-			       "RTS unit-select arrow, anything a window sets for itself -- is always shown "
-			       "untouched, same as \"Use everywhere\" above. On: this pointer replaces THAT too, "
-			       "so it looks the same everywhere the game lets the system draw a cursor at all. "
-			       "It also hides any cursor the game uses to communicate something (a unit-select "
-			       "arrow, a resize handle), so turn it on only if you'd rather have one consistent "
-			       "pointer than the game's own. It changes nothing while a game has the pointer "
-			       "locked and is drawing its own crosshair straight into the frame -- there is no "
-			       "cursor layer at all then, in any first-person game during actual gameplay, and "
-			       "nothing a compositor can do reaches that." )
+			.Help( "Shows your cursor even where the game brings its own. Nice if you want the same look "
+			       "everywhere, but you also lose the cursors that tell you something, such as resize arrows "
+			       "or unit selection. A crosshair drawn by the game stays as it is." )
 			.Key( "overlay.cursor_override_game" )
 			.Default( config::OverlaySettings{}.cursor_override_game )
 			.Keywords( "override game system live compositing replace crosshair lock" )
