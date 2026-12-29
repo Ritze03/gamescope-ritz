@@ -2474,13 +2474,11 @@ TEST_CASE( "main switch off: rows Motion blur uses too stay usable while it is o
 	a.Switch( "t.part", "Part", Row ).Help( "Part." ).PartOf( "t.shared" ).DisabledUnless( []{ return s_bExpert; }, "Expert is off" );
 	a.Switch( "t.version", "Version", Row ).Help( "Version." );
 	a.Switch( "t.own", "Own", Row ).Help( "Own." );
-	a.AlsoUsedBy( []{ return config::MotionBlurUsesFrameGen( s_Blur ); }, "Used too.", { "t.shared", "t.part" } );
-	a.AlsoUsedBy( []{ return config::MotionBlurUsesFrameGenVersion( s_Blur ); }, "Used too.", { "t.version" } );
+	a.AlsoUsedBy( []{ return config::MotionBlurUsesFrameGen( s_Blur ); }, { "t.shared", "t.part" } );
+	a.AlsoUsedBy( []{ return config::MotionBlurUsesFrameGenVersion( s_Blur ); }, { "t.version" } );
 
 	const auto Why = [ & ]( const char *psz ) { return reg.FindEntry( psz )->DisabledReason(); };
 	const std::string sOff = "Works once Main is on";
-	REQUIRE( reg.FindEntry( "t.shared" )->HelpText() == "Shared. Used too." );
-	REQUIRE( reg.FindEntry( "t.own" )->HelpText() == "Own." );
 	for ( const char *psz : { "t.shared", "t.part", "t.version", "t.own" } )   // both off
 		REQUIRE( Why( psz ) == sOff );
 	s_Blur.enabled = true;                              // Motion blur follows Frame generation

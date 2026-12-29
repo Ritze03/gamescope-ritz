@@ -1233,8 +1233,8 @@ namespace gamescope::ui
 		Area &MainGreysRows() { m_bMainGreys = true; return *this; }
 		bool  MainIsOff() const;   // greys rows, and is off now
 		// Rows something else uses as well: while fnUsed says so the main switch being off does not
-		// grey them. pszHelp is added to the help text of each. Call it after the rows are declared.
-		Area &AlsoUsedBy( std::function<bool()> fnUsed, const char *pszHelp, std::initializer_list<const char *> ids );
+		// grey them. Call it after the rows are declared.
+		Area &AlsoUsedBy( std::function<bool()> fnUsed, std::initializer_list<const char *> ids );
 
 		Area &Keywords( const char *pszKeywords );
 		Area &Summary( std::function<std::string()> fn );

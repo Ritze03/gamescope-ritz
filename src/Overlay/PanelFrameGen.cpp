@@ -1332,8 +1332,8 @@ namespace gamescope
 			.Picture( ui::PictureKind::Live )
 			.Brief( "How far it looks" )
 			.Help( "How far around itself the search looks for where something moved. Raise it in small "
-			       "steps if fast movement breaks up: 12 instead of 2 can take four times as long and leave "
-			       "you with fewer frames. If nothing breaks up, leave it alone." )
+			       "steps if fast movement breaks up: high values take much longer and can leave you with "
+			       "fewer frames. If nothing breaks up, leave it alone." )
 			.Range( 1.0f, 12.0f ).Step( 1.0f )
 			.Default( 2 )
 			.Keywords( "frame generation expert motion search radius reach fast motion vectors v1 v2" )
@@ -1552,7 +1552,6 @@ namespace gamescope
 		// Motion blur runs on the same interpolator, also with Frame generation off: what it reads from
 		// this page stays usable then. The view too, or one left on could not be turned off.
 		a.AlsoUsedBy( []{ EnsureConfigLoaded(); return config::MotionBlurUsesFrameGen( s_Settings.motion_blur ); },
-			"Motion blur uses this too.",
 			{ "framegen.v3_guard", "framegen.safety", "framegen.safety.level",
 			  "framegen.hud_protection", "framegen.hud_protection.level", "framegen.ui_protection", "framegen.ui_box_height",
 			  "framegen.expert", "framegen.learned_zero_test", "framegen.learned_static_guard", "framegen.v3_smear",
@@ -1561,7 +1560,6 @@ namespace gamescope
 			  "framegen.pyramid_min_side", "framegen.search_penalty", "framegen.debug", "framegen.debug_view" } );
 		// These three only while Motion blur has no choice of its own.
 		a.AlsoUsedBy( []{ EnsureConfigLoaded(); return config::MotionBlurUsesFrameGenVersion( s_Settings.motion_blur ); },
-			"Motion blur uses this too, unless it has its own settings.",
 			{ "framegen.motion_version", "framegen.v3_hybrid_variant", "framegen.quality" } );
 	}
 }

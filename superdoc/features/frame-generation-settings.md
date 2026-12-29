@@ -113,8 +113,8 @@ Right: **Cost** (a picture), **Advanced** (Expert settings, Debug options, each 
 - The rows use `Area::MainGreysRows()`: while Frame generation is off all of them are inactive, except
   what Motion blur uses while it is on (`Area::AlsoUsedBy()` at the end of `PanelFrameGen_RegisterArea()`):
   the Artifact protection rows, Expert settings and its rows, Debug options and Debug view;
-  Motion version, Hybrid variant and Quality only while Motion blur follows Frame generation. Their help
-  says so. `Why:` the blur runs on the same interpolator and has no copy of these settings, so they act
+  Motion version, Hybrid variant and Quality only while Motion blur follows Frame generation. Their
+  descriptions do not say so (the owner had the added sentence removed, 2026-12-29). `Why:` the blur runs on the same interpolator and has no copy of these settings, so they act
   and have to be settable. Debug view is among them because one left on could not be turned off.
 
 - **Which pictures are the game's own** (2026-12-26): the tiles, their tint and line, the sentence and

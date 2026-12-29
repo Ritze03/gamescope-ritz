@@ -836,10 +836,10 @@ namespace gamescope
 			ui::AnyBind::Of<bool>( []{ return Cfg().gamescope.ultra_low_latency; }, SetUltraLowLatency ) )
 			.Key( "gamescope.ultra_low_latency" )
 			.Brief( "Nothing is drawn over the game" )
-			.Help( "For when every millisecond counts. It turns off everything drawn over the game: Shaders, "
-			       "HUD, crosshair, Frame generation and Motion blur. FSR and NIS become plain scaling. "
-			       "Frame generation and Motion blur are where you really save time. Your settings come back "
-			       "when you turn it off." )
+			.Help( "For when every millisecond counts. It turns off nearly everything drawn over the game: "
+			       "Shaders, HUD, crosshair, Frame generation and Motion blur. FSR and NIS become plain "
+			       "scaling. Frame generation and Motion blur are where you really save time. Your settings "
+			       "come back when you turn it off." )
 			.Default( false )
 			.Keywords( "ultra low latency mode lowest least delay input lag competitive disable all off shaders "
 			           "reshade hud crosshair frame generation motion blur fsr nis upscaling linear quick toggle" );

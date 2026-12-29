@@ -608,15 +608,12 @@ namespace gamescope::ui
 
 	bool Area::MainIsOff() const { return m_bMainGreys && MainEntry() && !MainOn(); }
 
-	Area &Area::AlsoUsedBy( std::function<bool()> fnUsed, const char *pszHelp, std::initializer_list<const char *> ids )
+	Area &Area::AlsoUsedBy( std::function<bool()> fnUsed, std::initializer_list<const char *> ids )
 	{
 		for ( const auto &p : m_Entries )
 			for ( const char *pszId : ids )
 				if ( p->m_sId == pszId )
-				{
 					p->m_UsedElsewhere = fnUsed;
-					p->m_sHelp += std::string( " " ) + pszHelp;
-				}
 		return *this;
 	}
 
